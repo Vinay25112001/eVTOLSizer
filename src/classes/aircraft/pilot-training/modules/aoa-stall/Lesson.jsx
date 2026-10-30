@@ -10,70 +10,13 @@
    ===================================================================== */
 import { useState } from "react";
 import { SC } from "../../../../../lib/theme.js";
-import { T, S, MONO } from "../../../../../ui/tokens.js";
-import { Card } from "../../../../ui-kit.jsx";
-import { useUnitSystem } from "../../../../../lib/unit-system.jsx";
-import { convertDisplay } from "../../../../../lib/units.js";
+import { T, S } from "../../../../../ui/tokens.js";
 import { SECTIONS, SCENARIO } from "./module.js";
 import { AoaFigure, ClCurve, BankFigure, LoadFactorChart, StallRatioChart, VnDiagram } from "./figures.jsx";
-import { CitationList, SourceNote } from "../../SourcesPanel.jsx";
+import { SourceNote } from "../../SourcesPanel.jsx";
+import { f, grid, para, Slider, Readout, Row, btn, parseVs1, Vs1Input, LessonFrame } from "../../lesson-kit.jsx";
 import { loadFactorFromBank, stallSpeedRatio, acceleratedStallSpeed, requiredCl, liftLbf, manoeuvringSpeedRatio,
          vnRegion, illustrativeCl, ILLUSTRATIVE_CRITICAL_AOA_DEG, MAX_BANK_DEG } from "../../physics.js";
-
-const f = (x, d = 2) => (typeof x === "number" && Number.isFinite(x) ? x.toFixed(d) : "—");
-const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: S.md, alignItems: "start" };
-/* A function, not a constant: SC is re-pointed when the theme changes, so a
-   colour captured at import would keep the theme the page loaded in. */
-const para = () => ({ fontSize: T.body + 1, lineHeight: 1.65, color: SC.text, margin: `0 0 ${S.sm}px`, maxWidth: 760 });
-
-export function Slider({ label, value, min, max, step = 1, unit, onChange, id }) {
-  return (
-    <label htmlFor={id} style={{ display: "block", fontSize: T.label, color: SC.muted, margin: `${S.sm}px 0` }}>
-      <span style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>{label}</span><b style={{ color: SC.text, fontFamily: MONO }}>{value}{unit}</b>
-      </span>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-label={label}
-        onChange={(e) => onChange(Number(e.target.value))} style={{ width: "100%", accentColor: SC.caution }} />
-    </label>
-  );
-}
-
-/* `convert` sends a mass or area through the studio's unit toggle, as Kpi
-   does. Airspeeds stay in knots (KCAS) in both systems, and a load factor
-   in g is never converted: "g" in the unit table means grams. */
-function Readout({ label, value, unit, sub, tone, convert = false, text = false }) {
-  const { system } = useUnitSystem();
-  if (convert) ({ value, unit } = convertDisplay(value, unit, system));
-  return (
-    <div style={{ background: SC.inset, border: `1px solid ${SC.border}`, borderRadius: 3, padding: `${S.sm}px ${S.md}px`, minWidth: 120 }}>
-      <div style={{ fontSize: T.micro, color: SC.muted }}>{label}</div>
-      <div style={{ fontSize: text ? T.value : T.lead, fontFamily: text ? undefined : MONO, fontWeight: text ? 600 : 400, color: tone ?? SC.primary, lineHeight: 1.25 }}>{value}<span style={{ fontSize: T.label, color: SC.subtle }}> {unit}</span></div>
-      {sub && <div style={{ fontSize: T.micro, color: SC.subtle }}>{sub}</div>}
-    </div>
-  );
-}
-const Row = ({ children }) => <div style={{ display: "flex", gap: S.sm, flexWrap: "wrap", margin: `${S.sm}px 0` }}>{children}</div>;
-
-/* The student's own 1-g stall speed, in knots, from their POH. Never
-   filled in from the sizer; blank means speeds are shown as × Vs1. */
-export function parseVs1(text) {
-  const v = Number(String(text).trim());
-  return String(text).trim() !== "" && Number.isFinite(v) && v >= 20 && v <= 200 ? v : null;
-}
-function Vs1Input({ text, setText }) {
-  const v = parseVs1(text);
-  return (
-    <div style={{ fontSize: T.label, color: SC.muted, margin: `${S.sm}px 0`, padding: S.sm, border: `1px dashed ${SC.border}`, borderRadius: 3 }}>
-      <label>Optional: your aircraft's 1-g stall speed from ITS POH (flaps as you choose), kt{" "}
-        <input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-label="Your POH stall speed in knots"
-          style={{ width: 70, fontFamily: MONO, background: SC.inset, color: SC.text, border: `1px solid ${SC.border}`, borderRadius: 3, padding: "2px 6px" }} />
-      </label>
-      <div style={{ fontSize: T.micro, color: text.trim() && v === null ? SC.warning : SC.subtle, marginTop: 2 }}>
-        {text.trim() && v === null ? "Enter a speed between 20 and 200 kt, or leave blank." : v ? `Your value (${v} kt). It is not computed by the Aircraft Sizer.` : "Blank: speeds are shown as multiples of Vs1. The Aircraft Sizer has no flaps-up stall speed for this design."}
-      </div>
-    </div>
-  );
-}
 
 function AoaSection() {
   const [aoa, setAoa] = useState(6);
@@ -206,9 +149,6 @@ function ScenarioSection({ vs1, onReveal }) {
   );
 }
 
-export const btn = (primary) => ({ padding: "6px 14px", fontSize: T.label, borderRadius: 3, cursor: "pointer",
-  background: primary ? SC.caution : "transparent", color: primary ? SC.bg : SC.text, border: `1px solid ${primary ? SC.caution : SC.border}`, fontWeight: 600 });
-
 export default function Lesson({ tc, index, setIndex, onSectionDone, onLab, done }) {
   const [bank, setBankRaw] = useState(30);
   const [vs1Text, setVs1Text] = useState("");
@@ -225,21 +165,11 @@ export default function Lesson({ tc, index, setIndex, onSectionDone, onLab, done
     scenario: <ScenarioSection vs1={vs1} onReveal={() => onSectionDone("scenario")} />,
   }[s.id];
   return (
-    <Card title={s.title}>
-      {s.body.map((t, i) => <p key={i} style={para()}>{t}</p>)}
-      <p style={{ ...para(), fontWeight: 600, color: SC.primary, borderLeft: `3px solid ${SC.caution}`, paddingLeft: S.sm }}>{s.keyIdea}</p>
-      {body}
-      {s.id === "accelerated-stall" || s.id === "vn" ? (
+    <LessonFrame section={s} index={index} count={SECTIONS.length} done={done} setIndex={setIndex} onSectionDone={onSectionDone}
+      labLine={s.id === "accelerated-stall" || s.id === "vn" ? (
         <p style={{ fontSize: T.micro, color: lab.bank60 && lab.vnMoved ? SC.nominal : SC.subtle }}>
-          Lab: {lab.bank60 ? "✓" : "○"} take the bank to 60° or more · {lab.vnMoved ? "✓" : "○"} move a point on the V-n diagram</p>) : null}
-      <details style={{ marginTop: S.md }}><summary style={{ cursor: "pointer", fontSize: T.label, color: SC.muted }}>Sources for this section</summary>
-        <CitationList refs={s.refs} /></details>
-      <div style={{ display: "flex", gap: S.sm, marginTop: S.md, flexWrap: "wrap" }}>
-        <button type="button" style={btn(false)} disabled={index === 0} onClick={() => setIndex(index - 1)}>← Back</button>
-        <button type="button" style={btn(true)} onClick={() => { onSectionDone(s.id); setIndex(index + 1); }}>
-          {index === SECTIONS.length - 1 ? "Mark read · go to the knowledge check →" : "Mark read · next →"}</button>
-        {done && <span style={{ fontSize: T.label, color: SC.nominal, alignSelf: "center" }}>✓ read</span>}
-      </div>
-    </Card>
+          Lab: {lab.bank60 ? "✓" : "○"} take the bank to 60° or more · {lab.vnMoved ? "✓" : "○"} move a point on the V-n diagram</p>) : null}>
+      {body}
+    </LessonFrame>
   );
 }

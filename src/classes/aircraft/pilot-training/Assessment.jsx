@@ -1,18 +1,17 @@
 /* =====================================================================
-   MODULE 1 KNOWLEDGE CHECK
+   KNOWLEDGE CHECK — shared by every module
    =====================================================================
-   Multiple-choice and numeric questions from module.js. A numeric answer
-   is marked against the independently computed value within its stated
-   tolerance; text that is not a finite number is marked "not a number",
-   never coerced. Each submission is one attempt; the best score is kept.
+   Multiple-choice and numeric questions from a module's module.js. A
+   numeric answer is marked against the independently computed value
+   within its stated tolerance; text that is not a finite number is
+   marked "not a number", never coerced. Each submission is one attempt; the best score is kept.
    ===================================================================== */
 import { useState } from "react";
-import { SC } from "../../../../../lib/theme.js";
-import { T, S, MONO } from "../../../../../ui/tokens.js";
-import { Card } from "../../../../ui-kit.jsx";
-import { QUESTIONS, PASS_FRACTION } from "./module.js";
-import { CitationList } from "../../SourcesPanel.jsx";
-import { btn } from "./Lesson.jsx";
+import { SC } from "../../../lib/theme.js";
+import { T, S, MONO } from "../../../ui/tokens.js";
+import { Card } from "../../ui-kit.jsx";
+import { CitationList } from "./SourcesPanel.jsx";
+import { btn } from "./lesson-kit.jsx";
 
 export function markAnswer(q, given) {
   if (q.kind === "choice") return { ok: given === q.answer, invalid: given === undefined };
@@ -22,15 +21,15 @@ export function markAnswer(q, given) {
   return { ok: Math.abs(v - q.answer) <= q.tolerance, invalid: false };
 }
 
-export function scoreAnswers(answers) {
-  return QUESTIONS.reduce((s, q) => s + (markAnswer(q, answers[q.id]).ok ? 1 : 0), 0);
+export function scoreAnswers(answers, questions) {
+  return questions.reduce((s, q) => s + (markAnswer(q, answers[q.id]).ok ? 1 : 0), 0);
 }
 
-export default function Assessment({ onSubmit, mp }) {
+export default function Assessment({ questions: QUESTIONS, passFraction: PASS_FRACTION, onSubmit, mp }) {
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
   const set = (id, v) => setAnswers({ ...answers, [id]: v });
-  const submit = () => { const score = scoreAnswers(answers); setResult(score); onSubmit(score, QUESTIONS.length); };
+  const submit = () => { const score = scoreAnswers(answers, QUESTIONS); setResult(score); onSubmit(score, QUESTIONS.length); };
   return (
     <Card title="Knowledge check">
       <p style={{ fontSize: T.label, color: SC.muted, margin: `0 0 ${S.sm}px` }}>

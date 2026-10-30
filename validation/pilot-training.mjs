@@ -1,8 +1,8 @@
 /* =====================================================================
    PILOT TRAINING GATE  (npm run test:pilot)
    =====================================================================
-   The Aircraft Sizer's Learn / Pilot training module, checked on five
-   axes:
+   The Aircraft Sizer's Learn / Pilot training modules (1: angle of
+   attack to V-n; 2: weight and the stall speed), checked on five axes:
      1. PHYSICS       the relations the lessons teach, at known points,
                       and the refusals: NaN, Infinity, negatives and a
                       bank near 90° return null, never plausible nonsense.
@@ -52,6 +52,9 @@ const SRC = await import(pathToFileURL(join(PT, "sources.js")).href);
 const ER = await import(pathToFileURL(join(PT, "errata.js")).href);
 const PR = await import(pathToFileURL(join(PT, "progress.js")).href);
 const M = await import(pathToFileURL(join(PT, "modules/aoa-stall/module.js")).href);
+const M2 = await import(pathToFileURL(join(PT, "modules/weight-stall/module.js")).href);
+const COURSE = await import(pathToFileURL(join(PT, "course.js")).href);
+const MODS = [M, M2];
 const E = await import(pathToFileURL(join(ROOT, "src/classes/aircraft/engine.js")).href);
 
 /* ── 1. PHYSICS ─────────────────────────────────────────────────────── */
@@ -93,6 +96,21 @@ check("V-n regions: (1.5, 1) normal, (1.0, 2) stall, (2.5, 4.5) structural at 3.
   check("illustrative CL peaks at the critical angle and falls after it",
     near(P.illustrativeCl(P.ILLUSTRATIVE_CRITICAL_AOA_DEG), 1.5) && P.illustrativeCl(22) < 1.5 && P.illustrativeCl(10) < 1.5 && P.illustrativeCl(40) === null);
 }
+{
+  /* Vs = √(2W/(ρ S CLmax)) by hand in SI: 2,400 lb, 174 ft², CLmax 1.6 */
+  const W = 2400 * 0.45359237 * 9.80665, Sm = 174 * 0.09290304, vsMs = Math.sqrt(2 * W / (1.225 * Sm * 1.6));
+  const vs = P.stallSpeedFromWing({ weightLb: 2400, rhoSlug: P.RHO_SL_SLUG, areaFt2: 174, clMax: 1.6 });
+  check("stall speed from the wing equals the SI computation", near(vs, vsMs * 3600 / 1852, 0.01), `${vs.toFixed(3)} kt vs ${(vsMs * 3600 / 1852).toFixed(3)}`);
+  check("stallSpeedFromWing is the exact inverse of requiredCl (CL needed at Vs is CLmax)",
+    near(P.requiredCl({ weightLb: 2400, rhoSlug: P.RHO_SL_SLUG, speedKt: vs, areaFt2: 174 }), 1.6, 1e-12));
+  check("Vs ∝ √W: 50 kt at 2,400 lb → 45.64 kt at 2,000 lb; 4× the weight → 2× the speed; same weight → same speed",
+    near(P.stallSpeedAtWeight(50, 2400, 2000), 45.644, 1e-3) && near(P.stallSpeedAtWeight(50, 1000, 4000), 100, 1e-12) && P.stallSpeedAtWeight(48, 2605, 2605) === 48);
+  check("weight functions refuse zero, negative, NaN, Infinity and a weight ratio above 4",
+    [0, -1, NaN, Infinity].every((w) => P.stallSpeedAtWeight(50, 2400, w) === null && P.stallSpeedAtWeight(50, w, 2400) === null && P.stallSpeedFromWing({ weightLb: w, rhoSlug: P.RHO_SL_SLUG, areaFt2: 174, clMax: 1.6 }) === null)
+    && P.stallSpeedAtWeight(50, 1000, 4001) === null && P.stallSpeedAtWeight(NaN, 1000, 1000) === null
+    && P.stallSpeedFromWing({ weightLb: 2400, rhoSlug: P.RHO_SL_SLUG, areaFt2: 174, clMax: 0 }) === null);
+  check("avgas is 6 lb per US gallon (PHAK 10-2)", P.AVGAS_LB_PER_GAL === 6);
+}
 
 /* ── 2. TRACEABILITY ────────────────────────────────────────────────── */
 console.log("\n2. Traceability to the durable source map");
@@ -107,8 +125,9 @@ const byId = new Map(MAP.units.map((u) => [u.source_id, u]));
   check(`every curated unit (${Object.keys(SRC.SOURCE_UNITS).length}) matches source-map.json field for field`, drift.length === 0, drift.map(([id]) => id).join(", "));
   check("document identities match the map's source list",
     Object.entries(SRC.DOCUMENTS).every(([k, d]) => MAP.sources[k]?.id === d.id && MAP.sources[k]?.year === d.year && MAP.sources[k]?.title === d.title));
-  const cites = [...M.SECTIONS.map((s) => [s.id, s.refs]), ...M.QUESTIONS.map((q) => [q.id, q.refs])];
-  check(`every section (${M.SECTIONS.length}) and question (${M.QUESTIONS.length}) cites at least one source`, cites.every(([, r]) => Array.isArray(r) && r.length > 0));
+  const cites = MODS.flatMap((m) => [...m.SECTIONS.map((s) => [`${m.MODULE_ID}/${s.id}`, s.refs]), ...m.QUESTIONS.map((q) => [`${m.MODULE_ID}/${q.id}`, q.refs])]);
+  const nS = MODS.reduce((a, m) => a + m.SECTIONS.length, 0), nQ = MODS.reduce((a, m) => a + m.QUESTIONS.length, 0);
+  check(`every section (${nS}) and question (${nQ}) in ${MODS.length} modules cites at least one source`, cites.every(([, r]) => Array.isArray(r) && r.length > 0));
   const missing = cites.flatMap(([id, r]) => r.filter((x) => !byId.has(x.unit) || !SRC.SOURCE_UNITS[x.unit]).map((x) => `${id}:${x.unit}`));
   check("every cited sourceUnitId exists in the durable map and in the curated subset", missing.length === 0, missing.join(", "));
   const inRange = (ref) => { const u = byId.get(ref.unit); const ps = [ref.pdf].flat(); return ps.every((p) => p >= u.pdf_pages[0] && p <= u.pdf_pages[1]); };
@@ -146,6 +165,29 @@ console.log("\n3. Knowledge-check answers, computed independently");
     && near(100 * (Math.sqrt(P.loadFactorFromBank(M.SCENARIO.bankDeg)) - 1), 41.42, 0.01));
   check("the worked 45-kt / 3-g example is 77.9 kt, not the printed 75", near(P.acceleratedStallSpeed(45, 3), 77.94, 0.01));
 }
+{
+  /* module 2, recomputed from the lift equation alone */
+  const vsAt = (vs, w1, w2) => vs * Math.sqrt(w2 / w1);
+  const expected = { "q-vs-lighter": vsAt(50, 2400, 2000), "q-pct-heavier": 100 * (Math.sqrt(1.21) - 1),
+                     "q-fuel-burn": vsAt(48, 2400, 2400 - 30 * 6), "q-va-number": vsAt(105, 2550, 2100) };
+  const numeric = M2.QUESTIONS.filter((q) => q.kind === "numeric");
+  check("module 2: every numeric answer equals an independent recomputation (45.6 kt, 10 %, 46.2 kt, 95 kt)",
+    numeric.length === 4 && numeric.every((q) => q.id in expected && near(q.answer, expected[q.id], 1e-9)), numeric.map((q) => `${q.id}=${q.answer.toFixed(3)}`).join(", "));
+  check("module 2: tolerances at most 1 unit and under 6 % of the answer; choice answers valid and options distinct",
+    numeric.every((q) => q.tolerance > 0 && q.tolerance / q.answer < 0.06 && q.tolerance <= 1)
+    && M2.QUESTIONS.filter((q) => q.kind === "choice").every((q) => Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length && new Set(q.options).size === q.options.length));
+  check("module 2: the 'proportional' misconception is outside tolerance (50 × 2,000/2,400 = 41.7 kt; 21 %)",
+    Math.abs(50 * 2000 / 2400 - expected["q-vs-lighter"]) > 1 && Math.abs(21 - expected["q-pct-heavier"]) > 1);
+  const sc = M2.SCENARIO, r = Math.sqrt(sc.weightFraction), turn = r * Math.sqrt(P.loadFactorFromBank(sc.bankDeg));
+  const pctIn = (label) => Number((label.match(/(\d+) %/) || [])[1]);
+  check("module 2 scenario: the marked answers follow the physics (80 % weight → −11 %, VA lower, 60° turn → +26 %)",
+    pctIn(sc.predictions[0].options[sc.predictions[0].answer]) === Math.round(100 * (1 - r))
+    && /Lower/.test(sc.predictions[1].options[sc.predictions[1].answer])
+    && pctIn(sc.predictions[2].options[sc.predictions[2].answer]) === Math.round(100 * (turn - 1)),
+    `−${(100 * (1 - r)).toFixed(2)} %, +${(100 * (turn - 1)).toFixed(2)} %`);
+  check("module 2: the AFH 5-13 published-stall-speed assumptions are all four listed", M2.PUBLISHED_ASSUMPTIONS.length === 4
+    && /1-g/.test(M2.PUBLISHED_ASSUMPTIONS[0]) && /coordinated/.test(M2.PUBLISHED_ASSUMPTIONS[1]) && /weight/.test(M2.PUBLISHED_ASSUMPTIONS[2]) && /CG/.test(M2.PUBLISHED_ASSUMPTIONS[3]));
+}
 
 /* ── 4. TRAINING CONTEXT ────────────────────────────────────────────── */
 console.log("\n4. Training-context adapter");
@@ -168,6 +210,11 @@ const APPROVED = ["weightLb", "wingAreaFt2", "wingLoadingPsf", "stallLandingKt",
       tc.values.weightLb.value === r.raw.grossLb && tc.values.wingAreaFt2.value === r.raw.geometry.wingAreaFt2
       && near(tc.values.stallLandingKt.value, 48, 0.01) && tc.values.limitLoadFactor?.value === 3.8 && tc.values.clMaxLanding.value === r.raw.inputs.clMaxLanding,
       `${tc.values.weightLb.value.toFixed(0)} lb, ${tc.values.wingAreaFt2.value.toFixed(1)} ft², ${tc.values.stallLandingKt.value.toFixed(2)} kt`);
+  }
+  for (const mode of ["size", "analyse"]) {
+    const v = C.getTrainingAircraftContext({ type: "trainer", mode, result: resultFor("trainer", mode) }).values;
+    const vs = P.stallSpeedFromWing({ weightLb: v.weightLb.value, rhoSlug: v.rhoSeaLevel.value, areaFt2: v.wingAreaFt2.value, clMax: v.clMaxLanding.value });
+    check(`trainer ${mode}: module 2's Vs from W, S and CLmax reproduces the sizer's landing-flap stall speed`, near(vs, v.stallLandingKt.value, 0.05), `${vs.toFixed(3)} vs ${v.stallLandingKt.value.toFixed(3)} kt`);
   }
   const r = resultFor("trainer", "size");
   const keysAll = JSON.stringify(C.getTrainingAircraftContext({ type: "trainer", mode: "size", result: r }).values);
@@ -224,9 +271,11 @@ const src = (p) => JSON.stringify(join(ROOT, p).replace(/\\/g, "/"));
 writeFileSync(join(dir, "entry.jsx"), [
   `export { default as Tab, SourcesView } from ${src("src/classes/aircraft/pilot-training/PilotTrainingTab.jsx")};`,
   `export { default as Lesson } from ${src("src/classes/aircraft/pilot-training/modules/aoa-stall/Lesson.jsx")};`,
-  `export { default as Assessment, markAnswer } from ${src("src/classes/aircraft/pilot-training/modules/aoa-stall/Assessment.jsx")};`,
+  `export { default as Lesson2 } from ${src("src/classes/aircraft/pilot-training/modules/weight-stall/Lesson.jsx")};`,
+  `export { MODULES } from ${src("src/classes/aircraft/pilot-training/modules/index.js")};`,
+  `export { default as Assessment, markAnswer } from ${src("src/classes/aircraft/pilot-training/Assessment.jsx")};`,
   `export { bankGeometry } from ${src("src/classes/aircraft/pilot-training/modules/aoa-stall/figures.jsx")};`,
-  `export { parseVs1 } from ${src("src/classes/aircraft/pilot-training/modules/aoa-stall/Lesson.jsx")};`,
+  `export { parseVs1 } from ${src("src/classes/aircraft/pilot-training/lesson-kit.jsx")};`,
   `export { STUDIO_GROUPS } from ${src("src/classes/aircraft/AircraftStudio.jsx")};`,
   `export { applyTheme } from ${src("src/lib/theme.js")};`,
 ].join("\n"));
@@ -267,9 +316,16 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
   const tcNone = C.getTrainingAircraftContext({ type: "trainer", mode: "size", result: null });
   pieces.push(["vn, above 4,000 lb", React.createElement(R.Lesson, { tc: tcHeavy, index: 4, setIndex() {}, onSectionDone() {}, onLab() {} })]);
   pieces.push(["lift, no result", React.createElement(R.Lesson, { tc: tcNone, index: 1, setIndex() {}, onSectionDone() {}, onLab() {} })]);
-  pieces.push(["check", React.createElement(R.Assessment, { mp: PR.moduleProgress(PR.emptyProgress(), M.MODULE_ID), onSubmit() {} })]);
+  pieces.push(["check", React.createElement(R.Assessment, { questions: M.QUESTIONS, passFraction: M.PASS_FRACTION, mp: PR.moduleProgress(PR.emptyProgress(), M.MODULE_ID), onSubmit() {} })]);
   pieces.push(["sources", React.createElement(R.SourcesView, { tc })]);
   pieces.push(["sources, no result", React.createElement(R.SourcesView, { tc: tcNone })]);
+  const nM1 = pieces.length;
+  const pieces2 = M2.SECTIONS.map((s, i) => [`m2/${s.id}`, React.createElement(R.Lesson2, { tc, index: i, setIndex() {}, onSectionDone() {}, onLab() {}, done: false })]);
+  pieces2.push(["m2 V-n, above 4,000 lb", React.createElement(R.Lesson2, { tc: tcHeavy, index: 4, setIndex() {}, onSectionDone() {}, onLab() {} })]);
+  for (const i of [0, 1, 2, 3]) pieces2.push([`m2 section ${i + 1}, no result`, React.createElement(R.Lesson2, { tc: tcNone, index: i, setIndex() {}, onSectionDone() {}, onLab() {} })]);
+  pieces2.push(["m2 check", React.createElement(R.Assessment, { questions: M2.QUESTIONS, passFraction: M2.PASS_FRACTION, mp: PR.moduleProgress(PR.emptyProgress(), M2.MODULE_ID), onSubmit() {} })]);
+  pieces2.push(["m2 sources", React.createElement(R.SourcesView, { tc, module: R.MODULES[1] })]);
+  pieces.push(...pieces2);
   const bad = [], all = [];
   for (const [id, el] of pieces) {
     let html = "";
@@ -280,13 +336,25 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
     if (html.length < 200) bad.push(`${id}: too short`);
   }
   check(`every lesson section, the degraded cases, the check and the sources view render cleanly (${pieces.length})`, bad.length === 0, bad.slice(0, 4).join(" | "));
-  const joined = all.join(" ");
-  check("the four interactive sections draw their six SVG figures", (joined.match(/<svg/g) || []).length === 6, `${(joined.match(/<svg/g) || []).length} svg`);
+  const joined = all.slice(0, M.SECTIONS.length).join(" ");
+  const joined2 = all.slice(nM1, nM1 + M2.SECTIONS.length).join(" ");
+  check("module 1: the four interactive sections draw their six SVG figures", (joined.match(/<svg/g) || []).length === 6, `${(joined.match(/<svg/g) || []).length} svg`);
+  check("module 2: four sections draw their four SVG figures", (joined2.match(/<svg/g) || []).length === 4, `${(joined2.match(/<svg/g) || []).length} svg`);
+  const v = tc.values, vsCalc = P.stallSpeedFromWing({ weightLb: v.weightLb.value, rhoSlug: v.rhoSeaLevel.value, areaFt2: v.wingAreaFt2.value, clMax: v.clMaxLanding.value });
+  check("module 2 shows the computed stall speed beside the sizer's, and VA at gross 1.95 on the two-weight V-n diagram",
+    new RegExp(`${vsCalc.toFixed(1)}<span[^>]*> KCAS`).test(joined2) && /VA gross 1\.95/.test(joined2), `Vs ${vsCalc.toFixed(1)}`);
+  const all2 = all.slice(nM1).join(" ");
+  check("module 2's degraded cases say why (no result; limit withheld above 4,000 lb)", /no sizing result/.test(all2) && /4,000 lb/.test(all2));
+  check("module 2's sources view lists its own new units (PHAK 8-9, PHAK 10-2, PHAK 11-8, AFH 5-13)",
+    ["PHAK-8-04", "PHAK-10-01", "PHAK-11-03", "AFH-5-05"].every((id) => all2.includes(id)) && /module 2 uses/.test(all2));
   check("the V-n diagram uses the sizer's 3.8 g and VA = 1.95 Vs", /limit load 3\.8 g/.test(joined) && /VA = 1\.95 Vs/.test(joined));
-  check("no rendered text claims FAA approval or certification", !CLAIM.test(text(joined)) && !CLAIM.test(M.DISCLAIMER));
+  check("no rendered text claims FAA approval or certification", !CLAIM.test(text(all.join(" "))) && !CLAIM.test(COURSE.DISCLAIMER));
   check("the disclaimer names the POH/AFM, operating limitations and current FAA guidance",
-    /POH\/AFM/.test(M.DISCLAIMER) && /operating limitations/.test(M.DISCLAIMER) && /current FAA guidance/.test(M.DISCLAIMER) && /not FAA-approved/.test(M.DISCLAIMER));
-  check("the sources view lists the sizer's values and the deliberate exclusions", /Deliberately not used/.test(joined) && /F-121/.test(joined) && /lb\/ft²/.test(joined));
+    /POH\/AFM/.test(COURSE.DISCLAIMER) && /operating limitations/.test(COURSE.DISCLAIMER) && /current FAA guidance/.test(COURSE.DISCLAIMER) && /not FAA-approved/.test(COURSE.DISCLAIMER));
+  check("the module list holds both modules in order, each with six sections, a lab and a check",
+    R.MODULES.map((m) => m.id).join() === "aoa-stall,weight-stall" && R.MODULES.every((m) => m.sections.length === 6 && m.questions.length >= 7 && m.passFraction === 0.75 && typeof m.Lesson === "function"));
+  const sv = all.slice(nM1 - 2, nM1).join(" ");
+  check("the sources view lists the sizer's values and the deliberate exclusions", /Deliberately not used/.test(sv) && /F-121/.test(sv) && /lb\/ft²/.test(sv));
   check("numeric answers: text and blanks are 'not a number', within tolerance is right",
     R.markAnswer(M.QUESTIONS[2], "abc").invalid && R.markAnswer(M.QUESTIONS[2], "").invalid && R.markAnswer(M.QUESTIONS[2], "1.41").ok
     && R.markAnswer(M.QUESTIONS[2], "1,41").ok && !R.markAnswer(M.QUESTIONS[2], "1.5").ok && !R.markAnswer(M.QUESTIONS[2], "Infinity").ok);
@@ -316,13 +384,14 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
   const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
   const code = files.map((f) => [f.slice(PT.length + 1).replace(/\\/g, "/"), strip(readFileSync(f, "utf8"))]);
   const imports = code.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => [f, m[1]]));
-  const allowed = /^(react|\.\/.*|\.\.\/.*(lib\/theme\.js|lib\/unit-system\.jsx|lib\/units\.js|ui\/tokens\.js|ui-kit\.jsx|physics\.js|SourcesPanel\.jsx|sources\.js|errata\.js)|\.\.\/\.\.\/physics\.js)$/;
+  const allowed = /^(react|\.\/.*|\.\.\/.*(lib\/theme\.js|lib\/unit-system\.jsx|lib\/units\.js|ui\/tokens\.js|ui-kit\.jsx|physics\.js|SourcesPanel\.jsx|sources\.js|errata\.js|lesson-kit\.jsx|svg-kit\.jsx)|\.\.\/\.\.\/physics\.js)$/;
   const off = imports.filter(([, m]) => !allowed.test(m));
   check("the module imports only React, the theme, tokens, the unit toggle, the UI kit and its own files (no engine, no network client)", off.length === 0, off.map(([f, m]) => `${f}: ${m}`).join(", "));
   const net = code.filter(([, s]) => /\bfetch\(|supabase|XMLHttpRequest|WebSocket|sendBeacon/i.test(s));
   check("no network call or Supabase reference anywhere in the module", net.length === 0, net.map(([f]) => f).join(", "));
   const keys = code.flatMap(([, s]) => [...s.matchAll(/localStorage|sessionStorage|indexedDB/g)]).length;
   check("browser storage is touched in progress.js only", code.filter(([, s]) => /localStorage|sessionStorage|indexedDB/.test(s)).every(([f]) => f === "progress.js") && keys > 0);
+  check("module 2 takes no fuel figure from the sizer (the fuel burned is the student's)", code.filter(([f, s]) => f.startsWith("modules/weight-stall/") && /fuelLb|usableFuel/.test(s)).length === 0);
   check("the lessons never read the raw sizing result (only training-context.js does)",
     code.filter(([f, s]) => f !== "training-context.js" && /\.raw\b|result\.raw|designAircraft|sizeTrainer/.test(s)).length === 0);
 }

@@ -7,23 +7,9 @@
    server (the studio render gate draws them to static markup).
    ===================================================================== */
 import { SC } from "../../../../../lib/theme.js";
-import { MONO, SANS, T } from "../../../../../ui/tokens.js";
+import { MONO, T } from "../../../../../ui/tokens.js";
+import { svgStyle, rad, f, Arrow, MiniChart } from "../../svg-kit.jsx";
 import { illustrativeCl, ILLUSTRATIVE_CRITICAL_AOA_DEG, loadFactorFromBank, stallBoundaryLoadFactor } from "../../physics.js";
-
-const svgStyle = { width: "100%", height: "auto", display: "block", fontFamily: SANS };
-const rad = (d) => d * Math.PI / 180;
-const f = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "—");
-
-function Arrow({ x1, y1, x2, y2, color, width = 2, head = 8, dash }) {
-  const a = Math.atan2(y2 - y1, x2 - x1);
-  const hx = (s) => x2 - head * Math.cos(a + s * 0.45), hy = (s) => y2 - head * Math.sin(a + s * 0.45);
-  return (
-    <g>
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={width} strokeDasharray={dash} />
-      <path d={`M${x2},${y2} L${hx(1)},${hy(1)} L${hx(-1)},${hy(-1)} Z`} fill={color} />
-    </g>
-  );
-}
 
 /* A cambered section, chord along +x from (0,0) to (1,0), scaled. */
 const AIRFOIL = (() => {
@@ -74,31 +60,6 @@ export function AoaFigure({ aoaDeg }) {
   );
 }
 
-/* Generic small chart frame: x/y ranges, a curve, markers, one point. */
-function MiniChart({ title, xLabel, yLabel, xMax, yMax, curve, marks = [], point, ticksX, ticksY, color = SC.advisory, height = 190 }) {
-  const W = 400, H = height, L = 44, R = 14, Tp = 22, B = 34;
-  const X = (x) => L + (W - L - R) * x / xMax, Y = (y) => H - B - (H - Tp - B) * y / yMax;
-  const d = curve.filter(([, y]) => y !== null && y <= yMax * 1.02).map(([x, y], i) => `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} role="img" aria-label={title}>
-      <text x={L} y={14} fill={SC.muted} fontSize={T.label}>{title}</text>
-      {ticksY.map((t) => (<g key={`y${t}`}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} stroke={SC.dim} strokeWidth={0.6} />
-        <text x={L - 6} y={Y(t) + 3} textAnchor="end" fill={SC.subtle} fontSize={T.micro} fontFamily={MONO}>{t}</text></g>))}
-      {ticksX.map((t) => (<text key={`x${t}`} x={X(t)} y={H - B + 14} textAnchor="middle" fill={SC.subtle} fontSize={T.micro} fontFamily={MONO}>{t}</text>))}
-      <line x1={L} x2={W - R} y1={Y(0)} y2={Y(0)} stroke={SC.border} />
-      <line x1={L} x2={L} y1={Tp} y2={Y(0)} stroke={SC.border} />
-      <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" fill={SC.muted} fontSize={T.micro}>{xLabel}</text>
-      <text x={10} y={(Tp + H - B) / 2} fill={SC.muted} fontSize={T.micro} transform={`rotate(-90 10 ${(Tp + H - B) / 2})`} textAnchor="middle">{yLabel}</text>
-      <path d={d} fill="none" stroke={color} strokeWidth={2} />
-      {marks.map((m) => m.y !== null && (
-        <g key={m.label}><circle cx={X(m.x)} cy={Y(m.y)} r={3} fill={SC.subtle} />
-          <text x={X(m.x) + 5} y={Y(m.y) - 5} fill={SC.subtle} fontSize={T.micro} fontFamily={MONO}>{m.label}</text></g>))}
-      {point && point.y !== null && point.y <= yMax && (
-        <g><line x1={X(point.x)} x2={X(point.x)} y1={Y(0)} y2={Y(point.y)} stroke={SC.caution} strokeDasharray="3 3" />
-          <circle cx={X(point.x)} cy={Y(point.y)} r={6} fill={SC.caution} stroke={SC.bg} strokeWidth={2} /></g>)}
-    </svg>
-  );
-}
 
 export function ClCurve({ aoaDeg }) {
   const curve = []; for (let a = -4; a <= 24; a += 0.5) curve.push([a + 4, illustrativeCl(a)]);

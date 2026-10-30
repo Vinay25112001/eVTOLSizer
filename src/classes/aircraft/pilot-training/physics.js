@@ -9,6 +9,8 @@
      n = L / W = 1 / cos φ            PHAK 5-33 to 5-34, AFH 10-2
      Vs(n) = Vs(1 g) √n               PHAK 5-35, AFH 5-9
      n_max(V) = (V / Vs)²             PHAK 5-35, 5-37 (the Vg diagram)
+     Vs = √(2W / (ρ S CLmax))         PHAK 5-4 (L = W at the critical AOA)
+     Vs2 = Vs1 √(W2 / W1)             the same relation at two weights
 
    EVERY FUNCTION REFUSES RATHER THAN GUESSES. An input that is not a
    finite number inside the stated domain returns null, and the interface
@@ -109,4 +111,23 @@ export function illustrativeCl(aoaDeg) {
   const a0 = -2, slope = 1.5 / (ILLUSTRATIVE_CRITICAL_AOA_DEG - a0);   // CL 1.5 at the critical angle
   if (aoaDeg <= ILLUSTRATIVE_CRITICAL_AOA_DEG) return slope * (aoaDeg - a0);
   return Math.max(0.9, 1.5 - 0.09 * (aoaDeg - ILLUSTRATIVE_CRITICAL_AOA_DEG));
+}
+
+/* Avgas weighs 6 lb per US gallon (PHAK 10-2). */
+export const AVGAS_LB_PER_GAL = 6;
+
+/* The 1-g stall speed from the lift equation with L = W at CLmax:
+   Vs = √(2W / (ρ S CLmax)). Imperial in, knots out. */
+export function stallSpeedFromWing({ weightLb, rhoSlug, areaFt2, clMax }) {
+  if (![weightLb, rhoSlug, areaFt2, clMax].every(num) || weightLb <= 0 || rhoSlug <= 0 || areaFt2 <= 0 || clMax <= 0) return null;
+  return Math.sqrt(2 * weightLb / (rhoSlug * areaFt2 * clMax)) / KT_TO_FPS;
+}
+
+/* The same wing, flaps and CG at another weight: Vs2 = Vs1 √(W2 / W1).
+   A weight ratio outside (0, 4] is not a trainer loading and is refused. */
+export const MAX_WEIGHT_RATIO = 4;
+export function stallSpeedAtWeight(vsRefKt, weightRefLb, weightLb) {
+  if (![vsRefKt, weightRefLb, weightLb].every(num) || vsRefKt <= 0 || vsRefKt > MAX_SPEED_KT || weightRefLb <= 0 || weightLb <= 0) return null;
+  const k = weightLb / weightRefLb;
+  return k > MAX_WEIGHT_RATIO ? null : vsRefKt * Math.sqrt(k);
 }

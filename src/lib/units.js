@@ -129,6 +129,7 @@ export const NO_CONVERT = Object.freeze({
   "KCAS": "calibrated airspeed in knots; airspeeds are published and flown in knots in both systems (pilot training)",
   "× W": "a multiple of the aircraft weight, dimensionless (pilot training)",
   "× Vs1": "a multiple of the 1-g stall speed, dimensionless (pilot training)",
+  "gal": "US gallons of avgas, the unit fuel is uplifted in and the unit of the handbook's 6 lb/gal density (pilot training)",
 });
 
 export const SYSTEMS = Object.freeze(["SI", "IMP"]);

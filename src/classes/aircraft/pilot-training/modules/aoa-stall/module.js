@@ -107,5 +107,3 @@ export const SCENARIO = Object.freeze({
     { id: "risk", prompt: "Main risk if you keep pulling to hold altitude?", options: ["Exceeding the limit load factor", "An accelerated stall at a speed well above the 1-g stall speed", "None while above the published stall speed"], answer: 1 },
   ],
 });
-
-export const DISCLAIMER = "Educational content: our own interactive interpretation of FAA handbook material (FAA-H-8083-3C and FAA-H-8083-25C). It is not FAA-approved, certified or official training. Aircraft Sizer values are engineering estimates. For real flight planning and operation, use the approved POH/AFM, the operating limitations and current FAA guidance.";

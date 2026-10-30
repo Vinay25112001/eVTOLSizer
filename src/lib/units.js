@@ -126,6 +126,9 @@ export const NO_CONVERT = Object.freeze({
   "dBi": "antenna gain, a ratio",
   "MHz": "frequency",
   "mW": "electrical",
+  "KCAS": "calibrated airspeed in knots; airspeeds are published and flown in knots in both systems (pilot training)",
+  "× W": "a multiple of the aircraft weight, dimensionless (pilot training)",
+  "× Vs1": "a multiple of the 1-g stall speed, dimensionless (pilot training)",
 });
 
 export const SYSTEMS = Object.freeze(["SI", "IMP"]);

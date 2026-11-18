@@ -316,6 +316,7 @@ writeFileSync(join(dir, "entry.jsx"), [
   `export { STUDIO_GROUPS } from ${src("src/classes/aircraft/AircraftStudio.jsx")};`,
   `export { applyTheme } from ${src("src/lib/theme.js")};`,
   `export { default as FlightSheet } from ${src("src/classes/aircraft/pilot-training/flight-sheet/FlightSheet.jsx")};`,
+  `export { default as FlightSheetTab } from ${src("src/classes/aircraft/pilot-training/FlightSheetTab.jsx")};`,
 ].join("\n"));
 let R;
 try {
@@ -411,8 +412,9 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
     geo.every((x) => x.ok), geo.map((x) => `${x.b}°: cos ${x.cos.toExponential(1)}`).join(", "));
 
   const learn = R.STUDIO_GROUPS.find((g) => g.name === "Learn");
-  check("the studio shows the Learn group for the trainer only, with the pilot-training tab",
-    learn && learn.only.length === 1 && learn.only[0] === "trainer" && learn.tabs.length === 1 && learn.tabs[0][0] === "pilot-training"
+  check("the studio shows the Learn group for the trainer only, with the pilot-training and flight-sheet tabs",
+    learn && learn.only.length === 1 && learn.only[0] === "trainer" && learn.tabs.length === 2
+    && learn.tabs[0][0] === "pilot-training" && learn.tabs[1][0] === "flight-sheet" && learn.tabs[1][2] === R.FlightSheetTab
     && R.STUDIO_GROUPS.filter((g) => g.only).length === 1);
 }
 {
@@ -535,7 +537,13 @@ const R0 = R;   /* the server bundle; R is the turn radius inside the block belo
     && h.includes(ER.erratumById("PHAK-5-39-a").sourceNote) && /5-39/.test(h) && /Loading the 3D view/.test(h) && !CLAIM.test(text(h)));
   check("the sheet's telemetry shows the turn radius, rate and the stall margin for the starting state",
     /Turn radius/.test(h) && /Rate of turn/.test(h) && /Margin V − Vs √n/.test(h) && /CL needed \/ CLmax/.test(h));
-  check("the tab offers the flight sheet beside the modules, keeping the disclaimer", /Flight sheet: turns, load factor and the stall/.test(tabSheet) && /not FAA-approved/.test(tabSheet));
+  check("the pilot-training tab points to the flight sheet tab, keeping the disclaimer", /Flight sheet · 3D/.test(tabSheet) && /not FAA-approved/.test(tabSheet));
+  const sheetTab = renderToStaticMarkup(React.createElement(R0.FlightSheetTab, { type: "trainer", mode: "size", result: r, setType() {} }));
+  const sheetTabOther = renderToStaticMarkup(React.createElement(R0.FlightSheetTab, { type: "transport", mode: "size", result: null, setType() {} }));
+  check("the flight sheet tab shows the disclaimer and the sheet for the trainer, and offers to switch for any other type",
+    /not FAA-approved/.test(sheetTab) && /Sizer estimate — not POH data/.test(sheetTab) && /Loading the 3D view/.test(sheetTab)
+    && /trainer only/.test(sheetTabOther) && /Switch to the trainer/.test(sheetTabOther) && !/Loading the 3D view/.test(sheetTabOther)
+    && !new RegExp(BAD.source).test(text(sheetTab.replace(/<style[\s\S]*?<\/style>/g, ""))), `${sheetTab.length} chars`);
 }
 
 console.log("");

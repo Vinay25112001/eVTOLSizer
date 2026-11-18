@@ -6,8 +6,7 @@
    (training-context.js decides what a lesson may read). Shown in the tab
    bar only for the light trainer; for any other type it explains why and
    offers to switch, so a deep link or the render gate never meets a blank.
-   The flight sheet (flight-sheet/) is a practice view beside the modules:
-   it keeps no progress, and its 3D scene loads only when it is opened.
+   The flight sheet is its own tab (FlightSheetTab.jsx), next to this one.
    ===================================================================== */
 import { useEffect, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -20,7 +19,6 @@ import { DISCLAIMER } from "./course.js";
 import { btn } from "./lesson-kit.jsx";
 import Assessment from "./Assessment.jsx";
 import { CitationList, Disclaimer } from "./SourcesPanel.jsx";
-import FlightSheet from "./flight-sheet/FlightSheet.jsx";
 
 export const PILOT_TRAINING_TYPES = Object.freeze(["trainer"]);
 
@@ -82,14 +80,13 @@ export default function PilotTrainingTab({ type, mode, result, setType }) {
   const sectionsDone = sectionIds.filter((s) => mp.sections[s]).length;
   const goSection = (i) => { setView("lesson"); setIndex(i); };
   const goModule = (i) => { setModuleIdx(i); setView("lesson"); setIndex(0); };
-  const sheet = view === "sheet";
   const tabBtn = (on) => ({ ...btn(false), border: `1px solid ${on ? SC.caution : SC.border}`, background: on ? SC.inset : "transparent", fontWeight: on ? 600 : 400 });
   return (
     <div style={{ maxWidth: 1180 }}>
       <Disclaimer text={DISCLAIMER} />
       <nav aria-label="Modules" style={{ display: "flex", gap: S.sm, flexWrap: "wrap", marginBottom: S.md }}>
         {MODULES.map((m, i) => {
-          const p = moduleProgress(progress, m.id), on = !sheet && i === moduleIdx;
+          const p = moduleProgress(progress, m.id), on = i === moduleIdx;
           return (
             <button key={m.id} type="button" aria-current={on ? "page" : undefined} onClick={() => goModule(i)}
               style={{ ...btn(false), textAlign: "left", fontWeight: on ? 600 : 400, border: `1px solid ${on ? SC.caution : SC.border}`, background: on ? SC.inset : "transparent", maxWidth: 360 }}>
@@ -98,14 +95,10 @@ export default function PilotTrainingTab({ type, mode, result, setType }) {
             </button>
           );
         })}
-        <button type="button" aria-current={sheet ? "page" : undefined} onClick={() => setView("sheet")}
-          style={{ ...btn(false), textAlign: "left", fontWeight: sheet ? 600 : 400, border: `1px solid ${sheet ? SC.caution : SC.border}`, background: sheet ? SC.inset : "transparent", maxWidth: 360 }}>
-          <span style={{ display: "block", fontSize: T.micro, color: SC.subtle }}>Practice · 3D</span>
-          Flight sheet: turns, load factor and the stall
-        </button>
       </nav>
-      {sheet && <FlightSheet tc={tc} />}
-      {!sheet && <>
+      <p style={{ fontSize: T.label, color: SC.muted, margin: `0 0 ${S.sm}px` }}>
+        Practice in 3D: the <b style={{ color: SC.text }}>Flight sheet · 3D</b> tab, next to this one, flies this trainer in turns and the stall.
+      </p>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: S.md, flexWrap: "wrap", marginBottom: S.sm }}>
         <div>
           <div style={{ fontSize: T.micro, color: SC.subtle, textTransform: "uppercase", letterSpacing: "0.06em" }}>Pilot training · Module {moduleIdx + 1} · light trainer</div>
@@ -136,7 +129,6 @@ export default function PilotTrainingTab({ type, mode, result, setType }) {
       {view === "check" && <Assessment key={moduleId} questions={mod.questions} passFraction={passFraction} mp={mp}
         onSubmit={(score, total) => update((p) => recordAttempt(p, moduleId, score, total, passFraction))} />}
       {view === "sources" && <SourcesView tc={tc} module={mod} />}
-      </>}
     </div>
   );
 }

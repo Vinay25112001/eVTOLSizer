@@ -24,6 +24,7 @@ import { uncertaintyOf } from "./uncertainty.js";
 import { REFERENCE_AIRCRAFT } from "./reference-aircraft.js";
 import * as Tabs from "./tabs.jsx";
 import PilotTrainingTab, { PILOT_TRAINING_TYPES } from "./pilot-training/PilotTrainingTab.jsx";
+import FlightSheetTab from "./pilot-training/FlightSheetTab.jsx";
 
 export const STUDIO_GROUPS = Object.freeze([
   { name: "Design", tabs: [["overview", "Overview", Tabs.OverviewTab], ["compare", "Compare types", Tabs.CompareTypesTab]] },
@@ -36,8 +37,9 @@ export const STUDIO_GROUPS = Object.freeze([
   { name: "Compliance", tabs: [["regs", "Regulations", Tabs.ComplianceTab], ["risk", "Risk", Tabs.RiskTab], ["warnings", "Warnings", Tabs.WarningsTab], ["validation", "Validation", Tabs.ValidationTab],
                                ["reality", "Reality check", Tabs.RealityTab]] },
   { name: "Tools", tabs: [["export", "Export", Tabs.ExportTab], ["methods", "Methods & sources", Tabs.MethodsTab]] },
-  /* Pilot training reads the trainer only, so the bar shows it only there. */
-  { name: "Learn", only: PILOT_TRAINING_TYPES, tabs: [["pilot-training", "Pilot training", PilotTrainingTab]] },
+  /* Pilot training and the flight sheet read the trainer only, so the bar shows them only there. */
+  { name: "Learn", only: PILOT_TRAINING_TYPES, tabs: [["pilot-training", "Pilot training", PilotTrainingTab],
+                                                      ["flight-sheet", "Flight sheet · 3D", FlightSheetTab]] },
 ]);
 const ALL_TABS = STUDIO_GROUPS.flatMap((g) => g.tabs.map((t) => [...t, g.name]));
 
@@ -91,7 +93,7 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
                 setType, setParamsFor,
                 onOpen: (d) => { setType(d.type); setJob(d.mode === "analyse" ? "analyse" : "size");
                                  setParamsFor(d.type, d.params ?? {}); if (d.analysis) setAnalysisBy((m) => ({ ...m, [d.type]: { ...m[d.type], ...d.analysis } })); } };
-  const needsResult = !["compare", "validation", "methods", "pilot-training"].includes(tab);
+  const needsResult = !["compare", "validation", "methods", "pilot-training", "flight-sheet"].includes(tab);
 
   const chip = (on) => ({ padding: "5px 11px", fontSize: T.label, borderRadius: 3, cursor: "pointer", fontFamily: SANS,
     background: on ? SC.inset : "transparent", color: on ? SC.text : SC.muted, border: `1px solid ${on ? SC.caution : SC.border}` });
@@ -172,7 +174,8 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
       {/* TAB BAR. It WRAPS: with ~29 tabs it is wider than a 1920 px screen,
           and as a sideways-scrolling strip (no visible scrollbar) the
           Compliance, Tools and Learn groups sat past the right edge where
-          nobody found them. A group never splits across rows. */}
+          nobody found them. Groups wrap as units where they fit; on a
+          narrow screen a group's own tabs wrap too. */}
       <nav aria-label="Sections" className="ads-tabs"
         style={{ display: "flex", gap: 0, padding: "0 18px", borderBottom: `1px solid ${SC.border}`,
                  background: SC.panel, flexWrap: "wrap" }}>

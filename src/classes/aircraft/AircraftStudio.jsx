@@ -169,13 +169,16 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
         )}
       </header>
 
-      {/* TAB BAR */}
+      {/* TAB BAR. It WRAPS: with ~29 tabs it is wider than a 1920 px screen,
+          and as a sideways-scrolling strip (no visible scrollbar) the
+          Compliance, Tools and Learn groups sat past the right edge where
+          nobody found them. A group never splits across rows. */}
       <nav aria-label="Sections" className="ads-tabs"
         style={{ display: "flex", gap: 0, padding: "0 18px", borderBottom: `1px solid ${SC.border}`,
-                 background: SC.panel, overflowX: "auto", flexWrap: "nowrap" }}>
+                 background: SC.panel, flexWrap: "wrap" }}>
         {STUDIO_GROUPS.filter(shown).map((g, gi) => (
           <div key={g.name} role="group" aria-label={g.name}
-               style={{ display: "flex", alignItems: "stretch", flex: "0 0 auto",
+               style={{ display: "flex", alignItems: "stretch", flex: "0 1 auto", flexWrap: "wrap", minWidth: 0,
                         borderLeft: gi === 0 ? "none" : `1px solid ${SC.border}`,
                         paddingLeft: gi === 0 ? 0 : 14, marginLeft: gi === 0 ? 0 : 14 }}>
             {g.tabs.map(([k, label]) => {

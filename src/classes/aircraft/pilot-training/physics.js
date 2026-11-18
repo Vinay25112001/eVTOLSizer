@@ -11,6 +11,7 @@
      n_max(V) = (V / Vs)²             PHAK 5-35, 5-37 (the Vg diagram)
      Vs = √(2W / (ρ S CLmax))         PHAK 5-4 (L = W at the critical AOA)
      Vs2 = Vs1 √(W2 / W1)             the same relation at two weights
+     R = V² / (g tan φ), ω = g tan φ / V   PHAK 5-38 to 5-39 (turns)
 
    EVERY FUNCTION REFUSES RATHER THAN GUESSES. An input that is not a
    finite number inside the stated domain returns null, and the interface
@@ -18,6 +19,8 @@
    (5,730 g) but it is not a number a trainer lesson can show, so the bank
    domain stops at MAX_BANK_DEG, the steepest bank the PHAK tabulates.
    ===================================================================== */
+
+import { G0 } from "../../../engine/constants.js";
 
 export const KT_TO_FPS = 1852 / 0.3048 / 3600;   // 1.6878099 ft/s per knot (exact definitions)
 export const KT_TO_MS = 1852 / 3600;
@@ -130,4 +133,30 @@ export function stallSpeedAtWeight(vsRefKt, weightRefLb, weightLb) {
   if (![vsRefKt, weightRefLb, weightLb].every(num) || vsRefKt <= 0 || vsRefKt > MAX_SPEED_KT || weightRefLb <= 0 || weightLb <= 0) return null;
   const k = weightLb / weightRefLb;
   return k > MAX_WEIGHT_RATIO ? null : vsRefKt * Math.sqrt(k);
+}
+
+/* ── RATE AND RADIUS OF A LEVEL, COORDINATED TURN ────────────────────
+   PHAK 5-38 to 5-39 (FAA-H-8083-25C, PDF pp. 135-136), all speeds TRUE:
+       ROT = 1,091 × tan φ / V(kt)    [°/s]
+       R   = V(kt)² / (11.26 × tan φ) [ft]
+   Both come from the horizontal lift component, L sin φ = W tan φ,
+   supplying the centripetal force: R = V² / (g tan φ), ω = g tan φ / V.
+   They are computed here from standard gravity and the knot definition,
+   which gives 1,092.2 and 11.294; the handbook's two constants are
+   rounded (its 120 kt, 30° example prints 2,215 ft against 2,208 ft
+   exact) — see errata PHAK-5-39-a.
+   G0 is the SI DEFINITION of standard gravity, imported rather than
+   written out because validation/constants.mjs allows one copy of it in
+   the tree; it is a defined constant, not an engineering model.
+   At sea level on a standard day TAS equals CAS, the only condition the
+   flight sheet flies. Wings level (φ = 0) is not a turn: radius null,
+   rate 0. */
+export const G_FPS2 = G0 / 0.3048;
+export function turnRadiusFt(speedKtTas, bankDeg) {
+  if (!num(speedKtTas) || speedKtTas <= 0 || speedKtTas > MAX_SPEED_KT || loadFactorFromBank(bankDeg) === null || bankDeg <= 0) return null;
+  return (speedKtTas * KT_TO_FPS) ** 2 / (G_FPS2 * Math.tan(rad(bankDeg)));
+}
+export function turnRateDegPerSec(speedKtTas, bankDeg) {
+  if (!num(speedKtTas) || speedKtTas <= 0 || speedKtTas > MAX_SPEED_KT || loadFactorFromBank(bankDeg) === null) return null;
+  return deg(G_FPS2 * Math.tan(rad(bankDeg)) / (speedKtTas * KT_TO_FPS));
 }

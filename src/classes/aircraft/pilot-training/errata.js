@@ -41,6 +41,12 @@ export const ERRATA = Object.freeze([
     reason: "ISA: σ(18,000 ft) = 0.563.",
     impact: "The lift lesson uses sea-level density only and does not repeat the statement.",
     sourceNote: "At 18,000 ft it is pressure that is about half of sea level; density is about 56 %." },
+  { id: "PHAK-5-39-a", document: "PHAK", printed: "5-39", pdf: 136, unit: "PHAK-5-16",
+    printedStatement: "ROT = 1,091 × tan φ / V and R = V² / (11.26 × tan φ), V in knots TAS; at 120 kt and 30° of bank the radius is 2,215 ft and the rate 5.25 °/s; at 240 kt the radius is 8,861 ft and the rate 2.62 °/s (2.63 in the running text).",
+    independent: "From R = V²/(g tan φ) and ω = g tan φ / V with standard gravity and 1 kt = 1.68781 ft/s the constants are 1,092.2 and 11.294: 2,208 ft and 5.25 °/s at 120 kt; 8,833 ft and 2.63 °/s at 240 kt.",
+    reason: "The two printed constants are rounded; 11.26 is 0.3 % low, which puts every printed radius 0.3 % high. The conclusions (doubling speed quadruples the radius; the canyon example) are unchanged.",
+    impact: "The flight sheet computes the radius and rate from g and the knot definition and does not reuse the printed constants or radii.",
+    sourceNote: "PHAK p. 5-39 rounds its constants (1,091 and 11.26). Worked from g they are 1,092 and 11.29, so 120 kt at 30° gives 2,208 ft rather than the printed 2,215 ft." },
 ]);
 
 export const erratumById = (id) => ERRATA.find((e) => e.id === id) ?? null;

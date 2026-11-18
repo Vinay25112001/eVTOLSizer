@@ -25,6 +25,7 @@ export const SOURCE_UNITS = Object.freeze({
   "PHAK-5-13": { document: "PHAK", chapter: "5: Aerodynamics of Flight", section: "Load Factors", pdfPages: [130, 131], printedPages: "5-33 to 5-34" },
   "PHAK-5-14": { document: "PHAK", chapter: "5: Aerodynamics of Flight", section: "Load Factors", pdfPages: [132, 133], printedPages: "5-35 to 5-36" },
   "PHAK-5-15": { document: "PHAK", chapter: "5: Aerodynamics of Flight", section: "Load Factors", pdfPages: [134, 135], printedPages: "5-37 to 5-38" },
+  "PHAK-5-16": { document: "PHAK", chapter: "5: Aerodynamics of Flight", section: "Rate of Turn; Radius of Turn", pdfPages: [136, 138], printedPages: "5-39 to 5-41" },
   "PHAK-8-04": { document: "PHAK", chapter: "8: Flight Instruments", section: "Airspeed Indicator (cont.)", pdfPages: [211, 211], printedPages: "8-9" },
   "PHAK-10-01": { document: "PHAK", chapter: "10: Weight and Balance", section: "Introduction; Weight Control; Effects of Weight; Weight Changes", pdfPages: [245, 246], printedPages: "10-1 to 10-2" },
   "PHAK-11-03": { document: "PHAK", chapter: "11: Aircraft Performance", section: "Straight-and-Level Flight; Climb Performance", pdfPages: [262, 264], printedPages: "11-6 to 11-8" },

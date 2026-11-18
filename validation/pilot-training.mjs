@@ -24,6 +24,12 @@
                       disclaimer, and make no approval claim; the module
                       stores progress only under its versioned key and
                       reaches no network.
+     7. FLIGHT SHEET  the 3D practice view: its state equals physics.js
+                      at every point of a grid, the animated path is a
+                      circle of the computed radius flown at the computed
+                      rate (and turns the right way), the procedures stall
+                      where they predict, the scene computes nothing of
+                      its own, and the shell renders cleanly server-side.
    Kept OUT of `npm test` so that suite's PASS count stays the audit
    baseline (2,963); run it alongside.
    ===================================================================== */
@@ -55,6 +61,7 @@ const M = await import(pathToFileURL(join(PT, "modules/aoa-stall/module.js")).hr
 const M2 = await import(pathToFileURL(join(PT, "modules/weight-stall/module.js")).href);
 const COURSE = await import(pathToFileURL(join(PT, "course.js")).href);
 const MODS = [M, M2];
+const FS = await import(pathToFileURL(join(PT, "flight-sheet/model.js")).href);
 const E = await import(pathToFileURL(join(ROOT, "src/classes/aircraft/engine.js")).href);
 
 /* ── 1. PHYSICS ─────────────────────────────────────────────────────── */
@@ -112,6 +119,35 @@ check("V-n regions: (1.5, 1) normal, (1.0, 2) stall, (2.5, 4.5) structural at 3.
   check("avgas is 6 lb per US gallon (PHAK 10-2)", P.AVGAS_LB_PER_GAL === 6);
 }
 
+{
+  /* Turn radius and rate (PHAK 5-38 to 5-39), by hand from standard gravity
+     and the knot definition: R = V²/(g tan φ), ω = g tan φ / V. */
+  const g = 9.80665 / 0.3048, kt = 1852 / 0.3048 / 3600;
+  const R = (v, b) => (v * kt) ** 2 / (g * Math.tan(b * Math.PI / 180));
+  const w = (v, b) => g * Math.tan(b * Math.PI / 180) / (v * kt) * 180 / Math.PI;
+  const pts = [[120, 30], [240, 30], [90, 45], [60, 15], [100, 60], [48, 5]];
+  check("turn radius and rate equal the hand computation from g and the knot definition at six points",
+    pts.every(([v, b]) => near(P.turnRadiusFt(v, b), R(v, b), 1e-6 * R(v, b)) && near(P.turnRateDegPerSec(v, b), w(v, b), 1e-9)),
+    pts.map(([v, b]) => `${v} kt ${b}°: ${P.turnRadiusFt(v, b).toFixed(0)} ft`).join(", "));
+  check("PHAK 5-39 worked example: 120 kt, 30° → 2,208 ft and 5.25 °/s (printed 2,215 ft: constants rounded, erratum PHAK-5-39-a)",
+    near(P.turnRadiusFt(120, 30), 2208.3, 0.1) && near(P.turnRateDegPerSec(120, 30), 5.2549, 1e-4)
+    && Math.abs(P.turnRadiusFt(120, 30) / 2215 - 1) < 0.004, `${P.turnRadiusFt(120, 30).toFixed(1)} ft, ${P.turnRateDegPerSec(120, 30).toFixed(4)} °/s`);
+  check("PHAK 5-39: at 240 kt the radius is 4× and the rate half (8,833 ft, 2.63 °/s; printed 8,861 ft); 49.1° of bank restores 5.25 °/s",
+    near(P.turnRadiusFt(240, 30) / P.turnRadiusFt(120, 30), 4, 1e-12) && near(P.turnRateDegPerSec(240, 30) * 2, P.turnRateDegPerSec(120, 30), 1e-12)
+    && near(P.turnRateDegPerSec(240, 49.08), 5.25, 0.01));
+  check("the handbook's rounded constants are recovered: V²/R tan φ = 11.294, ROT·V / tan φ = 1,092.2 (PHAK prints 11.26 and 1,091)",
+    near(120 ** 2 / (P.turnRadiusFt(120, 30) * Math.tan(Math.PI / 6)), 11.2943, 1e-4) && near(P.turnRateDegPerSec(120, 30) * 120 / Math.tan(Math.PI / 6), 1092.207, 1e-3));
+  check("g in the turn relations is the engine's G0 (imported, not a second copy)", near(P.G_FPS2 * 0.3048, 9.80665, 1e-12));
+  check("turn functions refuse: wings level has no radius and a zero rate; zero, negative, NaN, Infinity speed and bank past 80° return null",
+    P.turnRadiusFt(100, 0) === null && P.turnRateDegPerSec(100, 0) === 0
+    && [0, -50, NaN, Infinity, 401].every((v) => P.turnRadiusFt(v, 30) === null && P.turnRateDegPerSec(v, 30) === null)
+    && [85, -5, NaN].every((b) => P.turnRadiusFt(100, b) === null && P.turnRateDegPerSec(100, b) === null));
+  const e = ER.erratumById("PHAK-5-39-a");
+  check("erratum PHAK-5-39-a states the printed and the independent values, and the latter match physics.js",
+    !!e && /2,215/.test(e.printedStatement) && /8,861/.test(e.printedStatement) && /2,208/.test(e.independent) && /8,833/.test(e.independent)
+    && Math.round(P.turnRadiusFt(120, 30)) === 2208 && Math.round(P.turnRadiusFt(240, 30)) === 8833 && e.unit === "PHAK-5-16");
+}
+
 /* ── 2. TRACEABILITY ────────────────────────────────────────────────── */
 console.log("\n2. Traceability to the durable source map");
 const MAP = JSON.parse(readFileSync(join(ROOT, "docs/pilot-training/source-map.json"), "utf8"));
@@ -125,7 +161,8 @@ const byId = new Map(MAP.units.map((u) => [u.source_id, u]));
   check(`every curated unit (${Object.keys(SRC.SOURCE_UNITS).length}) matches source-map.json field for field`, drift.length === 0, drift.map(([id]) => id).join(", "));
   check("document identities match the map's source list",
     Object.entries(SRC.DOCUMENTS).every(([k, d]) => MAP.sources[k]?.id === d.id && MAP.sources[k]?.year === d.year && MAP.sources[k]?.title === d.title));
-  const cites = MODS.flatMap((m) => [...m.SECTIONS.map((s) => [`${m.MODULE_ID}/${s.id}`, s.refs]), ...m.QUESTIONS.map((q) => [`${m.MODULE_ID}/${q.id}`, q.refs])]);
+  const cites = [...MODS.flatMap((m) => [...m.SECTIONS.map((s) => [`${m.MODULE_ID}/${s.id}`, s.refs]), ...m.QUESTIONS.map((q) => [`${m.MODULE_ID}/${q.id}`, q.refs])]),
+    ["flight-sheet", FS.SHEET_REFS]];
   const nS = MODS.reduce((a, m) => a + m.SECTIONS.length, 0), nQ = MODS.reduce((a, m) => a + m.QUESTIONS.length, 0);
   check(`every section (${nS}) and question (${nQ}) in ${MODS.length} modules cites at least one source`, cites.every(([, r]) => Array.isArray(r) && r.length > 0));
   const missing = cites.flatMap(([id, r]) => r.filter((x) => !byId.has(x.unit) || !SRC.SOURCE_UNITS[x.unit]).map((x) => `${id}:${x.unit}`));
@@ -278,6 +315,7 @@ writeFileSync(join(dir, "entry.jsx"), [
   `export { parseVs1 } from ${src("src/classes/aircraft/pilot-training/lesson-kit.jsx")};`,
   `export { STUDIO_GROUPS } from ${src("src/classes/aircraft/AircraftStudio.jsx")};`,
   `export { applyTheme } from ${src("src/lib/theme.js")};`,
+  `export { default as FlightSheet } from ${src("src/classes/aircraft/pilot-training/flight-sheet/FlightSheet.jsx")};`,
 ].join("\n"));
 let R;
 try {
@@ -385,8 +423,19 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
   const code = files.map((f) => [f.slice(PT.length + 1).replace(/\\/g, "/"), strip(readFileSync(f, "utf8"))]);
   const imports = code.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => [f, m[1]]));
   const allowed = /^(react|\.\/.*|\.\.\/.*(lib\/theme\.js|lib\/unit-system\.jsx|lib\/units\.js|ui\/tokens\.js|ui-kit\.jsx|physics\.js|SourcesPanel\.jsx|sources\.js|errata\.js|lesson-kit\.jsx|svg-kit\.jsx)|\.\.\/\.\.\/physics\.js)$/;
-  const off = imports.filter(([, m]) => !allowed.test(m));
-  check("the module imports only React, the theme, tokens, the unit toggle, the UI kit and its own files (no engine, no network client)", off.length === 0, off.map(([f, m]) => `${f}: ${m}`).join(", "));
+  /* Two named exceptions, each confined to one file: physics.js takes the
+     DEFINED constant G0 (and nothing else) from engine/constants.js, which
+     validation/constants.mjs requires; the 3D scene takes three.js. */
+  const EXCEPT = [["physics.js", "../../../engine/constants.js"], ["flight-sheet/scene.js", "three"], ["flight-sheet/scene.js", "three/addons/controls/OrbitControls.js"]];
+  const off = imports.filter(([f, m]) => !allowed.test(m) && !EXCEPT.some(([ef, em]) => ef === f && em === m));
+  check("the module imports only React, the theme, tokens, the unit toggle, the UI kit and its own files (no engine model, no network client; G0 and three.js are the named exceptions)", off.length === 0, off.map(([f, m]) => `${f}: ${m}`).join(", "));
+  const phys = code.find(([f]) => f === "physics.js")[1];
+  check("physics.js takes exactly G0 from the engine, and three.js is imported by the scene alone",
+    /import \{ G0 \} from "\.\.\/\.\.\/\.\.\/engine\/constants\.js"/.test(phys) && (phys.match(/from "/g) || []).length === 1
+    && code.filter(([, s]) => /from "three/.test(s)).every(([f]) => f === "flight-sheet/scene.js"));
+  const dyn = code.flatMap(([f, s]) => [...s.matchAll(/\bimport\(\s*([^)]*)\)/g)].map((m) => [f, m[1].trim()]));
+  check("the one dynamic import is the 3D scene, from the flight sheet (three.js is fetched only when the sheet opens)",
+    dyn.length === 1 && dyn[0][0] === "flight-sheet/FlightSheet.jsx" && dyn[0][1] === '"./scene.js"', dyn.map(([f, m]) => `${f}: ${m}`).join(", "));
   const net = code.filter(([, s]) => /\bfetch\(|supabase|XMLHttpRequest|WebSocket|sendBeacon/i.test(s));
   check("no network call or Supabase reference anywhere in the module", net.length === 0, net.map(([f]) => f).join(", "));
   const keys = code.flatMap(([, s]) => [...s.matchAll(/localStorage|sessionStorage|indexedDB/g)]).length;
@@ -394,6 +443,99 @@ const text = (html) => html.replace(/<[^>]+>/g, " ");
   check("module 2 takes no fuel figure from the sizer (the fuel burned is the student's)", code.filter(([f, s]) => f.startsWith("modules/weight-stall/") && /fuelLb|usableFuel/.test(s)).length === 0);
   check("the lessons never read the raw sizing result (only training-context.js does)",
     code.filter(([f, s]) => f !== "training-context.js" && /\.raw\b|result\.raw|designAircraft|sizeTrainer/.test(s)).length === 0);
+}
+
+/* ── 7. FLIGHT SHEET ────────────────────────────────────────────────── */
+console.log("\n7. Flight sheet (3D practice view)");
+const R0 = R;   /* the server bundle; R is the turn radius inside the block below */
+{
+  const FM = await import(pathToFileURL(join(PT, "flight-sheet/model.js")).href);
+  const r = resultFor("trainer", "size");
+  const tc = C.getTrainingAircraftContext({ type: "trainer", mode: "size", result: r });
+  const sa = FM.sheetAircraft(tc), ac = sa.ac, v = tc.values;
+  check("the sheet flies the training context's values and nothing else",
+    sa.ok && ac.weightLb === v.weightLb.value && ac.wingAreaFt2 === v.wingAreaFt2.value && ac.stallLandingKt === v.stallLandingKt.value
+    && ac.clMaxLanding === v.clMaxLanding.value && ac.rhoSlug === v.rhoSeaLevel.value && ac.limitLoadFactor === v.limitLoadFactor.value
+    && Object.keys(ac).length === 7);
+  const none = FM.sheetAircraft(C.getTrainingAircraftContext({ type: "trainer", mode: "size", result: null }));
+  check("with no sizing result the sheet refuses and says why", !none.ok && typeof none.reason === "string" && none.reason.length > 10);
+
+  const rg = FM.speedRange(ac), errs = [];
+  let stalls = 0, grid = 0;
+  for (let sp = rg.min; sp <= rg.max; sp += 3.5) for (const b of [0, 10, 25, 35, 45, 55, 62, 70]) for (const wp of [60, 75, 90, 100]) {
+    const s = FM.flightState(ac, { speedKt: sp, bankDeg: b, weightPct: wp }); grid++;
+    const W = ac.weightLb * wp / 100, n = P.loadFactorFromBank(b);
+    const cl = P.requiredCl({ weightLb: n * W, rhoSlug: ac.rhoSlug, speedKt: sp, areaFt2: ac.wingAreaFt2 });
+    const vsW = P.stallSpeedAtWeight(ac.stallLandingKt, ac.weightLb, W), vsT = P.acceleratedStallSpeed(vsW, n);
+    if (!(s.n === n && s.clReq === cl && s.vsW === vsW && s.vsTurn === vsT)) errs.push(`state ${sp}/${b}/${wp}`);
+    if (s.stalled !== (sp < vsT) || (Math.abs(cl / ac.clMaxLanding - 1) > 1e-9 && s.stalled !== cl > ac.clMaxLanding)) errs.push(`stall flag ${sp}/${b}/${wp}`);
+    if (b > 0 && !(s.radiusFt === P.turnRadiusFt(sp, b) && s.rateDegS === P.turnRateDegPerSec(sp, b))) errs.push(`turn ${sp}/${b}`);
+    if (!s.stalled && Math.abs(P.illustrativeCl(s.alphaDeg) - 1.5 * s.ratio) > 1e-9) errs.push(`alpha ${sp}/${b}/${wp}`);
+    if (s.stalled) stalls++;
+  }
+  check(`state equals physics.js on a ${grid}-point grid: n, CL needed, Vs at weight, Vs √n, radius, rate; stall exactly when V < Vs √n (= CL needed > CLmax); α on module 1's curve below the stall`,
+    errs.length === 0 && stalls > 0 && stalls < grid, errs.length ? errs.slice(0, 4).join(" | ") : `${stalls} stalled points`);
+  check("the sheet's Vs from the wing reproduces the sizer's 48 kt at design gross",
+    near(P.stallSpeedFromWing({ weightLb: ac.weightLb, rhoSlug: ac.rhoSlug, areaFt2: ac.wingAreaFt2, clMax: ac.clMaxLanding }), ac.stallLandingKt, 0.01));
+
+  /* The animated motion: settle into a 45° turn at 2 Vs, then fly 30 s at
+     100 Hz. The heading must change at the computed rate and every
+     position must sit on a circle of the computed radius about the centre
+     to the RIGHT of the airplane (a right bank turns right). */
+  const sp = Math.round(2 * ac.stallLandingKt), c = { speedKt: sp, bankDeg: 45, weightPct: 100 };
+  const m = FM.createMotion(c);
+  for (let i = 0; i < 2000; i++) FM.stepMotion(m, ac, c, 0.01);
+  const st = m.state, R = P.turnRadiusFt(sp, 45), wdeg = P.turnRateDegPerSec(sp, 45);
+  const h0 = m.headingDeg, psi = h0 * Math.PI / 180;
+  const cx = m.x + R * Math.cos(psi + Math.PI / 2), cz = m.z + R * Math.sin(psi + Math.PI / 2);
+  let worst = 0;
+  for (let i = 0; i < 3000; i++) { FM.stepMotion(m, ac, c, 0.01); worst = Math.max(worst, Math.abs(Math.hypot(m.x - cx, m.z - cz) / R - 1)); }
+  check("the animation flies the computed turn: heading changes at the PHAK rate, the path is a circle of the PHAK radius (30 s, 3,000 steps)",
+    near((m.headingDeg - h0) / 30, wdeg, 1e-6) && worst < 1e-4 && near(st.radiusFt, R, 1e-9),
+    `${((m.headingDeg - h0) / 30).toFixed(4)} °/s vs ${wdeg.toFixed(4)}; worst radius error ${(worst * 100).toFixed(3)} %`);
+  const q = FM.createMotion({ speedKt: sp, bankDeg: 0, weightPct: 100 });
+  for (let i = 0; i < 400; i++) FM.stepMotion(q, ac, { speedKt: sp, bankDeg: 0, weightPct: 100 }, 0.01);
+  check("wings level flies straight: no heading change", q.headingDeg === 0 && q.state.radiusFt === null && q.state.rateDegS === 0);
+  const rt = FM.createMotion({ speedKt: sp, bankDeg: 30, weightPct: 100 });
+  for (let i = 0; i < 200; i++) FM.stepMotion(rt, ac, { speedKt: sp, bankDeg: 30, weightPct: 100 }, 0.01);
+  check("a right bank turns right: heading increases and the path curves toward +east from north", rt.headingDeg > 0 && rt.z > 0);
+
+  const byId = Object.fromEntries(FM.PROCEDURES.map((p) => [p.id, p]));
+  const runs = (p) => { const end = p.keys[p.keys.length - 1][0], out = []; for (let t = 0; t <= end + 1e-9; t += 0.05) out.push(FM.flightState(ac, FM.procedureAt(ac, p, t))); return out; };
+  const never = ["level", "steep", "slow"].filter((id) => runs(byId[id]).some((s) => s.stalled));
+  check("level flight, the 45° steep turn and slow flight never stall", never.length === 0, never.join(", "));
+  const acc = byId.accel, pr = acc.predict(ac), accRun = runs(acc);
+  const accV = FM.procedureAt(ac, acc, 0).speedKt, edge = FM.flightState(ac, { speedKt: accV, bankDeg: pr.bankDeg, weightPct: 100 });
+  check("accelerated stall: the predicted bank is where Vs √n = V, the procedure banks past it and stalls, then recovers",
+    near(edge.marginKt, 0, 1e-9) && Math.max(...acc.keys.map((k) => k[2])) > pr.bankDeg && accRun.some((s) => s.stalled) && !accRun[accRun.length - 1].stalled,
+    pr.text);
+  const hv = byId.weight, hp = hv.predict(ac), hvRun = runs(hv), hvV = FM.procedureAt(ac, hv, 0).speedKt;
+  const hEdge = FM.flightState(ac, { speedKt: hvV, bankDeg: 35, weightPct: hp.weightPct });
+  check("heavy vs light: light does not stall, heavy does, at the predicted weight Vs √n = V, and the last key recovers",
+    near(hEdge.marginKt, 0, 1e-9) && !hvRun[0].stalled && hvRun.some((s) => s.stalled) && !hvRun[hvRun.length - 1].stalled
+    && Math.max(...hv.keys.map((k) => k[3])) <= FM.SHEET_WEIGHT_MAX_PCT, hp.text);
+  const notes = FM.PROCEDURES.map((p) => p.note(ac) + " " + (p.predict ? p.predict(ac).text : "")).join(" | ");
+  check("procedure notes and predictions are computed, finite and never above design gross", !/NaN|undefined|Infinity|null/.test(notes)
+    && FM.PROCEDURES.every((p) => p.keys.every((k) => k[3] >= FM.SHEET_WEIGHT_MIN_PCT && k[3] <= FM.SHEET_WEIGHT_MAX_PCT && k[2] <= FM.SHEET_BANK_MAX_DEG)), notes.slice(0, 140));
+
+  const scene = readFileSync(join(PT, "flight-sheet/scene.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+  check("the scene computes no flight physics: it draws the model's heading, radius and L/W and has no gravity, load factor or lift relation of its own",
+    /headingDeg/.test(scene) && /setScalar\(s\.radiusFt\)/.test(scene) && /s\.liftOverW/.test(scene)
+    && !/G0|G_FPS2|9\.8|32\.17|1 \/ Math\.cos|requiredCl|turnRadiusFt|turnRateDegPerSec/.test(scene));
+
+  const pieces = [];
+  for (const dark of [true, false]) { R0.applyTheme(dark); pieces.push([`sheet ${dark ? "dark" : "light"}`, renderToStaticMarkup(React.createElement(R0.FlightSheet, { tc }))]); }
+  pieces.push(["sheet, no result", renderToStaticMarkup(React.createElement(R0.FlightSheet, { tc: C.getTrainingAircraftContext({ type: "trainer", mode: "size", result: null }) }))]);
+  const tabSheet = renderToStaticMarkup(React.createElement(R0.Tab, { type: "trainer", mode: "size", result: r, setType() {} }));
+  const bad = pieces.map(([id, h]) => [id, text(h.replace(/<style[\s\S]*?<\/style>/g, "")).match(new RegExp(`.{0,50}(${BAD.source}).{0,30}`))]).filter(([, x]) => x);
+  check("the sheet renders server-side in both themes and degraded, with no NaN/undefined/Infinity/null", bad.length === 0, bad.map(([id, x]) => `${id}: ${x[0]}`).join(" | "));
+  const h = pieces[0][1];
+  check("the sheet carries 'Sizer estimate — not POH data', the drawn-vs-computed lists, the turn erratum note and the PHAK 5-39 citation, and shows a placeholder until three.js loads",
+    /Sizer estimate — not POH data/.test(h) && /Drawn, not computed/.test(h) && /Computed, from the handbook relations/.test(h)
+    && h.includes(ER.erratumById("PHAK-5-39-a").sourceNote) && /5-39/.test(h) && /Loading the 3D view/.test(h) && !CLAIM.test(text(h)));
+  check("the sheet's telemetry shows the turn radius, rate and the stall margin for the starting state",
+    /Turn radius/.test(h) && /Rate of turn/.test(h) && /Margin V − Vs √n/.test(h) && /CL needed \/ CLmax/.test(h));
+  check("the tab offers the flight sheet beside the modules, keeping the disclaimer", /Flight sheet: turns, load factor and the stall/.test(tabSheet) && /not FAA-approved/.test(tabSheet));
 }
 
 console.log("");

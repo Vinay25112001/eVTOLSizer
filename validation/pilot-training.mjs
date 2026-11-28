@@ -30,8 +30,8 @@
                       rate (and turns the right way), the procedures stall
                       where they predict, the scene computes nothing of
                       its own, and the shell renders cleanly server-side.
-   Kept OUT of `npm test` so that suite's PASS count stays the audit
-   baseline (2,963); run it alongside.
+   Runs in `npm test` since 2026-11-27, by the holder's choice, as the
+   aircraft gates do; `npm run test:pilot` runs it alone.
    ===================================================================== */
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";

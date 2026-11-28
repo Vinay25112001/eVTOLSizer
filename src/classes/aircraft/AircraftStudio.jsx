@@ -28,6 +28,8 @@ import * as Tabs from "./tabs.jsx";
 import { AircraftBuildTab } from "./build-fly/BuildTab.jsx";
 import { AircraftFlyTab } from "./build-fly/FlyTab.jsx";
 import { AircraftFreeFlyTab } from "./build-fly/FreeFlyTab.jsx";
+import PilotTrainingTab, { PILOT_TRAINING_TYPES } from "./pilot-training/PilotTrainingTab.jsx";
+import FlightSheetTab from "./pilot-training/FlightSheetTab.jsx";
 
 export const STUDIO_GROUPS = Object.freeze([
   { name: "Design", tabs: [["overview", "Overview", Tabs.OverviewTab], ["compare", "Compare types", Tabs.CompareTypesTab],
@@ -42,6 +44,9 @@ export const STUDIO_GROUPS = Object.freeze([
   { name: "Compliance", tabs: [["regs", "Regulations", Tabs.ComplianceTab], ["risk", "Risk", Tabs.RiskTab], ["warnings", "Warnings", Tabs.WarningsTab], ["validation", "Validation", Tabs.ValidationTab],
                                ["reality", "Reality check", Tabs.RealityTab]] },
   { name: "Tools", tabs: [["export", "Export", Tabs.ExportTab], ["methods", "Methods & sources", Tabs.MethodsTab]] },
+  /* Pilot training and the flight sheet read the trainer only, so the bar shows them only there. */
+  { name: "Learn", only: PILOT_TRAINING_TYPES, tabs: [["pilot-training", "Pilot training", PilotTrainingTab],
+                                                      ["flight-sheet", "Flight sheet · 3D", FlightSheetTab]] },
 ]);
 const ALL_TABS = STUDIO_GROUPS.flatMap((g) => g.tabs.map((t) => [...t, g.name]));
 
@@ -67,6 +72,8 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
   const [paramsBy, setParamsBy] = useState(() => Object.fromEntries(TYPE_IDS.map((id) => [id, defaultsOf(id)])));
   const [analysisBy, setAnalysisBy] = useState(() => Object.fromEntries(TYPE_IDS.map((id) => [id, analysisOf(id)])));
   useEffect(() => { if (requestedType && TYPE_IDS.includes(requestedType)) setType(requestedType); }, [requestedType]);
+  const shown = (g) => !g.only || g.only.includes(type);
+  useEffect(() => { if (!STUDIO_GROUPS.some((g) => shown(g) && g.tabs.some(([k]) => k === tab))) setTab("overview"); }, [type, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const t = typeOf(type);
   const params = paramsBy[type], analysis = analysisBy[type];
@@ -93,7 +100,7 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
                 setType, setParamsFor, setTab,
                 onOpen: (d) => { setType(d.type); setJob(d.mode === "analyse" ? "analyse" : "size");
                                  setParamsFor(d.type, d.params ?? {}); if (d.analysis) setAnalysisBy((m) => ({ ...m, [d.type]: { ...m[d.type], ...d.analysis } })); } };
-  const needsResult = !["compare", "validation", "methods"].includes(tab);
+  const needsResult = !["compare", "validation", "methods", "pilot-training", "flight-sheet"].includes(tab);
 
   const chip = (on) => ({ padding: "5px 11px", fontSize: T.label, borderRadius: 3, cursor: "pointer", fontFamily: SANS,
     background: on ? SC.inset : "transparent", color: on ? SC.text : SC.muted, border: `1px solid ${on ? SC.caution : SC.border}` });
@@ -172,13 +179,17 @@ export default function AircraftStudio({ initialType = "transport", requestedTyp
         )}
       </header>
 
-      {/* TAB BAR */}
+      {/* TAB BAR. It WRAPS: with ~29 tabs it is wider than a 1920 px screen,
+          and as a sideways-scrolling strip (no visible scrollbar) the
+          Compliance, Tools and Learn groups sat past the right edge where
+          nobody found them. Groups wrap as units where they fit; on a
+          narrow screen a group's own tabs wrap too. */}
       <nav aria-label="Sections" className="ads-tabs"
         style={{ display: "flex", gap: 0, padding: "0 18px", borderBottom: `1px solid ${SC.border}`,
-                 background: SC.panel, overflowX: "auto", flexWrap: "nowrap" }}>
-        {STUDIO_GROUPS.map((g, gi) => (
+                 background: SC.panel, flexWrap: "wrap" }}>
+        {STUDIO_GROUPS.filter(shown).map((g, gi) => (
           <div key={g.name} role="group" aria-label={g.name}
-               style={{ display: "flex", alignItems: "stretch", flex: "0 0 auto",
+               style={{ display: "flex", alignItems: "stretch", flex: "0 1 auto", flexWrap: "wrap", minWidth: 0,
                         borderLeft: gi === 0 ? "none" : `1px solid ${SC.border}`,
                         paddingLeft: gi === 0 ? 0 : 14, marginLeft: gi === 0 ? 0 : 14 }}>
             {g.tabs.map(([k, label]) => {

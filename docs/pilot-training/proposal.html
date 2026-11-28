@@ -1,0 +1,615 @@
+<title>FAA Pilot Training Proposal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column with a sticky section index; wide tables scroll in their own frames. Sectional-chart palette: chart ink, VFR magenta, airspace blue. */
+:root{
+  --bg:#f7f8f6; --panel:#ffffff; --ink:#18212b; --muted:#56616c; --rule:#d9ddd8;
+  --magenta:#9b1f68; --blue:#1f5f99; --ok:#2e7a3c; --warn:#a86400; --bad:#b3261e;
+  --chip:#eef0ec; --sel:#f3e6ee;
+  --display:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body:"Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --panel:#18202a; --ink:#e4e8ec; --muted:#9aa6b2; --rule:#2c3743;
+  --magenta:#e07ab4; --blue:#79b3ea; --ok:#7cc48a; --warn:#e3a54a; --bad:#f08a80;
+  --chip:#202a35; --sel:#33202c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --panel:#18202a; --ink:#e4e8ec; --muted:#9aa6b2; --rule:#2c3743;
+  --magenta:#e07ab4; --blue:#79b3ea; --ok:#7cc48a; --warn:#e3a54a; --bad:#f08a80;
+  --chip:#202a35; --sel:#33202c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)} nav.toc{display:none}}
+nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 20px);align-self:start;font-size:13.5px;max-height:calc(100vh - 40px);overflow:auto}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--rule)}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--magenta);border-left-color:var(--magenta);outline:none}
+nav.toc .lbl{font:600 11px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+main{min-width:0}
+header.top{border-bottom:3px solid var(--magenta);padding-bottom:18px;margin-bottom:8px}
+.eyebrow{font:700 12px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--magenta)}
+h1{font:800 clamp(28px,4vw,40px)/1.1 var(--display);margin:6px 0 10px;text-wrap:balance}
+h2{font:800 24px/1.2 var(--display);margin:48px 0 12px;text-wrap:balance;scroll-margin-top:16px}
+h2 .n{color:var(--magenta);font-family:var(--mono);font-size:15px;font-weight:600;margin-right:8px;vertical-align:3px}
+h3{font:700 17px/1.3 var(--display);margin:26px 0 8px}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+ul,ol{padding-left:22px;margin:0 0 12px}
+li{margin:3px 0}
+.lede{font-size:18px;color:var(--muted);max-width:68ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font:13px var(--mono);color:var(--muted);margin-top:10px}
+code,.mono{font-family:var(--mono);font-size:.88em}
+.box{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:16px 18px;margin:14px 0}
+.box.stop{border-left:4px solid var(--bad)}
+.box.note{border-left:4px solid var(--blue)}
+.box.go{border-left:4px solid var(--ok)}
+.box h3{margin-top:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.grid2 .box{margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--panel);margin:12px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font:700 12px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--chip);position:sticky;top:0}
+tr:last-child td{border-bottom:none}
+td.pg{font-family:var(--mono);font-size:12.5px;white-space:nowrap;color:var(--muted)}
+.pill{display:inline-block;font:600 11.5px var(--mono);padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.p0{color:var(--magenta)} .p1{color:var(--blue)} .p2{color:var(--muted)} .na{color:var(--warn)}
+.safe{color:var(--ok)} .unsafe{color:var(--bad)} .build{color:var(--warn)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:14.5px}
+.kv dt{font-weight:600}
+.kv dd{margin:0;color:var(--muted)}
+.wire{font:12.5px/1.45 var(--mono);white-space:pre;overflow-x:auto;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:14px;margin:12px 0}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.badge{font:600 12px var(--display);letter-spacing:.04em;padding:4px 9px;border-radius:4px;border:1px solid}
+.b-faa{color:var(--blue);border-color:var(--blue)}
+.b-est{color:var(--magenta);border-color:var(--magenta)}
+.b-poh{color:var(--ok);border-color:var(--ok)}
+/* demo */
+.demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:center}
+@media (max-width:700px){.demo{grid-template-columns:minmax(0,1fr)}}
+.demo svg{width:100%;height:auto;max-width:100%}
+.ctl{display:grid;gap:12px}
+.ctl label{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+.ctl input[type=range]{width:100%;accent-color:var(--magenta)}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.read div{background:var(--chip);border-radius:4px;padding:8px}
+.read b{display:block;font:600 20px var(--mono);font-variant-numeric:tabular-nums}
+.read span{font-size:12px;color:var(--muted)}
+.read .over b{color:var(--bad)}
+.small{font-size:13px;color:var(--muted)}
+a{color:var(--blue)}
+a:focus-visible,input:focus-visible{outline:2px solid var(--magenta);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <p class="lbl">Proposal</p>
+  <a href="#status">0 · Status and server</a>
+  <a href="#inventory">1 · What each book contains</a>
+  <a href="#curriculum">2 · Curriculum</a>
+  <a href="#crosswalk">3 · Source crosswalk</a>
+  <a href="#matrix">Coverage matrix</a>
+  <a href="#integration">4 · Sizer integration</a>
+  <a href="#ui">5 · UI and navigation</a>
+  <a href="#visuals">6 · Dynamic visuals</a>
+  <a href="#labs">7 · Interactive labs</a>
+  <a href="#assess">8 · Assessment and progress</a>
+  <a href="#first">9 · First module</a>
+  <a href="#not">10 · Not to implement</a>
+  <a href="#deps">11 · Dependencies</a>
+  <a href="#risks">12 · Risks</a>
+  <a href="#decisions">13 · Holder decisions</a>
+  <a href="#phases">14 · Phases</a>
+  <a href="#files">15 · Files after approval</a>
+  <a href="#errata">Handbook errata</a>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">Aircraft Sizer · Pilot Training · Discovery pass</div>
+  <h1>FAA Pilot Training System: discovery and implementation proposal</h1>
+  <p class="lede">This proposal is based on a page-by-page read of both FAA handbooks and a read-only map of the Aircraft Sizer code. Nothing in the app has changed. The plan is not approved and nothing will be built until you decide.</p>
+  <div class="meta"><span>2026-10-27</span><span>repo C:\work\eVTOLSizer @ 208a574 (clean)</span><span>928 PDF pages · 343 source units</span></div>
+</header>
+
+<section id="status">
+<h2><span class="n">0</span>Status, safety and the server link</h2>
+<div class="grid2">
+  <div class="box stop">
+    <h3>The audit is not closed: GEOM is still open</h3>
+    <p>Your brief says GEOM should be closed before feature work starts. The Phase-2 audit has every domain closed except GEOM: 24 relations, 43 of 480 determinations. Its last commit is <code>208a574</code> on <code>shared-auth</code>, the tree is clean, and 158 commits are local-only and not pushed.</p>
+    <p>This pass only read, mapped and proposed. It made no branch, worktree, commit or change in <code>src/</code>. A feature worktree waits on decision D1.</p>
+  </div>
+  <div class="box note">
+    <h3>Server link</h3>
+    <p>The eVTOL Sizer dev server is running on this machine (it only works on this computer):</p>
+    <p><a href="http://127.0.0.1:5174/">http://127.0.0.1:5174/</a><br>
+    <span class="small">This link opens the Aircraft Sizer trainer directly:</span><br>
+    <a href="http://127.0.0.1:5174/?mode=aircraft&amp;type=trainer">127.0.0.1:5174/?mode=aircraft&amp;type=trainer</a></p>
+    <p class="small">It serves the audit baseline, so it has no Pilot Training changes yet. Once building is approved, the same server will show the feature worktree on its own port.</p>
+  </div>
+</div>
+<div class="box">
+  <h3>What was done and how it was checked</h3>
+  <ul>
+    <li>Every page of both PDFs was extracted and read in order, split across ten readers. Each PDF page belongs to exactly one source unit, and a script check confirmed this for all 406 AFH and 522 PHAK pages. Scanned and key figures were rendered and inspected; the PHAK Appendix A tables, for example, exist only as images.</li>
+    <li>I recomputed the handbook numbers the first modules depend on. The PHAK 8-7 density-altitude example is exact: I get 7,859 ft against the book's 7,855 and 1,232 ft against its 1,232. The turn formulas on PHAK 5-39 are exact. Several worked load-factor numbers are wrong; see the <a href="#errata">errata</a>.</li>
+    <li>The register is in the scratchpad, outside the repo: <code>PILOT_TRAINING\source-map.json</code> (343 units, with every field your brief asked for) and <code>PILOT_TRAINING\SOURCE_REGISTER.md</code>.</li>
+  </ul>
+</div>
+</section>
+
+<section id="inventory">
+<h2><span class="n">1</span>What each FAA document contains</h2>
+<div class="grid2">
+<div class="box">
+<h3>AFH: Airplane Flying Handbook, FAA-H-8083-3C (2021)</h3>
+<p class="small">406 PDF pages · 152 units · 18 chapters, glossary, index</p>
+<p><b>Character:</b> practical flying technique, organised by maneuver and phase of flight.</p>
+<ul>
+<li>Ch 1–2 (PDF 22–61): training system, safety, ground operations</li>
+<li>Ch 3 (62–86): basic maneuvers, turns, climbs, glides</li>
+<li><b>Ch 4 (87–105): energy management.</b> New in 3C; the closest match to sizing in either book (power curves, Ps, energy map)</li>
+<li><b>Ch 5 (106–132): upset prevention, AOA, slow flight, stalls, spins</b></li>
+<li>Ch 6 (133–146) takeoffs, Ch 7 (147–164) ground reference, Ch 8 (165–171) traffic patterns, Ch 9 (172–209) approaches and landings</li>
+<li>Ch 10 (210–217) performance maneuvers, Ch 11 (218–231) night operations</li>
+<li>Ch 12–17 (232–349): transition to complex, multiengine, tailwheel, turboprop, jet and LSA airplanes</li>
+<li>Ch 18 (350–372): emergency procedures. Glossary (373–391), Index (392–406)</li>
+</ul>
+</div>
+<div class="box">
+<h3>PHAK: Pilot's Handbook of Aeronautical Knowledge, FAA-H-8083-25C (2023)</h3>
+<p class="small">522 PDF pages · 191 units · 17 chapters, appendices A–C, glossary, index</p>
+<p><b>Character:</b> theory and knowledge, with the equations, charts and worked sample problems.</p>
+<ul>
+<li>Ch 1–3 (PDF 16–87): history and FAA, decision-making, aircraft construction</li>
+<li>Ch 4 (88–97): atmosphere, density altitude, lift</li>
+<li><b>Ch 5 (98–148): aerodynamics of flight.</b> Lift and drag equations, stability, load factor, V-g diagram, turn formulas, high-speed flight</li>
+<li>Ch 6 (149–160) flight controls, Ch 7 (161–202) systems, Ch 8 (203–230) instruments, Ch 9 (231–244) flight manuals</li>
+<li><b>Ch 10 (245–256): weight and balance. Ch 11 (257–284): aircraft performance</b>, with 13 sample problems</li>
+<li>Ch 12–15 (285–387): weather theory, weather services, airport operations, airspace</li>
+<li>Ch 16 (388–422) navigation, Ch 17 (423–452) aeromedical factors</li>
+<li><b>App A (453–460): C172R and Challenger 605 performance tables</b> (scanned). Glossary (477–512), Index (513–522)</li>
+</ul>
+</div>
+</div>
+<p class="small">Relevance to the Sizer across all 343 units: 104 high, 65 medium, 87 low, 87 none. The most common domains are performance (100 units), aerodynamics (81), regulations (71) and takeoff/landing (71).</p>
+</section>
+
+<section id="curriculum">
+<h2><span class="n">2</span>Proposed Pilot Training curriculum</h2>
+<p>The modules follow the books' own structure, but are organised by concept, so each lesson covers one idea and cites both books where both teach it. There are twelve Sizer-connected modules, ordered by dependency and value. The material that has no aircraft-design connection is kept out of the Sizer; see the bottom row and <a href="#not">section 10</a>.</p>
+<div class="tbl"><table>
+<thead><tr><th>#</th><th>Module</th><th>Priority</th><th>Built on</th><th>Sizer connection</th></tr></thead>
+<tbody>
+<tr><td>M1</td><td><b>Angle of attack, load factor and the stall</b></td><td><span class="pill p0">P0 · first</span></td><td>PHAK 4, 5, 6, 8-22, 9-5, 11-28 · AFH 1-13, 3, 5, 10, 12</td><td><span class="safe">W, S, W/S, landing CLmax, VSO, n<sub>limit</sub></span></td></tr>
+<tr><td>M2</td><td>Turns and the V-n envelope</td><td><span class="pill p1">P1</span></td><td>PHAK 5-33..5-41 · AFH 3-11..3-16, 7-4, 10-1</td><td><span class="build">V-n for the trainer missing; needs clean CLmax (D4)</span></td></tr>
+<tr><td>M3</td><td>Atmosphere and density altitude</td><td><span class="pill p0">P0</span></td><td>PHAK 4-1..4-5, 8-5..8-7, 11-1..11-5, 7-12..7-14 · AFH 4-15..4-17, 6-2</td><td><span class="safe">ISA ≥ 0 ft, piston lapse, ROC</span> · <span class="build">DA function to build</span></td></tr>
+<tr><td>M4</td><td>Drag, power curves and energy</td><td><span class="pill p0">P0</span></td><td>AFH 4 (all), 5-10, 9-11, 16-6 · PHAK 5-6..5-8, 11-6..11-11</td><td><span class="safe">polar, level-flight power, L/Dmax, lapse</span></td></tr>
+<tr><td>M5</td><td>Climb, glide and ceilings</td><td><span class="pill p1">P1</span></td><td>AFH 3-17..3-23, 4-7, 13-10 · PHAK 5-24, 11-6..11-8</td><td><span class="safe">ROC</span> · <span class="build">Vx, Vy, ceilings, best glide to build</span></td></tr>
+<tr><td>M6</td><td>Range, endurance and fuel</td><td><span class="pill p1">P1</span></td><td>PHAK 11-9..11-11, 16-11, App A</td><td><span class="safe">Breguet range/fuel, mission fuel, payload-range</span></td></tr>
+<tr><td>M7</td><td>Takeoff and landing performance</td><td><span class="pill p1">P1 · gated</span></td><td>PHAK 11-12..11-28, App A · AFH 6, 9, 16-12..16-22</td><td><span class="unsafe">GA takeoff/landing model missing (D10)</span></td></tr>
+<tr><td>M8</td><td>Weight and balance</td><td><span class="pill p1">P1 · split</span></td><td>PHAK 10, 3-3, 5-40..5-44 · AFH 13-12..13-14, 5-26</td><td><span class="safe">weights</span> · <span class="unsafe">CG/static margin defect-affected (F-122, F-121)</span></td></tr>
+<tr><td>M9</td><td>Stability and flight controls</td><td><span class="pill p2">P2</span></td><td>PHAK 5-13..5-21, 6 · AFH 3-1..3-10, 12-1..12-4</td><td><span class="unsafe">qualitative only until F-122 is fixed</span></td></tr>
+<tr><td>M10</td><td>Propellers and powerplants</td><td><span class="pill p2">P2</span></td><td>PHAK 5-28..5-32, 7-1..7-24 · AFH 12-5..12-11</td><td><span class="build">prop efficiency is a constant; no thrust model</span></td></tr>
+<tr><td>M11</td><td>One engine inoperative and VMC</td><td><span class="pill p2">P2</span></td><td>AFH 13 · PHAK 2-20, 8-11</td><td><span class="unsafe">no GA twin in the Sizer</span></td></tr>
+<tr><td>M12</td><td>High-speed flight and jets</td><td><span class="pill p2">P2</span></td><td>PHAK 5-44..5-51, 7-20..7-24 · AFH 15, 16</td><td><span class="unsafe">Part 25 paths carry open findings</span></td></tr>
+<tr><td>—</td><td>Airmanship library (decision-making, weather, airspace, navigation, aeromedical, procedures)</td><td><span class="pill na">N/A in Sizer</span></td><td>PHAK 1–2, 8–9, 12–17 · AFH 1–2, 7–8, 11, 14, 17–18</td><td>No design quantity. Procedures must defer to the POH/AFM</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="crosswalk">
+<h2><span class="n">3</span>Source crosswalk</h2>
+<p>The two books split the work cleanly. <b>The PHAK supplies the theory, equations, charts and sample problems; the AFH supplies the flying application and the energy-management framing.</b> Where both cover a subject, one lesson cites both and takes its numbers from the PHAK formulas.</p>
+<div class="tbl"><table>
+<thead><tr><th>Subject</th><th>AFH (printed · PDF)</th><th>PHAK (printed · PDF)</th><th>Category</th><th>Module</th></tr></thead>
+<tbody>
+<tr><td>AOA, lift, stall</td><td class="pg">1-13–1-14 · 34–35<br>5-9–5-21 · 114–126</td><td class="pg">4-5–4-9 · 92–96<br>5-3–5-5 · 100–102<br>5-25–5-27 · 122–124<br>8-22 · 224</td><td>D: PHAK theory, AFH recognition and recovery</td><td>M1</td></tr>
+<tr><td>Load factor, turns, V-g</td><td class="pg">3-11–3-16 · 72–77<br>7-4 · 150 · 10-1–10-2 · 210–211</td><td class="pg">5-22–5-24 · 119–121<br>5-33–5-41 · 130–138</td><td>D: PHAK formulas, AFH steep turns</td><td>M1, M2</td></tr>
+<tr><td>Flaps and high lift</td><td class="pg">9-1–9-2 · 172–173<br>12-1–12-4 · 232–235</td><td class="pg">3-5–3-6 · 76–77<br>6-8–6-10 · 156–158</td><td>C: overlap</td><td>M1</td></tr>
+<tr><td>Stall-speed charts</td><td class="pg">—</td><td class="pg">9-5 Fig 9-6 · 235<br>11-28 Fig 11-34 · 284</td><td>B: PHAK only</td><td>M1</td></tr>
+<tr><td>Atmosphere, density altitude</td><td class="pg">4-15–4-17 · 101–103<br>6-2 Fig 6-2 · 134</td><td class="pg">4-1–4-5 · 88–92 · 8-5–8-7 · 207–209<br>11-1–11-5 · 257–261 · 12-4–12-6 · 288–290</td><td>D: PHAK theory, AFH Aspen (KASE) hot-day case</td><td>M3</td></tr>
+<tr><td>Power lapse with altitude</td><td class="pg">12-9–12-11 · 240–242</td><td class="pg">7-5–7-6 · 165–166<br>7-12–7-14 · 172–174</td><td>C: overlap</td><td>M3, M10</td></tr>
+<tr><td>Drag, power curves, energy</td><td class="pg">4-1–4-19 · 87–105<br>5-10 · 115 · 9-11 · 182<br>16-6–16-7 · 315–316</td><td class="pg">5-6–5-8 · 103–105<br>11-6–11-8 · 262–264<br>11-11 · 267–268</td><td>D: the energy map and Ps exist only in the AFH</td><td>M4</td></tr>
+<tr><td>Climb and ceilings</td><td class="pg">3-17–3-19 · 78–80<br>6-10–6-11 · 142–143<br>13-10–13-11 · 259–260</td><td class="pg">5-24 · 121<br>11-6–11-8 · 262–264</td><td>C: overlap</td><td>M5</td></tr>
+<tr><td>Glide</td><td class="pg">3-21–3-23 · 82–84 · 9-24 · 195<br>18-7 · 356</td><td class="pg">5-24 · 121 (descent forces only)</td><td>A: AFH mainly</td><td>M5</td></tr>
+<tr><td>Range, endurance, fuel</td><td class="pg">Ch 4 explicitly leaves efficiency out</td><td class="pg">11-9–11-11 · 265–267<br>16-11–16-12 · 398–399 · App A · 453–459</td><td>B: PHAK only</td><td>M6</td></tr>
+<tr><td>Takeoff and landing performance</td><td class="pg">6-1–6-14 · 133–146<br>9-1–9-38 · 172–209<br>16-12–16-22 · 321–331</td><td class="pg">11-12–11-28 · 268–284<br>App A · 453–456</td><td>D: PHAK numbers and charts, AFH technique</td><td>M7</td></tr>
+<tr><td>Ground effect</td><td class="pg">6-10 · 142 · 9-12 · 183</td><td class="pg">5-11 · 108</td><td>C: overlap (AFH 25/50 %, PHAK 1.4/23.5/47.6 %)</td><td>M7</td></tr>
+<tr><td>Crosswind</td><td class="pg">9-14–9-20 · 185–191</td><td class="pg">11-25–11-26 · 281–282</td><td>D</td><td>M7</td></tr>
+<tr><td>Weight and balance</td><td class="pg">5-26 · 131<br>13-12–13-14 · 261–263</td><td class="pg">3-3–3-4 · 74–75<br>5-40–5-44 · 137–141<br>10-1–10-11 · 245–255</td><td>B: PHAK mainly</td><td>M8</td></tr>
+<tr><td>Stability, controls</td><td class="pg">3-1–3-10 · 62–71 · 14-1 · 287</td><td class="pg">5-13–5-21 · 110–118<br>6-1–6-12 · 149–160</td><td>B: PHAK mainly</td><td>M9</td></tr>
+<tr><td>Propellers</td><td class="pg">12-5–12-9 · 236–240<br>13-3–13-5 · 252–254</td><td class="pg">5-28–5-32 · 125–129<br>7-4–7-6 · 164–166</td><td>C</td><td>M10</td></tr>
+<tr><td>Multiengine, VMC</td><td class="pg">13-1–13-37 · 250–286</td><td class="pg">2-20 · 59 · 8-11 · 213</td><td>A: AFH</td><td>M11</td></tr>
+<tr><td>High speed, turbine, jet</td><td class="pg">15 · 295–309 · 16 · 310–334</td><td class="pg">5-44–5-51 · 141–148<br>7-20–7-24 · 180–184</td><td>C</td><td>M12</td></tr>
+<tr><td>Wake turbulence</td><td class="pg">—</td><td class="pg">5-9–5-10 · 106–107<br>14-26–14-29 · 360–363</td><td>B: qualitative only</td><td>M2 aside (P2)</td></tr>
+<tr><td>Decision-making, risk</td><td class="pg">2-12–2-14 · 49–51</td><td class="pg">2 · 40–71</td><td>F: stays standalone</td><td>library</td></tr>
+<tr><td>Weather, airspace, airports, navigation, aeromedical, night</td><td class="pg">7, 8, 11</td><td class="pg">12–17</td><td>F: stays standalone</td><td>library</td></tr>
+<tr><td>Maneuver technique, emergencies, LSA, tailwheel</td><td class="pg">3, 7, 10, 14, 17, 18</td><td class="pg">—</td><td>A, F: procedural; defer to the POH</td><td>not in Sizer</td></tr>
+</tbody></table></div>
+<p class="small">Category key from your brief: A = mainly AFH, B = mainly PHAK, C = overlapping, D = one gives theory and the other practical flying, E = connects to the Sizer (every row with a module), F = should stay standalone.</p>
+</section>
+
+<section id="matrix">
+<h2>Content coverage matrix</h2>
+<p>The handbooks contain far more pages than features. Each row is one teachable topic, not one page.</p>
+<div class="tbl"><table>
+<thead><tr><th>Topic</th><th>Sources</th><th>Importance</th><th>Interactive potential</th><th>Sizer connection</th><th>Visual</th><th>Quiz</th><th>Complexity</th><th>Class</th></tr></thead>
+<tbody>
+<tr><td>Critical AOA and the stall</td><td class="pg">PHAK 5-25, 8-22 · AFH 1-13, 5-12</td><td>High</td><td>AOA slider, separation</td><td>CLmax (landing)</td><td>wing section</td><td>High</td><td>Low</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Lift equation trade-offs</td><td class="pg">PHAK 5-3–5-5 · AFH 12-2</td><td>High</td><td>V, W, ρ, CL sliders</td><td>W, S, ρ (ISA)</td><td>balance bars</td><td>High</td><td>Low</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Bank → load factor → stall speed</td><td class="pg">PHAK 5-33–5-35 · AFH 10-1, 5-9</td><td>High</td><td>bank slider</td><td>VSO, n<sub>limit</sub> 3.8</td><td>banked aircraft</td><td>High</td><td>Low</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Weight and flap effect on stall speed</td><td class="pg">PHAK 9-5, 11-28 · AFH 5-14, 12-3</td><td>High</td><td>weight, flaps</td><td>W, CLmax (landing only)</td><td>curve family</td><td>High</td><td>Low</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Maneuvering speed (concept)</td><td class="pg">PHAK 5-35, 8-10 · AFH 5-19</td><td>High</td><td>weight → VA trend</td><td>needs clean CLmax</td><td>V-n corner</td><td>Medium</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>V-g diagram</td><td class="pg">PHAK 5-37–5-38</td><td>High</td><td>drag a point on the envelope</td><td>V<sub>C</sub>, V<sub>D</sub>, n; clean CLmax missing</td><td>envelope chart</td><td>Medium</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>Turn radius and rate</td><td class="pg">PHAK 5-38–5-41 · AFH 3-14, 7-4</td><td>Medium</td><td>bank, TAS, ground track</td><td>none needed</td><td>top-down track</td><td>High</td><td>Low</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>ISA and density altitude</td><td class="pg">PHAK 4-3–4-5, 8-7, 11-2–11-5</td><td>High</td><td>field elevation, OAT, altimeter</td><td>makeISA (≥ 0 ft)</td><td>density column</td><td>High</td><td>Low</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>DA effect on power and climb</td><td class="pg">PHAK 7-12–7-14, 11-7 · AFH 4-15–4-17</td><td>High</td><td>DA → hp, ROC</td><td>pistonPowerRatio, rateOfClimb</td><td>curves</td><td>High</td><td>Medium</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Power required and available, backside</td><td class="pg">AFH 4-5–4-6, 5-10, 9-11 · PHAK 11-6, 11-11</td><td>High</td><td>speed, weight, altitude</td><td>polar, levelFlight</td><td>P–V chart</td><td>High</td><td>Medium</td><td><span class="pill p0">P0</span></td></tr>
+<tr><td>Energy map, Ps</td><td class="pg">AFH 4-3, 4-7–4-8</td><td>Medium</td><td>click a state on the map</td><td>polar + lapse</td><td>contour map</td><td>Medium</td><td>High</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>Vx, Vy, ceilings</td><td class="pg">AFH 3-18–3-19 · PHAK 11-7–11-8</td><td>High</td><td>altitude sweep</td><td>to build from polar + lapse</td><td>Vx/Vy vs altitude</td><td>High</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>Best glide</td><td class="pg">AFH 3-21–3-23</td><td>High</td><td>weight, wind</td><td>L/Dmax; V<sub>bg</sub> to build</td><td>glide cone</td><td>High</td><td>Low</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>Range and endurance</td><td class="pg">PHAK 11-9–11-11, 16-11</td><td>Medium</td><td>speed, wind</td><td>Breguet, mission fuel</td><td>tangent on power curve</td><td>Medium</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>Takeoff and landing distance factors</td><td class="pg">PHAK 11-12–11-18 · AFH 6, 9</td><td>High</td><td>W, DA, wind, surface</td><td>model missing</td><td>runway strip</td><td>High</td><td>High</td><td><span class="pill p1">P1 · D10</span></td></tr>
+<tr><td>Engineering estimate vs table data (C172R)</td><td class="pg">PHAK App A</td><td>High</td><td>side-by-side table</td><td>trainer (172S class)</td><td>comparison</td><td>Medium</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>W&amp;B arithmetic (moments, CG)</td><td class="pg">PHAK 10-6–10-11</td><td>High</td><td>loading form, envelope</td><td>lesson-local; NOT balanceOf</td><td>CG envelope</td><td>High</td><td>Medium</td><td><span class="pill p1">P1</span></td></tr>
+<tr><td>CG and stability (static margin)</td><td class="pg">PHAK 3-3, 5-15–5-17 · AFH 5-26</td><td>High</td><td>CG slider</td><td><span class="unsafe">F-122 defect</span></td><td>lever diagram</td><td>Medium</td><td>High</td><td><span class="pill p2">P2 · blocked</span></td></tr>
+<tr><td>Ground effect</td><td class="pg">PHAK 5-11 · AFH 6-10</td><td>Medium</td><td>height/span</td><td>span</td><td>wing near ground</td><td>Medium</td><td>Low</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>Propeller principles</td><td class="pg">PHAK 5-28–5-32, 7-4</td><td>Medium</td><td>rpm, blade angle</td><td>η constant</td><td>velocity triangle</td><td>Medium</td><td>Medium</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>VMC and OEI</td><td class="pg">AFH 13-21–13-27</td><td>Medium</td><td>CG, bank, power</td><td>no twin</td><td>yaw moments</td><td>Medium</td><td>High</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>Critical Mach, coffin corner</td><td class="pg">PHAK 5-44–5-50 · AFH 16-4–16-6</td><td>Low</td><td>altitude, Mach</td><td>Part 25 findings</td><td>buffet envelope</td><td>Low</td><td>High</td><td><span class="pill p2">P2</span></td></tr>
+<tr><td>Weather products, airspace, navigation aids, aeromedical, ADM</td><td class="pg">PHAK 2, 12–17 · AFH 2, 11</td><td>High for pilots</td><td>—</td><td>none</td><td>—</td><td>—</td><td>—</td><td><span class="pill na">N/A</span></td></tr>
+<tr><td>Maneuver procedures, checklists, emergency procedures</td><td class="pg">AFH 3, 7, 8, 10, 18</td><td>High for pilots</td><td>—</td><td>none</td><td>—</td><td>—</td><td>—</td><td><span class="pill na">N/A</span></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="integration">
+<h2><span class="n">4</span>Recommended Aircraft Sizer integration</h2>
+<p>Labs read the current design from the studio. Every tab already receives <code>ctx</code>, which holds <code>result</code>, <code>params</code> and <code>setParamsFor</code>. The Sizer's only general-aviation (GA) single is the <b>trainer</b>, a Cessna 172S-class aircraft, so the first release targets the trainer only. The default trainer as sized: gross 2,605 lb, S 177.8 ft², W/S 14.66 lb/ft², landing CLmax 1.879, VSO 48.0 kt (I recomputed this), n<sub>limit</sub> 3.8, sea-level ROC 814 fpm.</p>
+<div class="grid2">
+<div class="box go"><h3>Safe to drive labs</h3><ul>
+<li>Weights and breakdown, payload, fuel</li>
+<li>Wing area, span, AR, W/S, MAC</li>
+<li>Landing-flap stall speed from W/S and CLmax (<code>stallSpeedKt</code>)</li>
+<li>Parabolic polar, L/Dmax, power required (<code>polar</code>, <code>levelFlight</code>)</li>
+<li>Piston power lapse 0–24,000 ft (<code>pistonPowerRatio</code>)</li>
+<li>Rate of climb (<code>rateOfClimb</code>)</li>
+<li>Breguet range and fuel</li>
+<li>Part 23 V<sub>C</sub>, V<sub>D</sub>, n<sub>limit</sub> (design values)</li>
+<li>ISA at or above sea level (<code>makeISA</code>)</li>
+</ul><p class="small">None of these check their inputs (finding F-82), so the lab clamps every slider itself.</p></div>
+<div class="box"><h3>Missing: must be built (pure, guarded, tested)</h3><ul>
+<li>Load factor vs bank; stall speed vs n</li>
+<li>Density and pressure altitude</li>
+<li>Vx, Vy, ceilings, best glide, endurance</li>
+<li>Turn radius and rate</li>
+<li><b>Clean (flaps-up) CLmax</b>, hence VS1, VA, a trainer V-n (decision D4)</li>
+<li>GA takeoff and landing distance (decision D10)</li>
+<li>Crosswind component</li>
+<li>POH-style W&amp;B (arms in inches, moment envelope)</li>
+</ul></div>
+<div class="box stop"><h3>Do not teach from these</h3><ul>
+<li>Static margin and neutral point: <b>F-122</b>. The default 172 reads as unstable (−3.9 % / −17.6 %).</li>
+<li><code>balanceOf</code> CG extremes: the stations are scaled from a 737, giving a forward limit of 1.8 % MAC against the 172S's 15.5 % (F-121).</li>
+<li>General-arrangement drawing for the trainer (F-G01)</li>
+<li>Atmosphere below sea level (F-147 clamp)</li>
+<li>Part 25 V-n, takeoff and landing code (F-57/58/68–70, F-125)</li>
+</ul></div>
+</div>
+<h3>Labelling every number</h3>
+<p>Every displayed quantity carries one of three badges, and the source drawer explains each:</p>
+<div class="badges"><span class="badge b-faa">FAA principle</span><span class="badge b-est">Aircraft Sizer engineering estimate</span><span class="badge b-poh">Manufacturer table data (handbook appendix)</span></div>
+<p>A permanent footer line in Pilot Training reads: "Educational use only. Aircraft Sizer values are design estimates, not FAA-approved data or POH/AFM figures. For a real aircraft, use its approved flight manual." No screen will say or imply that the FAA approved a lesson or a result.</p>
+</section>
+
+<section id="ui">
+<h2><span class="n">5</span>Proposed UI and navigation</h2>
+<p>I compared the brief's four-tab sketch (Design / Performance / Analysis / Pilot Training) with the real studio. The Aircraft Sizer already has five tab groups: <b>Design · Physics · Trades · Compliance · Tools</b>, held in one array, <code>STUDIO_GROUPS</code>. Adding a sixth group, <b>Learn</b>, is a one-line change. It inherits deep links (<code>?atab=pilot</code>) and the render test, and it can read the current design. Renaming the existing groups would change the app's navigation, which needs your approval, so this proposal does not rename them.</p>
+<div class="wire">Aircraft Sizer  [Trainer] [Turboprop] [Bizjet] [Transport]        Units  Day/Night
+Design | Physics | Trades | Compliance | Tools | <b>Learn ▸ Pilot training</b>
+┌ inputs (existing aside) ┐ ┌ Pilot training ───────────────────────────────────────────┐
+│ gross, wing, power ...  │ │ Home · Path · Modules · Glossary · Sources · Progress      │
+│ (edits flow into labs)  │ │ ┌ M1  Angle of attack, load factor and the stall ────────┐ │
+│                         │ │ │  Learn │ Interact │ Practice           FAA source ⓘ   │ │
+│                         │ │ │  ┌ visual (SVG) ─────────┐  ┌ controls ──────────┐   │ │
+│                         │ │ │  │ banked aircraft,      │  │ bank 0–75°         │   │ │
+│                         │ │ │  │ lift split, n readout │  │ weight (clamped)   │   │ │
+│                         │ │ │  └───────────────────────┘  └────────────────────┘   │ │
+│                         │ │ │  [FAA principle] [Sizer estimate] badges             │ │
+│                         │ │ └──────────────────────────────────────────────────────┘ │
+└─────────────────────────┘ └────────────────────────────────────────────────────────────┘</div>
+<ul>
+<li><b>Inside a module:</b> three modes, Learn, Interact and Practice. Learn opens first (short concept cards, terms, cautions, one visual). Interact is the lab. Practice holds the questions.</li>
+<li><b>Source panel:</b> an "FAA source" button on each card opens a side drawer listing document, chapter, section, printed and PDF pages, and figure numbers, plus any erratum note. Nothing about sources appears in the lesson text itself.</li>
+<li><b>Glossary:</b> about 120 terms seeded from both glossaries, paraphrased, each tagged with its source. Terms in lessons are underlined and show their definition on hover or tap.</li>
+<li><b>Without a sized design:</b> lessons still render, with a "use the default trainer" fallback and a note saying so.</li>
+<li>A separate top-level mode beside eVTOL/Aircraft/Drone was considered and is not recommended. It would have to re-derive the design result and would need routing changes in three files.</li>
+</ul>
+</section>
+
+<section id="visuals">
+<h2><span class="n">6</span>Proposed dynamic visuals</h2>
+<p>All visuals are original SVG or Recharts graphics. No handbook figure or page image is copied. Each one recreates the teaching idea of a cited figure.</p>
+<div class="tbl"><table>
+<thead><tr><th>Visual</th><th>Teaches the idea of</th><th>Driven by</th><th>Module</th></tr></thead>
+<tbody>
+<tr><td>Wing section with relative wind, AOA, lift/drag vectors and staged flow separation</td><td class="pg">PHAK Fig 5-3 (100), 4-7 (95) · AFH Fig 1-15 (35)</td><td>AOA slider; separation is schematic</td><td>M1</td></tr>
+<tr><td>CL–AOA curve with clean and flapped branches and a moving operating point</td><td class="pg">PHAK Fig 5-5 (101) · AFH Fig 5-6 (115), 12-2 (233)</td><td>Sizer CLmax; the curve's shape is labelled schematic (D4)</td><td>M1</td></tr>
+<tr><td>Banked aircraft (front view): lift split into vertical and horizontal parts, n readout, 3.8 g line</td><td class="pg">PHAK Fig 5-53 (131) · AFH Fig 3-11 (73), 10-1 (210)</td><td>bank slider, Sizer n<sub>limit</sub></td><td>M1</td></tr>
+<tr><td>Stall speed against bank, plotted for this design</td><td class="pg">PHAK Fig 5-39 (123), 11-34 (284), 9-6 (235)</td><td>Sizer VSO, weight</td><td>M1</td></tr>
+<tr><td>V-n envelope with draggable state point</td><td class="pg">PHAK Fig 5-55 (135)</td><td>Sizer V<sub>C</sub>, V<sub>D</sub>, n, CLmax</td><td>M2</td></tr>
+<tr><td>Turn ground-track (radius, rate) with wind drift</td><td class="pg">PHAK Fig 5-56–5-62 (136–138) · AFH Fig 3-14 (75), 7-3 (149)</td><td>bank, TAS</td><td>M2</td></tr>
+<tr><td>Density column: field elevation, OAT and altimeter setting → pressure altitude and DA</td><td class="pg">PHAK Fig 4-3 (90), 11-4 (260), 8-3 (206)</td><td>makeISA + new DA function</td><td>M3</td></tr>
+<tr><td>Power required and available vs speed: front side, backside, Vx/Vy tangent and peak</td><td class="pg">AFH Fig 4-4/4-5 (91–92), 4-14 (101) · PHAK Fig 11-6, 11-9 (262–264)</td><td>Sizer polar and lapse</td><td>M4, M5</td></tr>
+<tr><td>Energy map with Ps contours</td><td class="pg">AFH Fig 4-6/4-7 (93–94)</td><td>Sizer polar and lapse</td><td>M4</td></tr>
+<tr><td>Vx/Vy converging to absolute ceiling</td><td class="pg">AFH Fig 3-20 (79) · PHAK Fig 11-10 (265)</td><td>new climb sweep</td><td>M5</td></tr>
+<tr><td>Glide cone with weight and wind</td><td class="pg">AFH Fig 3-23/3-24 (83)</td><td>Sizer L/Dmax, W/S</td><td>M5</td></tr>
+<tr><td>Runway strip: ground roll and 50 ft obstacle vs weight, DA, wind, surface</td><td class="pg">PHAK Fig 11-19 (271), App A · AFH Fig 6-2 (134)</td><td>D10</td><td>M7</td></tr>
+<tr><td>Seesaw and CG envelope loading path</td><td class="pg">PHAK Fig 10-3/10-4 (250), 10-8 (252)</td><td>lesson-local W&amp;B</td><td>M8</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="labs">
+<h2><span class="n">7</span>Proposed interactive labs</h2>
+<div class="grid2">
+<div class="box"><h3>Lab A: Why the stall speed moves</h3><p>Bank, weight and flaps against stall speed for your design. Shows the published VSO is one point (1 g, a given weight and configuration) on a family of curves.</p><p class="small">M1 · uses W, S, CLmax, VSO · first build</p></div>
+<div class="box"><h3>Lab B: Hot and high</h3><p>Set field elevation, temperature and altimeter setting; get pressure altitude, density altitude, power available and climb rate for your design. A scenario based on the AFH Aspen (KASE) case follows.</p><p class="small">M3 · makeISA, pistonPowerRatio, rateOfClimb</p></div>
+<div class="box"><h3>Lab C: Two sides of the power curve</h3><p>Fly the speed slider across the power-required curve; the lab marks the minimum-power point and shows speed instability on the backside.</p><p class="small">M4 · polar, levelFlight</p></div>
+<div class="box"><h3>Lab D: Estimate vs book</h3><p>The Sizer's trainer estimate beside the handbook's C172R appendix tables for climb and cruise, with the differences explained. The point is why a pilot uses the POH.</p><p class="small">M5/M6 · PHAK App A · after D7</p></div>
+</div>
+</section>
+
+<section id="assess">
+<h2><span class="n">8</span>Assessment and progress</h2>
+<h3>Question bank</h3>
+<ul>
+<li>Questions live in versioned JSON alongside each module. Every question carries <code>source_ids</code> pointing into the register, the concept it tests, and a worked explanation.</li>
+<li>Formats: multiple choice, multiple response, numeric with tolerance, cause and effect, scenario judgment, and diagram labelling (click the critical-AOA point). True/false is used only where the contrast is the lesson, for example "the critical AOA changes with weight".</li>
+<li>Numeric questions are generated from the student's current design and checked by the same pure functions the labs use. <b>Answers are computed, never copied from the handbook</b>, because several printed worked examples are wrong (see <a href="#errata">errata</a>).</li>
+<li>Every question tests a concept the cited pages actually teach. A validation script fails the build if any question lacks a source or cites a unit marked "none".</li>
+</ul>
+<h3>Progress model</h3>
+<div class="tbl"><table>
+<thead><tr><th>Capability</th><th>Where</th><th>When</th></tr></thead>
+<tbody>
+<tr><td>Lesson and module completion, quiz scores, attempt history, per-concept mastery, weak-topic review list, chapter and overall progress</td><td>Client-side <code>localStorage</code>, one versioned key, every read and write in try/catch. The app works when storage is blocked.</td><td>Phase A</td></tr>
+<tr><td>Export/import progress as a JSON file (move between computers, hand to an instructor)</td><td>client-side</td><td>Phase E</td></tr>
+<tr><td>Accounts, cross-device sync, instructor dashboards, class rosters</td><td>Would need the existing Supabase auth. Its row-level security has <b>never been verified</b> (the repo's own SQL says so).</td><td>Future; needs a holder decision and the auth work finished first</td></tr>
+</tbody></table></div>
+<p class="small">Progress is a personal study aid. It is not a training record, and the UI says so.</p>
+</section>
+
+<section id="first">
+<h2><span class="n">9</span>Recommended first module: angle of attack, load factor and the stall</h2>
+<div class="box go">
+<p><b>Why this module first.</b> It has the strongest agreement between the books, with both teaching it in depth. The visuals are clear, and every quantity follows from the lift equation the PHAK states plus the Sizer's own W, S, CLmax and VSO. That means no unvalidated new physics and no defect-affected code. It is also high-value safety content: AFH Ch 5 opens with loss-of-control accidents.</p>
+<p><b>Runner-up:</b> density altitude and performance (M3). It also has strong sources, but its most important outcome, takeoff distance, has no GA model in the Sizer, and cold sea-level cases touch the F-147 clamp. It is recommended second.</p>
+</div>
+
+<h3>Learning objectives and source pages</h3>
+<div class="tbl"><table>
+<thead><tr><th>The student can</th><th>Sources</th></tr></thead>
+<tbody>
+<tr><td>1. Explain a stall as exceeding the critical AOA, which can happen at any speed or attitude</td><td class="pg">AFH 1-13–1-14 (PDF 34–35), 5-12–5-15 (117–120) · PHAK 5-25 (122), 8-22 (224)</td></tr>
+<tr><td>2. Read a CL–AOA curve and find CLmax and the critical AOA</td><td class="pg">PHAK 5-3–5-5, Fig 5-5 (100–102) · AFH Fig 5-6 (115)</td></tr>
+<tr><td>3. Use L = ½ρV²SC<sub>L</sub> to explain why less speed or more weight needs more AOA</td><td class="pg">PHAK 5-3–5-4 (100–101) · AFH 12-2, Fig 12-3 (233)</td></tr>
+<tr><td>4. Compute load factor in a level turn (n = 1/cos φ) and the accelerated stall speed (V<sub>s</sub>√n)</td><td class="pg">PHAK 5-33–5-35 (130–132) · AFH 10-1–10-2 (210–211), 5-9 (114)</td></tr>
+<tr><td>5. Explain why a published stall speed holds only at 1 g, at one weight, configuration and CG, coordinated</td><td class="pg">AFH 5-13–5-14 (118–119) · PHAK 9-5 Fig 9-6 (235), 11-28 Fig 11-34 (284)</td></tr>
+<tr><td>6. Explain that flaps raise CLmax and lower stall speed without raising the critical AOA</td><td class="pg">AFH 12-2–12-4 (233–235) · PHAK 6-8–6-10 (156–158)</td></tr>
+<tr><td>7. Describe maneuvering speed qualitatively: the wing stalls before limit load below VA, and VA falls with weight</td><td class="pg">PHAK 5-35 (132), 8-10 (212) · AFH 5-19 (124)</td></tr>
+</tbody></table></div>
+
+<h3>Lesson structure</h3>
+<ol>
+<li><b>A stall is an angle, not a speed.</b> Wing-section visual and critical AOA. Includes the caution that recovery is to reduce AOA first (AFH 5-16), framed as a concept with the POH named as the authority.</li>
+<li><b>The lift equation trade.</b> Speed, weight, density and CL balance. Badges separate the FAA principle from the Sizer's values.</li>
+<li><b>Turning loads the wing.</b> Bank angle to load factor, with the limit-load line from the Sizer's category (3.8 g normal category).</li>
+<li><b>Stall speed is a family of curves.</b> Weight, bank and flaps, with the student's VSO as the 1 g point.</li>
+<li><b>Maneuvering speed and synthesis.</b> Steep-turn and gusty-air scenarios, then the module check.</li>
+</ol>
+
+<h3>Interactive controls and Sizer data</h3>
+<dl class="kv">
+<dt>Bank angle</dt><dd>0–75° (beyond 75° the curve passes 3.8 g; the lab shades the over-limit zone)</dd>
+<dt>Weight</dt><dd>clamped to the trainer's validated domain; reads <code>result.raw.grossLb</code></dd>
+<dt>AOA</dt><dd>0° to just past critical, on a schematic curve</dd>
+<dt>Configuration</dt><dd>landing flaps (Sizer CLmax 1.879); a clean branch waits on D4</dd>
+<dt>Reads</dt><dd><code>raw.wingAreaFt2</code>, <code>raw.wingLoading</code>, <code>raw.inputs.clMaxLanding</code>, <code>raw.loads.nManoeuvre</code>, <code>stallSpeedKt()</code>, ISA ρ at sea level</dd>
+<dt>Writes</dt><dd>nothing to the design. Labs never call <code>setParamsFor</code> in Phase A.</dd>
+</dl>
+
+<h3>Prototype of the core visual (default trainer, landing flaps)</h3>
+<div class="box">
+<div class="demo">
+<svg viewBox="0 0 360 230" role="img" aria-label="Banked aircraft with lift vector split into vertical and horizontal components">
+  <line x1="20" y1="200" x2="340" y2="200" stroke="var(--rule)" stroke-width="2"/>
+  <g id="plane" transform="rotate(0 180 140)">
+    <rect x="70" y="136" width="220" height="7" rx="3" fill="var(--ink)"/>
+    <circle cx="180" cy="140" r="15" fill="var(--ink)"/>
+    <rect x="176" y="112" width="8" height="18" fill="var(--ink)"/>
+    <line id="liftv" x1="180" y1="140" x2="180" y2="40" stroke="var(--magenta)" stroke-width="4"/>
+  </g>
+  <line id="vert" x1="180" y1="140" x2="180" y2="40" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="6 4"/>
+  <line id="horz" x1="180" y1="140" x2="180" y2="140" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="6 4"/>
+  <line x1="180" y1="140" x2="180" y2="190" stroke="var(--muted)" stroke-width="3"/>
+  <text x="186" y="188" font-size="12" fill="var(--muted)" font-family="var(--mono)">W</text>
+  <text id="ltxt" x="190" y="36" font-size="12" fill="var(--magenta)" font-family="var(--mono)">Lift</text>
+  <text x="24" y="24" font-size="11" fill="var(--blue)" font-family="var(--mono)">dashed = vertical / horizontal parts</text>
+</svg>
+<div class="ctl">
+  <label for="bank">Bank angle <span id="bankv" class="mono">30°</span></label>
+  <input id="bank" type="range" min="0" max="80" value="30" step="1">
+  <label for="wt">Weight <span id="wtv" class="mono">2,605 lb</span></label>
+  <input id="wt" type="range" min="1900" max="2605" value="2605" step="5">
+  <div class="read">
+    <div id="nbox"><b id="nv">1.15</b><span>load factor n</span></div>
+    <div><b id="vsv">49.8</b><span>stall speed, kt</span></div>
+    <div><b id="pct">+7.5 %</b><span>vs wings level</span></div>
+  </div>
+  <div class="badges"><span class="badge b-faa">FAA principle: n = 1/cos φ, V<sub>s</sub>√n</span><span class="badge b-est">Sizer estimate: VSO 48.0 kt at 2,605 lb</span></div>
+</div>
+</div>
+<p class="small">Static prototype for this proposal only. It uses the default trainer as the Sizer sizes it, with landing flaps. Stall speed scales with √W and √n (PHAK 5-35, 11-28). Over 3.8 g the load-factor reading turns red, which is the normal-category limit (PHAK 5-34). This is a training example, not POH data.</p>
+</div>
+
+<h3>Quiz design (12 items)</h3>
+<ul>
+<li>4 concept items: critical AOA is fixed (PHAK 8-22); a stall can occur at any speed (AFH 1-13); flaps vs critical AOA (AFH 12-3); conditions behind a published Vs (AFH 5-13)</li>
+<li>2 multiple-response items: what raises stall speed (weight, bank, forward CG per PHAK 5-42); what leaves the critical AOA unchanged</li>
+<li>3 numeric items from the student's design: n at 45° (1.41); Vs at 60° (×1.414); Vs at a lighter weight (√W ratio)</li>
+<li>1 diagram item: mark the critical AOA on the CL curve</li>
+<li>1 scenario: steep turn in gusty air near VA, choose and justify (PHAK 5-35, AFH 5-19)</li>
+<li>1 cause and effect: why the stall-speed table rises with bank (PHAK Fig 11-34)</li>
+</ul>
+<h3>Technical dependencies for M1</h3>
+<p>React (present), hand-drawn SVG and Recharts (present), <code>ctx.result</code>, read-only imports of <code>trainer/performance.js</code> (<code>stallSpeedKt</code>), <code>trainer/weights.js</code> (<code>designLoads</code>) and <code>engine/constants.js</code>, the unit-system context, a new pure guarded <code>pilot-physics.js</code>, and a new <code>validation/pilot-training.mjs</code> with handbook-derived test values.</p>
+</section>
+
+<section id="not">
+<h2><span class="n">10</span>What should NOT be implemented</h2>
+<ul>
+<li>No handbook PDF viewer, page images or long quotations. Explanations are original, with citations.</li>
+<li>No checklists, emergency or recovery procedures presented as instructions to follow. Spin, upset and engine-failure content stays conceptual and names the POH/AFM as the authority.</li>
+<li>No weather decoding, airspace, ATC phraseology, navigation-aid operation, medical or regulatory-currency features inside the Sizer.</li>
+<li>No static-margin, neutral-point or CG-envelope lessons driven by <code>balanceOf</code> until F-122 and F-121 are resolved.</li>
+<li>No reuse of Part 25 V-n, takeoff or landing code for GA lessons.</li>
+<li>No changes to existing engineering formulas or registered files. New physics goes in new modules only.</li>
+<li>No accounts, backend or server-side progress.</li>
+<li>No encoding of dated regulatory numbers as current rules (LSA limits, pre-2017 Part 23 categories, dated weather products).</li>
+<li>No copying of the handbook's manufacturer charts as app data. Appendix A values appear only in the clearly labelled comparison lab, and only if D7 allows.</li>
+</ul>
+</section>
+
+<section id="deps">
+<h2><span class="n">11</span>Technical dependencies</h2>
+<ul>
+<li><b>No new runtime packages.</b> React, react-dom and Recharts are already present. Visuals are hand-written SVG.</li>
+<li>Styling uses the existing inline-style system (<code>SC</code> theme, <code>T/S</code> tokens, <code>ui-kit</code> components); there are no CSS files. Pilot Training must follow it, including dark mode.</li>
+<li>Tests are plain node harnesses. <code>studio-render.mjs</code> automatically renders any new <code>STUDIO_GROUPS</code> tab, server-side, in every type, job and theme.</li>
+<li>Gates the new code must pass: <code>load-factor-source.mjs</code> (a literal "3.8" or n = 1/cos φ may trip it; see D9), <code>constants.mjs</code> (import G0 rather than writing 32.2 inline), <code>citations.mjs</code> (CFR strings), <code>units.mjs</code> (degrees and g must be in UNIT_TABLE), <code>aircraft-classes.mjs</code> (no class-string comparisons), and <code>formula-register.mjs</code> (unaffected if registered files are not edited).</li>
+<li>Read-only use of <code>trainer/performance.js</code>, <code>trainer/weights.js</code> and <code>engine/atmosphere.js</code>.</li>
+</ul>
+</section>
+
+<section id="risks">
+<h2><span class="n">12</span>Risks</h2>
+<div class="tbl"><table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Feature work mixes with the open audit</td><td>Separate worktree and branch; no commit on <code>shared-auth</code>; D1 decides the order</td></tr>
+<tr><td>Teaching from defect-affected numbers</td><td>Safe/unsafe list above; validation fails on imports from <code>balance.js</code> or <code>flight-envelope.js</code></td></tr>
+<tr><td>Handbook errata leak into answers</td><td>Answers computed by tested functions; an errata note on the affected source cards (D5)</td></tr>
+<tr><td>Students take estimates for operating data</td><td>Three-badge labelling, a permanent footer, and comparisons that show the gap to table data</td></tr>
+<tr><td>Inventing physics (CL–AOA shape, clean CLmax, takeoff model)</td><td>Schematic labelling; D4 and D10 decide; nothing quantitative without a source</td></tr>
+<tr><td>Source currency: AFH PDF bookmarks say "Draft"; the PHAK announces a 2024 major revision</td><td>D6: confirm these editions are the ones to follow</td></tr>
+<tr><td>Unchecked inputs to the base functions (F-82)</td><td>A guarded wrapper layer with clamped sliders</td></tr>
+<tr><td>Scope creep across two full handbooks</td><td>Phase A ships one module and the shell only, then you review</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="decisions">
+<h2><span class="n">13</span>Questions requiring holder decisions</h2>
+<div class="tbl"><table>
+<thead><tr><th>#</th><th>Decision</th><th>Options</th><th>Recommendation</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>Audit sequencing</td><td>(a) close GEOM first, then build; (b) build now in an isolated worktree off <code>208a574</code> while GEOM stays open</td><td>(a), as your brief states. (b) is safe on files but splits attention</td></tr>
+<tr><td>D2</td><td>Placement</td><td>(a) "Learn" group inside the Aircraft studio; (b) a new top-level mode</td><td>(a)</td></tr>
+<tr><td>D3</td><td>First module</td><td>(a) AOA, load factor and stall; (b) density altitude and performance</td><td>(a)</td></tr>
+<tr><td>D4</td><td>Clean CLmax for VS1, VA and the trainer V-n</td><td>(a) landing-flap configuration only in M1, V-n deferred; (b) a lesson-local clean CLmax from a cited source outside the FAA books (for example the 172S POH stall table); (c) add a clean CLmax input to the Sizer, which changes the engineering model</td><td>(a) for M1; decide (b) or (c) before M2</td></tr>
+<tr><td>D5</td><td>Handbook errata policy</td><td>(a) use correct values and show an erratum note on the source card; (b) use correct values silently; (c) avoid the affected examples</td><td>(a)</td></tr>
+<tr><td>D6</td><td>Edition currency</td><td>Confirm AFH 3C (2021) and PHAK 25C (2023) as the baseline, or supply newer editions</td><td>Confirm, or give me the newer PDFs</td></tr>
+<tr><td>D7</td><td>Reuse and linking</td><td>FAA handbooks are generally U.S. government works, but some figures and the Appendix A manufacturer data may carry other rights. Options: (a) original graphics plus citations only; (b) also link to the faa.gov handbook pages; (c) use Appendix A values in a comparison lab</td><td>(a) + (b); (c) only after you confirm reuse</td></tr>
+<tr><td>D8</td><td>Progress storage</td><td>(a) localStorage only; (b) Supabase after its RLS is verified</td><td>(a)</td></tr>
+<tr><td>D9</td><td>Validation gates</td><td>Allow the pilot module's load-factor relations by importing n<sub>limit</sub> from <code>designLoads</code> and adding a fence entry to <code>load-factor-source.mjs</code></td><td>Approve the fence entry; it is a change to a gate</td></tr>
+<tr><td>D10</td><td>GA takeoff and landing (M7)</td><td>(a) teach only the handbook proportional rules and charts; (b) build a GA ground-roll model from a cited engineering source</td><td>(a) first; (b) as a separate, reviewed engineering change</td></tr>
+<tr><td>D11</td><td>Aircraft types</td><td>(a) trainer only; (b) also turboprop, bizjet and transport for M4/M6/M12</td><td>(a) for Phases A–C</td></tr>
+<tr><td>D12</td><td>Airmanship library (ADM, weather, airspace, aeromedical)</td><td>(a) out of scope; (b) a later standalone reference outside the Sizer</td><td>(a) now</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="phases">
+<h2><span class="n">14</span>Implementation phases</h2>
+<div class="tbl"><table>
+<thead><tr><th>Phase</th><th>Scope</th><th>Size</th><th>Exit test</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>Learn group, Pilot Training shell (home, path, module frame, source drawer, badges, footer), glossary seed, localStorage progress, <b>M1 complete</b>, <code>pilot-physics.js</code> and validation harness</td><td>Medium</td><td><code>npm test</code> green including the render gate; you review M1 on the dev server</td></tr>
+<tr><td>B</td><td>M3 density altitude and M4 power curves and energy, using existing safe functions plus the DA function</td><td>Medium</td><td>DA test values (PHAK 8-7: 7,855 / 1,232 ft) pass</td></tr>
+<tr><td>C</td><td>New guarded physics: Vx/Vy, ceilings, best glide, turn radius and rate, V-n (after D4); M2 and M5</td><td>Large</td><td>Turn formulas match PHAK 5-39 worked values; climb results checked against the Sizer's ROC</td></tr>
+<tr><td>D</td><td>Scenario training: Aspen (KASE) hot day, canyon turn, density-altitude go/no-go; M6 range; POH-style W&amp;B (M8 part 1); M7 per D10</td><td>Large</td><td>Each scenario traced to its source pages</td></tr>
+<tr><td>E</td><td>Weak-topic review, mixed assessments, progress export; P2 modules as you choose</td><td>Medium</td><td>—</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="files">
+<h2><span class="n">15</span>Exact files after approval (Phase A)</h2>
+<div class="tbl"><table>
+<thead><tr><th>File</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td><code>src/classes/aircraft/AircraftStudio.jsx</code></td><td>Add a <code>{ name: "Learn", tabs: [["pilot", "Pilot training", PilotTraining]] }</code> group to <code>STUDIO_GROUPS</code> (l.27–38); add <code>"pilot"</code> to the <code>needsResult</code> exceptions (l.89). The only edit to an existing file in <code>src/</code>.</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/PilotTraining.jsx</code></td><td>new: shell, navigation, mode switch, footer</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/SourceDrawer.jsx</code></td><td>new: source panel</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/modules/AoaStall.jsx</code></td><td>new: M1 Learn, Interact and Practice</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/visuals/{WingSection,BankLoad,ClCurve,StallFamily}.jsx</code></td><td>new: SVG visuals</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/pilot-physics.js</code></td><td>new: pure, guarded load factor, accelerated stall, lift-equation helpers; imports the existing functions</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/content/m1-aoa-stall.json</code></td><td>new: lesson text, glossary, questions, source_ids</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/sources.json</code></td><td>new: the register subset that M1 cites</td></tr>
+<tr><td><code>src/classes/aircraft/pilot/progress.js</code></td><td>new: localStorage progress</td></tr>
+<tr><td><code>validation/pilot-training.mjs</code> and <code>package.json</code> <code>scripts.test</code></td><td>new harness; append to the test chain</td></tr>
+<tr><td><code>validation/load-factor-source.mjs</code></td><td>fence entry, only if D9 approves</td></tr>
+<tr><td><code>src/lib/units.js</code></td><td>add display units only if the gate needs them</td></tr>
+</tbody></table></div>
+<p class="small">Untouched: <code>balance.js</code>, <code>flight-envelope.js</code>, <code>GeneralArrangement.jsx</code>, <code>trainer/size.js</code>, <code>trainer/performance.js</code>, the Register and Phase-0. Work happens in a separate worktree and branch with per-commit authorisation, and nothing is pushed.</p>
+</section>
+
+<section id="errata">
+<h2>Handbook errata found (selection)</h2>
+<p>These matter because a lesson that copied the book would teach them. All were recomputed or checked against the rendered page. The full list is in the per-unit notes of <code>source-map.json</code>.</p>
+<div class="tbl"><table>
+<thead><tr><th>Where</th><th>Book says</th><th>Correct</th></tr></thead>
+<tbody>
+<tr><td class="pg">PHAK 5-5 (102), 7-12 (172)</td><td>Density at 18,000 ft is half sea level</td><td>Pressure is about half (δ 0.50); density ratio σ ≈ 0.57</td></tr>
+<tr><td class="pg">PHAK 5-23 (120)</td><td>44° bank: 79 % of lift vertical</td><td>cos 44° = 72 %</td></tr>
+<tr><td class="pg">PHAK 5-35 (132)</td><td>45 kt Vs at 3 g → keep above 75 kt; 3 g at 72°</td><td>45√3 = 78 kt; 3 g at 70.5°</td></tr>
+<tr><td class="pg">PHAK 5-36 (133)</td><td>Vs 60 kt: 112 kt gives 4 g</td><td>112 kt gives 3.48 g; 4 g needs 120 kt</td></tr>
+<tr><td class="pg">PHAK 5-37 (134)</td><td>Limit load defined as permanent bending; no damage below VA</td><td>Contradicts 5-33 (130) and 5-36 (133)</td></tr>
+<tr><td class="pg">PHAK 11-15 (271)</td><td>C182: 11 % weight → 23 % distance</td><td>2,400 → 2,700 lb is 12.5 % → 30.7 %</td></tr>
+<tr><td class="pg">PHAK 11-23 (279)</td><td>10.5 − 6 = 4 min</td><td>4.5 min</td></tr>
+<tr><td class="pg">PHAK Fig 11-24 (278)</td><td>Short-field table column misplaced</td><td>Visible on the rendered page</td></tr>
+<tr><td class="pg">PHAK 4-3 (90)</td><td>Isothermal to 80,000 ft</td><td>ISA isothermal only to about 65,600 ft</td></tr>
+<tr><td class="pg">PHAK G-5 (481)</td><td>Longitudinal axis = pitch</td><td>Swapped; longitudinal = roll</td></tr>
+<tr><td class="pg">AFH 16-20 (329)</td><td>Field length 1.4× / 1.61× landing distance</td><td>1.67× / 1.92× (its own 16-19 and Fig 16-16)</td></tr>
+<tr><td class="pg">AFH G-4</td><td>Climb gradient = distance / altitude</td><td>Inverted</td></tr>
+<tr><td class="pg">AFH 5-10 vs 9-11</td><td>Backside begins at L/Dmax</td><td>9-11 is right: it begins at the minimum-power speed</td></tr>
+<tr><td class="pg">AFH 1-14 (35)</td><td>Stalls covered in Chapter 3</td><td>Chapter 5 after the 3C renumbering</td></tr>
+</tbody></table></div>
+<p class="small">Checked and correct (usable as test values): PHAK 8-7 density altitude (7,855 / 1,232 ft); PHAK 5-39 turn rate and radius (5.25°/s, 2,215 ft at 120 kt, 30°); AFH 4-7 energy-height examples; AFH 7-4 turn radii; AFH 18-7 turn-back radius (2,095 ft).</p>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var VSO=48.0, W0=2605, NLIM=3.8;
+  var bank=document.getElementById('bank'), wt=document.getElementById('wt');
+  function upd(){
+    var b=+bank.value, w=+wt.value, r=b*Math.PI/180;
+    var n=1/Math.cos(r), vs=VSO*Math.sqrt(w/W0)*Math.sqrt(n), base=VSO*Math.sqrt(w/W0);
+    document.getElementById('bankv').textContent=b+'°';
+    document.getElementById('wtv').textContent=w.toLocaleString('en-US')+' lb';
+    document.getElementById('nv').textContent=n.toFixed(2);
+    document.getElementById('vsv').textContent=vs.toFixed(1);
+    document.getElementById('pct').textContent='+'+((vs/base-1)*100).toFixed(1)+' %';
+    document.getElementById('nbox').className=n>NLIM?'over':'';
+    document.getElementById('plane').setAttribute('transform','rotate('+b+' 180 140)');
+    var L=100, hx=180+L*Math.sin(r), vy=140-L*Math.cos(r);
+    var v=document.getElementById('vert'); v.setAttribute('y2',vy);
+    var h=document.getElementById('horz'); h.setAttribute('x2',hx); h.setAttribute('y1',vy); h.setAttribute('y2',vy); h.setAttribute('x1',180);
+    var t=document.getElementById('ltxt'); t.setAttribute('x',Math.min(300,hx+6)); t.setAttribute('y',Math.max(14,vy-6));
+  }
+  bank.addEventListener('input',upd); wt.addEventListener('input',upd); upd();
+})();
+</script>

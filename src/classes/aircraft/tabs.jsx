@@ -1178,6 +1178,7 @@ export function RiskTab({ type, result }) {
 
 export function ComplianceTab({ type, result }) {
   const m = useMemo(() => complianceMatrix(type, result), [type, result]);
+  if (m.notApplicable) return <Card title="Requirement status — no Part 25 row applies"><Lead>{m.notApplicable}</Lead></Card>;
   const tone = { PASS: SC.nominal, FAIL: SC.warning, "NOT EVALUATED": SC.subtle };
   return (
     <>

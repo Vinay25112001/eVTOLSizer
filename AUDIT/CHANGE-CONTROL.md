@@ -5856,3 +5856,80 @@ the gust load factors with V_C is the code's own (l.234-250), and the gate measu
   - "Wing loading 5913.2 N/m²" sits over "the gust case crosses over near 50", which is lbf/ft² with no unit.
 
   This goes with the unit-text batch (N-162).
+---
+
+## CHG-049 — The aircraft compliance matrix lists every row it cannot feed, and gives a Part 23 class none
+
+**Findings:** F-R21. N-160 (found here, fixed here).
+**Files:** `src/classes/aircraft/compliance.js` (same lines: three blank lines take the new text, and l.149, l.155, l.160 and
+l.166 change); `src/classes/aircraft/tabs.jsx` (the Regulations tab); `validation/aircraft-engine.mjs` (two checks in
+section 10).
+
+**Register rows:** none move. FORMULA-REG-001 to 003 (l.118, l.144, l.157) keep their lines and their text.
+
+### BEFORE
+
+- **F-R21.** The module's header promises that every row it cannot feed is "reported NOT EVALUATED rather than silently
+  omitted". The two 25.25(a) mass rows broke that promise:
+  - W-1a (OEW plus payload against MZFW) was pushed only when the class reports an MZFW;
+  - W-1c (landing mass against MLW) only when it reports an MLW and a trip fuel.
+
+  The turboprop reports neither mass, so both rows vanished. Its Regulations tab read "0 pass, 0 fail, 10 not
+  evaluated", with no mass row at all. (Its sizing does use a landing-to-take-off mass ratio, 0.98, for the landing
+  wing loading, `turboprop/size.js:93`, but the result returns no MLW.)
+- **N-160.** The trainer is a Part 23 aeroplane; `complianceMatrix` itself sets `part: "23"` for it, and
+  `flight-envelope.js` refuses it a Part 25 envelope for that reason. The matrix still gave it the Part 25 rows: W-2
+  (25.1001) and the seven listed as not evaluated (25.121, 25.119, 25.123, 25.365, 25.807, 25.149). The tab read
+  "0 pass, 0 fail, 8 not evaluated" under the column heads "14 CFR" and "CS-25", as if those requirements applied and
+  were only unchecked.
+
+### AFTER
+
+- When the MZFW is missing, W-1a is listed as NOT EVALUATED: "This class's result sets no maximum zero-fuel mass, so
+  operating empty mass plus payload has nothing to be checked against."
+- W-1c is listed likewise when the MLW is missing, or, if the MLW is present, when the trip fuel is.
+- The turboprop now reads "0 pass, 0 fail, 12 not evaluated".
+- For a Part 23 class the matrix returns no rows, `counts` all zero, and a reason: "This class is certificated under 14
+  CFR Part 23, not Part 25. Every row of this matrix is a 14 CFR Part 25 / CS-25 requirement, so none of them applies to
+  it, and no Part 23 requirement is checked here. An empty list is not a pass." The Regulations tab shows that text in
+  one card, "Requirement status — no Part 25 row applies", in place of the table.
+- The transport and the business jet are unchanged: W-1a and W-1c are evaluated as before. The business jet's W-1a
+  FAIL stands.
+
+### MOVED NUMBERS
+
+- Turboprop, Regulations tab: not evaluated 10 → 12.
+- Trainer, Regulations tab: "0 pass, 0 fail, 8 not evaluated" → no table.
+- No sizing number moves.
+
+### FORMULA / SOURCE
+
+No formula. 14 CFR 25.25(a) as the module already cites it. Part 23 against Part 25 is the class's own split
+(`complianceMatrix` l.92, `flight-envelope.js` l.136-149).
+
+### VALIDATION
+
+- `aircraft-engine`: PASSED, 181 checks, against 179 after CHG-048. Two new checks in section 10:
+  - the turboprop's W-1a and W-1c are NOT EVALUATED, each with its reason, while the transport's are evaluated (PASS,
+    PASS). Measured: 12 rows, 12 not evaluated;
+  - the trainer's matrix has part "23", no row and zero counts, and its reason says "Part 23, not Part 25" and "An empty
+    list is not a pass"; the tab returns early on `m.notApplicable`.
+- Can fail. Each plant FAILed its check:
+  - W-1a's `else` branch disabled: turboprop 11 rows;
+  - W-1c's `else` branch disabled: turboprop 11 rows;
+  - the Part 23 return disabled: trainer 10 rows;
+  - the tab's early return disabled.
+- Looked at: the aircraft Regulations tab, SI page, 1,300 px (scratch harness `lookac.mjs`):
+  - the trainer shows one card, "Requirement status — no Part 25 row applies", with the Part 23 text, and no table;
+  - the turboprop reads "0 pass, 0 fail, 12 not evaluated", with both 25.25(a) mass rows listed as NOT EVALUATED;
+  - the business jet is unchanged: "3 pass, 1 fail, 8 not evaluated", its W-1a FAIL at −352 kg.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-engine`, `aircraft-polar`, `api`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `constants`, `convergence-history`, `cost-model`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

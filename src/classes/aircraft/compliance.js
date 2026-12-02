@@ -34,7 +34,7 @@
    ===================================================================== */
 
 const G = 9.80665, FT = 0.3048, KG = 0.45359237;
-
+const PART_23_WHY = "This class is certificated under 14 CFR Part 23, not Part 25. Every row of this matrix is a 14 CFR Part 25 / CS-25 requirement, so none of them applies to it, and no Part 23 requirement is checked here. An empty list is not a pass.";
 /* Gradients that vary with engine count. 14 CFR 25.121 and CS 25.121 carry
    identical numbers; CS writes them with a middle dot and metres first. */
 const GRAD = {
@@ -91,7 +91,7 @@ export function complianceMatrix(type, result) {
   const nE = Math.min(4, Math.max(2, result.propulsion?.engines ?? p.numEngines ?? 2));
   const partEquals = type === "trainer" ? "23" : "25";
   const rows = [];
-
+  if (partEquals === "23") return { part: partEquals, rows, counts: { pass: 0, fail: 0, notEvaluated: 0 }, code: null, notApplicable: PART_23_WHY };   // N-160
   /* ── climb gradients ────────────────────────────────────────────────
      The matching chart states each climb requirement as a thrust-to-weight
      line of the form (Scholz 5.14, after 14 CFR 25.121):
@@ -142,28 +142,28 @@ export function complianceMatrix(type, result) {
   const mzfw = result.mzfwKg, mlw = result.mlwKg;
   const trip = result.raw?.fuel?.mission?.trip;
   const tripKg = Number.isFinite(trip) ? (trip / G) : null;
-
+  const W1A = "Operating empty mass plus payload must not exceed the maximum zero-fuel mass", W1C = "Landing mass at the destination must not exceed the maximum landing mass";
   if (Number.isFinite(mzfw) && mzfw > 0) {
     rows.push(row({
       id: "W-1a", faa: "25.25(a)", cs: "CS 25.25(a)",
-      title: "Operating empty mass plus payload must not exceed the maximum zero-fuel mass",
+      title: W1A,
       quantity: "mass", required: mzfw, achieved: oew + payload, margin: mzfw - (oew + payload),
       units: "kg", format: (v) => `${Math.round(v).toLocaleString("en-US")} kg`,
       verdict: oew + payload <= mzfw + 1e-6 ? PASS : FAIL,
       note: "CS 25.25(a)(3) says generically \"the noise certification requirements\" where the FAA names Part 36.",
     }));
-  }
+  } else rows.push(row({ id: "W-1a", faa: "25.25(a)", cs: "CS 25.25(a)", title: W1A, quantity: "mass", detail: "This class's result sets no maximum zero-fuel mass, so operating empty mass plus payload has nothing to be checked against." }));   // F-R21
   if (Number.isFinite(mlw) && mlw > 0 && tripKg !== null) {
     const landing = mtow - tripKg;
     rows.push(row({
       id: "W-1c", faa: "25.25(a)", cs: "CS 25.25(a)",
-      title: "Landing mass at the destination must not exceed the maximum landing mass",
+      title: W1C,
       quantity: "mass", required: mlw, achieved: landing, margin: mlw - landing,
       units: "kg", format: (v) => `${Math.round(v).toLocaleString("en-US")} kg`,
       verdict: landing <= mlw + 1e-6 ? PASS : FAIL,
       note: "Take-off mass less the trip fuel. Reserves are still aboard at landing and are not deducted.",
     }));
-  }
+  } else rows.push(row({ id: "W-1c", faa: "25.25(a)", cs: "CS 25.25(a)", title: W1C, quantity: "mass", detail: Number.isFinite(mlw) && mlw > 0 ? "The mission reports no trip fuel in the form this check reads, so the landing mass is not computed." : "This class's result sets no maximum landing mass, so the landing mass has nothing to be checked against." }));   // F-R21
 
   /* ── 25.1001(a): is a fuel jettison system REQUIRED? ─────────────────
      A real mass and systems penalty, decided by two climb gradients

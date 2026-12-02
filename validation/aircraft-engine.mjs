@@ -501,6 +501,23 @@ console.log("\n10. Regulatory compliance");
         m.rows.filter((x) => x.verdict === C.NE).every((x) => typeof x.detail === "string" && x.detail.length > 20)
         && m.rows.some((x) => x.id === "V-1"),
         "V_MCG, the pressure-vessel factor and the exit/seat rule are named as not evaluated");
+
+  /* F-R21 and N-160 (CHG-049). The turboprop sets neither a maximum zero-fuel nor a maximum landing mass, and the two
+     25.25(a) rows used to vanish for it. The trainer is a Part 23 aeroplane and used to be given the Part 25 rows. */
+  const tpm = C.complianceMatrix("turboprop", E.designAircraft({ type: "turboprop" }));
+  const w1 = (mm, id) => mm.rows.find((x) => x.id === id);
+  check("a class without a maximum zero-fuel or landing mass lists both 25.25(a) rows as not evaluated, with the reason",
+        w1(tpm, "W-1a")?.verdict === C.NE && /no maximum zero-fuel mass/.test(w1(tpm, "W-1a").detail)
+        && w1(tpm, "W-1c")?.verdict === C.NE && /no maximum landing mass/.test(w1(tpm, "W-1c").detail)
+        && [C.PASS, C.FAIL].includes(w1(m, "W-1a")?.verdict) && [C.PASS, C.FAIL].includes(w1(m, "W-1c")?.verdict),
+        `turboprop ${tpm.rows.length} rows, ${tpm.counts.notEvaluated} not evaluated; transport W-1a ${w1(m, "W-1a")?.verdict}, W-1c ${w1(m, "W-1c")?.verdict}`);
+  const trm = C.complianceMatrix("trainer", E.designAircraft({ type: "trainer" }));
+  const regsTab = readFileSync(new URL("../src/classes/aircraft/tabs.jsx", import.meta.url), "utf8");
+  check("a Part 23 class is given no Part 25 row, and the tab says why",
+        trm.part === "23" && trm.rows.length === 0 && trm.counts.notEvaluated === 0
+        && /Part 23, not Part 25/.test(trm.notApplicable) && /An empty list is not a pass/.test(trm.notApplicable)
+        && regsTab.includes("if (m.notApplicable) return"),
+        `trainer: ${trm.rows.length} rows, part ${trm.part}`);
 }
 
 console.log("\n11. Fuselage internal arrangement");

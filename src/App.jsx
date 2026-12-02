@@ -94,6 +94,7 @@ import { StabilityTab } from "./tabs/StabilityTab.jsx";
 import { VTailTab } from "./tabs/VTailTab.jsx";
 import { ConvergenceTab } from "./tabs/ConvergenceTab.jsx";
 import { MonteCarloTab } from "./tabs/MonteCarloTab.jsx";
+import { MC_RANGE_DEFAULTS } from "./lib/mc-ranges.js";
 import { CertificationTab } from "./tabs/CertificationTab.jsx";
 import { NoiseTab } from "./tabs/NoiseTab.jsx";
 import { CostTab } from "./tabs/CostTab.jsx";
@@ -310,21 +311,8 @@ export default function App(){
       }catch(e){ /* network error — branding saved locally via localStorage */ }
     }, 2000);
   },[pdfBranding]);
-  // Monte Carlo state
-  const[mcRanges,setMcRanges]=useState({
-    sedCell:   {min:250, max:350, dist:"normal"},
-    ewf:       {min:0.43,max:0.57,dist:"normal"},
-    LD:        {min:11,  max:17,  dist:"normal"},
-    etaHov:    {min:0.62,max:0.78,dist:"normal"},
-    etaSys:    {min:0.73,max:0.87,dist:"normal"},
-    etaBat:    {min:0.85,max:0.95,dist:"normal"},
-    AR:        {min:7,   max:11,  dist:"normal"},
-    payload:   {min:410, max:500, dist:"uniform"},
-    propDiam:  {min:2.0, max:4.0, dist:"uniform"},
-    vCruise:   {min:55,  max:80,  dist:"uniform"},
-    range:     {min:150, max:230, dist:"uniform"},
-    nPropHover:{min:4,   max:8,   dist:"uniform"},
-  });
+  // Monte Carlo state: the ranges are src/lib/mc-ranges.js's, this tool's assumptions (CHG-039)
+  const[mcRanges,setMcRanges]=useState(MC_RANGE_DEFAULTS);
   const[mcN,setMcN]=useState(1000);
   // ── Cost model user-adjustable overrides ─────────────────────────────
   const[costElecRate,setCostElecRate]=useState(COST_INPUT_DEFAULTS.elecRate);           // $/kWh grid rate

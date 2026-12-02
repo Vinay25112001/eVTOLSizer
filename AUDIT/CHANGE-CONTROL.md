@@ -4940,3 +4940,128 @@ No number the engine, the report or the validation computes moves. On screen:
   `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`,
   `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
   `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-039 — The Monte Carlo tab says what its ranges and its results are
+
+**Findings:** N-147, N-148 (found here, fixed here). N-149, N-150 found here, not fixed here.
+**Files:** `src/lib/mc-ranges.js` (new: the ranges, the cards' list, the notes, the inputs outside the ranges);
+`src/tabs/MonteCarloTab.jsx` (the intro, the ranges' text and notes, the no-result bounds, two KPI notes, the results
+box); `src/tabs/OverviewTab.jsx` (the Monte Carlo box's title and note); `src/App.jsx` (the ranges read from the new
+file); gate `monte-carlo-text` (new); `chart-axes` (reads the ranges from the new file; finds the results box's P95 and
+the Overview's box by their new wording); `harness-manifest.mjs`; `package.json`.
+
+**Register rows:** none. No registered file is touched; no value the engine, the report or the validation uses changes.
+The twelve ranges are the same values; only where they are written moves.
+
+### BEFORE
+
+- **N-147. The ranges' sources and notes.** The intro: "Based on literature uncertainty bounds from Raymer, Ng & Willcox
+  (MIT), and Sripad & Viswanathan." The ranges panel: "Ranges are based on peer-reviewed eVTOL uncertainty literature."
+  Under each range a fixed note, a half-width and a source: "±17% — Joby/Archer 2025 range", "±14% — validated
+  Joby/Lilium/Alia", "±18% — conceptual design uncertainty", and nine more. No work, table or page was given for any
+  range. Six half-widths were not the range's own to the nearest percent: L/D 11 to 17 is ±21 % (printed ±18 %), aspect
+  ratio 7 to 11 ±22 % (±20 %), mission range 150 to 230 km ±21 % (±20 %), cruise speed 55 to 80 m/s ±19 % (±18 %),
+  system η 0.73 to 0.87 ±9 % (±8 %), battery η 0.85 to 0.95 ±6 % (±5 %); and every note was wrong once its range was
+  edited. The ranges are fixed in App.jsx, not set from the design, and the default design lies outside three of them
+  (L/D 8.5 against 11 to 17, mission range 100 km against 150 to 230, 12 rotors against 4 to 8). The tab did not say so.
+- **N-148. What the results were called.** The intro: "giving confidence intervals instead of single-point estimates";
+  the spread is over assumed ranges, not a confidence interval (`engine/uncertainty.js` says the same of the
+  Uncertainty tab's range). The results box: "There is a X% mass growth risk from P50→P95. Sizing the structure and
+  battery for the P95 MTOW covers 95% of the sampled technology combinations"; the samples vary mission and layout
+  (range, payload, rotor count, rotor diameter, cruise speed) as well as technology, and each sample is a design closed
+  on its own MTOW, not one structure and battery sized for P95. "Feasibility rate: X% of designs pass all constraints"
+  and the KPI's "pass all checks": the share is of the engine's `feasible` flag, which leaves out the advisory checks
+  and the omission notes and is the flag the status bar's FEASIBLE reads, and it is of the designs counted (those that
+  closed between 500 and 6000 kg), not of all samples. The KPI under P95: "95% of sampled designs below". The no-result
+  sentence printed "500 and 6000 kg" on the US page. The Overview's box: "MC UNCERTAINTY BANDS", with "Current nominal is
+  the deterministic point estimate."
+
+### AFTER
+
+- The ranges are `MC_RANGE_DEFAULTS` in `src/lib/mc-ranges.js`, the same twelve values; App.jsx opens the tab with them
+  and `chart-axes` reads them there instead of its own copy. The cards are the file's list, `MC_PARAMS`, the inputs
+  `runMonteCarlo` draws.
+- Each note is worked out from its range: "±21 % about the midpoint" (half-width over midpoint, to the nearest percent);
+  the rotor count's "even counts, 4 to 8", as App.jsx rounds a drawn count to the nearest even number. An edited range
+  gets its own note.
+- The intro ends "the spread of the results over the ranges set below, not a confidence interval." The literature line
+  is gone.
+- The ranges panel: "These ranges are this tool's assumptions, with no source found for any of them, and they are fixed:
+  none is set from this design." Then, on the default design, "This design's L/D 8.5 (range 11 to 17), mission range
+  100 km (range 150 to 230) and rotor count 12 (range 4 to 8) lie outside them, so the samples are of other aircraft,
+  not of this one with its inputs varied."; with every input inside, "This design's inputs all lie inside them."
+- The results box: "Spread: P95 MTOW is X% above the median: at least 95% of the N designs counted have an MTOW at or
+  below P95 = M kg, under the ranges set above. Feasible: F% of them pass the checks the status bar's FEASIBLE needs."
+  The KPI notes: "same test as the status bar"; "≥ 95% of counted designs at or below". The no-result bounds in the
+  page's units.
+- The Overview's box: "MONTE CARLO SPREAD — N SAMPLES", and "The large figure is this design's. Below it, the spread of
+  the last Monte Carlo run over the fixed ranges on its tab: they are not set from this design, so the spread is not
+  this design's uncertainty."
+
+### MOVED NUMBERS
+
+No number the engine, the report or the validation computes moves; the sampled ranges are unchanged. On screen: six
+notes' half-widths (above; the other five round to what they printed, and the rotor count's says what it said), and
+the no-result bounds on the US page, 500 and 6000 kg → 1102 and 13228 lb.
+
+### FORMULA / SOURCE
+
+- No formula. A note is half-width over midpoint; the rotor count's follows App.jsx's 2 × round(x / 2).
+- Looked for a source of the ranges, 2 December 2026. Sripad and Viswanathan, "The promise of energy-efficient
+  battery-powered urban aircraft", PNAS 118(45), 2021: the arXiv v1 main text (2106.09513, HTML), read for this record by
+  a fetch agent whose report quotes it: an empty weight fraction of 0.5 with bounds of 0.45 and 0.55, none of the other
+  eleven ranges, no Monte Carlo. Its supplementary information was not read. The corpus holds the paper only as a
+  reference in three others (S2147, S3439, S3446). "Raymer" and "Ng & Willcox (MIT)" were named with no work; not
+  looked for.
+
+### VALIDATION
+
+- `monte-carlo-text` (new) renders the Monte Carlo tab and the Overview tab on the default design, the tiltrotor and
+  the multicopter as the app sets them, in SI and US units. For four range sets (the tab's; each input centred on the
+  design ±10 %, rotors ±2; the same with the mission range moved off the design; the tab's with L/D typed in reverse
+  and rotors 5 to 9) it works out each card's note and the inputs outside the ranges on its own and holds the text to
+  them; the sets give several inputs outside, one, and none. It holds the cards to the inputs App.jsx's `runMonteCarlo`
+  draws, and App.jsx's sampler to the one the tab describes (μ the midpoint, σ a sixth of the range, ends held; uniform;
+  rotor counts rounded to even). On 24 designs of each case, collected by the app's collector, it holds the results
+  box's P95 over the median, the number counted, that at least 95 % of them are at or below P95 (counted on the
+  designs), and the feasible share against each design's own `feasible` flag (default design 15 of 24, tiltrotor 22 of
+  24, multicopter 0 of 24); the no-result bounds in the page's units; the Overview's box; and no withdrawn wording. 14
+  source mutants: a note written in again; the half-width taken as the full width; the rotor note not rounded as
+  App.jsx rounds; App.jsx rounding a drawn rotor count to a whole number; App.jsx's σ a quarter of the range; App.jsx
+  drawing an input the tab does not list; the literature line back; the ranges called sourced again; no input reported
+  outside; the P95 sentence back to technology combinations; the feasible sentence back to all constraints; the
+  feasible share from another flag; the no-result bounds back in kg; the Overview's note back.
+- `chart-axes` reads the ranges from the new file and finds the results box's P95 and the Overview's box by their new
+  wording; its check that the box's figure is P95 over P50, and the mutant that makes it P95 over the mean, are
+  unchanged (54 checks pass).
+- Looked at, the tab with 40 of the default design's designs as results: at 1,240 px, the intro, the ranges' text
+  and notes, the KPIs and the results box; at 340 px in US units, the intro and the ranges' text (the notes wrap to two
+  lines); the Overview's box at 1,240 px.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-149. The Monte Carlo samples are not this design varied.** `runMonteCarlo` (App.jsx) draws the twelve inputs
+  from the ranges and keeps every other input of the design; the MTOW chart's Nominal line and the Overview's large
+  figure are the design. With the ranges the tab opens with, every sample of the default design flies 150 to 230 km on
+  4 to 8 rotors at L/D 11 to 17, while the design flies 100 km on 12 at 8.5: the spread is of another family of
+  aircraft. The tab now says so. Ranges set from the design (each input's provenance range, as the Uncertainty tab's
+  `engine/uncertainty.js` does, for example) would change what the tab computes. A3, with the user's choice of ranges.
+- **N-150. A finished run outlives its design.** Only a new run clears the results (`setMcResults(null)` in
+  `runMonteCarlo`). After the design is changed or another is opened, the Overview prints the old run's spread under
+  the new design's figure, and the Monte Carlo tab draws the new design's Nominal line on the old histogram. The
+  Overview's note now says "the last Monte Carlo run"; nothing says the run was of another design. A3.
+- At 340 px the ranges' four-column grid (`repeat(4,1fr)`, unchanged here) runs past the panel's right edge: the fourth
+  card is cut. A layout fix, with the other phone-width findings.
+- `docs/USER-GUIDE.md` (99), "Monte Carlo samples ranges you enter.", is true and silent on the fixed ranges the tab
+  opens with. With N-149.
+
+- Gates run on this tree, all exit 0 (49): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `wb-plan`, `wing-borne-display`.

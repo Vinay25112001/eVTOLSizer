@@ -52,7 +52,7 @@ export function OverviewTab(ctx) {
                 {/* ── Uncertainty bands from Monte Carlo (shown when MC has been run) ── */}
                 {mcResults&&(
                   <div style={{background:SC.panel,border:`1px solid #7c3aed44`,borderRadius:8,padding:"12px 16px"}}>
-                    <div style={{fontSize:9,color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.14em",marginBottom:8}}>MC UNCERTAINTY BANDS — {mcResults.N.toLocaleString()} SAMPLES</div>
+                    <div style={{fontSize:9,color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.14em",marginBottom:8}}>MONTE CARLO SPREAD — {mcResults.N.toLocaleString()} SAMPLES</div>
                     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
                       {[
                         ["MTOW",U.mass(SR.MTOW),mcResults.MTOW.stats,U.massU,SC.amber,U.massK??1],
@@ -73,7 +73,7 @@ export function OverviewTab(ctx) {
                       ))}
                     </div>
                     <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
-                      ⓘ Run Monte Carlo (Tab 9) to update these bands. Current nominal is the deterministic point estimate.
+                      ⓘ The large figure is this design's. Below it, the spread of the last Monte Carlo run over the fixed ranges on its tab: they are not set from this design, so the spread is not this design's uncertainty.
                     </div>
                   </div>
                 )}

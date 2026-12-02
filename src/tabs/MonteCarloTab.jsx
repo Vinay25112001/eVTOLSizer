@@ -16,6 +16,7 @@ import {
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { niceTicks, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
+import { MC_PARAMS, mcNote, mcOutside, andList } from "../lib/mc-ranges.js";
 
 /* THE DISTRIBUTION CHARTS ARE ON NUMBER AXES (CHG-022, audit F-G07, N-44).
    They were category axes: each bin centre, or each CDF sample, an equally
@@ -78,7 +79,9 @@ function mcAxes(mc, SR, U) {
    prop; everything it reads is destructured explicitly below, so the tab's
    dependency on App state is visible in one place. */
 export function MonteCarloTab(ctx) {
-  const { SR, TTP, U, mcN, mcRanges, mcResults, mcRunning, runMonteCarlo, setMcN, setMcRanges, tab } = ctx;
+  const { SR, TTP, U, mcN, mcRanges, mcResults, mcRunning, runMonteCarlo, setMcN, setMcRanges, tab, params } = ctx;
+  /* The design's inputs outside the ranges (CHG-039): the ranges are fixed, not set from this design. */
+  const mcOut = mcOutside(params, mcRanges);
   const AX = mcResults?.MTOW?.hist?.length ? mcAxes(mcResults, SR, U) : null;
   const smIn = (v) => AX?.band && v >= AX.band.lo && v <= AX.band.hi;
   const smRaw = mcResults?.SM?.raw;
@@ -96,8 +99,7 @@ export function MonteCarloTab(ctx) {
                   <div style={{fontSize:11,color:SC.muted,lineHeight:1.7,maxWidth:700}}>
                     Runs <span style={{color:SC.purple,fontWeight:700}}>{mcN.toLocaleString()} simulations</span>, each with parameters randomly sampled from their uncertainty distributions.
                     Produces probability distributions of MTOW, Energy, Hover Power, and Static Margin —
-                    giving confidence intervals instead of single-point estimates.
-                    Based on literature uncertainty bounds from <em>Raymer, Ng &amp; Willcox (MIT), and Sripad &amp; Viswanathan</em>.
+                    the spread of the results over the ranges set below, not a confidence interval.
                   </div>
                 </div>
 
@@ -106,23 +108,14 @@ export function MonteCarloTab(ctx) {
                   <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:12,lineHeight:1.6}}>
                     Each parameter is sampled from a <span style={{color:SC.purple}}>Normal distribution</span> (μ = midpoint, σ = range/6 so ±3σ covers full range) or
                     <span style={{color:SC.teal}}> Uniform distribution</span>.
-                    Ranges are based on peer-reviewed eVTOL uncertainty literature.
+                    These ranges are this tool's assumptions, with no source found for any of them, and they are fixed: none is set from this design.
+                    {mcOut.length?` This design's ${andList(mcOut)} ${mcOut.length>1?"lie":"lies"} outside them, so the samples are of other aircraft, not of this one with its inputs varied.`
+                      :params?" This design's inputs all lie inside them.":""}
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
-                    {[
-                      {key:"sedCell",label:"Battery SED",unit:"Wh/kg",note:"±17% — Joby/Archer 2025 range"},
-                      {key:"ewf",    label:"Empty Wt Frac",unit:"",note:"±14% — validated Joby/Lilium/Alia"},
-                      {key:"LD",     label:"Lift/Drag L/D",unit:"",note:"±18% — conceptual design uncertainty"},
-                      {key:"etaHov", label:"Hover FOM η",unit:"",note:"±11% — rotor efficiency spread"},
-                      {key:"etaSys", label:"System η",unit:"",note:"±8% — motor+inverter chain"},
-                      {key:"etaBat", label:"Battery η",unit:"",note:"±5% — NMC pack efficiency"},
-                      {key:"AR",     label:"Aspect Ratio",unit:"",note:"±20% — wing design freedom"},
-                      {key:"payload",label:"Payload",unit:"kg",note:"±10% — mission variation"},
-                      {key:"propDiam",label:"Rotor Diameter",unit:"m",note:"±33% — configuration sweep"},
-                      {key:"vCruise",label:"Cruise Speed",unit:"m/s",note:"±18% — mission profile variation"},
-                      {key:"range",  label:"Mission Range",unit:"km",note:"±20% — route uncertainty"},
-                      {key:"nPropHover",label:"No. Rotors",unit:"",note:"4–8 even values — config sweep"},
-                    ].map(({key,label,unit,note})=>{
+                    {/* The cards are src/lib/mc-ranges.js's list, the inputs runMonteCarlo draws; each note is
+                        worked out from its range (CHG-039). */}
+                    {MC_PARAMS.map(({key,label,unit})=>{
                       const r=mcRanges[key];
                       return(
                         <div key={key} style={{background:SC.bg,border:`1px solid ${SC.border}`,borderRadius:8,padding:"10px 12px"}}>
@@ -154,7 +147,7 @@ export function MonteCarloTab(ctx) {
                               </button>
                             ))}
                           </div>
-                          <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace"}}>{note}</div>
+                          <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace"}}>{mcNote(key,r)}</div>
                           {unit&&<div style={{fontSize:8,color:SC.amber,fontFamily:"'IBM Plex Mono',monospace"}}>{unit}</div>}
                           {/* mini range bar */}
                           <div style={{marginTop:6,height:4,background:SC.border,borderRadius:2,position:"relative"}}>
@@ -221,7 +214,7 @@ export function MonteCarloTab(ctx) {
 
                 {mcResults&&!AX&&(
                   <div data-mc-empty style={{fontSize:11,color:SC.amber,padding:"10px 12px",fontFamily:"'IBM Plex Mono',monospace"}}>
-                    None of the {mcResults.N} samples gave a design between 500 and 6000 kg, so there is no distribution to show.
+                    None of the {mcResults.N} samples gave a design between {U.mass(500)} and {U.mass(6000)} {U.massU}, so there is no distribution to show.
                     Narrow the input ranges above.
                   </div>
                 )}
@@ -230,9 +223,9 @@ export function MonteCarloTab(ctx) {
                     {/* Summary KPIs */}
                     <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                       <KPI label="Simulations Run" value={mcResults.N.toLocaleString()} unit="" color={SC.purple} sub={`${mcResults.failCount} failed/invalid`}/>
-                      <KPI label="Feasible Designs" value={mcResults.feasRate+"%"} unit="" color={+mcResults.feasRate>70?SC.green:+mcResults.feasRate>40?SC.amber:SC.red} sub="pass all checks"/>
+                      <KPI label="Feasible Designs" value={mcResults.feasRate+"%"} unit="" color={+mcResults.feasRate>70?SC.green:+mcResults.feasRate>40?SC.amber:SC.red} sub="same test as the status bar"/>
                       <KPI label="Mean MTOW" value={U.mass(mcResults.MTOW.stats.mean)} unit={U.massU} color={SC.amber} sub={`σ = ${U.mass(mcResults.MTOW.stats.std)} ${U.massU}`}/>
-                      <KPI label="P95 MTOW" value={U.mass(mcResults.MTOW.stats.p95)} unit={U.massU} color={SC.red} sub="95% of sampled designs below"/>
+                      <KPI label="P95 MTOW" value={U.mass(mcResults.MTOW.stats.p95)} unit={U.massU} color={SC.red} sub="≥ 95% of counted designs at or below"/>
                     </div>
                     <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                       <KPI label="P5 MTOW (best)" value={U.mass(mcResults.MTOW.stats.p5)} unit={U.massU} color={SC.green} sub="5th percentile"/>
@@ -412,10 +405,10 @@ export function MonteCarloTab(ctx) {
                       <div style={{marginTop:10,padding:"8px 12px",background:`${"#a78bfa"}11`,
                         border:`1px solid ${"#a78bfa"}44`,borderRadius:6,fontSize:10,
                         color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
-                         <strong>Key insight:</strong> There is a <strong>{(mcResults.MTOW.stats.p95/mcResults.MTOW.stats.p50*100-100).toFixed(1)}% mass growth risk</strong> from
-                        P50→P95. Sizing the structure and battery for the <strong>P95 MTOW = {U.mass(mcResults.MTOW.stats.p95)} {U.massU}</strong> covers
-                        95% of the sampled technology combinations, under the uncertainty ranges set above.
-                        Feasibility rate: <strong style={{color:+mcResults.feasRate>70?SC.green:SC.red}}>{mcResults.feasRate}%</strong> of designs pass all constraints.
+                         <strong>Spread:</strong> P95 MTOW is <strong>{(mcResults.MTOW.stats.p95/mcResults.MTOW.stats.p50*100-100).toFixed(1)}% above the median</strong>:
+                        at least 95% of the {mcResults.MTOW.raw.length} designs counted have an MTOW at or below <strong>P95 = {U.mass(mcResults.MTOW.stats.p95)} {U.massU}</strong>,
+                        under the ranges set above.
+                        Feasible: <strong style={{color:+mcResults.feasRate>70?SC.green:SC.red}}>{mcResults.feasRate}%</strong> of them pass the checks the status bar's FEASIBLE needs.
                       </div>
                     </Panel>
                   </>

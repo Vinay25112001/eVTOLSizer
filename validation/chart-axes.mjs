@@ -51,7 +51,7 @@
       limits are drawn when they fall on the axis, each bar is green
       inside it and red outside, and the count under the chart is the
       count of samples inside it;
-   7. the growth risk in the "Key insight" box is P95 / P50;
+   7. the P95 over the median in the "Spread" box is P95 / P50;
    8. the summary table's cells and the Overview bands are the samples'
       order statistics and moments, worked here, in the display unit;
    9. with no wing: no Vs or Va line and "—" for both; no static margin
@@ -78,6 +78,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { MC_RANGE_DEFAULTS } from "../src/lib/mc-ranges.js";
 import { CONFIG_DEFAULTS } from "../src/engine/configuration.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -420,8 +421,8 @@ function mcFindings(SR, mc, html, Uset, SC) {
     const a = html.indexOf("Static Margin Distribution"), b = html.indexOf("Hover Power Distribution");
     if (html.slice(a, b).includes("recharts-surface")) out.push("no wing, yet a static margin chart");
   } else if (!capText.includes(wantCap)) out.push(`static margin count reads "${capText.trim()}", expected "${wantCap}"`);
-  /* The growth risk is P95 over P50 */
-  const risk = html.match(/There is a <strong>(-?[0-9.]+)(?:<!-- -->)?% mass growth risk/);
+  /* The box's P95 over the median is P95 over P50 */
+  const risk = html.match(/P95 MTOW is <strong>(-?[0-9.]+)(?:<!-- -->)?% above the median/);
   const wantRisk = (mc.MTOW.stats.p95 / mc.MTOW.stats.p50 * 100 - 100).toFixed(1);
   if (!risk || risk[1] !== wantRisk) out.push(`growth risk reads ${risk ? risk[1] : "nothing"} %, P95/P50 is ${wantRisk} %`);
   /* The summary table, cell by cell */
@@ -440,15 +441,15 @@ function mcFindings(SR, mc, html, Uset, SC) {
     const bad = want.findIndex((w, i) => c[i] !== w);
     if (bad >= 0) out.push(`summary table "${label}": cell ${bad} reads ${c[bad]}, expected ${want[bad]} ${unit}`);
   }
-  if (!html.includes(`P95 MTOW = ${Uset.mass(mc.MTOW.stats.p95)}`) && !html.includes(`P95 MTOW = <!-- -->${Uset.mass(mc.MTOW.stats.p95)}`))
-    out.push("the Key insight box does not name the P95 MTOW as P95");
+  if (!html.includes(`P95 = ${Uset.mass(mc.MTOW.stats.p95)}`) && !html.includes(`P95 = <!-- -->${Uset.mass(mc.MTOW.stats.p95)}`))
+    out.push("the Spread box does not name the P95 MTOW as P95");
   return out;
 }
 
-/* The Overview tab's uncertainty bands: the same statistics, display units. */
+/* The Overview tab's Monte Carlo spread: the same statistics, display units. */
 function overviewFindings(SR, mc, html, Uset) {
-  const out = [], imp = Uset.massU === "lb", a = html.indexOf("MC UNCERTAINTY BANDS");
-  if (a < 0) return ["no uncertainty bands on the Overview tab"];
+  const out = [], imp = Uset.massU === "lb", a = html.indexOf("MONTE CARLO SPREAD");
+  if (a < 0) return ["no Monte Carlo spread on the Overview tab"];
   const cells = unesc(html.slice(a, html.indexOf("Run Monte Carlo", a)).replace(/<[^>]*>/g, "|")).split("|").map((t) => t.trim()).filter(Boolean);
   for (const [label, key, nominal, k, unit] of [["MTOW", "MTOW", Uset.mass(SR.MTOW), imp ? KG_LB : 1, Uset.massU], ["Total Energy", "Etot", SR.Etot, 1, "kWh"],
     ["Hover Power", "Phov", Uset.power(SR.Phov), imp ? KW_HP : 1, Uset.powerU], ["Static Margin", "SM", (SR.SM_vt * 100).toFixed(1), 1, "%"]]) {
@@ -463,15 +464,8 @@ function overviewFindings(SR, mc, html, Uset) {
   return out;
 }
 
-/* The tab's range editor reads mcRanges; App.jsx's initial ranges. */
-const MC_RANGES = {
-  sedCell: { min: 250, max: 350, dist: "normal" }, ewf: { min: 0.43, max: 0.57, dist: "normal" },
-  LD: { min: 11, max: 17, dist: "normal" }, etaHov: { min: 0.62, max: 0.78, dist: "normal" },
-  etaSys: { min: 0.73, max: 0.87, dist: "normal" }, etaBat: { min: 0.85, max: 0.95, dist: "normal" },
-  AR: { min: 7, max: 11, dist: "normal" }, payload: { min: 410, max: 500, dist: "uniform" },
-  propDiam: { min: 2.0, max: 4.0, dist: "uniform" }, vCruise: { min: 55, max: 80, dist: "uniform" },
-  range: { min: 150, max: 230, dist: "uniform" }, nPropHover: { min: 4, max: 8, dist: "uniform" },
-};
+/* The tab's range editor reads mcRanges; App.jsx's initial ranges, src/lib/mc-ranges.js's (CHG-039). */
+const MC_RANGES = MC_RANGE_DEFAULTS;
 
 async function runAll(M, SAMPLES) {
   const res = [];

@@ -212,21 +212,21 @@ export function componentCG(p, geom, groups) {
        so it is insensitive to a uniform scale factor on all groups. */
     basis = "component buildup";
   } else {
-    /* Fraction model — no component masses exist. Fall back to a documented
-       split, but one consistent with the buildup group proportions rather than
-       the old invented 35/18/22/4/21. */
-    const F = { fuselage: 0.28, wing: 0.18, propulsion: 0.22, gear: 0.04,
-                systems: 0.15, avionics: 0.04, furnishings: 0.05, vtail: 0.04 };
+    /* Fraction model — no component masses exist. Fall back to a documented split, consistent with the buildup group
+       proportions rather than the old invented 35/18/22/4/21. A layout with no wing (no tail) puts no mass there. */
+    const noWing = capsCG?.hasWing === false, noTail = capsCG?.nTail === 0;   // N-164: 0.18 x a NaN wing station made the CG NaN
+    const F = { fuselage: 0.28, wing: noWing ? 0 : 0.18, propulsion: 0.22, gear: 0.04,
+                systems: 0.15, avionics: 0.04, furnishings: 0.05, vtail: noTail ? 0 : 0.04 };
     const denom = Object.values(F).reduce((a, b) => a + b, 0);
     xCGempty = (
       F.fuselage    * fL * S.fuselage.frac +
-      F.wing        * xWing +
+      (noWing ? 0 : F.wing * xWing) +
       F.propulsion  * xRotCentroid +
       F.gear        * fL * S.gear.frac +
       F.systems     * fL * S.electrical.frac +
       F.avionics    * fL * S.avionics.frac +
       F.furnishings * fL * S.furnishings.frac +
-      F.vtail       * fL * S.vtail.frac
+      (noTail ? 0 : F.vtail * fL * S.vtail.frac)
     ) / denom;
     basis = "fraction model";
   }

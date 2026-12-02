@@ -207,6 +207,32 @@ for (const [label, mutate, want] of MUTANTS) {
   check(bad.some((b) => want.test(b)), `mutant fails: ${label}`, bad.find((b) => want.test(b)) || "NOT CAUGHT");
 }
 
+/* N-164 (CHG-051). On the fraction weight model the CG is a documented split of empty mass over stations. A wingless
+   layout has no wing and no tail to put 18 % and 4 % of it at; doing so multiplied a NaN wing station (no MAC) into the
+   CG, and the result showed it as an absent quantity. Expected here from the split itself, over the stations the result
+   reports, with the rotors at the middle of the array. */
+{
+  const SPLIT = { fuselage: 0.28, propulsion: 0.22, gear: 0.04, electrical: 0.15, avionics: 0.04, furnishings: 0.05 };
+  const expectCG = (R, withWingTail) => {
+    const st = R.cgStations, xRot = (R.xRotFwd + R.xRotAft) / 2;
+    const terms = Object.entries(SPLIT).map(([k, f]) => [f, k === "propulsion" ? xRot : st[k]]);
+    if (withWingTail) terms.push([0.18, st.wing], [0.04, st.vtail]);
+    return terms.reduce((a, [f, x]) => a + f * x, 0) / terms.reduce((a, [f]) => a + f, 0);
+  };
+  for (const ct of ["multicopter", "sideBySide"]) {
+    const R = runSizing({ ...DEFAULT_PARAMS, configType: ct, weightModel: "fraction" });
+    const trim = (R.checks || []).filter((c) => /Hover trim|Hover thrust split/.test(c.label));
+    check(Number.isFinite(R.xCGempty) && Math.abs(R.xCGempty - expectCG(R, false)) < 2e-3 && Number.isFinite(R.xCGtotal)
+          && trim.length === 2 && trim.every((c) => !/NaN/.test(c.val)),
+          `fraction model, ${ct}: a CG, with no wing or tail mass in it`,
+          `xCGempty ${R.xCGempty} against ${expectCG(R, false).toFixed(4)} from the split; xCGtotal ${R.xCGtotal}; `
+          + trim.map((c) => c.val.slice(0, 44)).join(" | "));
+  }
+  const H = runSizing({ ...DEFAULT_PARAMS, configType: "hybrid", weightModel: "fraction" });
+  check(Math.abs(H.xCGempty - expectCG(H, true)) < 2e-3, "fraction model, winged (hybrid): the wing and the tail keep their 18 % and 4 %",
+        `xCGempty ${H.xCGempty} against ${expectCG(H, true).toFixed(4)}`);
+}
+
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passes} passed, ${fails.length} failed`);
 if (fails.length) { console.log("W&B PLAN GATE FAILED"); process.exit(1); }

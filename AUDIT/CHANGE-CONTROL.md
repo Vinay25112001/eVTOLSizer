@@ -6040,3 +6040,111 @@ Regulations tab prints the code's source); `validation/aircraft-engine.mjs` (fou
   `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-051 — A wingless aircraft on the fraction weight model has a CG again
+
+**Findings:** N-164 (found here, fixed here, while measuring F-R14). N-165 found here, not fixed here.
+**Files:** `src/engine/cg.js` (same lines: l.215-219, l.223 and l.229 change); `validation/wb-plan.mjs` (three checks);
+`validation/golden-master.snapshot.json` (re-recorded: 27 cases, 7 fields).
+
+**Register rows:** none move. FORMULA-WEIGHT-239 (l.209) and FORMULA-WEIGHT-240 (l.234) keep their lines and their text.
+The changed block, l.213-231, has no row.
+
+### BEFORE
+
+- **N-164.** On the fraction weight model, the app's "Fraction" button, `componentCG` places empty mass by a fixed split:
+  - fuselage 0.28, wing 0.18, propulsion 0.22, gear 0.04, systems 0.15, avionics 0.04, furnishings 0.05, V-tail 0.04;
+  - the wing share sits at `xWing = fL·wingLEfrac + 0.40·MAC` (FORMULA-WEIGHT-236).
+
+  A multicopter or side-by-side has no wing, so MAC is NaN, and 0.18 × NaN made the empty-mass CG NaN. The total CG, the
+  forward thrust share and the loaded-rotor ratio followed. The split also put 4 % of empty mass at a V-tail; both
+  wingless layouts have `nTail: 0` (`configuration.js` l.367, l.393; NDARC 2-7, "nTail=0 (no tail)").
+- What showed:
+  - `sanitiseWingless` turned the NaN CG into `null`, an absent quantity (F-R14);
+  - the check text kept it: "Hover trim: CG inside rotor array — xCG NaN m" and "Hover thrust split — loaded pair NaN×",
+    both scored as failures;
+  - the side-by-side at the app's defaults on the fraction model was therefore infeasible on a NaN.
+- The buildup model was not affected: its groups have no wing group, and every buildup run kept its CG.
+
+### AFTER
+
+- On a layout with no wing (no tail), the split puts no mass at the wing (V-tail) station. The other six shares keep their
+  proportions over their sum, 0.78: fuselage 35.9 %, propulsion 28.2 %, systems 19.2 %, furnishings 6.4 %, gear 5.1 %,
+  avionics 5.1 %.
+- Winged layouts are unchanged; their split keeps the wing's 18 % and the V-tail's 4 %.
+- A call without the configuration's capabilities (`p.__caps` absent) keeps the old split.
+
+### MOVED NUMBERS
+
+Only wingless designs on the fraction weight model move. Every buildup run and every winged run is bit-identical.
+
+| Case (app defaults, Fraction) | xCG empty | xCG total | forward thrust share | loaded-rotor ratio | hover checks |
+|---|---|---|---|---|---|
+| multicopter | null → 3.746 m | null → 3.552 m | null → 0.554 | null → 1.107 | 2 FAIL (NaN) → 2 pass |
+| side-by-side | null → 3.746 m | null → 3.560 m | null → 0.552 | null → 1.105 | 2 FAIL (NaN) → 2 pass |
+
+- On the buildup model the same aircraft sit at 3.478 m and 3.456 m. The fraction split lands 0.074 m and 0.104 m aft of
+  them, 0.9 % and 1.2 % of the 8.61 m fuselage.
+- Both cases stay infeasible: "Cruise duty < 80 % of continuous rating" fails on a number (102 % of 24 kW), which this
+  change does not touch.
+- `cgWithinRotorArray` goes false → true in both. `checksPassed` goes 20 → 22.
+- No mass, power, energy or geometry number moves.
+
+**Golden master.** It was re-recorded: 27 of 277 cases moved, across 7 fields (`xCGempty`, `xCGtotal`,
+`hoverFwdThrustShare`, `hoverLoadedRotorRatio`, `cgWithinRotorArray`, `checksPassed`, `feasible`).
+- The cases are config-sideBySide-fraction and 26 sweep cases (13, 23, 25, 32, 40, 45, 54, 71, 77, 89, 90, 97, 104,
+  106, 123, 140, 149, 150, 151, 153, 173, 191, 196, 215, 224, 231).
+- Every field went from "NaN" to a number, except `cgWithinRotorArray` and `feasible` (booleans) and `checksPassed`.
+- **Two verdicts change**, infeasible → feasible: config-sideBySide-fraction (xCG 2.953 m, checks 21 → 23) and sweep-90
+  (xCG 2.338 m, checks 21 → 23). Both had failed only on the NaN.
+- Four cases gain one check, not two: sweep-40, -71, -104 and -224. Their second hover check now fails on a number.
+- config-multicopter-fraction and the two native fraction cases diverge at the golden baseline (mass ceiling) and record
+  no outputs, so they do not move.
+- The snapshot diff is exactly the 164 field differences (328 lines), LF as before.
+
+### FORMULA / SOURCE
+
+- No new formula and no new number. The split is the module's own, documented at l.215-216. A share whose component the
+  layout does not have is dropped, and the rest are renormalised by the sum the code already divides by.
+- The same rule governs the buildup branch, where a group with no mass places nothing (l.203).
+- Which components a layout has comes from its capabilities: `hasWing` and `nTail`, NDARC 2-7 as `configuration.js`
+  cites it.
+
+### VALIDATION
+
+- `wb-plan`: PASSED, 41 checks (38 before). Three new checks:
+  - fraction model, multicopter and side-by-side: the CG is finite and equals the split recomputed in the gate. That is
+    six shares over their sum, at the stations the result reports, with the rotors at the middle of the array: 3.7465 m
+    against 3.746. Neither hover check prints NaN;
+  - fraction model, hybrid: the wing and the V-tail keep their 18 % and 4 % (eight shares, 3.928 m).
+- `golden-master`: re-recorded as above; it then PASSES. `formula-register`, `phase2-ledger` and `identities` (43
+  relations) PASS.
+- Can fail. Each plant FAILed:
+  - the wing share left at 0.18: both wingless checks;
+  - the wing term unguarded, so 0 × NaN: both wingless checks;
+  - the V-tail share left at 0.04: both wingless checks;
+  - `noWing` forced true: the hybrid check.
+- Looked at: no screen change to look at beyond the numbers above. The Weights and Hover pages print these fields
+  through the same formatters as on winged layouts.
+
+- Gates run on this tree, all exit 0 (54): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `drawing-datums`, `economics`, `formula-register`,
+  `gear-geometry`, `geometry-export`, `golden-master`, `harness-manifest`, `identities`, `load-cases`,
+  `load-factor-source`, `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`,
+  `provenance-drift`, `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `vsp-tab`,
+  `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-165.** A payload that is NaN, missing, or a string ("400") makes `runSizing` throw on every layout:
+  - winged layouts throw `componentWeights: g.nzUltimate is required (got NaN)`, a refusal that names the wrong
+    quantity;
+  - wingless layouts throw a raw TypeError (`mn.toFixed is not a function`; "reading 'toFixed'").
+
+  The app's slider always gives a number, so the app cannot reach it. The Node API and design files can. This goes to A4
+  (input checks).

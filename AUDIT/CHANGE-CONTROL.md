@@ -2183,3 +2183,90 @@ F-G09 says `SR.sweep` is Λ_c/4. It is not: `engine.js:1697` defines it as
 3-D mesh (`mesh.js:72-82`) and the OpenVSP export (`Sweep_Location 0`) both draw it as Λ_LE. The
 WingAeroTab's LE at 9.57° is therefore right; its "Λ¼ = 9.57°" label is what is wrong. To be
 re-verified and closed under its own CHG.
+
+---
+
+## CHG-016 — The weight-and-balance panel draws its CG envelope on the sized aircraft
+
+**Closes:** N-32 (HIGH), N-33 (MEDIUM), N-35 (HIGH, raised and closed here)
+**Files:** `src/Components.jsx` (`WBEnvelopePanel` only), `validation/wb-plan.mjs` (new),
+`validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-015
+**Register / ledger rows changed:** none (`Components.jsx` carries no register row).
+
+### N-35 — The Weight & Balance tab crashed on every wingless layout — HIGH — VERIFIED
+
+Raised while building this change's gate. `sanitiseWingless` (engine.js) hands the panel `null`
+for the span, root chord, MAC and every wing-referenced station. The panel header formatted
+`uc.len(SR.bWing)` and the CG ruler formatted each marker's station, and `uc.len(null)` throws, so
+the whole tab threw for the multicopter and the side-by-side. Reproduced on the untouched file:
+both layouts throw `Cannot read properties of null (reading 'toFixed')`. The same null stations
+would otherwise have been drawn as CG reference lines at the nose (`sx(null)` = the nose).
+
+### BEFORE
+
+On the default design (N-32, N-33 in CHG-015):
+
+- Fuselage outline: a nine-station table on `fusDiam`; half-width off the lofted body by up to
+  0.336 m (+98.6 % at 0.70 L, −49.5 % at 0.06 L).
+- Rotors: one boom a side at y = 2.210 m with five rotors at x = 1.55, 2.63, 3.70, 4.78, 5.86 m, plus
+  one at each wing tip (x = 4.45 m). The canvas was sized on the wing span, so the tip rotors' outer
+  0.349 m fell off the drawing.
+- A battery drawn in each wing out to 0.5 m short of that boom ("Wing batteries"), which the engine
+  does not carry: `cg.js` holds the whole battery at one fuselage station.
+- The fuselage pack drawn at 0.43 L = 3.704 m; the loading table balanced it at 0.38 L = 3.273 m.
+  Both literals; neither followed the battery station input.
+
+### AFTER
+
+- The plan view draws `aircraftGeometry(params, SR)`'s bodies: the fuselage outline's half-width is
+  `bodySectionAt(body, t).w / 2` (CHG-015), and the booms and rotors are the engine's (default: three
+  booms a side at y = ±1.26, ±3.78, ±6.30 m, rotors at x = 0.86 and 6.89 m). Tilting rotors amber,
+  lift rotors grey.
+- The canvas spans the widest drawn body (wing or rotor disc); default scale 57.41 → 48.33 px/m.
+- One battery station, `fL·(batStationFrac ?? 0.38)`, the one `cg.js` balances: the pack is drawn
+  there and the loading table's "OEW + Battery" row uses it. Wing batteries removed; the legend and
+  the note say the pack sits at its mass station.
+- The note now says which parts are the sized aircraft's and which are the panel's own (seats,
+  cargo bay), and prints the engine's single payload station (N-34 stays open).
+- Wingless layouts render: the header says "no wing", and only stations that exist get a CG line,
+  a diamond or a place on the ruler.
+
+### WHY
+
+The CG envelope is read against this drawing. An outline twice the model's width at 0.70 L, rotors
+where none are, and a pack 0.43 m from its own mass station make the drawing contradict the
+numbers laid over it; a crash removes the panel for two of the seven layouts.
+
+### FORMULA / SOURCE
+
+No new formula. Stations from `engine/cg.js:148-149` (unchanged); geometry from
+`engine/geometry.js` (unchanged).
+
+### EXPECTED EFFECT
+
+Drawing, the OEW-row CG when the battery station input is not 0.38, and the wingless crash. No
+engine number moves.
+
+### ACTUAL EFFECT
+
+- Default design: outline error 0.336 m → ≤ 1.2 mm (drawing rounding); rotors 12 invented → the
+  engine's 12; pack 3.704 → 3.273 m (−0.431 m); scale 57.41 → 48.33 px/m, nothing clipped.
+- With `batStationFrac` 0.45: pack and OEW row now follow (3.876 m station); before, both stayed at
+  0.43 L / 0.38 L.
+- Multicopter and side-by-side: crash → renders, one CG line (the CG; no limits, AC or NP exist).
+- Golden master: bit-identical.
+
+### REGRESSION RESULT
+
+New gate `validation/wb-plan.mjs` (38 checks), in `npm test`. The panel is rendered for the default
+design, all seven configurations and the default with the battery at 0.45 L, and measured: outline
+half-width against the lofted body at every drawn station (worst 1.17 mm; bound 0.6 px), every
+drawn rotor matched one-to-one to `aircraftGeometry()` at station and radius (worst 0.94 mm), the
+pack and the OEW row at the engine's battery station, and a CG line only per existing station.
+Non-vacuous: moving the battery input moves the engine's `xCGtotal` and the drawn pack together.
+Five source mutants, each caught: the nine-station outline, rotors at fusDiam/2 + R + 0.2 m, the pack
+at 0.43 L, the table's literal 0.38 L (caught only with the input moved, as it should be), and null
+stations drawn as lines (5 lines vs 1 on the multicopter).
+Also passing: tab-render, scope-check, acoustics, constants 23, transport-aero 34, citations,
+report-manifest (runner 130, report 85).

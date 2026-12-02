@@ -3,6 +3,8 @@ import { useState, useRef } from "react";
 import { GROQ_MODEL_LARGE } from "./lib/ai-model.js";
 import { staticMarginCriterion } from "./engine/cg.js";
 import { OCCUPANT_MASS_KG } from "./engine/cabin.js";
+import { aircraftGeometry } from "./engine/geometry.js";
+import { bodySectionAt } from "./panels/geometry-preview.js";
 /* ═══════════════════════════════════════════════════════════════════════
    VERIFIED COMPONENT DATABASE — specs from official datasheets
    Sources: EMRAX datasheets (2024), H3X Technologies (Oct 2024),
@@ -218,6 +220,13 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
   const fL  = Number(SR?.fusLen) || Number(params.fusLen);
   const fD  = params.fusDiam;
   const MAC = SR.MAC;
+  /* THE PLAN VIEW IS THE SIZED AIRCRAFT (CHG-016, audit N-32). The fuselage,
+     booms and rotors below are aircraftGeometry()'s bodies: the ones the 3-D
+     view lofts and the OpenVSP export writes. */
+  const geo     = (() => { try { return aircraftGeometry(params, SR); } catch { return null; } })();
+  const fusBody = geo?.bodies?.find(b => b.kind === "fuselage") || null;
+  const rotorsG = (geo?.bodies || []).filter(b => b.kind === "rotor");
+  const boomsG  = (geo?.bodies || []).filter(b => b.kind === "boom" && Math.abs(b.x1 - b.x0) > 0.01);
 
   /* ── STABILITY ─────────────────────────────────────────────────────────
      WINGLESS LAYOUTS HAVE NO MARGIN TO REPORT, AND THIS USED TO SAY PASS.
@@ -276,31 +285,42 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
   const xWingLE   = fL * (Number(SR.wingLEfrac) || 0.2589);
   const xTipLE    = xWingLE + bHalf * Math.tan(sweep_rad);
 
-  // Boom/rotor layout (matches VSP generator)
-  const Rrot    = params.propDiam / 2;
-  const yBoom   = (fD / 2) + Rrot + 0.2;
-  const yBatEnd = yBoom - 0.5;           // battery ends 0.5m before boom
+  /* BOOMS AND ROTORS ARE THE ENGINE'S (N-32). This drew one boom a side at
+     fusDiam/2 + R + 0.2 m carrying rotors spread from 0.18 L to 0.68 L, one
+     rotor at each wing tip, and a battery in each wing out to 0.5 m short of
+     that boom. The sized aircraft has none of that: on the default design
+     aircraftGeometry() has three booms a side at 1.26, 3.78 and 6.30 m with
+     a rotor at each end, and the engine carries the whole battery at one
+     fuselage station (cg.js). */
 
   // Seat positions — shifted aft for spaciousness
   const xPilot   = fL * 0.24;
   const xRow1    = fL * 0.36;
   const xRow2    = fL * 0.50;
-  const xBatVis  = fL * 0.43;   // visual centre of main battery
-  const xBatPhys = fL * 0.38;   // physics CG of main battery (for calculations)
+  /* ONE BATTERY STATION, THE ENGINE'S (N-33). The pack was drawn at 0.43 L
+     ("visual centre") while the loading table balanced it at 0.38 L, and both
+     were literals, so the battery station input moved neither. cg.js puts the
+     battery mass at fL * (p.batStationFrac ?? 0.38) and the payload at
+     fL * (p.payStationFrac ?? 0.40). */
+  const xBat     = fL * (params.batStationFrac ?? 0.38);
+  const xPay     = fL * (params.payStationFrac ?? 0.40);
 
   // ── SINGLE UNIFORM SCALE — VERTICAL LAYOUT (Nose UP, Tail DOWN) ─────────
   // Pick the tighter scale so aircraft fills the canvas without clipping
   const MARG   = 48;
+  /* The canvas spans whatever is widest: the wing, or a rotor disc beyond it. */
+  const yHalf  = Math.max(bHalf || 0, fD / 2,
+    ...rotorsG.map(r => Math.abs(r.y) + r.radius), ...boomsG.map(b => Math.abs(b.y) + (b.radius || 0)));
   /* A WINGLESS LAYOUT HAS bHalf = 0, AND THIS DIVIDED BY IT. scaleW came out
      Infinity, Math.min picked it only if scaleH was larger, and the canvas
      collapsed to the margins. Falling back to the height constraint alone is
      what "no span to fit" means. */
-  const scaleW = bHalf > 1e-9 ? (820 / 2 - MARG) / bHalf : Infinity;   // wingspan-constrained
+  const scaleW = yHalf > 1e-9 ? (820 / 2 - MARG) / yHalf : Infinity;   // span-constrained
   const scaleH = (820   - MARG*2) / fL;       // fuselage-length-constrained
   const scale  = Math.min(scaleW, scaleH);
 
   // Canvas sized to exactly fit aircraft + margin
-  const SVG_W  = Math.ceil(bHalf * 2 * scale + MARG * 2);
+  const SVG_W  = Math.ceil(yHalf * 2 * scale + MARG * 2);
   const SVG_H  = Math.ceil(fL        * scale + MARG * 2);
   const CX     = SVG_W / 2;   // spanwise centre line
 
@@ -318,22 +338,10 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
   // CY alias used in a few label expressions
   const CY = CX;
 
-  // ── Fuselage profile — same 5-station shape as existing CrossSectionPreview ──
-  const fusSt = [
-    {p:0.00,w:0.005},{p:0.06,w:0.22},{p:0.15,w:0.68},
-    {p:0.35,w:1.00}, {p:0.55,w:0.96},{p:0.70,w:0.82},
-    {p:0.82,w:0.52}, {p:0.92,w:0.20},{p:1.00,w:0.04},
-  ];
-  const fuseHW = t => {
-    for (let i = 0; i < fusSt.length-1; i++) {
-      const a=fusSt[i], b=fusSt[i+1];
-      if (t>=a.p && t<=b.p) {
-        const f=(t-a.p)/(b.p-a.p);
-        return (fD/2)*(a.w+f*(b.w-a.w));
-      }
-    }
-    return fD*0.02;
-  };
+  // ── Fuselage outline: the lofted body's own width (N-32) ──
+  /* A nine-station table on fusDiam stood here; against the body the engine
+     lofts it was 98.6 % too wide at 0.70 L and 49.5 % too narrow at 0.06 L. */
+  const fuseHW = t => fusBody ? bodySectionAt(fusBody, t).w / 2 : 0;
   const N=64;
   // In vertical layout: sx=longitudinal(y-axis), sy=spanwise(x-axis)
   // fuselage left side (negative span) goes right-to-left on screen = negative sy
@@ -349,28 +357,6 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
     `${CX},${sx(xWingLE+Cr).toFixed(1)}`,
   ].join(' ');
 
-  // ── Wing battery (parallelogram, 22–72% chord, root → yBatEnd) ──
-  const wingBatPoly = sgn => {
-    const leE = xWingLE + yBatEnd*Math.tan(sweep_rad);
-    const cE  = Cr + (Ct-Cr)*(yBatEnd/bHalf);
-    return [
-      `${CX},${sx(xWingLE+Cr*0.22).toFixed(1)}`,
-      `${sy(sgn*yBatEnd).toFixed(1)},${sx(leE+cE*0.22).toFixed(1)}`,
-      `${sy(sgn*yBatEnd).toFixed(1)},${sx(leE+cE*0.72).toFixed(1)}`,
-      `${CX},${sx(xWingLE+Cr*0.72).toFixed(1)}`,
-    ].join(' ');
-  };
-
-  // ── Rotor layout: (nPerSide-1) on boom  +  1 at wing tip ──
-  const nPerSide    = Math.max(2, Math.round(params.nPropHover/2));
-  const nBoom       = nPerSide - 1;
-  const boomXFwd    = fL * 0.18;
-  const boomXAft    = fL * 0.68;
-  const boomXs      = Array.from({length:nBoom},(_,i)=>
-    nBoom===1 ? (boomXFwd+boomXAft)/2 : boomXFwd+i*(boomXAft-boomXFwd)/(nBoom-1));
-  const xTipRotor   = xTipLE + Ct*0.5;   // wing tip rotor x
-  const Rrx         = Rrot*xScale;        // rotor ellipse x-radius in SVG
-  const Rry         = Rrot*yScale;        // rotor ellipse y-radius in SVG
 
   // ── Cargo bay triangle (aft of Row2, tapers toward tail) ──
   const xCargoBase  = fL * 0.57;
@@ -397,11 +383,14 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
     {xm:xNP_vt,   label:'NP',       col:SC.blue,  dash:null },
   ];
   // Sort by x for ruler display
-  const sortedM = [...MARKERS].sort((a,b)=>a.xm-b.xm);
+  /* Only stations that exist (N-35): a wingless layout has no limits, AC or
+     neutral point, and their null stations reached uc.len(null) and threw. */
+  const sortedM = MARKERS.filter(m => Number.isFinite(m.xm)).sort((a,b)=>a.xm-b.xm);
 
   // ── CG ruler (zoomed scale bar) ──
-  const rLo = sortedM[0].xm - MAC*0.18;
-  const rHi = sortedM[sortedM.length-1].xm + MAC*0.18;
+  const rPad = hasMargin ? MAC*0.18 : fL*0.03;
+  const rLo = sortedM[0].xm - rPad;
+  const rHi = sortedM[sortedM.length-1].xm + rPad;
   const RW  = 560, RH = 72, RL = 120;
   const rsc = RW / (rHi-rLo);
   const rx  = x => RL + (x-rLo)*rsc;
@@ -471,14 +460,18 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
           paddingBottom:5,display:'flex',justifyContent:'space-between'}}>
           <span>General Arrangement — Plan View (Nose ▲ Top · Bottom ▼ Tail)</span>
           <span style={{fontSize:9,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace"}}>
-            fL={uc.len(fL)}{uc.lenU} · b={uc.len(SR.bWing)}{uc.lenU} · Cr={uc.len(Cr)}{uc.lenU} · uniform scale
+            {/* A WINGLESS LAYOUT HAS NO SPAN OR ROOT CHORD (N-35). sanitiseWingless
+                hands this panel null for both, and uc.len(null) threw, so the whole
+                Weight & Balance tab crashed for the multicopter and the side-by-side. */}
+            fL={uc.len(fL)}{uc.lenU}{bHalf > 0 ? <> Â· b={uc.len(SR.bWing)}{uc.lenU} Â· Cr={uc.len(Cr)}{uc.lenU}</> : " Â· no wing"} Â· uniform scale
           </span>
         </div>
 
-        <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} width="100%" style={{display:'block'}}>
+        <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} width="100%" style={{display:'block'}}
+          data-wb="plan" data-scale={scale} data-cx={CX} data-fny={fNY}>
 
           {/* CG reference lines — thin, full width, colour only — labels on ruler below */}
-          {MARKERS.map(m=>(
+          {sortedM.map(m=>(
             <line key={`cgl-${m.label}`}
               x1={0}        y1={sx(m.xm).toFixed(1)}
               x2={SVG_W}    y2={sx(m.xm).toFixed(1)}
@@ -503,76 +496,28 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             </>);
           })()}
 
-          {/* Wing batteries */}
-          <polygon points={wingBatPoly(-1)} fill={`${SC.teal}55`} stroke={SC.teal} strokeWidth={1.8}/>
-          <polygon points={wingBatPoly(+1)} fill={`${SC.teal}55`} stroke={SC.teal} strokeWidth={1.8}/>
-          {[-1,+1].map((sgn,i)=>{
-            const yM=yBatEnd/2, lM=xWingLE+yM*Math.tan(sweep_rad)+(Cr+(Ct-Cr)*(yM/bHalf))*0.47;
-            return(
-              <text key={`wbl${i}`} x={(sy(sgn*yM)+3).toFixed(1)} y={sx(lM).toFixed(1)}
-                textAnchor="middle" fontSize={8} fill={SC.teal}
-                fontFamily="IBM Plex Mono,monospace" fontWeight={700}>
-                {sgn<0?'R':'L'} BAT
-              </text>
+          {/* Booms and rotors: aircraftGeometry()'s bodies (N-32) */}
+          {boomsG.map((b,i)=>{
+            const hw = Math.max((b.radius||0)*scale, 2.5);
+            return (
+              <rect key={`boom${i}`} data-part="boom"
+                x={(sy(b.y)-hw).toFixed(1)} y={sx(Math.min(b.x0,b.x1)).toFixed(1)}
+                width={(2*hw).toFixed(1)} height={(Math.abs(b.x1-b.x0)*scale).toFixed(1)}
+                fill={`${SC.muted}44`} stroke={SC.muted} strokeWidth={1.2} rx={2.5}/>
             );
           })}
-
-          {/* 0.5 m gap annotation */}
-          {[-1,+1].map((sgn,i)=>{
-            const cE=Cr+(Ct-Cr)*(yBatEnd/bHalf), leE=xWingLE+yBatEnd*Math.tan(sweep_rad);
-            const cB=Cr+(Ct-Cr)*(yBoom/bHalf),   leB=xWingLE+yBoom*Math.tan(sweep_rad);
-            return(
-              <g key={`gap${i}`}>
-                <line x1={sy(sgn*yBatEnd).toFixed(1)} y1={sx(leE+cE*0.47).toFixed(1)}
-                      x2={sy(sgn*yBoom).toFixed(1)}   y2={sx(leB+cB*0.47).toFixed(1)}
-                      stroke={SC.dim} strokeWidth={0.7} strokeDasharray="3,2"/>
-                <text x={(sy(sgn*(yBatEnd+yBoom)/2)+3).toFixed(1)}
-                  y={(sx((leE+leB)/2+(cE+cB)/2*0.47)).toFixed(1)}
-                  textAnchor="middle" fontSize={7} fill={SC.subtle}
-                  fontFamily="IBM Plex Mono,monospace">{uc.len(0.5)}{uc.lenU} gap</text>
-              </g>
-            );
-          })}
-
-          {/* Booms */}
-          {[-1,+1].map((sgn,i)=>(
-            <rect key={`boom${i}`}
-              x={(sy(sgn*yBoom)-2.5).toFixed(1)} y={(sx(boomXFwd-0.12)).toFixed(1)}
-              width={5} height={((boomXAft-boomXFwd+0.24)*xScale).toFixed(1)}
-              fill={`${SC.muted}44`} stroke={SC.muted} strokeWidth={1.2} rx={2.5}/>
-          ))}
-
-          {/* Boom rotors */}
-          {[-1,+1].map((sgn,si)=>
-            boomXs.map((xr,ri)=>(
-              <g key={`br${si}-${ri}`}>
-                <ellipse cx={sy(sgn*yBoom).toFixed(1)} cy={sx(xr).toFixed(1)}
-                  rx={Rry.toFixed(1)} ry={Rrx.toFixed(1)}
-                  fill="none" stroke={SC.muted} strokeWidth={1.2}
-                  strokeDasharray="5,3" opacity={0.75}/>
-                <circle cx={sy(sgn*yBoom).toFixed(1)} cy={sx(xr).toFixed(1)}
-                  r={3} fill={SC.muted} opacity={0.8}/>
-              </g>
-            ))
-          )}
-
-          {/* Wing-tip rotors */}
-          {[-1,+1].map((sgn,i)=>(
-            <g key={`wtr${i}`}>
-              <ellipse cx={sy(sgn*bHalf).toFixed(1)} cy={sx(xTipRotor).toFixed(1)}
-                rx={Rry.toFixed(1)} ry={Rrx.toFixed(1)}
-                fill={`${SC.amber}18`} stroke={SC.amber} strokeWidth={1.8}
-                strokeDasharray="5,3"/>
-              <circle cx={sy(sgn*bHalf).toFixed(1)} cy={sx(xTipRotor).toFixed(1)}
-                r={3.5} fill={SC.amber}/>
-              <text x={(sy(sgn*bHalf) + (sgn<0?-Rry-6:Rry+13)).toFixed(1)} y={(sx(xTipRotor)).toFixed(1)}
-                textAnchor="middle" fontSize={8} fill={SC.amber}
-                fontFamily="IBM Plex Mono,monospace" fontWeight={700}>TIP ROTOR</text>
+          {rotorsG.map((r,i)=>(
+            <g key={`rot${i}`} data-rotor={`${r.x.toFixed(4)},${r.y.toFixed(4)},${r.radius.toFixed(4)}`}>
+              <circle cx={sy(r.y).toFixed(1)} cy={sx(r.x).toFixed(1)} r={(r.radius*scale).toFixed(1)}
+                fill={r.tilting?`${SC.amber}18`:"none"} stroke={r.tilting?SC.amber:SC.muted}
+                strokeWidth={r.tilting?1.8:1.2} strokeDasharray="5,3" opacity={0.8}/>
+              <circle cx={sy(r.y).toFixed(1)} cy={sx(r.x).toFixed(1)} r={3}
+                fill={r.tilting?SC.amber:SC.muted} opacity={0.8}/>
             </g>
           ))}
 
           {/* Fuselage body */}
-          <polygon points={fusePoints}
+          <polygon points={fusePoints} data-part="fuselage"
             fill={SC.panel==='#161b22'?'#1d2636':SC.bg}
             stroke={SC.muted} strokeWidth={2.5}/>
 
@@ -584,12 +529,12 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             fontFamily="IBM Plex Mono,monospace" fontWeight={700}>CARGO</text>
 
           {/* Main battery */}
-          <rect x={(CX-mbH/2).toFixed(1)} y={(sx(xBatVis)-mbW/2).toFixed(1)}
+          <rect data-part="battery" x={(CX-mbH/2).toFixed(1)} y={(sx(xBat)-mbW/2).toFixed(1)}
             width={mbH.toFixed(1)} height={mbW.toFixed(1)}
             fill={`${SC.amber}44`} stroke={SC.amber} strokeWidth={2} rx={4}/>
-          <text x={(CX+3).toFixed(1)} y={sx(xBatVis).toFixed(1)}
+          <text x={(CX+3).toFixed(1)} y={sx(xBat).toFixed(1)}
             textAnchor="middle" fontSize={7} fill={SC.amber}
-            fontFamily="IBM Plex Mono,monospace" fontWeight={700}>MAIN BAT</text>
+            fontFamily="IBM Plex Mono,monospace" fontWeight={700}>BATTERY</text>
 
           {/* Pilot */}
           <rect x={(CX-sH/2).toFixed(1)} y={(sx(xPilot)-sW/2).toFixed(1)}
@@ -624,7 +569,7 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
           ))}
 
           {/* CG marker diamonds — left and right edge */}
-          {MARKERS.map(m=>{
+          {sortedM.map(m=>{
             const my=sx(m.xm), d=7;
             return(
               <g key={`dm-${m.label}`}>
@@ -673,12 +618,11 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             [SC.purple,'■','Pilot seat'],
             [SC.teal,  '■','PAX Row 1 (fwd)'],
             [SC.green, '■','PAX Row 2 (aft)'],
-            [SC.amber, '■','Main battery (floor)'],
-            [SC.teal,  '▬','Wing batteries (root→boom−0.5m)'],
+            [SC.amber, '■','Battery, at its mass station'],
             [SC.orange,'▲','Cargo bay'],
             [SC.blue,  '━','Wing planform'],
-            [SC.muted, '○','Boom rotor'],
-            [SC.amber, '○','Tip rotor'],
+            [SC.muted, '○','Lift rotor'],
+            [SC.amber, '○','Tilting rotor'],
           ].map(([col,sym,lbl])=>(
             <div key={lbl} style={{display:'flex',alignItems:'center',gap:4}}>
               <span style={{color:col,fontSize:14,fontWeight:700,lineHeight:1}}>{sym}</span>
@@ -761,7 +705,7 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
                  still not modelled here — the footnote now says so rather
                  than asserting it cannot happen.) */
               const We=SR.Wempty, Wb=SR.Wbat+(Number(SR.fuelMassKg)||0);
-              const cgOEW=(We*SR.xCGempty+Wb*xBatPhys)/(We+Wb);
+              const cgOEW=(We*SR.xCGempty+Wb*xBat)/(We+Wb);
               /* THE OCCUPANTS WERE 90 kg EACH AND THERE WERE ALWAYS THREE OF
                  THEM. Both were hardcoded: 90 is not the engine's occupant
                  mass (cabin.js OCCUPANT_MASS_KG = 90.718, i.e. 200 lb), and
@@ -810,8 +754,9 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
         <span style={{color:SC.blue,fontWeight:700}}>ⓘ </span>
         Battery mass is constant throughout flight on the all-electric paths; a turboelectric or
         hybrid design burns fuel and its CG moves, which this panel does not yet model.
-        Wing bat: root → {uc.len(yBatEnd)} {uc.lenU} lateral (0.5 m clear of boom at ±{uc.len(yBoom)} {uc.lenU}).
-        Tip rotors at wing tips ±{uc.len(bHalf)} {uc.lenU}. Diagram is to uniform scale — true aircraft proportions.
+        Fuselage, wing, booms and rotors are the sized aircraft's (the 3-D view's geometry), drawn to one scale;
+        the battery sits at the station its mass is balanced at ({uc.len(xBat)} {uc.lenU}). The seats and cargo bay
+        are this panel's layout, not the engine's: the engine carries the whole payload at {uc.len(xPay)} {uc.lenU}.
         {/* THE CITATION THAT USED TO SIT HERE NAMED A PARAGRAPH THAT DOES NOT
             EXIST. It read "EASA SC-VTOL 2540-2541 (SM 5-25% MAC)". VTOL.2540
             is marked "(reserved)" in the specification and has no content;

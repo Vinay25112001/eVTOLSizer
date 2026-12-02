@@ -1,6 +1,6 @@
 # Validation Report — eVTOL Conceptual Sizing Tool
 
-**Generated 2026-11-28 00:35 UTC from commit `6b6c2b3`.**
+**Generated 2026-12-02 19:47 UTC from commit `6726a55`.**
 
 This document is produced by `validation/report.mjs`, which runs every
 harness and captures what each one printed. It is not written by hand. If
@@ -69,12 +69,15 @@ any further work on the code.**
 
 ## 3. Verification
 
-79 harnesses, all gated in `npm test` and run in CI on every push.
+106 harnesses, all gated in `npm test` and run in CI on every push.
 
 | harness | what it proves | result |
 |---|---|---|
 | `scope-check.mjs` | Every referenced identifier is imported, declared or a runtime global, and no component calls a React hook below an early return. Both catch silent breakage that a browser would only reveal on the code path a user happens to take, and that a bundler cannot see: a build resolves no free variables and counts no hooks. The hook rule was added after a conditional hook stopped a tab loading entirely while the production build and every other gate passed -- React requires the same number of hooks on every render, so a hook below an early return is called or skipped as that return's condition flips, and the component renders perfectly right up until it does. One pre-existing instance was found and fixed when the rule was introduced. | pass |
 | `tab-registry.mjs` | Every UI tab is reachable, labelled, and has a render branch. Added after five of nine diagrams in a sister project turned out to be unreachable behind a tab bar. | pass |
+| `weather-effects.mjs` | The Weather tab reports what today's air does to the aircraft the engine sized, not to a copy of it. Fed the engine's own sizing air it returns the engine's hover power, cruise power, stall speed, Mach and densities on every layout, powertrain and sizing day; the hover-power copy it used to carry fails that identity on every layout with download or rotor interference (hybrid -10.82 %, audit F-11). The hover density exponent is measured from two engine runs, cruise power is recomputed as drag times speed, saturation vapour pressure is held to the steam tables, the wind triangle is worked by hand and depends on the course flown, no invented range factor remains, and the real tab renders for every design with its baseline labelled. | pass |
+| `convergence-history.mjs` | The convergence history is one pass of the sizing loop per row, and the tab says what the loop did. Each row had the mass one pass gave and the energy and residual of the next, so every bar stood one iteration early and the pass that met the tolerance had none; the residual chart was in kilograms with a tooltip in pounds; the last mass of a run that does not close was labelled Converged, such a run was told it had hit the 600-iteration cap at 4 iterations, and a cause nothing had computed was named for the difference between the rounds. Pass k is known independently: the same design at a looser tolerance stops at it. Fourteen source mutants. | pass |
+| `convergence-sweeps.mjs` | The Convergence tab's tolerance and T/W sweeps are the solver itself, one full sizing run per point, not the simplified re-solves the engine used to build for them (a T/W sweep that never used T/W, flat 27 % under the converged MTOW, and a tolerance sweep seeded at 2177 kg that converged 26.7 % under it: audit F-G02, F-G03). The row at the current tolerance and T/W is the design on screen, a sweep that ignores T/W fails that identity, T/W moves MTOW exactly where hover at installed T/W sets the motor rating and nowhere else, and a tighter tolerance never takes fewer iterations. | pass |
 | `unit-system.mjs` | The ENGINE side of the unit system, which units.mjs does not cover: units.mjs tests the display table in src/lib/units.js, while every class in this tree writes its own preamble of conversion constants because it ports a published method in that method's units. Those constants are where a unit defect actually lands -- F-04 (viscosity mislabelled), F-36 (three values for Pa to lbf/ft2) and F-37 (32.2 as imperial gravity) are all of that shape. It checks 25 named conversion constants against exact SI, requires that no expression add or subtract the same quantity across two unit systems (0 sites over the whole tree), and PINS the population of near-miss conversion literals at exactly one -- the registered F-37 -- so a second one fails even though the first is known and unremediated. A population count rather than an allowlist, because an allowlist keyed on (file, value) excuses the very line it describes. | pass |
 | `units.mjs` | One unit table, applied in one place, with every factor checked against the DEFINITION of the unit rather than against another factor. A converter is the easiest place in a tool like this to be confidently wrong: the number changes, the label changes, and nothing looks broken. The pound, foot, inch and nautical mile are all DEFINED in SI terms - 0.45359237 kg, 0.3048 m, 25.4 mm, 1852 m - so every conversion closes to machine precision and is checked to 1e-12; a tolerance of about a percent would hide a transposed digit. Each pair must round-trip, k(a->b) * k(b->a) = 1, which a reciprocal used the wrong way round cannot survive, and the prefix pairs that deliberately do not round-trip - kN to lbf returns to N, since the imperial side has no kilo-prefix in use - must differ from unity by an exact power of ten rather than by anything else. Conversion runs in ONE place, the Kpi component both studios render their headline numbers through, rather than at the 97 call sites that would each be a chance to attach the wrong factor to a number. It converts in BOTH directions because this interface already mixes systems: the aircraft studio publishes wing loading in lb/ft2, speeds in knots and range in nautical miles because its sources are imperial, so a switch that only went SI to imperial would leave a sheet half in each. The failure mode is deliberate and checked: an unknown unit, a non-numeric placeholder or a unit already in the requested system passes through untouched, because a value that does not convert is a small annoyance while one converted wrongly and labelled as correct is the defect this tool exists to prevent. Finally the gate walks the studios and requires every literal unit string they display to be either in the table or listed in NO_CONVERT with a stated reason - which is how a label padded to " kg" was found silently declining to convert. | pass |
 | `constants.mjs` | One value per physical constant, everywhere in the tree, and that value is the one the documents define. This gate was written because gravity had two values at once and nothing in the repository could see it: src/engine/constants.js declared G0 = 9.81 while ten other modules wrote 9.80665 in their own preambles and more than twenty further sites -- the engine's Raymer surface weights, the report exporter's printed equations, the BEM, V-n, convergence, V-tail and regulatory panels, and App.jsx's own barometric density -- wrote 9.81 inline. The split ran INSIDE a single class: classes/transport/atmosphere.js imports G0 for its barometric formula while size.js, takeoff.js, landing.js and mission.js use 9.80665, so one aeroplane was sized under two gravities depending on which module you happened to be in, and an atmosphere built on 9.81 is not implementing the ISA at all. No harness here could have caught it, and the reason matters: every other gate scores the engine's OUTPUT against a reference, and a constant wrong by 0.035% moves every output by 0.035%, a hundred times below the tolerance of the loosest comparison in this repository and two hundred times below the tool's own ~9% mean absolute error. Nothing that grades a number against a published number can resolve it; the only way to see it is to stop looking at the answers and read the source. 9.80665 is not a preference but a definition -- standard gravity, 3rd CGPM 1901 -- and it is the value this tool's own references state: NACA TR-824's notation list, NDARC Theory's constants table and its 32.17405 ft/sec2 counterpart, Loftin RP-1060 Table 1.II, and the ISA aerostatic equation as Airbus writes it. 9.81 carried no citation anywhere in the repo. The bands are deliberately narrow, 9.805 to 9.815 rather than 'about ten', because a wide band collects percentages, amperages and glide angles that merely land near the value and an allowlist that grows stops being read -- the first version banded in a bare 9.8 and immediately hit four sites that were an MTOW error, a battery discharge rate and two comments about a descent angle. So a bare 9.8 is pursued by CONTEXT instead: an identifier that MEANS gravity must hold an accepted value, and a 9.8 used as a multiplier or divisor in live code is treated as gravity, while a 9.8 in a data table or a sentence is left alone and said to be left alone. Strings are scanned alongside code because the report exporter prints its equations as LaTeX, so a displayed '\times 9.81' beside a computation that used 9.80665 shows the reader an equation the tool did not solve. Three exceptions are named with reasons, and the one covering the header's own account of the defect is fenced so that it excuses the prose and never the declaration -- an allowlist keyed on file and value alone would have let G0 = 9.81 back into the one file a reader trusts most. Every pass is positive-controlled before its result is believed, and the gate is checked against nine mutants: the original defect, a single inline site, a bare 9.8 doing arithmetic, an imperial gravity rounded to 32.174, a harness constants block drifting, and four more for the gas constant. THE SECOND CONSTANT CAME IN BY A DIFFERENT DOOR, and it is why this gate has two kinds of check rather than one. R_GAS was 287 while the transport class wrote 287.05287 and the drone sizer a third value, 287.058. A literal scan was never going to find the 287: it is a round number appearing in this very tree as a power in kW, a weight in lb and a column of vehicle data, so no band tight enough to be worth having would claim it. What gives it away is that it CONTRADICTS THE CONSTANTS BESIDE IT -- P0, RHO_MSL, T0 and R_GAS are tied by the ideal gas law, and at R = 287 the file's own P0 and T0 imply a sea-level density of 1.225226 against the RHO_MSL = 1.225 declared four lines away, so the engine held a sea-level density that its own pressure, temperature and gas constant denied. The value is DERIVED rather than looked up: NDARC Theory's constants table publishes p0, rho0 and T0 but no R, and p0/(rho0*T0) = 287.052874, which 287.05287 reproduces to every digit the rounded rho0 supports. It is then confirmed by a number that took no part in the derivation -- the same table's sea-level speed of sound, 340.294 m/sec, which sqrt(gamma*R*T0) reproduces exactly at 287.05287 and misses by 0.03 m/s at 287 -- so the table refutes 287 twice over, once through density and once through acoustics, by two routes neither of which was fitted to the other. Airbus (Getting to Grips with Aircraft Performance s1.1) and Lucht (HAW Hamburg, TOFL) both write 287.053, the same value at six significant figures. The lesson the two constants teach together is the reason both instruments are kept: where a constant stands alone, check its digits against the documents; where a constant is PINNED BY OTHER CONSTANTS, check the relation, because the relation needs no band, no allowlist and no judgement about which numbers look suspicious. | pass |
@@ -88,6 +91,7 @@ any further work on the code.**
 | `geometry-export.mjs` | No rotor overlaps another; every body is structurally connected; the exported .vsp3 matches what the viewer draws. | pass |
 | `fuselage-outline.mjs` | One fuselage outline, drawn the same way by every view that draws it, and an asymmetry that is defended rather than removed. Three views each wrote the body curve out by hand -- the general arrangement, the structural profile and the station diagram -- and the copies drifted: the general arrangement closed its tail cone on +0.14H to +0.02H while the other two closed on +0.22H to +0.05H, so the same aeroplane had two different upsweeps depending on which tab was open, and its nose began 6 percent of fuselage height BELOW the centreline while the other two mirrored theirs. No harness named any of the three files, which is how it survived. The tail-cone asymmetry itself is correct and the gate protects it: an aft fuselage rises toward the tail to buy rotation clearance, so the keel must travel further than the crown falls, the tip face must sit wholly above the centreline, and the crown must not be inverted -- reversing the upsweep would still close the shape and still look like an aeroplane at a glance. Everything with no physical reason to be asymmetric is required to mirror exactly: the nose in side view, and both halves in plan, where every port ordinate must be the exact negative of its starboard twin. The provenance is the second half. Torenbeek (1982, section 3.5.1, pp. 93-94) publishes nose fineness 1.5 to 2.0 and tail-cone length 2.5 to 3 times the cylindrical diameter, so the gate tests the ratio the drawing ACTUALLY ENDS UP WITH against those ranges rather than the cap in the code, and records the measured answer: on every class the length fraction binds and the result falls BELOW both ranges -- transport 1.34 and 2.49, bizjet 1.07 and 1.99, turboprop 1.27 and 2.36, trainer 0.85 and 1.57 -- so the fineness caps are inert and these lengths stay declared conventions carrying no dimension line. The upsweep MAGNITUDE is not sourced at all and the gate requires it to stay that way, because the sources that discuss upsweep do not share a datum: Torenbeek and Raymer measure it on the fuselage CENTRELINE, Raymer's 25 degrees is a LOWER-SURFACE figure for rear-loading freighters only, his 10 to 12 degrees is a contour deviation from the freestream, and Kroo measures the centre of cross-sectional area at 75 percent of cone length, so a number borrowed from any of them would be measured from the wrong line. This project's own research note already ruled on it -- CABIN-LAYOUT.md section 5, "Tail-cone upsweep angle. Not sourced anywhere ... Do not invent one" -- and ESDU 80006, the dedicated primary item, is paywalled and is named as what would replace the convention. A tenth section was added when the holder asked why the fuselage diagram was still not symmetric about its midline. Two different things were being seen and only one was a defect. The side elevation's asymmetry is the tail-cone upsweep and is correct, measured, and already defended by section 2. The cross-section's was real: the stringers were placed inside FuselageViews.jsx by walking the perimeter from the side and putting stringer i at arc fraction i over n, whose mirror sits at 1 minus i over n and is in the set only when n is EVEN, and the count is a rounded quantity that is odd about half the time, so the drawing broke its own left-right symmetry on half its inputs -- at the trainer's 17 stringers the worst one missed its mirror by a fifth of the semi-width. The placement now lives in geometry.js beside the outline, measures arc length from the crown at i plus a half over n, and builds the port half as the exact sign flip of the starboard half, so the symmetry is exact rather than close and an odd count puts one stringer on the keel, which is its own mirror. The gate asserts the mirror EXACTLY at four odd counts as well as four even ones, checks the count drawn is the count asked for, checks the odd split is eight one eight rather than nine eight, checks the spacing is still by arc length rather than by angle, and ties the view to the hoisted function so that a later view cannot roll its own placement and break it again unnoticed. | pass |
 | `control-surface-stations.mjs` | Where the control surfaces sit spanwise, which is the first control-surface GEOMETRY the tool has carried, and a gate built around the fact that it comes from two very different places. control-surfaces.js computes the 25.415 ground-gust hinge moment from an area and a mean chord and deliberately holds no spanwise geometry, because when it was written no source on disk gave any: the 737 ACAPS has zero occurrences of the word aileron in 7,616 lines, the A320 planning manual mentions the surfaces only as ground-clearance datum points, and the 737 and 747 type certificates decline to state deflections at all. That is still true of the planning manuals, but it is not true of NASA CR-2144, which prints a scaled general arrangement for every aircraft it documents with the surfaces drawn on it, so the stations were MEASURED off the B-747 three-view on printed page 213: rasterised at 600 dpi, ink taken by threshold because the page is a scan with no outline colour to mask, each panel recovered as a white region enclosed by its own outline, scaled by the span printed on the figure and cross-checked against the drawing own nought-to-one-hundred-foot scale bar, which agree to 0.078 percent. Both wings were measured independently and every control surface two readings agree to 0.003 of semispan; the fuselage falls out 21.5 feet wide against a real 21.3. The gate checks the module table against a second hand transcription of that measurement log, so a typo has to be made twice identically to survive. It then checks the thing that actually identified the panels, which is not a label on the drawing but a RELATION in CR-2144 own text on printed page 211: an inboard aileron BETWEEN the inboard and outboard flaps. Measured, the inboard flap ends at 0.376 of semispan and the outboard flap begins at 0.444, and the isolated panel runs 0.382 to 0.436, so it fills that gap and nothing else could. Six spoiler panels came off each wing against the text five plus a most inboard sixth, and the drawing does not say which is the symmetric-only one, so neither does the module. Every other class falls back to Howe 2000 Table 8.2 as reproduced third-hand in Coene 2008, and the gate is strict that a convention is never reported as a measurement: a class with no drawing returns no flap, no spoiler and no nacelle station at all, and says in its own source string that it is a convention. The table also had to be read correctly, and the gate carries the arithmetic rather than the conclusion: its y_A,M over b is a fraction of the FULL span from the centreline, not of the semispan, and the table own aileron volume coefficient column proves it, because V_A equals S_A over S times y_A,M over b on all four rows to the printed precision under the full-span reading and on none of them under the semispan reading, where it is exactly half. The measurement is then the independent confirmation: the 747 outboard aileron sits at 0.831 of semispan against the corrected reading 0.86, and nowhere near the old reading 0.43. A measurement is also refused where it does not apply -- the 747 is a four-engine aeroplane, so its pod stations are two-a-side stations, and a transport with ONE engine a side is handed the old convention with a source string that says why rather than being given stations measured on a different layout. Finally the geometry itself: a drawn panel corners must lie between the local leading and trailing edges, its aft edge must BE the trailing edge, its chord must be the stated fraction of the LOCAL chord so that it tapers with the wing, and the port panel must be the exact sign flip of the starboard one. A flap and a spoiler have a measured span and no sourced chord, so what is drawn for them is the run along the trailing edge and nothing deeper. And the two tail conventions are recorded as what they are: the elevator area fraction of 0.33 over its chord ratio of 0.30 implies a surface 1.10 times the span of the tailplane it sits on, the rudder 0.38 over 0.32 implies 1.19, so the pair cannot both be drawn, the drawing takes the chord ratio because that is the geometric quantity, and the area that falls out is 30 and 32 percent rather than 33 and 38. Nothing computed changes: control-surfaces.js still takes its hinge moment from the area convention, which is the quantity 25.415 asks for. | pass |
+| `drawing-datums.mjs` | The aircraft and drone drawings measure from the quantity's own datum. A T-tail's tailplane was measured from the body's centre line while its fin stood on half the body's depth, so the sheet drew it 58 and 66 % up a fin the text said it was 92 % up, and the vertical CG, turnover track and tip-back angle read that height; the fin did not start on the crown; the wing-box section's envelope was 1.2 box widths whatever the chord; the drone view's vertical was short, its depth pointed the other way and the lower rotor of a coaxial pair was drawn over the upper; and the general arrangement ran its tail into the front view and its statement off the sheet. The crown is worked out from the outline's curve in closed form, the drone views are checked as one right-handed frame on seven views, and every text and part is held inside its sheet. Twenty-three source mutants. | pass |
 | `general-arrangement.mjs` | Where the aeroplane balances and what it stands on, added to the three-view that had never carried either. Neither quantity is new: balance.js has solved the centre-of-gravity envelope since Phase B and gear.js has placed the stations and selected the tyres since G6 and G7, so the drawing had the numbers available and drew none of them, which meant a reader could not tell from the general arrangement whether the aeroplane balanced at all. What is drawn is the loading sweep full range as a bar on the centre line with the take-off centre of gravity marked on it by the quartered-circle symbol, the mean aerodynamic chord in plan with its leading edge ticked so that every per-cent-MAC figure on the sheet has a visible datum, and the nose and main gear as station lines in plan and as wheels in elevation. Because the failure mode here is not arithmetic but a drawing that says something its owning module does not, every check reads the RENDERED markup and compares it with what balance.js and gear.js return, rather than recomputing the number beside the assertion. The provenance rules the rest of the sheet already obeys decide what may carry a dimension. The centre-of-gravity range is computed, so it is dimensioned plainly. The gear stations are the TASOPT 737-800 deck layout as fractions of fuselage length, which is a published deck and not a result, so the wheelbase dimension names the deck in its own label and the title block says so -- and the standing claim at the head of the title block, that dimensioned features are sized, was amended rather than left to be false. The TRACK is refused outright: the only track figure the tool holds is the NACA SR-63 equation 25 turnover MINIMUM, a minimum is not a layout, so no wheel is placed off the centre line in plan and the gate asserts that no track dimension exists on any class. A class that cannot split its gear draws none -- the trainer reports one combined Landing gear item, which is a mass centroid and not a wheelbase -- and the refusal is asserted on the DIMENSION rather than on the prose, because gear.js own refusal sentence contains the word wheelbase itself, so a check that merely greps for the word passes on exactly the class it exists to catch. The wheel is a circle of the static loaded radius of the tyre G7 actually chose, and it must be TANGENT to the ground line. That check had to be rebuilt: the first version compared the wheels only with each other, and two mutants walked through it -- lifting every wheel a full radius clear of the ground, and sinking every wheel to its axle -- because wheels moved together still agree with one another, so the ground line is now found independently as the widest horizontal line on the sheet and the wheel bottom is required to lie on it. The envelope is also required to contain its own operating point on every class, since a drawn envelope excluding the take-off centre of gravity would be worse than drawing nothing. Two layout checks guard the band the new dimensions live in, which is reserved below the ground line rather than borrowed from the margin -- at transport scale one dimension row is about three times the margin, so borrowing put the arrowheads inside the title block, and the title block origin had to move down by the same band. Every check runs over every class and there is no default path through the file, which is the lesson the inverted turboprop tail cone taught: an invariant can hold for the default convention and fail on what a class actually draws. | pass |
 | `nasa-configs.mjs` | THE PRIMARY VALIDATION. Sizes each NASA concept vehicle from its own published parameters and scores ten weight-statement groups against Table 12. | pass |
 | `validate.mjs` | Scores against brochure-grade figures for real commercial aircraft (Joby, Archer and others), with mission-convention bracketing. | pass |
@@ -99,6 +103,7 @@ any further work on the code.**
 | `autorotation.mjs` | Fradenburgh's autorotative index, validated by placing a Bo-105-class helicopter inside the published 15-30 band, plus whether the manoeuvre can be entered at all. | pass |
 | `whirl-flutter.mjs` | Margin against Acree's published XV-15 boundary at the same wing thickness. No boundary is computed for our aircraft and no curve is fitted through two points. | pass |
 | `load-cases.mjs` | SC-VTOL gust set and the CS-23.341 alleviation factor, with the SI form checked against the regulation's own imperial 498 constant. | pass |
+| `certification-view.mjs` | The Certification tab and the regulatory tracker say what the documents say. The tab scored fifteen and sixteen rows as a percentage under each authority's name; most compared a quantity with a number the cited paragraph does not contain, one used the mass limit of SC-VTOL Issue 1 and one a seat limit that Issue 2 does not have, four could not fail, and a layout without a wing was compared with numbers it does not have. Every value is checked against the engine on sixteen designs, every status against a verdict worked out in the gate, the noise limits against the document's formula transcribed a second time, the reserve in minutes at cruise power, the seat limits over every possible number of crew seats. Source mutants. | pass |
 | `reg-applicability.mjs` | Whether the certification document GOVERNS the design at all is decided before any of its thresholds are evaluated, because a rule from a document that does not apply has no verdict to give. The Regulatory tab used to render SC-VTOL-02's own applicability limit -- VTOL.2005(a), MCTOM 5 700 kg -- as an ordinary compliance row with a PASS/FAIL badge beside the others, so a design this engine produces by moving the Payload slider to its own maximum, 11 132 kg or twice the limit, was reported as one FAIL with nine PASS beside it, including VTOL.2215 on an aircraft VTOL.2215 does not govern. Nothing that checks thresholds can catch that: every threshold was evaluated correctly. The gate holds the five applicability gates of VTOL.2000 and VTOL.2005, and distinguishes two kinds of undecided that must not be merged -- a seat count nobody typed, which one keystroke closes, from VTOL.2000(d)'s VNO limit, which NOTHING closes because this engine computes no VNO, VNE or VH. Merging them made the incompleteness flag permanent, and a warning that is always on stops being read; so the applicability test here is honestly reported as never complete, only never contradicted. The EASA and FAA gates are held as DIFFERENT limits rather than one number in two units -- 5 700 kg against 12 500 lb = 5 669.905 kg, and nine seats against six -- so a 5 685 kg eight-seater is shown inside EASA scope and outside FAA scope, the same 30 kg trap that drone-regulatory.js refuses at 52 g. It also refuses the shape of a second defect found alongside: every rule's value must MOVE across a thirteen-design sweep, which withdrew a dive-speed row that compared VD to p.vCruise while the engine defines VD as exactly 1.25 x vCruise -- 1.250000 for every design ever sized, a check that could not fail. load-factor-source.mjs refuses that class for load factors by scanning for numeric literals, and could not see this one because it was a ratio of a quantity to itself. Finally it SERVER-RENDERS the panel at four scope states, which nothing else in this repo does: tab-render.mjs covers src/tabs/, and this panel lives in src/panels/, the same blind spot in which a conditional hook once stopped a tab loading entirely while the production build and every other gate passed. | pass |
 | `certification-climb.mjs` | The MOC VTOL.2120 climb gradient must REFUSE a degenerate aircraft rather than certify one, and its basis string may not claim a condition the arithmetic never applied. Both halves were live defects and both were invisible to every other gate here, for the same reason: this file scores nothing against a reference. W and V were floored with Math.max(1, ...) and Math.max(1e-6, ...), which did not guard the arithmetic but FABRICATED an aeroplane -- a missing or zero mass became a 1 N machine and a missing or zero cruise speed a 1 micrometre-per-second one -- and the clause then PASSED it: measured at the app's own unit count and rating, MTOW_kg = 0 returned a gradient of 968 252 % with pass:true, vCruise = 0 returned 2 386 407 994 % with pass:true, and both zero returned 6.5e13 %. That is the only safety-performance clause the eVTOL path evaluates, it is reported as a certification finding, and unlike the sizing loop's runaway -- which App.jsx banners in red -- a PASS here carried no warning at all. A harness that compares an output to published data can never see this, because a degenerate input has no published answer to be compared against; the check that finds it is an assertion about what the function must REFUSE, and pass must come back null rather than false, because false is a finding about an aircraft and there is no aircraft. The second half is the harder one to gate: the basis string read 'at 305 m above the take-off surface' while CLIMB_GRADIENT_ALT_M appeared in the module exactly twice, at its declaration and inside that sentence, and never in the arithmetic, and rhoAtCondition was documented as an input and never read. A gate cannot read English, but it can require that a named condition either move the result or be stated as NOT the one applied -- so the rule's own condition is still cited, explicitly as the condition the number was not computed at, and conditionApplied carries the same fact in a field for any consumer that renders no prose. Closing the gap for real needs the lift-to-drag and speed re-derived at 305 m, and ISA SL for Category Basic, which is an engineering change with its own validation and is deliberately left undone and SAID. Four regression pins hold the valid-design arithmetic unchanged, and they are MEASURED against the pre-fix module rather than predicted: the first value written by hand was a guess and this harness rejected it. | pass |
 | `round1-seed.mjs` | Round 1's mass iteration must not publish an out-of-category iterate as MTOW, and a number that only ever came from Round 1 must say so. The ceiling test sat AFTER the assignment and read MTOW1, so the offending value was written before anything examined it and the break merely stopped the next one: on the registry entry path the app actually uses, sedCell = 1 Wh/kg published 142 042.75 kg -- 24.9x the 5 700 kg certification MCTOM and 12.5x the tool's own ceiling -- range = 5000 km published 16 256.18 kg, and sedCell = 1e-9 published 1.40e14 kg. The remediation register proposed moving the guard above the assignment, and THAT PROPOSAL IS A NO-OP: moved but still reading MTOW1, the test sees the previous in-range iterate, passes, and the runaway is assigned anyway one iteration later, with all three numbers unchanged and only itersR1 moving from 1 to 2. It is kept here as a mutant so it cannot be reintroduced as a fix. The test must read the candidate, mn, before it becomes the answer -- which is what Round 2 already does at its own mtowCeiling guard, saying 'keep the last in-range iterate rather than an out-of-range one'. The bound is two-sided because a one-sided mn > 5700 never rejects a NEGATIVE mass and these iterates go negative: range = -4938.9 km runs 2177 -> -12 813.92 -> 78 556.43, and keeping only an upper bound preserves -12 813.92 kg as the last in-range iterate, whereupon an aircraft weighing less than nothing reaches componentWeights and throws on a NaN nzUltimate. Round 2 states that bound as [payload, ceiling] but tests only the upper half; that divergence between its comment and its code is registered as a finding rather than changed under this one. A guard ordering fixes none of the second failure: vCruise = 0 publishes 1 241.58 kg because Round 1 genuinely CONVERGES -- its recurrence contains no vCruise at all -- MTOW is seeded from MTOW1, and Round 2 breaks on its first pass without ever writing MTOW. 1 241.58 kg is plausible for this class, which is what makes it the dangerous case, and r2Diverged does not cover it: that flag says the design did not close, not that the number never came from the coupled loop. mtowFromR1Seed says the latter, and the harness proves the two are not synonyms by carrying range = 240 km -- inside the UI slider's own 50-250 -- where Round 2 writes MTOW 65 times, never meets tolerance, and diverges with a number that is genuinely its own. isFinite is deliberately NOT tested in Round 1, unlike Round 2, because every route that would make mn non-finite throws earlier in componentWeights, and a guard that cannot fail is not a guard. Every flag asserted here must be observed both true and false across the case set, so a constant cannot masquerade as a tested one. Five mutants, all killed: the pre-fix code, the register's moved guard, ceiling-only, floor-only, and a constant mtowFromR1Seed. | pass |
@@ -107,9 +112,31 @@ any further work on the code.**
 | `wing-modes-cr2144.mjs` | The wing-borne mode formulas measured on real aircraft: NASA CR-2144's manufacturer-supplied derivatives and modes for the Boeing 747, Lockheed Jetstar, Convair 880M and Lockheed C-5A at 36 flight conditions, fed through the same code path the eVTOL uses. Short period within 1 %; roll 9 % low; fin-only Dutch-roll frequency 17 % low; Dutch-roll damping withheld because the formula misses by more than a factor of two. The transcription is gated by the report's own characteristic polynomials. | pass |
 | `hover-dynamics.mjs` | Hover damping and control power, with configuration rankings tested against a 50% perturbation of the assumed coefficients. | pass |
 | `render-freeze.mjs` | Every 3D view is byte-compared with a committed reference, so a geometry change cannot pass unnoticed. | pass |
-| `design-file.mjs` | A saved design reopens to the same result on every layout, compared by the golden master's own rule; an engine change is reported, platform noise is not. The per-design form of EASA CM-S-014's continuity-of-results check. | pass |
+| `design-file.mjs` | A saved design reopens to the same result on every layout, compared by the golden master's own rule; an engine change is reported, platform noise is not. A design whose layout has just been selected is stored, published, shared and reopened as the design on screen: the default hybrid's stopped-rotor count was filled back in, which moved a saved tiltrotor's MTOW by +6.95 % and made an infeasible hybrid with pusher feasible (N-98). Eleven mutants, each naming the finding it must cause. The per-design form of EASA CM-S-014's continuity-of-results check. | pass |
 | `validation-domain.mjs` | The validation and verification domains the app placards against are regenerated from the harnesses and must match the committed file ([M&S 26]). | pass |
 | `result-warnings.mjs` | Every result carries the [M&S 32] warnings a-h with their impact and an [M&S 33] uncertainty statement, in the app and in the report. | pass |
+| `report-closure.mjs` | Every worked equation in the exported report reproduces its printed answer from its printed numbers, on 19 designs that reach every branch of the derivation module (all six layouts, a hot day, both NASA sizing days, the legacy fixed-CL wing and flat climb penalty, regeneration, an input descent angle, reserve at cruise speed, three hops, the pack-usable energy basis, turboelectric, imperial display). Before CHG-013 the report re-derived intermediate values with its own constants and printed the engine's answer beside them, so equations did not add up: Mach +3.5 % on a hot day, Round-1 MTOW -22..-30 %, cruise power +40..+46 %, cruise time -75 % (audit F-06, F-07, F-R15). The bound is first-order rounding of the ROUNDED numbers only (defined constants, counts and inputs are exact), its power is measured (a 0.5 % error in a printed answer is caught in at least 95 % of equations), the old defects are re-injected as mutants and must fail in the equation that carries them, the answers are checked against the engine outputs, and no report may contain undefined, NaN or a placeholder inside an equation. | pass |
+| `wing-station.mjs` | One wing station in every view of the aircraft classes. generalArrangement() put the wing at 0.38 L (0.26 L on the trainer) while balance.js places it by Scholz (10.24); the drawing drew the wing at the first and the MAC bar, CG envelope and gear at the second, 2.766 m apart on the transport (-66 % MAC) and with the MAC bar wholly aft of the drawn trailing edge on the trainer (+110.7 % MAC), and the front view added a dihedral rise the side view and the 14 CFR 25.925(a) check do not have, drawing the turboprop propeller at 0.6564 m above the ground against the verdict's 0.2312 m (audit F-G01, F-G05). placedArrangement() is checked to carry the balance model's root leading edge exactly, its reference trapezoid to put the LEMAC on its leading edge at y_MAC and the MAC as its chord there, the Build and Fly plan and the fuselage wing frames to read the same station; the drawing is RENDERED for every class and measured (leading and trailing edges at the MAC bar's station, propeller height above the drawn ground in the side and front views against the verdict), and three source mutants (convention station, planform started at the body side, dihedral rise restored) must each fail the measurement they exist for. | pass |
+| `geometry-preview.mjs` | The OpenVSP tab's Geometry Preview draws the sized aircraft, to scale. It drew a fuselage from a five-station table of its own (1.650 m wide by 1.452 m deep at 38 % L where the lofted body is 1.124 by 1.867: wider than deep where the model is deeper than wide) and printed those numbers as dimensions; its aerofoil was 1.556 times taller than the chord scale and titled "NACA 15"; its planform was drawn at fixed pixels; with no sizing result it drew an aircraft from literals (audit F-G04, F-G12). bodySectionAt() is checked to be the 3-D mesh's own ring at every lofted station with extents equal to the printed width and height; the aerofoil equations against tabulated values (Abbott & von Doenhoff 1959); the preview is RENDERED for every configuration and its section, aerofoil and planform measured against the model on both axes; three source mutants (the old ellipse, the 1.556 exaggeration, the fixed-pixel planform) must each fail. | pass |
+| `wb-plan.mjs` | The weight-and-balance panel draws its CG envelope on the sized aircraft. Its plan view came from tables of its own: a fuselage 98.6 % too wide at 0.70 L, one boom a side at fusDiam/2 + R + 0.2 m with rotors the sized aircraft does not have, batteries in the wings the engine does not carry, and the pack drawn at 0.43 L while the loading table balanced it at 0.38 L, both literals; every wingless layout crashed the tab (audit N-32, N-33, N-35). The panel is RENDERED for every configuration and with the battery station moved, and measured: the outline's half-width is the lofted body's at every drawn station, every rotor drawn is one of aircraftGeometry()'s at its station and radius and every one is drawn, the pack is drawn and balanced at the engine's battery station, and a CG line is drawn only for a station that exists. Five source mutants must each fail. | pass |
+| `aircraft-polar.mjs` | The Wing & Aero polar is the aircraft polar the sizing flies. It was a 2-D section polar on aircraft axes: L/D peaked at 148 beside the sized 11.86, the curve did not move with the design, its lift slope was the section's (7.01 vs the wing's 5.04 /rad) and its CL at zero incidence the literal 0.40. Every point is held to CD0tot + k CL^2 with k from the engine's induced drag, the cruise point to SR.LDact, the lift slope to CLaW and the zero-lift angle to thin-aerofoil theory (NACA 2412: -2.077 deg); the three charts and the report's Figure 4 are rendered and read back (numeric axes, cruise marker on the curve). Six mutants. (CHG-017, F-G06) | pass |
+| `wing-planform.mjs` | The Wing & Aero planform labels each sweep line with its own angle. SR.sweep is the leading-edge sweep; the dashed quarter-chord line, which runs at 7.21 deg on the default wing, was labelled with the LE value 9.57 deg. The tab is rendered and both lines are measured from the SVG and compared with their labels, the c/4 label also with the trapezoid identity from area and span and the LE label with the 3-D wing. Three mutants. (CHG-018, F-G09) | pass |
+| `vsp-export.mjs` | The OpenVSP file is the aircraft the 3-D view shows and the sizing analysed. The hybrid layout (the default) was exported with no tail: its fin and stabilator, and any ventral fin, had no branch in the exporter. The V-tail was written unswept and at the wing's t/c, and the notes comment printed a wing, a boom layout and a clearance verdict from 18 literal fallbacks, whatever the layout. The file is read back for every configuration: one geom per exported body, every lifting surface equal to its geometry body and the sized tail t/c, every lofted body at its stations with their vertical offsets (the exported fuselage was straight and the tail booms were tubes), the notes equal to the sizing, well-formed XML. Since CHG-027 also every straight member between its own two ends (the arms, hubs, pylons and gear legs lay along the wrong axis), every tilting rotor with its stack in airplane mode, every fuselage section the drawn super-ellipse, every body closed, no twist, a surface's totals its panels' (OpenVSP halved the V-tail to fit one panel's area), and a substituted wing section named as a substitute. Twenty-six mutants. (CHG-019, F-R27, N-36; CHG-027, N-72, N-73, N-40, N-79 to N-81, N-83) | pass |
+| `vsp-open.mjs` | The same .vsp3 files opened in OpenVSP 3.51.3, where it is installed; SKIPPED elsewhere, and it says so. A file whose numbers are the geometry's can still open as another aircraft: arms stood upright, bodies were open tubes, the skin ran up to 160 mm off between sections, and the V-tail opened at half its area. OpenVSP is asked where every section, member, surface and disc is, and whether every body is closed. Six mutants. (CHG-027) | pass |
+| `vsp-tab.mjs` | The OpenVSP tab says what is in the file, and its checklist can fail. The tab described a V-tail, CG and neutral point markers, a mass model, PROP_GEOM rotors and a parent-child tree that the file does not have, in metres under a heading in feet, and two clearance checks searched a list that cannot hold what they looked for, while the cruise pusher cuts the drawn V-tail on two layouts. The tab now reads the file; the gate reads it with its own XML reader, measures the disc clearances on the 3-D view's faces and the file's panels, and turns every checklist row red with a doctored file, body list or result. The margin row is the engine's own check, on the same band. Twenty-seven mutants. (CHG-027, N-69, N-76, N-84; CHG-040, N-82) | pass |
+| `tail-views.mjs` | The 3-D view and the three-view draw the tails the geometry and the sizing describe. The 3-D view swept the V-tail over its projected span (the lift+cruise tip leading edge 0.39 m forward of the sized one); the three-view exchanged sin and cos of the dihedral, put the tip at a fixed 0.6 x root chord, drew no fin and no stabilator, and drew a generic body of revolution in place of the fuselage; every tail body carried t/c 0.10 where the sizing uses vtTC. Each view's own vertices are measured for the default, a ventral-fin design and every configuration: tip leading edges, root t/c, and the three-view's station rings with their offsets. Seven mutants. (CHG-020, N-38, N-41) | pass |
+| `three-view.mjs` | The four-up view and the aircraft on the mission drawing show every body the 3-D view shows, where it shows it, in one attitude; the legend and the sizes say what is drawn; and the mission drawing's texts, path, ticks, readout and rotors are right in SI and imperial. The four-up drew no nacelle, wheel or control surface, an arm or a gear leg without thickness, and a tilting rotor's disc in cruise attitude at its hover place; its legend named a cruise propulsor and a V-tail on every layout, in metres under feet. The mission drawing printed the phase names over each other and off the edge, cut the corners of the path and was in SI whatever the display unit. Twenty mutants. (CHG-028, N-89, N-90, N-92 to N-94) | pass |
+| `noise-map.mjs` | The Noise tab's contour map is the ground below the hovering aircraft, to one scale. It drew every rotor on a fabricated ring of radius bWing/4 (one point for the wingless layouts), drew each contour at its distance from the source as if it were a radius on the ground, added an 85 dBA ring the model does not publish, and dropped any ring wider than the canvas. The rendered tab is read back for the default, every configuration and a loud design, measured with its own scale bar: rotors at their stations and radii, every published contour at sqrt(r^2 - H^2) or named as not reached, labels, canvas. Five mutants. (CHG-021, F-G05b, N-43) | pass |
+| `noise-view.mjs` | The Noise tab and the report's D10 show the engine's own noise numbers and pass no verdict. The level against distance used 1.8 dB/km where the engine's rate follows the blade-passing frequency; the harmonics were of 1 m under a label that said 150 m; the report printed 25 ft for 25 m and a vortex constant ten times the engine's; both pages judged the level by 65 and 75 dBA under the names of EASA and the FAA, which publish no limit in this quantity, and claimed an accuracy the audit found no evidence for (F-87, F-88). The distance law, the contours, the harmonics and the parts of the level are read off the engine's result on eight designs, figure 8 is read back off its own ticks, in both unit systems; 26 source mutants. | pass |
+| `rotor-out-view.mjs` | One rotor stopped in hover, on the V-n tab, the report's section 11 and the Performance tab, is the engine's own result. The pages worked it out again with params.twRatio || 1.2 and passed SURVIVABLE or NOT SURVIVABLE under the name of a CS-VTOL AMC 27.65 that no document contains, on the side-by-side too, where the engine says the test does not apply; the motor check could not fail, the yaw check used cruise speed in hover, and the speeds were in m/s on the imperial page. The count, the forces, the powers and the engine's two checks are read off the result on nine designs in both unit systems, two of them the layouts as the app's switch sets them, with a sweep showing why the motor check left; 19 source mutants. | pass |
+| `report-claims.mjs` | The report says what the engine found. Its abstract called every design a lift-and-cruise electric aircraft designated Trail 1, gave the input box's reserve minutes as regulatory, and called a design that fails a scored check MARGINAL; section 10 drew every check as a pass or a FAIL whatever its kind; section 12 judged the design against targets with no source, credited to a NASA hazards analysis; figure 6 and the references cited an NREL study that cannot be found and an FAA AC with the wrong title and year. Held on eleven designs in both unit systems against the result, never through check-words.js: the engine's identity, the abstract, the cover badge, section 10 row by row, the reserve row, section 12 row by row, figure 6, the references and the footer; the ratios in the page's units; 25 source mutants. | pass |
+| `cost-model.mjs` | One direct operating cost, on the Cost tab and in the report. The report's D11 was its own copy of the model, in literals, and ignored the tab's four settings; the tab charged cost per km and fares over the mission plus the reserve distance and counted revenue for one seat; twelve constants called sourced or calibrated carried attributions that did not hold. Both now run src/lib/doc-model.js; the gate rebuilds the model from the engine's result and the constants table alone and holds the tab and the report, in SI and US units, to it on ten designs at two settings, and says a turboelectric's cost is not its own, with 13 source mutants. | pass |
+| `competitor-claims.mjs` | What the tabs say about Joby and Archer is what their filings and the FAA's rules say, or nothing. The payload-range chart drew Joby at 150 km and Archer at 100 km, both miles read as kilometres, one superseded and one withdrawn; the constraint diagram called two estimated wing loadings published and cited a corpus number; the L/D and gear notes and the design space (its panel and its intro) carried claims with no source. The gate renders the texts on three designs in SI and US units and holds each to CONFIG_REFERENCE, CONFIG_DEFAULTS and the documents, with 13 source mutants. | pass |
+| `monte-carlo-text.mjs` | What the Monte Carlo tab says of its ranges and results is what they are. It gave the ranges sources (peer-reviewed literature, named authors, validated aircraft) for which none was found, printed half-widths that for six of the twelve were not the ranges' own, called the spread confidence intervals, and never said the ranges are fixed while the default design lies outside three of them. The gate renders the tab and the Overview's box on three designs in SI and US units, works each note and the inputs outside the ranges out on its own for four range sets, holds the list to the inputs App.jsx draws and the sampler to the one described, and the feasible share to each design's own flag, with 14 source mutants. | pass |
+| `chart-axes.mjs` | The V-n envelope and the Monte Carlo charts draw every marker at its value. On the category axes they had, Recharts dropped the Vs, Va, Vc and Vd lines and every mean, P95, nominal and static-margin line, and the CDF drew a straight diagonal whatever the samples (F-G07, N-44). Renders both tabs with the app's own unit formatters, SI and imperial, and reads the SVG back: markers within 0.5 px, bars centred on their bins, ticks round numbers of the display unit, no label clipped or overprinted, the static-margin band the engine's, the growth risk P95/P50; fifteen mutants caught (CHG-022). | pass |
+| `chart-markers.mjs` | Every chart in the source, rendered over the six layouts in SI and imperial, the aircraft types in both jobs and the drone studio: each reference line and dot is drawn where its value is, uneven x values are on a number axis, and each tick is the value at its position in the unit the axis names. Recharts drops, without a word, a mark that is off a category axis or outside the domain: the constraint diagram had neither its wing limit nor its design, and the neutral point, the pack line, the stall-line and hover-rpm marks were missing from others. It also holds the constraint diagram to the sized design: its hover line had lost the download, the coaxial and overlap factors and the design's Oswald efficiency and stood up to 17 % above MTOW/Phov. The sensitivity panel's base is the app's design (it sized one with no diversion distance), no panel sizes without the pasted airfoil, the design space prints display units, and each drag component keeps one colour. The V-tail tab's curves are the engine run at each input: its pitch plot read 27.3 deg for a trim of 5.51, its area was twice the area built. Every text of every chart is inside the chart and clear of the others at 420 and 340 px (1,093 were not; the boxes are estimated, there being no browser in CI), and linear ticks are at even steps and read apart. Source mutants, each caught by a finding the source does not have. | pass |
+| `gallery.mjs` | A design gallery card shows the design it holds, and the gallery publishes and changes what it says. Every card said Lift+Cruise, drew the same six rotors, and stated 6 rotors of 3 m where the row had no number; a row was published under the account's e-mail address, with the numbers of the result on screen; a delete, rename or update that failed, and a list that could not be read, were not noticed. On the six layouts as the app selects them: each card's layout, rotors, diameter and units against the inputs on screen; the top view against the geometry body by body, with the number of discs the layout stops; what is published against the engine's run of the inputs on screen, with no address outside the owner key; failed and empty writes; one design in the worker at a time. Twenty-six mutants. (CHG-030, N-54, N-91 client part, N-95) | pass |
+| `wing-borne-display.mjs` | A design with no wing has no static margin, stall speed or manoeuvre speed, and nothing in the app, the report, the design space, the gallery or the version history prints one; a design with a wing is graded against the engine's own stability band, not 5-25 %. Renders all six layouts in SI and imperial and reads the output back, reads the report's V-n figure through its own tick labels against the closed form, runs the design space and version history code, scans src/ for any other unguarded margin, and requires a finite V-n table (N-50, N-52, N-55, N-57; CHG-023). | pass |
 | `provenance-report.mjs` | Every output any layout emits is classified; unregistered, orphaned or duplicate registry keys fail. | pass |
 | `api.mjs` | The Node API and the evtol-size command return the app's own results, with warnings, and every export is documented. | pass |
 | `turboelectric.mjs` | The turboelectric powertrain against NASA's turboelectric lift+cruise (Silva et al. 2018 Table 3): fuel, fuel burn and turboshaft power within 15%, gross weight no worse than the battery sibling; mass closure with fuel on every layout. | pass |
@@ -224,9 +251,9 @@ and are the right place to attribute a group error to a model.
 
 ```
 Scored metrics : 10
-Mean abs error : 25.7%   (ewf-fraction model)
-Mean abs error : 10.4%   (component buildup)
-Worst          : MTOW -51.8%
+Mean abs error : 25.4%   (ewf-fraction model)
+Mean abs error : 11.1%   (component buildup)
+Worst          : MTOW -49%
 ```
 
 The two mean errors are the same aircraft scored two ways — the fraction-based
@@ -242,18 +269,18 @@ output is emitted without one.
 
 | status | count | share |
 |---|---|---|
-| derived | 238 | 51% |
-| sourced | 141 | 30% |
-| unverified | 70 | 15% |
-| validated | 16 | 3% |
+| derived | 240 | 51% |
+| sourced | 127 | 27% |
+| unverified | 84 | 18% |
+| validated | 15 | 3% |
 | calibrated | 5 | 1% |
 | assumed | 1 | 0% |
 
 **`validated` means one thing only: the value has been numerically compared
-to a published figure and the error is recorded.** 16 of 471 outputs
+to a published figure and the error is recorded.** 15 of 472 outputs
 (3%) meet that bar:
 
-`DL_lbft2`, `Etot`, `LDact`, `MTOW`, `PackkWh`, `Phov`, `Wbat`, `Wempty`, `bWing`, `dBA_100m`, `ewfImplied`, `fuelBurnKg`, `fuelMassKg`, `kNDARC`, `weightGroupsRaw`, `weightModel`
+`DL_lbft2`, `Etot`, `LDact`, `MTOW`, `PackkWh`, `Phov`, `Wbat`, `Wempty`, `bWing`, `ewfImplied`, `fuelBurnKg`, `fuelMassKg`, `kNDARC`, `weightGroupsRaw`, `weightModel`
 
 The remaining outputs are derived from validated quantities, sourced from
 literature, calibrated, or assumed — the table above says which. A reader
@@ -471,11 +498,11 @@ Required by [M&S 49].
 
 Everything below is captured from the run that produced this document.
 
-<details><summary><code>scope-check.mjs</code> — exit 0, 3225 ms</summary>
+<details><summary><code>scope-check.mjs</code> — exit 0, 2849 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
-SCOPE CHECK — 303 file(s) parsed
+SCOPE CHECK — 335 file(s) parsed
 ══════════════════════════════════════════════════════════════════════════
 PASS — every referenced identifier is imported, declared or a runtime global,
        and no component calls a hook below an early return.
@@ -483,7 +510,7 @@ PASS — every referenced identifier is imported, declared or a runtime global,
 
 </details>
 
-<details><summary><code>tab-registry.mjs</code> — exit 0, 281 ms</summary>
+<details><summary><code>tab-registry.mjs</code> — exit 0, 185 ms</summary>
 
 ```
 TAB REGISTRY GATE
@@ -501,7 +528,135 @@ TAB REGISTRY GATE PASSED
 
 </details>
 
-<details><summary><code>unit-system.mjs</code> — exit 0, 556 ms</summary>
+<details><summary><code>weather-effects.mjs</code> — exit 0, 17247 ms</summary>
+
+```
+PASS  enough converged designs to test
+      36 designs
+PASS  fed the engine's own sizing air, the tab returns the engine's hover power, cruise power, Mach, stall speed and densities
+      36 designs, every layout, both powertrains, three sizing days, within 1e-4
+PASS  the identity check can fail: the old hover-power copy fails it on every layout with download or rotor interference
+      24/24 caught; old copy hybrid -10.82 %, hybridPusher -7.26 %, tiltrotor -21.21 %, sideBySide -1.89 %; it coincides on the layouts with neither term
+PASS  the tab's hover-power density exponent equals the engine's own, measured from two engine runs
+      12 designs: engine exponent -0.500 after removing the weight and download change; the tab uses the same
+PASS  cruise power on a hot day equals drag x speed recomputed from wing area, CD0, aspect ratio and Oswald factor; wingless cruise does not move
+      24 winged within 0.2 %, 12 wingless unchanged (NASA L/De has no density term)
+PASS  hot and humid air raise hover power, cold air lowers it
+      liftcruise/battery/sl-isa: +20 K 3.41 %, 100 % RH 0.32 %, -20 K -3.53 %
+PASS  saturation vapour pressure is within 0.4 % of the steam tables at 0, 20, 30 and 40 C
+      0.01 C -0.05 %, 20 C -0.25 %, 30 C -0.24 %, 40 C -0.14 %
+PASS  moist-air density matches the virtual-temperature form, and saturated air at 30 C is 1-2 % lighter than dry
+      30 C, 101325 Pa, 100 % RH: 1.14598 kg/m3 (virtual temperature 1.14598), dry 1.16439, -1.58 %
+PASS  at 0 % humidity the density is the dry gas law
+PASS  an ISA sea-level reading gives deltaT 0 and 1.225 kg/m3
+      deltaT 0.00e+0, rho 1.22500
+PASS  wind triangle: headwind, crosswind with crab, tailwind, the course changes the answer, and an unholdable course is null
+      GS 57 / 66.2495 / 77; northerly flown south: head -10.0, GS 77.0; 80 m/s crosswind: null
+PASS  no second hover-power formula and no invented range factor in the fetch, the tab or the module
+      the fetch stores the measurement; every effect is the engine's result scaled by density
+PASS  the real Weather tab renders for every design with a labelled baseline and no NaN, undefined, Infinity or null
+      36 renders
+
+WEATHER EFFECTS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>convergence-history.mjs</code> — exit 0, 16024 ms</summary>
+
+```
+CONVERGENCE HISTORY GATE
+====================================================================================
+  PASS  7 designs: five close, two stop at the mass ceiling
+          default: 40 passes; default, fixed-point solver: 45 passes; fraction weights (the secant at work): 19 passes; multicopter: 55 passes; tiltrotor, loose tolerance: 10 passes; does not close, 4 passes: 4 passes; does not close, 30 passes: 30 passes
+  PASS  the secant takes steps on at least one of them
+          3, 0, 6, 3, 7, 0, 3
+  PASS  default: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  default, fixed-point solver: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  fraction weights (the secant at work): row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  multicopter: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  tiltrotor, loose tolerance: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  does not close, 4 passes: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  does not close, 30 passes: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
+  PASS  default: row k is the same design sized to k passes
+  PASS  default, fixed-point solver: row k is the same design sized to k passes
+  PASS  fraction weights (the secant at work): row k is the same design sized to k passes
+  PASS  multicopter: row k is the same design sized to k passes
+  PASS  default, SI: the tab says what the run did, in its unit
+  PASS  default, fixed-point solver, SI: the tab says what the run did, in its unit
+  PASS  fraction weights (the secant at work), SI: the tab says what the run did, in its unit
+  PASS  multicopter, SI: the tab says what the run did, in its unit
+  PASS  tiltrotor, loose tolerance, SI: the tab says what the run did, in its unit
+  PASS  does not close, 4 passes, SI: the tab says what the run did, in its unit
+  PASS  does not close, 30 passes, SI: the tab says what the run did, in its unit
+  PASS  default, imperial: the tab says what the run did, in its unit
+  PASS  default, fixed-point solver, imperial: the tab says what the run did, in its unit
+  PASS  fraction weights (the secant at work), imperial: the tab says what the run did, in its unit
+  PASS  multicopter, imperial: the tab says what the run did, in its unit
+  PASS  tiltrotor, loose tolerance, imperial: the tab says what the run did, in its unit
+  PASS  does not close, 4 passes, imperial: the tab says what the run did, in its unit
+  PASS  does not close, 30 passes, imperial: the tab says what the run did, in its unit
+  PASS  a run that did reach the cap is told so
+  PASS  the mission timeline does not call an unclosed run's values converged
+------------------------------------------------------------------------------------
+  PASS  mutant caught: the residual of the next pass (the old history)
+          row 0 has an energy or a residual before any pass
+  PASS  mutant caught: its logarithm of the next pass (the old history)
+          row 0 has an energy or a residual before any pass
+  PASS  mutant caught: the energy of the next pass (the old history)
+          row 0 has an energy or a residual before any pass
+  PASS  mutant caught: the energy of the pass before
+          pass 1 has no energy or no residual
+  PASS  mutant caught: the mass a pass was given instead of the one it gave
+          pass 1 was given Round 1's mass and moved it 0.0 kg, its bar is 248.1
+  PASS  mutant caught: the tolerance taken on a fixed mass
+          the last bar, 0.0006645236012445821, is not below the tolerance
+  PASS  mutant caught: the bars in kilograms under pounds
+          bar 1 is 2.3947, the difference is 10^2.7380 lb
+  PASS  mutant caught: the threshold in kilograms under pounds
+          the threshold is drawn at -4.6073, it is -4.2640 in lb
+  PASS  mutant caught: the threshold's text in kilograms (the old text)
+          the threshold is not stated as 5.4e-5 lb
+  PASS  mutant caught: the axis titled in kilograms (the old title)
+          the residual axis is titled log₁₀(|ΔW₀| kg)
+  PASS  mutant caught: every run that did not close at the 600 cap (the old text)
+          the ceiling that stopped it is not stated (11400 kg mass ceiling)
+  PASS  mutant caught: every run called converged (the old labels)
+          a run that did not close is called converged: Converged MTOW
+  PASS  mutant caught: a cause named for the difference between the rounds (the old text)
+          a cause is named for the difference between the rounds
+  PASS  mutant caught: the residual chart without the last pass
+          39 bars from 1 for 40 passes
+
+====================================================================================
+43 passed, 0 failed
+CONVERGENCE HISTORY GATE PASSED
+```
+
+</details>
+
+<details><summary><code>convergence-sweeps.mjs</code> — exit 0, 3930 ms</summary>
+
+```
+PASS  the engine no longer exports its retired simplified sweeps
+      tolSweepData and twSweepData are null; the tab runs the real solver instead
+PASS  the sweep row at the current tolerance and at the current T/W is the design on screen
+      app default: 2469.91 kg, 501.94 kW, 50+40 iterations; tiltrotor: 2765.19 kg, 769.36 kW, 54+55 iterations
+PASS  the identity check can fail: a sweep that ignores T/W (the old defect) disagrees with the design
+      blind sweep at T/W 1.3: 2323.46 kg against the design's 2469.91 kg (-5.93 %)
+PASS  T/W moves MTOW exactly where hover at installed T/W sets the motor rating, and nowhere else
+      12 steps where T/W governs, all rising; 4 steps where another condition governs, identical designs; Round 1 never moves
+PASS  tighter tolerance never takes fewer iterations, and from 1e-6 down MTOW moves by less than 1 kg
+      app default: 24 -> 142 iterations, 1e-1 is -5.03 kg off; tiltrotor: 29 -> 172 iterations, 1e-1 is -7.64 kg off
+PASS  moving the tolerance or T/W slider keeps the sweep; changing any other input marks it stale
+      19 runs per sweep
+
+CONVERGENCE SWEEPS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>unit-system.mjs</code> — exit 0, 509 ms</summary>
 
 ```
 ==============================================================================
@@ -509,7 +664,7 @@ UNIT SYSTEM GATE — engine-side conversion constants and unit arithmetic
 ==============================================================================
 
 -- 1. every named conversion constant equals its exact definition --
-  PASS  conversion constants were found at all  — 28 named constants across 21 modules
+  PASS  conversion constants were found at all  — 29 named constants across 22 modules
   PASS  every one is within 0.0001 of its exact definition  — worst 0.000119%
 
 -- 2. no quantity is added to the same quantity in another system --
@@ -524,13 +679,13 @@ UNIT SYSTEM GATE — engine-side conversion constants and unit arithmetic
 -- 5. UNITS.md carries the sections Phase 1 requires --
   PASS  UNITS.md carries all six sections Phase 1 names  — all six present
 
-UNIT SYSTEM GATE PASSED (6 checks, 28 conversion constants verified)
+UNIT SYSTEM GATE PASSED (6 checks, 29 conversion constants verified)
 ==============================================================================
 ```
 
 </details>
 
-<details><summary><code>units.mjs</code> — exit 0, 262 ms</summary>
+<details><summary><code>units.mjs</code> — exit 0, 166 ms</summary>
 
 ```
 UNITS GATE
@@ -582,7 +737,7 @@ UNITS GATE
           3.00 m -> 9.84 ft
 
 -- every unit the studios display is accounted for --
-  PASS  all 45 literal unit strings are in the table or declared not-converted
+  PASS  all 44 literal unit strings are in the table or declared not-converted
           37 convertible, 31 deliberately not
   PASS  and every not-converted unit says WHY, so it reads as a decision
           not an omission nobody noticed
@@ -604,7 +759,7 @@ UNITS GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>constants.mjs</code> — exit 0, 534 ms</summary>
+<details><summary><code>constants.mjs</code> — exit 0, 329 ms</summary>
 
 ```
 PHYSICAL CONSTANTS GATE
@@ -646,7 +801,7 @@ PHYSICAL CONSTANTS GATE
 
 -- every source file in src/ --
   PASS  the scan actually read the tree
-          438 source files — a passing result from an empty walk is not a result
+          500 source files — a passing result from an empty walk is not a result
   PASS  no source file writes a physical constant with a value of its own
           7 named exceptions, each with a reason: src/classes/trainer/weights.js 32.2; src/lib/units.js 9.807; src/engine/constants.js 9.81; src/engine/constants.js 287.052874; src/engine/constants.js 287.053; src/engine/constants.js 287.058; src/data/tyres.js 32.2
 
@@ -672,7 +827,7 @@ CONSTANTS GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>identities.mjs</code> — exit 0, 4184 ms</summary>
+<details><summary><code>identities.mjs</code> — exit 0, 4340 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -685,13 +840,13 @@ IDENTITY & UNITS CHECK — 42 relations over 119 design points
  ok   cruise CL within ceiling            59 pts
  ok   span from aspect ratio              59 pts
  ok   root chord (trapezoid)              47 pts
- ok   tip chord = λ·Cr                    59 pts
+ ok   tip chord = λ·Cr                    47 pts
  ok   mean aerodynamic chord              47 pts
  ok   wing loading                        47 pts
  ok   cruise Mach                         59 pts
  ok   wing Reynolds number                47 pts
- ok   induced drag coefficient            59 pts
- ok   total drag = CD0 + CDi              59 pts
+ ok   induced drag coefficient            47 pts
+ ok   total drag = CD0 + CDi              47 pts
  ok   L/D from coefficients               47 pts
  ok   disk loading (hover)                59 pts
  ok   reported download is the applied download  59 pts
@@ -730,7 +885,7 @@ PASS — all 43 relations hold to 0.2%.
 
 </details>
 
-<details><summary><code>golden-master.mjs</code> — exit 0, 5492 ms</summary>
+<details><summary><code>golden-master.mjs</code> — exit 0, 5341 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -742,7 +897,7 @@ PASS — no output moved by more than 1e-6 relative.
 
 </details>
 
-<details><summary><code>components.mjs</code> — exit 0, 117 ms</summary>
+<details><summary><code>components.mjs</code> — exit 0, 128 ms</summary>
 
 ```
 ==============================================================================
@@ -957,7 +1112,7 @@ COMPONENT GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>database-report.mjs</code> — exit 0, 104 ms</summary>
+<details><summary><code>database-report.mjs</code> — exit 0, 116 ms</summary>
 
 ```
 ======================================================================================
@@ -1063,7 +1218,7 @@ NASA CONCEPT VEHICLES — the only full weight statements in the field
 
 </details>
 
-<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 69763 ms</summary>
+<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 48695 ms</summary>
 
 ```
 SAMPLED UNCERTAINTY
@@ -1112,7 +1267,7 @@ SAMPLED UNCERTAINTY PASSED
 
 </details>
 
-<details><summary><code>analysis-layers.mjs</code> — exit 0, 6653 ms</summary>
+<details><summary><code>analysis-layers.mjs</code> — exit 0, 8391 ms</summary>
 
 ```
 ANALYSIS-LAYER GATE
@@ -1150,7 +1305,7 @@ ANALYSIS-LAYER GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-models.mjs</code> — exit 0, 2998 ms</summary>
+<details><summary><code>vsp-models.mjs</code> — exit 0, 2764 ms</summary>
 
 ```
 NASA OpenVSP MODEL REPLICATION GATE
@@ -1190,7 +1345,7 @@ VSP GATE PASSED
 
 </details>
 
-<details><summary><code>geometry-export.mjs</code> — exit 0, 75765 ms</summary>
+<details><summary><code>geometry-export.mjs</code> — exit 0, 42147 ms</summary>
 
 ```
 GEOMETRY & EXPORT GATE
@@ -1198,9 +1353,9 @@ GEOMETRY & EXPORT GATE
   PASS  every body is structurally connected back to the fuselage   no floating parts in any layout, in HELICOPTER mode and in AIRPLANE mode — the installation stays attached through the conversion, not just as authored
   PASS  no part passes through another, in any layout   clean across every configuration
   PASS  the drawn boom count matches the one the boom mass was sized on   agreed on every layout
-  PASS  every exported rotor sits where the 3D view puts it   worst deviation 0.0e+0 m
-  PASS  geom names use <Name>, which is what OpenVSP reads   550 named, 0 legacy
-  PASS  the exported XML is balanced   130 geoms
+  PASS  every exported rotor sits where the 3D view puts it, a tilting one in airplane mode   worst deviation 0.0e+0 m
+  PASS  geom names use <Name>, which is what OpenVSP reads   615 named, 0 legacy
+  PASS  the exported XML is balanced   134 geoms
   PASS  no interference in any configuration as the app builds it   all six clean at their own design points
   PASS  every configuration is left/right symmetric   all six mirrored
   PASS  the V-tail root sits on the upper body, never under it   above the centreline in every layout
@@ -1247,7 +1402,7 @@ GEOMETRY & EXPORT GATE PASSED
 
 </details>
 
-<details><summary><code>fuselage-outline.mjs</code> — exit 0, 234 ms</summary>
+<details><summary><code>fuselage-outline.mjs</code> — exit 0, 281 ms</summary>
 
 ```
 FUSELAGE OUTLINE GATE
@@ -1448,7 +1603,7 @@ FUSELAGE OUTLINE GATE PASSED (104 checks)
 
 </details>
 
-<details><summary><code>control-surface-stations.mjs</code> — exit 0, 151 ms</summary>
+<details><summary><code>control-surface-stations.mjs</code> — exit 0, 219 ms</summary>
 
 ```
 ==============================================================================
@@ -1548,11 +1703,13 @@ CONTROL-SURFACE STATIONS GATE
           The area and chord conventions come from different samples and imply a surface longer than the o...
 
 -- a control-surface panel sits on its planform --
+  PASS  that planform carries the balance model's MAC: its leading edge at y_MAC IS the LEMAC, its chord there IS the MAC
+          LE(y_MAC) 15.3984 m, LEMAC 15.3984 m; c(y_MAC) 4.1904 = MAC 4.1904 m
   PASS  every corner of the panel lies between the local leading and trailing edges
           4 corners, aileron chord 26 % of local
   PASS  its aft edge IS the trailing edge, not a line near it
   PASS  and its chord is the stated fraction of the LOCAL chord, so it tapers with the wing
-          inboard 0.741 m, outboard 0.451 m
+          inboard 0.702 m, outboard 0.442 m
   PASS  the outboard end is narrower than the inboard end on a tapered wing
   PASS  the port panel is the exact sign flip of the starboard panel
   PASS  a flap is drawn as a run ALONG the trailing edge, because its span is measured and its chord is not
@@ -1580,12 +1737,103 @@ CONTROL-SURFACE STATIONS GATE
   PASS  and does not define its own copy of any of them
   PASS  the old unsourced nacelle station is gone from geometry.js
 
-CONTROL-SURFACE STATIONS GATE PASSED (59 checks)
+CONTROL-SURFACE STATIONS GATE PASSED (60 checks)
 ```
 
 </details>
 
-<details><summary><code>general-arrangement.mjs</code> — exit 0, 2521 ms</summary>
+<details><summary><code>drawing-datums.mjs</code> — exit 0, 10039 ms</summary>
+
+```
+DRAWING DATUMS GATE
+====================================================================================
+  PASS  8 designs, 4 of them with a T-tail
+  PASS  trainer (size): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  trainer (size): the sheet draws them there, and nothing runs off it or into another view
+  PASS  trainer (size): the box section against its chord, and what the tail-strike angle rests on
+  PASS  trainer (analyse): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  trainer (analyse): the sheet draws them there, and nothing runs off it or into another view
+  PASS  trainer (analyse): the box section against its chord, and what the tail-strike angle rests on
+  PASS  turboprop (size): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  turboprop (size): the sheet draws them there, and nothing runs off it or into another view
+  PASS  turboprop (size): the box section against its chord, and what the tail-strike angle rests on
+  PASS  turboprop (analyse): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  turboprop (analyse): the sheet draws them there, and nothing runs off it or into another view
+  PASS  turboprop (analyse): the box section against its chord, and what the tail-strike angle rests on
+  PASS  bizjet (size): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  bizjet (size): the sheet draws them there, and nothing runs off it or into another view
+  PASS  bizjet (size): the box section against its chord, and what the tail-strike angle rests on
+  PASS  bizjet (analyse): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  bizjet (analyse): the sheet draws them there, and nothing runs off it or into another view
+  PASS  bizjet (analyse): the box section against its chord, and what the tail-strike angle rests on
+  PASS  transport (size): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  transport (size): the sheet draws them there, and nothing runs off it or into another view
+  PASS  transport (size): the box section against its chord, and what the tail-strike angle rests on
+  PASS  transport (analyse): the fin stands on the crown and the tailplane on the fin, in every reader
+  PASS  transport (analyse): the sheet draws them there, and nothing runs off it or into another view
+  PASS  transport (analyse): the box section against its chord, and what the tail-strike angle rests on
+  PASS  a wing box on at least three designs
+  PASS  the drone views are one right-handed orthographic frame on 7 views, on the canvas, near over far
+------------------------------------------------------------------------------------
+  PASS  mutant caught: the T-tail measured from the body's centre line (the old datum)
+          generalArrangement: tailplane at 4.017496701727832, not 5.497423624757463
+  PASS  mutant caught: the T-tail at the fin's tip
+          generalArrangement: tailplane at 5.846770711390227, not 5.497423624757463
+  PASS  mutant caught: the fin's root at half the body's depth (the old datum)
+          generalArrangement: fin root at 0.6858000000000001, the crown there is 0.6630868261712947
+  PASS  mutant caught: the crown read at the fin's trailing edge
+          generalArrangement: fin root at 0.4240914668269337, the crown there is 0.6630868261712947
+  PASS  mutant caught: the fin's mass from half the body's depth (the old copy)
+          the fin's mass is at z 1.3288222089488682
+  PASS  mutant caught: the Build tab's fin at half the body's depth (the old copy)
+          the Build tab's fin stands at 0.6858000000000001
+  PASS  mutant caught: the 3-D fin not carried down to the body
+          3-D: the fin's trailing edge stands 0.2390 m off the body
+  PASS  mutant caught: the sheet's fin at half the body's depth (the old copy)
+          no fin corner at the root leading edge on the crown (6.731, 0.663)
+  PASS  mutant caught: the fin's lower edge a straight line
+          the fin has no lower edge: it ends where the crown has fallen away
+  PASS  mutant caught: the fin's foot ahead of its trailing edge
+          3-D: the fin's trailing edge stands 0.0735 m off the body
+  PASS  mutant caught: the sheet ended at the body, not at the tail (the old sheet)
+          the side view ends at 21.41, the front view starts at 21.41
+  PASS  mutant caught: the length's label over the wing tip (as it was)
+          "length  8.28 m  ·  27.2 ft" is drawn over the wing's outline
+  PASS  mutant caught: the mean chord's label over the wing (as it was)
+          "MAC 1.50 m" is drawn over the wing's outline
+  PASS  mutant caught: the height dimension off the sheet (the old margin)
+          outside the sheet: "height  13.05 m  ·  42.8 ft" [-2.03, -1.05] × [43.71, 60.07] of 89.1 × 70.8
+  PASS  mutant caught: the aileron's label run off the top
+          outside the sheet: "outboard aileron  3.83 m  ·  12.6 ft" [49.03, 50.01] × [-3.02, 18.80] of 89.1 × 70.8
+  PASS  mutant caught: the span dimension across the tail (the old place)
+          the span dimension's text starts at 30.67, the tailplane ends at 30.88
+  PASS  mutant caught: the section's envelope 1.2 box widths (the old one)
+          station 0: the envelope is 1.881 m wide, the chord 3.135 m
+  PASS  mutant caught: the box in the middle of the chord
+          station 0: the box stands at 50.0 % of the chord, between the spars is 38.5 %
+  PASS  mutant caught: the drone's oblique screen map (the old one)
+          drone view 0/0: down gives 0.9725, not 1
+  PASS  mutant caught: the drone's depth reversed (the old one)
+          drone view 0/0: the depth points the wrong way (-1.000)
+  PASS  mutant caught: the flight view's depth reversed (the old one)
+          flight view 0/0: the depth points the wrong way (-1.000)
+  PASS  mutant caught: the drone drawn past the canvas (the old scale)
+          QUAD X at 0/89: outside the canvas, 123 597 -29 513 of 720 × 540
+  PASS  mutant caught: a label longer than its dimension run off the left edge
+          outside the sheet: "wheelbase  9.39 m  ·  30.8 ft  ·  TASOPT deck stat" [-0.51, 23.67] × [46.79, 47.51] of 65.9 × 53.8
+  PASS  mutant caught: the keel's shape not declared
+          the keel's shape is not declared
+  PASS  mutant caught: every class's tail tip said to be measured
+          the tail tip's height is stated the wrong way
+
+====================================================================================
+52 passed, 0 failed
+DRAWING DATUMS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>general-arrangement.mjs</code> — exit 0, 2632 ms</summary>
 
 ```
 GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
@@ -1601,25 +1849,25 @@ GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
 
 2. Every label equals the owning module's number, on every class
   PASS  trainer: the drawing renders
-          20359 characters
+          20680 characters
   PASS  trainer: no NaN, undefined or Infinity reaches the sheet
   PASS  trainer: the CG range label states balance.js's envelope (2 to 40 % MAC)
   PASS  trainer: and the same range in metres (CG range  0.57 m)
   PASS  trainer: the MAC is drawn and labelled 1.50 m
   PASS  turboprop: the drawing renders
-          25023 characters
+          25390 characters
   PASS  turboprop: no NaN, undefined or Infinity reaches the sheet
   PASS  turboprop: the CG range label states balance.js's envelope (-1 to 57 % MAC)
   PASS  turboprop: and the same range in metres (CG range  1.41 m)
   PASS  turboprop: the MAC is drawn and labelled 2.46 m
   PASS  bizjet: the drawing renders
-          24033 characters
+          24293 characters
   PASS  bizjet: no NaN, undefined or Infinity reaches the sheet
   PASS  bizjet: the CG range label states balance.js's envelope (21 to 26 % MAC)
   PASS  bizjet: and the same range in metres (CG range  0.12 m)
   PASS  bizjet: the MAC is drawn and labelled 2.28 m
   PASS  transport: the drawing renders
-          29697 characters
+          30374 characters
   PASS  transport: no NaN, undefined or Infinity reaches the sheet
   PASS  transport: the CG range label states balance.js's envelope (4 to 48 % MAC)
   PASS  transport: and the same range in metres (CG range  1.83 m)
@@ -1643,22 +1891,22 @@ GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
   PASS  trainer: no wheel to place — gear declines, checked in section 6
   PASS  turboprop: a nose wheel of radius 0.191 m (tyre 18x5.5) is drawn
   PASS  turboprop: the nose wheel rests ON the ground line, not above it or through it
-          ground y 44.1246; wheel bottoms 44.1246
+          ground y 44.5339; wheel bottoms 44.5339
   PASS  turboprop: a main wheel of radius 0.321 m (tyre 30x9.5-14) is drawn
   PASS  turboprop: the main wheel rests ON the ground line, not above it or through it
-          ground y 44.1246; wheel bottoms 44.1246
+          ground y 44.5339; wheel bottoms 44.5339
   PASS  bizjet: a nose wheel of radius 0.132 m (tyre 5.00-4) is drawn
   PASS  bizjet: the nose wheel rests ON the ground line, not above it or through it
-          ground y 32.2757; wheel bottoms 32.2757
+          ground y 32.6152; wheel bottoms 32.6152
   PASS  bizjet: a main wheel of radius 0.254 m (tyre 24x7.7) is drawn
   PASS  bizjet: the main wheel rests ON the ground line, not above it or through it
-          ground y 32.2757; wheel bottoms 32.2757
+          ground y 32.6152; wheel bottoms 32.6152
   PASS  transport: a nose wheel of radius 0.232 m (tyre H22x8.25-10) is drawn
   PASS  transport: the nose wheel rests ON the ground line, not above it or through it
-          ground y 57.6923; wheel bottoms 57.6923
+          ground y 58.4174; wheel bottoms 58.4174
   PASS  transport: a main wheel of radius 0.466 m (tyre 44.5x16.5-18) is drawn
   PASS  transport: the main wheel rests ON the ground line, not above it or through it
-          ground y 57.6923; wheel bottoms 57.6923
+          ground y 58.4174; wheel bottoms 58.4174
 
 5. The wheelbase carries a dimension with its source; the track carries none
   PASS  trainer: NO wheelbase dimension is drawn, because the class declines
@@ -1688,28 +1936,28 @@ GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
 
 7. Nothing drawn falls outside the sheet or under the title block
   PASS  trainer: the sheet declares a viewBox
-  PASS  trainer: the deepest drawn feature (19.14) is inside the sheet (19.34)
+  PASS  trainer: the deepest drawn feature (18.86) is inside the sheet (19.53)
           the band the CG range and wheelbase are dimensioned in is reserved, not borrowed from the margin
-  PASS  trainer: the CG-range dimension (y 16.99) sits above the title block (y 17.56)
+  PASS  trainer: the CG-range dimension (y 17.08) sits above the title block (y 17.74)
   PASS  turboprop: the sheet declares a viewBox
-  PASS  turboprop: the deepest drawn feature (52.63) is inside the sheet (53.01)
+  PASS  turboprop: the deepest drawn feature (52.07) is inside the sheet (53.77)
           the band the CG range and wheelbase are dimensioned in is reserved, not borrowed from the margin
-  PASS  turboprop: the CG-range dimension (y 45.08) sits above the title block (y 48.43)
+  PASS  turboprop: the CG-range dimension (y 45.39) sits above the title block (y 49.19)
   PASS  bizjet: the sheet declares a viewBox
-  PASS  bizjet: the deepest drawn feature (38.13) is inside the sheet (38.42)
+  PASS  bizjet: the deepest drawn feature (37.89) is inside the sheet (39.08)
           the band the CG range and wheelbase are dimensioned in is reserved, not borrowed from the margin
-  PASS  bizjet: the CG-range dimension (y 32.93) sits above the title block (y 35.21)
+  PASS  bizjet: the CG-range dimension (y 33.21) sits above the title block (y 35.86)
   PASS  transport: the sheet declares a viewBox
-  PASS  transport: the deepest drawn feature (68.92) is inside the sheet (69.45)
+  PASS  transport: the deepest drawn feature (68.54) is inside the sheet (70.80)
           the band the CG range and wheelbase are dimensioned in is reserved, not borrowed from the margin
-  PASS  transport: the CG-range dimension (y 58.95) sits above the title block (y 63.35)
+  PASS  transport: the CG-range dimension (y 59.58) sits above the title block (y 64.71)
 
 GENERAL ARRANGEMENT GATE PASSED (77 checks)
 ```
 
 </details>
 
-<details><summary><code>nasa-configs.mjs</code> — exit 0, 202 ms</summary>
+<details><summary><code>nasa-configs.mjs</code> — exit 0, 325 ms</summary>
 
 ```
 ======================================================================================
@@ -1803,7 +2051,7 @@ PASS: 39 published comparisons, mean 10.2%, worst -26.9%
 
 </details>
 
-<details><summary><code>validate.mjs</code> — exit 0, 722 ms</summary>
+<details><summary><code>validate.mjs</code> — exit 0, 1268 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════════
@@ -1815,13 +2063,13 @@ Only high/medium-confidence published figures are scored.
 ── NASA UAM Lift+Cruise (electric)   [Lift + cruise, 8 lift rotors + pusher]
    using the source's own stated technology assumptions
    metric        published  |  ewf-fraction        err  |   buildup        err
-   MTOW             4301 kg |   2072.36 kg    -51.8%  |  4312.67 kg     +0.3%
-   Pack energy       373 kWh|    196.87 kWh   -47.2%  |   398.59 kWh    +6.9%
-   EWF            0.6556    |       0.5       -23.7%  |   0.6428          -2%
-   mission bracket: 241-399 kWh (no reserve, favourable day -> full 20-min reserve, sizing day) vs published 373 kWh  INSIDE - explained by reserve convention, not a model error
-   buildup predicts EWF = 0.6428   (published MTOW needs 0.6424)
-   implied EWF to hit published MTOW: 0.6424   [baseline assumes 0.5]
-   L/D input 10.62 vs engine-computed 8.24   ·  Etot 196.872 kWh  ·  Phov 368.32 kW
+   MTOW             4301 kg |   2191.42 kg      -49%  |  4583.71 kg     +6.6%
+   Pack energy       373 kWh|    220.68 kWh   -40.8%  |   450.37 kWh   +20.7%
+   EWF            0.6556    |       0.5       -23.7%  |   0.6357          -3%
+   mission bracket: 241-450 kWh (no reserve, favourable day -> full 20-min reserve, sizing day) vs published 373 kWh  INSIDE - explained by reserve convention, not a model error
+   buildup predicts EWF = 0.6357   (published MTOW needs 0.6277)
+   implied EWF to hit published MTOW: 0.6277   [baseline assumes 0.5]
+   L/D input 10.62 vs engine-computed 8.29   ·  Etot 220.683 kWh  ·  Phov 400.51 kW
    feasibility FAILS: Cruise duty < 80% of continuous rating | Climb gradient >= 2.5% (MOC VTOL.2120, Category enhanced) | Controllable after a single rotor failure | Hover load factor n_z >= 1.35 (continuous motor torque) | Cruise L/D >= 9.5 (NASA lift+cruise class) | Hover download
 
 ── Joby S4   [Tiltrotor, 6 rotors, V-tail]
@@ -1858,7 +2106,6 @@ Only high/medium-confidence published figures are scored.
    buildup predicts EWF = 0.6238   (published MTOW needs 0.6166)
    implied EWF to hit published MTOW: 0.6166   [baseline assumes 0.5]
    L/D input 14 vs engine-computed 5.8   ·  Etot 21.312 kWh  ·  Phov 44.61 kW
-   feasibility FAILS: Hover trim: CG inside rotor array | Hover thrust split within T/W | Hover download
 
 ── BETA ALIA-250
    SKIPPED: mission incomplete (payload / range / cruise not confirmed)
@@ -1879,7 +2126,7 @@ Only high/medium-confidence published figures are scored.
 ACCURACY BY CONFIGURATION — component buildup
 
   configuration   aircraft scored                      metrics   MAE
-  liftcruise      NASA UAM Lift+Cruise (electric)          2   1.1%
+  liftcruise      NASA UAM Lift+Cruise (electric)          2   4.8%
   hybrid          Archer Midnight, Vertical Aerospace      4   22.4%
   hybridPusher    (no commercial aircraft published)         0     --
   tiltrotor       Joby S4                                  3   2.8%
@@ -1887,11 +2134,11 @@ ACCURACY BY CONFIGURATION — component buildup
   sideBySide      (no commercial aircraft published)         0     --
 
   4 of 6 configurations have ANY commercial aircraft to score against.
-  best liftcruise at 1.1%, worst hybrid at 22.4% — a factor of 19.5. A pooled mean describes neither.
+  best tiltrotor at 2.8%, worst hybrid at 22.4% — a factor of 7.9. A pooled mean describes neither.
 ACCURACY BY METRIC CLASS — component buildup
 
   Geometry (span)      3 metric(s)   MAE 6.2%
-  Mass (MTOW, EWF)     5 metric(s)   MAE 3.2%
+  Mass (MTOW, EWF)     5 metric(s)   MAE 4.6%
   Energy (pack)        2 metric(s)   MAE 34.7%
 
   NOTE: span from a full run confounds the wing model with the mass
@@ -1901,14 +2148,14 @@ ACCURACY BY METRIC CLASS — component buildup
   Wing model alone: MAE 2.6% over 2 aircraft.
 
 EXCLUDED as mission-convention artefacts (NOT model error, NOT in the gate):
-   NASA UAM Lift+Cruise (electric) Pack energy: buildup +6.9% vs published 373 kWh — but the mission-convention bracket is 241-399 kWh (+/-5% tol), which reaches the published value, so this measures a mission difference, not the model
+   NASA UAM Lift+Cruise (electric) Pack energy: buildup +20.7% vs published 373 kWh — but the mission-convention bracket is 241-450 kWh (+/-5% tol), which reaches the published value, so this measures a mission difference, not the model
    Archer Midnight Pack energy: buildup +68.1% vs published 142 kWh — but the mission-convention bracket is 136-239 kWh (+/-5% tol), which reaches the published value, so this measures a mission difference, not the model
    Re-run with EVTOL_STRICT=1 to score them anyway and see the unadjusted number.
 
 Scored metrics : 10
-Mean abs error : 25.7%   (ewf-fraction model)
-Mean abs error : 10.4%   (component buildup)
-Worst          : MTOW -51.8%
+Mean abs error : 25.4%   (ewf-fraction model)
+Mean abs error : 11.1%   (component buildup)
+Worst          : MTOW -49%
 ══════════════════════════════════════════════════════════════════════════════
 
 PASS: within the 40% gate
@@ -1916,7 +2163,7 @@ PASS: within the 40% gate
 
 </details>
 
-<details><summary><code>tab-visibility.mjs</code> — exit 0, 931 ms</summary>
+<details><summary><code>tab-visibility.mjs</code> — exit 0, 1218 ms</summary>
 
 ```
 TAB VISIBILITY GATE
@@ -1942,7 +2189,7 @@ TAB VISIBILITY GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-run.mjs</code> — exit 0, 60966 ms</summary>
+<details><summary><code>vsp-run.mjs</code> — exit 0, 68069 ms</summary>
 
 ```
 OPENVSP SCRIPT-RUN GATE
@@ -1962,7 +2209,7 @@ OPENVSP SCRIPT-RUN GATE PASSED — every configuration builds in OpenVSP
 
 </details>
 
-<details><summary><code>vspaero.mjs</code> — exit 0, 12774 ms</summary>
+<details><summary><code>vspaero.mjs</code> — exit 0, 16885 ms</summary>
 
 ```
 VSPAERO GATE — vortex-lattice polar on the exported model
@@ -2000,7 +2247,7 @@ VSPAERO GATE PASSED
 
 </details>
 
-<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 77 ms</summary>
+<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 79 ms</summary>
 
 ```
 ROTORCRAFT TAIL GATE
@@ -2020,7 +2267,7 @@ ROTORCRAFT TAIL GATE PASSED
 
 </details>
 
-<details><summary><code>drive-failure.mjs</code> — exit 0, 72 ms</summary>
+<details><summary><code>drive-failure.mjs</code> — exit 0, 79 ms</summary>
 
 ```
 DRIVE-SYSTEM FAILURE GATE
@@ -2048,7 +2295,7 @@ DRIVE-SYSTEM FAILURE GATE PASSED
 
 </details>
 
-<details><summary><code>autorotation.mjs</code> — exit 0, 2086 ms</summary>
+<details><summary><code>autorotation.mjs</code> — exit 0, 2797 ms</summary>
 
 ```
 AUTOROTATION GATE
@@ -2091,7 +2338,7 @@ AUTOROTATION GATE PASSED
 
 </details>
 
-<details><summary><code>whirl-flutter.mjs</code> — exit 0, 2214 ms</summary>
+<details><summary><code>whirl-flutter.mjs</code> — exit 0, 3140 ms</summary>
 
 ```
 WHIRL-FLUTTER GATE
@@ -2137,7 +2384,7 @@ WHIRL-FLUTTER GATE PASSED
 
 </details>
 
-<details><summary><code>load-cases.mjs</code> — exit 0, 2092 ms</summary>
+<details><summary><code>load-cases.mjs</code> — exit 0, 2562 ms</summary>
 
 ```
 STRUCTURAL LOAD CASE GATE
@@ -2174,7 +2421,154 @@ STRUCTURAL LOAD CASE GATE PASSED
 
 </details>
 
-<details><summary><code>reg-applicability.mjs</code> — exit 0, 3326 ms</summary>
+<details><summary><code>certification-view.mjs</code> — exit 0, 10033 ms</summary>
+
+```
+CERTIFICATION VIEW GATE
+====================================================================================
+  PASS  the noise limits are the document's, at fourteen masses, its slope and both ends
+  PASS  seat limits: in, out or undecided for every possible number of crew seats; the powertrain gate
+  PASS  the seat input's and the reserve slider's notes come from the same functions as the tab
+  PASS  the reserve note: the reserve at cruise power and the rules' minutes at normal cruising speed, on every design
+  PASS  the five reserve rows are what 194.302's rows (l) and (q), 91.151 and 91.167 say
+  PASS  no source says the SFAR sets a flat 20 min VFR, or cites a proposal or date the record never read
+  PASS  default: every row's value is the engine's and every status the verdict worked out here
+  PASS  default: the two pages
+  PASS  lift+cruise: every row's value is the engine's and every status the verdict worked out here
+  PASS  lift+cruise: the two pages
+  PASS  hybrid pusher: every row's value is the engine's and every status the verdict worked out here
+  PASS  hybrid pusher: the two pages
+  PASS  tiltrotor: every row's value is the engine's and every status the verdict worked out here
+  PASS  tiltrotor: the two pages
+  PASS  multicopter: every row's value is the engine's and every status the verdict worked out here
+  PASS  multicopter: the two pages
+  PASS  side by side: every row's value is the engine's and every status the verdict worked out here
+  PASS  side by side: the two pages
+  PASS  Category Basic, five seats: every row's value is the engine's and every status the verdict worked out here
+  PASS  Category Basic, five seats: the two pages
+  PASS  turbo-electric: every row's value is the engine's and every status the verdict worked out here
+  PASS  turbo-electric: the two pages
+  PASS  reserve at cruise speed: every row's value is the engine's and every status the verdict worked out here
+  PASS  reserve at cruise speed: the two pages
+  PASS  reserve at cruise speed, 45 min: every row's value is the engine's and every status the verdict worked out here
+  PASS  reserve at cruise speed, 45 min: the two pages
+  PASS  reserve of 60 km: every row's value is the engine's and every status the verdict worked out here
+  PASS  reserve of 60 km: the two pages
+  PASS  ten seats: every row's value is the engine's and every status the verdict worked out here
+  PASS  ten seats: the two pages
+  PASS  twelve seats: every row's value is the engine's and every status the verdict worked out here
+  PASS  twelve seats: the two pages
+  PASS  900 kg of payload: every row's value is the engine's and every status the verdict worked out here
+  PASS  900 kg of payload: the two pages
+  PASS  did not converge: every row's value is the engine's and every status the verdict worked out here
+  PASS  did not converge: the two pages
+  PASS  diverged: every row's value is the engine's and every status the verdict worked out here
+  PASS  diverged: the two pages
+  PASS  the designs reach the status "met"
+  PASS  the designs reach the status "not met"
+  PASS  the designs reach the status "met at the design point"
+  PASS  the designs reach the status "not met at the design point"
+  PASS  the designs reach the status "by construction"
+  PASS  the designs reach the status "not evaluated"
+  PASS  the designs reach the status "design not converged"
+  PASS  the designs reach the status "document does not apply"
+  PASS  the designs reach an own check that is "met"
+  PASS  the designs reach an own check that is "not met"
+  PASS  the designs reach an own check that is "met (advisory)"
+  PASS  the designs reach an own check that is "not met (advisory)"
+  PASS  the designs reach an own check that is "by construction"
+  PASS  the designs reach an own check that is "not applicable"
+  PASS  mutant caught: the reserve in minutes as flown, not at cruise power
+          default: 194.302(l)(1), 20 min: "met" 20.0 min at cruise power, not "not met" 15.2
+  PASS  mutant caught: every climb gradient met
+          lift+cruise: MOC VTOL.2120 Climb gradient: "met at the design point", not "not met at the design point"
+  PASS  mutant caught: a wingless gradient called not met
+          multicopter: MOC VTOL.2120 Climb gradient: "not met at the design point", not "not evaluated"
+  PASS  mutant caught: verdicts from a document that does not apply
+          turbo-electric: PL.2200(b): "not evaluated", not "document does not apply"
+  PASS  mutant caught: verdicts on a design that did not converge
+          900 kg of payload: 194.302(l)(1), 20 min: "not met" 15.2 min at cruise power, not "design not converged" 15.2
+  PASS  mutant caught: a diverged design taken as closed
+          diverged: closed: true
+  PASS  mutant caught: gust loads of a wingless aircraft said to be covered
+          multicopter: MOC VTOL.2215(f) Gust loads: "by construction", not "not evaluated"
+  PASS  mutant caught: a floor shown as a requirement met
+          default: MOC VTOL.2200(f) Positive limit manoeuvring load factor: "met", not "by construction"
+  PASS  mutant caught: the ultimate factor 1.4
+          The limit loads times 1.4.
+  PASS  mutant caught: a static margin printed without a wing
+          multicopter: VTOL.2145 Flying qualities does not say "no wing, no static margin": Suitable stability and control feel in all axes, and no divergent stability characterist
+  PASS  mutant caught: own checks all met
+          turbo-electric: own check "Cell peak < 55°C": "met", not "not met"
+  PASS  mutant caught: advisories shown as requirements
+          default: own check "Residual SoC at mission end": "met", not "met (advisory)"
+  PASS  mutant caught: the tab's own words, not the report's
+          default: own check "Residual SoC at mission end": "advisory, met", not "met (advisory)"
+  PASS  mutant caught: a quantity set from the rule shown as met
+          default: own check "V-tail pitch auth.": "met", not "by construction"
+  PASS  mutant caught: checks of a wingless layout left out
+          multicopter: 0 rows for the engine's check "SM "
+  PASS  mutant caught: a check that does not apply shown as met
+          turbo-electric: own check "Residual SoC": "met (advisory)", not "not applicable"
+  PASS  mutant caught: a check that does not apply shown with its prefix
+          turbo-electric: own check "Residual SoC": "not applicable — turboelectric: the pack carries no mission energy (zero net flow) and is sized for the engine-out landing", no
+  PASS  mutant caught: true airspeed for equivalent
+          default: cruise EAS 67, not 63.824779974633
+  PASS  mutant caught: the Basic wording on Enhanced
+          default: MOC VTOL.2120 Climb gradient does not say "Enhanced, (a)": Basic, (b): at least 2.5 % at 305 m above the take-off surface, with no failure, at ISA sea level, for
+  PASS  mutant caught: the tilting rotors not named
+          default: EPTS Subpart D Noise does not say "this layout tilts some": At this take-off mass: take-off 90.9, overflight 88.9, approach 93.9 EPNdB. In hover at 25 m: measure
+  PASS  mutant caught: the hover distance in metres whatever the units
+          default: an SI length or speed in imperial
+  PASS  mutant caught: the reserve speed in m/s whatever the units
+          default: an SI length or speed in imperial
+  PASS  mutant caught: the 45 min rule at 30
+          default: reserve row 4: 14 CFR 194.302(q)(2) Reserve of 30 min at normal cruising speed IFR, otherwise (91.167(a)(3)).
+  PASS  mutant caught: the reserve note's minutes as flown
+          default: the reserve note gives "= 20.0 min at cruise power · FAA 194.302", the engine 15.2 min at cruise power
+  PASS  mutant caught: the reserve note without the rules' speed
+          default: the reserve note lacks "FAA 194.302, at normal cruising speed": = 15.2 min at cruise power · FAA 194.302: VFR 20 if the AFM shows a vertical landing possible alo
+  PASS  mutant caught: the reserve note with a number on a run that did not close
+          900 kg of payload: the reserve note gives "= 15.2 min at cruise power · FAA 194.302", the engine 15.2 min at cruise power on a run that did not close
+  PASS  mutant caught: 4 EPNdB a halving
+          789 kg: 85.664,83.664,88.664, not 86.006,84.006,89.006
+  PASS  mutant caught: no floor below 788 kg
+          100 kg: 77.064,75.064,80.064, not 86.000,84.000,89.000
+  PASS  mutant caught: the overflight and approach limits exchanged
+          789 kg: 86.006,89.006,89.006, not 86.006,84.006,89.006
+  PASS  mutant caught: all seats counted as passenger seats
+          EASA, 10 seats: out, not unknown
+  PASS  mutant caught: the crew seats never decide
+          EASA, 10 seats: in, not unknown
+  PASS  mutant caught: appendix A on a turbo-electric aircraft
+          §5.2 with powertrain turboelectric: in turbo-electric
+  PASS  mutant caught: tracker: a floor shown as met
+          default: tracker row 0: VTOL.2200 | Positive limit load factor | ≥ 2 g | 3.5 | met at the design point, not VTOL.2200 | Positive limit load factor | 3.5 | by construction
+  PASS  mutant caught: tracker: scope shown as met
+          default: tracker row 3: VTOL.2005 | Maximum certificated take-off mass | ≤ 5700 kg | 2469.91 | met at the design point, not VTOL.2005 | Maximum certificated take-off mass
+  PASS  mutant caught: tracker: a wingless gradient shown
+          multicopter: tracker row 2: VTOL.2120 | Climb gradient | ≥ 2.5 % | 0 | not met at the design point, not VTOL.2120 | Climb gradient | — | not evaluated
+  PASS  mutant caught: tracker: verdicts on a design that did not converge
+          did not converge: tracker row 0: VTOL.2200 | Positive limit load factor | ≥ 2 g | 3.5 | by construction, not VTOL.2200 | Positive limit load factor | 3.5 | design not con
+  PASS  mutant caught: tracker: rows of a document that does not apply
+          twelve seats: 4 rows on the tracker of a design outside the document
+  PASS  mutant caught: tracker: the rows folded away
+          default: 0 rows on the tracker
+  PASS  mutant caught: the tab: the operating rules not drawn
+          default: 29 rows drawn
+  PASS  mutant caught: the tab: no notice of a run that did not converge
+          900 kg of payload: the non-convergence notice
+  PASS  mutant caught: the tab: a design outside the document told it is inside
+          turbo-electric: the appendix A scope sentence
+
+====================================================================================
+93 passed, 0 failed
+CERTIFICATION VIEW GATE PASSED
+```
+
+</details>
+
+<details><summary><code>reg-applicability.mjs</code> — exit 0, 4906 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -2194,8 +2588,10 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
         4 seats, VNO 200 KCAS → applies=true, complete=true, 0 undecided — unreachable before VNO existed
   PASS  an unstated seat count is NOT DECIDABLE, never a pass, and is fixable
         applies=true (nothing puts it out), seat gate="unknown", fixable=[VTOL.2000(d), VTOL.2005(a)]
-  PASS  more than 9 seats leaves SC-VTOL's small category
-        12 seats → applies=false
+  PASS  more than 9 passenger seats leaves SC-VTOL's small category
+        12 seats, at least ten of them for passengers → applies=false
+  PASS  ten seats with the crew are not put outside: the passengers may be nine
+        10 seats → applies=true, undecided: VTOL.2000(d), VTOL.2005(a)
 
 2. THE SPEED GATE — A DECLARATION DECIDES IT, CRUISE ONLY BOUNDS IT
   PASS  undeclared: a cruise speed above 250 kt puts VNO above it, decisively
@@ -2219,7 +2615,7 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
 
 2b. THE DECLARATION IS INERT — it gates, it does not size
   PASS  declaring a VNO changes no sized result, byte for byte
-        runSizing with and without VNO 250 KCAS → identical (107391 chars)
+        runSizing with and without VNO 250 KCAS → identical (108867 chars)
   PASS  the engine derives no VNO of its own
         src/engine.js assigns no VNO — it is read from the parameters or absent
 
@@ -2228,32 +2624,20 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
         2 distinct value(s) across 13 designs, e.g. 3.5, 2
   PASS  EASA SC-VTOL / Negative limit load factor responds to the design
         3 distinct value(s) across 13 designs, e.g. -1.5, -1, -0.8
-  PASS  EASA SC-VTOL / OEI thrust margin responds to the design
-        3 distinct value(s) across 13 designs, e.g. 19.2, -3.7, 13.7
-  PASS  EASA SC-VTOL / Residual state of charge responds to the design
-        2 distinct value(s) across 13 designs, e.g. 0.19, 0.1
-  PASS  EASA SC-VTOL / Blade tip Mach responds to the design
-        3 distinct value(s) across 13 designs, e.g. 0.4983, 0.6539, 0.5102
-  PASS  EASA SC-VTOL / Static margin, lower responds to the design
-        10 distinct value(s) across 13 designs, e.g. 0.1328, 0.1596, 0.1355, 0.156
-  PASS  EASA SC-VTOL / Static margin, upper responds to the design
-        10 distinct value(s) across 13 designs, e.g. 0.1328, 0.1596, 0.1355, 0.156
-  PASS  Category limits / Maximum certificated take-off mass responds to the design
+  PASS  EASA SC-VTOL / Climb gradient responds to the design
+        10 distinct value(s) across 13 designs, e.g. 22.187, 40.103, 28.621, 28.223
+  PASS  Applicability / Maximum certificated take-off mass responds to the design
         11 distinct value(s) across 13 designs, e.g. 2107.33, 2220.37, 1908.11, 2189.88
-  PASS  Category limits / Battery mass fraction responds to the design
-        11 distinct value(s) across 13 designs, e.g. 16.9, 17.4, 25.6, 19.5
-  PASS  Category limits / Hover thrust-to-weight responds to the design
-        2 distinct value(s) across 13 designs, e.g. 1.3, 1.05
 
 4. THE DIVE-SPEED ROW IS GONE AND ITS MEASUREMENTS ARE RECORDED
   PASS  no rule evaluates VD_margin
-        10 rules, none with param "VD_margin"
+        4 rules, none with param "VD_margin"
   PASS  and the panel carries no dead case for it
         no `case "VD_margin"` in RegTrackerPanel.jsx
   PASS  the tautology it rested on is still in the engine, so the note stays true
         engine.js still defines VD as exactly 1.25 x vCruise; the rule is withdrawn, not the definition
-  PASS  the basis split is computed and reconciles
-        10 rules = 3 regulation + 7 tool
+  PASS  every row of the table is a regulation row
+        4 rules = 4 regulation + 0 tool
 
 5. EASA AND FAA DO NOT COVER THE SAME AIRCRAFT
   PASS  the FAA mass limit is derived from the pound, never a rounded kilogram
@@ -2263,7 +2647,7 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
   PASS  and so do the seat limits
         EASA 9 seats (VTOL.2005(a)), FAA 6 (PL.2000(a))
   PASS  a 5 685 kg eight-seater is inside EASA scope and outside FAA scope
-        EASA applies=true; FAA gates out on Maximum weight at most 12 500 lb and Passenger seating of 6 or fewer
+        EASA applies=true; FAA gates out on Maximum weight at most 12 500 lb
 
 6. vtolCategory — every file the panel names must read it
   PASS  engine/avionics.js really reads vtolCategory
@@ -2292,7 +2676,7 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
         gpt-oss-20b answered '2021' once and 'September 2026' once; the cutoff is now a constant in lib/ai-model.js from the published model card
   PASS  and the documented cutoff travels with the answer
         RegTrackerPanel.jsx prints GROQ_MODEL_CUTOFF beside the report
-  PASS  tool rules are no longer sent to the model to be 'matched'
+  PASS  the model is sent no rule of this tool's own to be 'matched'
         the old prompt sent all 11 rules and got MATCH for six that have no published counterpart
   PASS  only rules with a real paragraph are asked about
         the prompt filters on basis === "regulation"
@@ -2306,8 +2690,10 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
         in scope, seats unstated, out of scope, unsized, VNO declared, VNO in conflict
   PASS  a declared VNO makes the panel state what it did NOT check
         the 250 KCAS limit only; VH and VNE remain the applicant's to show
-  PASS  and the permanent never-decidable notice is gone once VNO is declared
+  PASS  and no never-decidable notice is shown once VNO is declared
         that notice was the thing this change retired
+  PASS  a seat count that depends on the crew seats is named as not decidable from the inputs
+        10 seats renders the notice
   PASS  a VNO below the design's own cruise speed is shown as a conflict
         VNO 100 KCAS against a 130 kt cruise renders the notice
   PASS  and a consistent declaration shows no such notice
@@ -2316,26 +2702,30 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
         MTOW 11240.5 kg → the notice is rendered
   PASS  and NOT ONE rule group is rendered for it
         0 of 2 rule groups in the markup
-  PASS  no ALL PASS or FAIL verdict badge survives out of scope
-        0 verdict badge(s) in the out-of-scope markup
-  PASS  while an in-scope design still gets its verdict badges
-        2 badge(s): ✗ 1 FAIL, ALL PASS
+  PASS  and not one row of the document's numbers
+        0 of 4 rows in the out-of-scope markup
+  PASS  while an in-scope design is shown all of them
+        4 of 4 rows
+  PASS  no state of the panel has a PASS or a FAIL badge
+        7 states
   PASS  an in-scope design gets its rule groups
         2 of 2 groups rendered
   PASS  an unstated seat count is shown as undecided, not passed
         the seat gate renders NOT DECIDABLE
   PASS  no NaN, undefined or Infinity reaches the screen (inScope)
-        14324 chars of markup, clean
+        19500 chars of markup, clean
   PASS  no NaN, undefined or Infinity reaches the screen (noSeats)
-        14542 chars of markup, clean
+        19616 chars of markup, clean
   PASS  no NaN, undefined or Infinity reaches the screen (outScope)
-        9578 chars of markup, clean
+        9485 chars of markup, clean
   PASS  no NaN, undefined or Infinity reaches the screen (unsized)
-        14602 chars of markup, clean
+        19760 chars of markup, clean
   PASS  no NaN, undefined or Infinity reaches the screen (declared)
-        14611 chars of markup, clean
+        19785 chars of markup, clean
   PASS  no NaN, undefined or Infinity reaches the screen (conflict)
-        15112 chars of markup, clean
+        20286 chars of markup, clean
+  PASS  no NaN, undefined or Infinity reaches the screen (ten)
+        20107 chars of markup, clean
 
 ════════════════════════════════════════════════════════════════════════════
 REGULATORY APPLICABILITY GATE PASSED
@@ -2343,7 +2733,7 @@ REGULATORY APPLICABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>certification-climb.mjs</code> — exit 0, 250 ms</summary>
+<details><summary><code>certification-climb.mjs</code> — exit 0, 80 ms</summary>
 
 ```
 
@@ -2402,7 +2792,7 @@ PASS: 42 checks passed, 0 failed
 
 </details>
 
-<details><summary><code>round1-seed.mjs</code> — exit 0, 1862 ms</summary>
+<details><summary><code>round1-seed.mjs</code> — exit 0, 1682 ms</summary>
 
 ```
 
@@ -2459,13 +2849,22 @@ PASS: 42 checks passed, 0 failed
   PASS  default: MTOW1 unchanged at 1597.2
   PASS  default: itersR1 unchanged at 50
   PASS  default: converged in both rounds, and its MTOW is Round 2's
+  PASS  multicopter, sedCell = 0: the failure shows as NaN or Infinity, not as a quantity the aircraft lacks
+  PASS  multicopter, etaSys = 0: the failure shows as NaN or Infinity, not as a quantity the aircraft lacks
+  PASS  multicopter, wing positioning on: every listed wing or tail quantity is null, and nothing is NaN
+  PASS  multicopter, wing positioning off: every listed wing or tail quantity is null, and nothing is NaN
+  PASS  sideBySide, sedCell = 0: the failure shows as NaN or Infinity, not as a quantity the aircraft lacks
+  PASS  sideBySide, etaSys = 0: the failure shows as NaN or Infinity, not as a quantity the aircraft lacks
+  PASS  sideBySide, wing positioning on: every listed wing or tail quantity is null, and nothing is NaN
+  PASS  sideBySide, wing positioning off: every listed wing or tail quantity is null, and nothing is NaN
+  PASS  every one of the 59 listed quantities is a number on the winged default (hybrid)
 
-PASS: 40 checks passed, 0 failed
+PASS: 49 checks passed, 0 failed
 ```
 
 </details>
 
-<details><summary><code>blade-twist.mjs</code> — exit 0, 2428 ms</summary>
+<details><summary><code>blade-twist.mjs</code> — exit 0, 3193 ms</summary>
 
 ```
 BLADE TWIST GATE
@@ -2507,7 +2906,7 @@ BLADE TWIST GATE PASSED
 
 </details>
 
-<details><summary><code>control-authority.mjs</code> — exit 0, 2255 ms</summary>
+<details><summary><code>control-authority.mjs</code> — exit 0, 2909 ms</summary>
 
 ```
 FAILURE-MODE CONTROLLABILITY GATE
@@ -2547,7 +2946,7 @@ FAILURE-MODE CONTROLLABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 2252 ms</summary>
+<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 2197 ms</summary>
 
 ```
 WING-BORNE MODES vs NASA CR-2144 GATE
@@ -2615,7 +3014,7 @@ WING-BORNE MODES vs CR-2144 GATE PASSED
 
 </details>
 
-<details><summary><code>hover-dynamics.mjs</code> — exit 0, 1895 ms</summary>
+<details><summary><code>hover-dynamics.mjs</code> — exit 0, 2246 ms</summary>
 
 ```
 HOVER DYNAMICS GATE
@@ -2663,7 +3062,7 @@ HOVER DYNAMICS GATE PASSED
 
 </details>
 
-<details><summary><code>render-freeze.mjs</code> — exit 0, 6975 ms</summary>
+<details><summary><code>render-freeze.mjs</code> — exit 0, 8580 ms</summary>
 
 ```
 RENDER FREEZE GATE
@@ -2701,7 +3100,7 @@ PASS: all 27 views render exactly as committed
 
 </details>
 
-<details><summary><code>design-file.mjs</code> — exit 0, 2570 ms</summary>
+<details><summary><code>design-file.mjs</code> — exit 0, 57670 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -2709,18 +3108,36 @@ DESIGN FILE — reproducible saved designs
 ════════════════════════════════════════════════════════════════════════
 
 1. A saved design reopens to the same result
-  PASS  default: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  config liftcruise: identical after save → JSON → open  — 453 outputs compared, status identical
-  PASS  config hybrid: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  config hybridPusher: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  config tiltrotor: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  config multicopter: identical after save → JSON → open  — 351 outputs compared, status identical
-  PASS  config sideBySide: identical after save → JSON → open  — 351 outputs compared, status identical
-  PASS  reserve by distance: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  manoeuvre load factor set: identical after save → JSON → open  — 452 outputs compared, status identical
-  PASS  a record compares the whole fingerprint, not a handful of headline numbers  — smallest comparison 351 outputs
+  PASS  default: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  config liftcruise: identical after save → JSON → open  — 452 outputs compared, status identical
+  PASS  config hybrid: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  config hybridPusher: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  config tiltrotor: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  config multicopter: identical after save → JSON → open  — 350 outputs compared, status identical
+  PASS  config sideBySide: identical after save → JSON → open  — 350 outputs compared, status identical
+  PASS  reserve by distance: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  manoeuvre load factor set: identical after save → JSON → open  — 451 outputs compared, status identical
+  PASS  a record compares the whole fingerprint, not a handful of headline numbers  — smallest comparison 350 outputs
   PASS  stored MTOW is the engine's MTOW for the stored inputs (reserve transform included)  — 2330.52 vs 2330.52
   PASS  …and the transform matters (running the raw state gives a different aircraft)  — raw 2107.33 vs transformed 2330.52
+
+1b. What is saved, published, shared or sized through the API is the design on screen
+  PASS  selecting a layout removes the stopped-rotor count (the state these checks size)
+  PASS  the default's count moves MTOW by over 1 % on at least three layouts (these checks can fail)  — hybridPusher, tiltrotor, multicopter
+  PASS  six layouts: stored outputs, file, gallery, account, older save and shared session are the design on screen  — 6 layouts, 6 forms
+  PASS  mutant caught: the default's count filled back in (the old record)  — tiltrotor: stored outputs: 201 outputs differ (MTOW, Wempty)
+  PASS  mutant caught: the same, on reopening  — multicopter: reopened from the older save: 121 outputs differ (MTOW, Wempty)
+  PASS  mutant caught: a count the user set thrown away  — a count the user set is lost
+  PASS  mutant caught: a set without a layout loses the default's count  — a set without a layout does not take the default's layout and count together
+  PASS  mutant caught: a session that writes only what arrives (the old receiver)  — tiltrotor: shared in a session: 209 outputs differ (MTOW, Wempty)
+  PASS  mutant caught: a session that keeps the other layout's body height  — liftcruise: shared in a session: 191 outputs differ (MTOW, Wempty)
+  PASS  mutant caught: the older save's missing inputs counted over the defaults  — liftcruise: said to be set to today's default, which it is not
+  PASS  mutant caught: a record the old save wrote opened without a word  — tiltrotor with 2 stored: not told
+  PASS  mutant caught: the notice on layouts that do stop rotors  — hybrid with 7 stored: told
+  PASS  mutant caught: the notice where the count has no effect (two rotors, side by side)  — sideBySide with 2 stored: told
+  PASS  mutant caught: the notice shown as all well  — tiltrotor with 2 stored: the notice is "ok"
+  PASS  both places a session's state arrives read it through receivedState
+  PASS  an input that was removed counts as a local change
 
 2. Inputs a record lacks come from fixed defaults, never the session
   PASS  a legacy bare-params design resolves over DEFAULT_PARAMS
@@ -2734,7 +3151,7 @@ DESIGN FILE — reproducible saved designs
   PASS  key order does not change the hash (canonical JSON)
 
 4. Continuity: a changed engine is reported, platform noise is not
-  PASS  an internal engine default moving is reported as changed  — 196 outputs moved
+  PASS  an internal engine default moving is reported as changed  — 195 outputs moved
   PASS  …with take-off mass listed first  — first: MTOW 2469.91 → 2574.67
   PASS  …and the message says the engine changed, not the inputs
   PASS  last-bit noise (3e-8 relative) is NOT reported
@@ -2777,13 +3194,13 @@ DESIGN FILE — reproducible saved designs
   PASS  the golden master and the design file share one comparison rule
 
 ════════════════════════════════════════════════════════════════════════
-DESIGN FILE: 54 passed, 0 failed
+DESIGN FILE: 70 passed, 0 failed
 ════════════════════════════════════════════════════════════════════════
 ```
 
 </details>
 
-<details><summary><code>validation-domain.mjs</code> — exit 0, 1328 ms</summary>
+<details><summary><code>validation-domain.mjs</code> — exit 0, 1435 ms</summary>
 
 ```
 VALIDATION DOMAIN GATE
@@ -2792,7 +3209,7 @@ VALIDATION DOMAIN GATE
    multicopter   NASA quadrotor, all-electric  (MTOW 2939 kg, 544.3 kg, 138.9 km; MTOW error -1.4%)
    sideBySide    NASA side-by-side helicopter, all-electric  (MTOW 2223 kg, 544.3 kg, 138.9 km; MTOW error -13.5%)
    liftcruise    NASA lift+cruise, all-electric  (MTOW 3724 kg, 544.3 kg, 138.9 km; MTOW error -11.7%)
-   liftcruise    NASA UAM Lift+Cruise (electric)  (MTOW 4301 kg, 544 kg, 139 km; MTOW error 0.3%)
+   liftcruise    NASA UAM Lift+Cruise (electric)  (MTOW 4301 kg, 544 kg, 139 km; MTOW error 6.6%)
    tiltrotor     Joby S4  (MTOW 2404 kg, 453 kg, 161 km; MTOW error 1.9%)
    hybrid        Archer Midnight  (MTOW 3175 kg, 454 kg, 100 km; MTOW error -8.2%)
    multicopter   Volocopter VoloCity  (MTOW 900 kg, 200 kg, 35 km; MTOW error 3.5%)
@@ -2807,7 +3224,7 @@ PASS  the app's domain file matches the harnesses
 
 </details>
 
-<details><summary><code>result-warnings.mjs</code> — exit 0, 2367 ms</summary>
+<details><summary><code>result-warnings.mjs</code> — exit 0, 1961 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -2848,7 +3265,7 @@ RESULT WARNINGS — NASA-STD-7009B [M&S 26], [M&S 32]-[M&S 34]
   PASS  a reproduced design raises nothing
 
 5. [M&S 32] h lists measured shortfalls on the same layout
-  PASS  liftcruise: 1 measured take-off-mass shortfall(s) over 5% listed  — listed 1
+  PASS  liftcruise: 2 measured take-off-mass shortfall(s) over 5% listed  — listed 2
   PASS  hybrid: 1 measured take-off-mass shortfall(s) over 5% listed  — listed 1
   PASS  hybridPusher: 0 measured take-off-mass shortfall(s) over 5% listed  — listed 0
   PASS  tiltrotor: 0 measured take-off-mass shortfall(s) over 5% listed  — listed 0
@@ -2858,7 +3275,7 @@ RESULT WARNINGS — NASA-STD-7009B [M&S 26], [M&S 32]-[M&S 34]
 6. [M&S 33]/[M&S 34] every output has an uncertainty statement
   PASS  every registered output gets a statement and a method
   PASS  outputs never compared with an aircraft say no estimate is available
-  PASS  take-off mass states a measured error over the validated aircraft  — Measured against 7 published aircraft: mean absolute take-off-mass error 5.8%; 1 of them tilt+lift hybrid: -8.2%.
+  PASS  take-off mass states a measured error over the validated aircraft  — Measured against 7 published aircraft: mean absolute take-off-mass error 6.7%; 1 of them tilt+lift hybrid: -8.2%.
   PASS  a turboelectric design is judged only against turboelectric aircraft  — Measured against 1 published turboelectric aircraft: mean absolute take-off-mass error 10.7%; 1 of them lift+cruise: -10.7%.
   PASS  …and says so when no aircraft of the layout exists
 
@@ -2875,7 +3292,2148 @@ RESULT WARNINGS: 41 passed, 0 failed
 
 </details>
 
-<details><summary><code>provenance-report.mjs</code> — exit 0, 1250 ms</summary>
+<details><summary><code>report-closure.mjs</code> — exit 0, 7056 ms</summary>
+
+```
+==============================================================================
+REPORT CLOSURE GATE — every worked equation reproduces its printed answer
+==============================================================================
+
+-- 1. the LaTeX arithmetic reader, on equations with known answers --
+  PASS  every known-answer expression evaluates to its answer  — 17 expressions
+  PASS  an expression with a symbol in it is never treated as numbers  — 5 symbolic expressions refused
+  PASS  an equation splits into its steps at top-level equals signs  — [["a","\\frac{b}{c}","\\frac{6}{3}","2\\text{ m}"]]
+
+-- 2. the report generates for each of 21 designs, with nothing undefined in it --
+  PASS  every design's report generates  — 21 reports
+  PASS  no undefined, NaN, Infinity or [object Object] in any report, and no null or — inside an equation
+
+-- 3. every worked equation reproduces its printed answer from its printed numbers --
+  PASS  zero equations whose numbers do not give their answer  — 3047 equation steps checked over 21 designs
+  PASS  the equations that carry the sizing are present and checked on every design  — 31 winged / 23 rotor-borne keys on every design
+  PASS  each report carries at least 80 checked equation steps  — default 151, ISA+20 151, nasa-uam day 151, nasa-sl day 151, fixed-CL wing 151, flat climb penalty 152, regeneration 150, descent angle input 150, reserve at cruise speed 151, three hops 151, pack-usable SED 151, turboelectric 141, ventral fin 152, layout multicopter 98, layout sideBySide 98, layout liftcruise 149, V-tail at the entered 45 deg 149, layout tiltrotor 149, layout hybrid 151, layout hybridPusher 149, imperial display 151
+
+-- 4. the printed answers are the engine's own numbers --
+  PASS  on the hot day, the worked answers equal the engine's outputs  — Density at, Cruise Mach, Hover density, Weight closure, Total mission, Stick-fixed neutral
+  PASS  the hot day and the standard day print different densities (the sizing day reaches the report)  — 1.11164 vs 1.03794 kg/m³
+
+-- 4b. section 9 works the tail the aircraft carries, at the angle the sizing used --
+  PASS  section 9 and the tail rows of section 1 fit the tail on every design  — 21 designs: conventional, vee, wingless
+  PASS  mutant: a V-tail section on an aircraft with a fin and a stabilator  — "Fin span" missing; "Fin root and tip chord" missing
+  PASS  mutant: a fin and a stabilator on an aircraft with a V-tail  — "Fin span" on a vee tail; "Fin root and tip chord" on a vee tail
+  PASS  mutant: the entered dihedral where the sizing used the least-area one  — dihedral 45 / 45, the sizing used 38.0; the entered angle is not set apart
+  PASS  mutant: a tail on a rotor-borne layout  — V-tail text on a wingless tail; V-tail inputs on a wingless tail
+
+-- 5. results doctored the way the old report was wrong must fail --
+  PASS  mutant: standard-day density on a hot day (the old section 2)  — fails in "Density at cruise" (5 equation steps open)
+  PASS  mutant: hover thrust without download  — fails in "Hover power — momentum theory" (6 equation steps open)
+  PASS  mutant: cruise power at the target L/D instead of the computed one  — fails in "Cruise power —" (3 equation steps open)
+  PASS  mutant: Round-1 fraction on the mission range without the reserve  — fails in "Fixed point of the Round-1 iteration" (2 equation steps open)
+  PASS  mutant: a panel area without the factor 2 (the old section 9's formula)  — fails in "Area of one V-tail panel" (3 equation steps open)
+  PASS  mutant: a fin sized on the whole vertical area beside a ventral fin  — fails in "Fin area" (3 equation steps open)
+  PASS  mutant: a stabilator at the fin's aspect ratio  — fails in "Stabilator span" (1 equation step open)
+
+-- 6. the bound is tight: a 0.5 % error in a printed answer is caught --
+  PASS  at least 95 % of the default report's equations reject their answer moved by 0.5 %  — 143 of 148 (96.6 %); looser: Take-off hover time (±0.50 %); Landing hover time (±0.50 %); Hover and cruise discharge rates o (±0.69 %); Static margin (±0.78 %); Static margin, % MAC (Full-authori (±0.78 %)
+
+-- 7. the exporter no longer re-derives what the engine computed --
+  PASS  none of the old private formulas remain in report.js  — standard-day density 1.225·(T/T0)^n; fixed wing-AC fraction 0.2589; sea-level V-n density; standard-day speed of sound for the noise model
+
+==============================================================================
+REPORT CLOSURE GATE PASSED (24 checks, 3047 equation steps over 21 designs)
+==============================================================================
+```
+
+</details>
+
+<details><summary><code>wing-station.mjs</code> — exit 0, 2703 ms</summary>
+
+```
+WING STATION GATE — one wing, one station, in every view
+
+-- the placed arrangement carries the balance model's wing --
+  PASS  trainer: the root leading edge IS balance.js's xWingRootLE, marked computed and cited
+          3.8156 m (convention 2.1532 m, moved +1.662 m = 110.7 % MAC)
+  PASS  trainer: the drawn trapezoid's leading edge at y_MAC is the LEMAC, and its chord there is the MAC
+          LE 3.9230 = LEMAC 3.9230 m; chord 1.5013 = MAC 1.5013 m
+  PASS  trainer: wing pods keep their convention lead ahead of THIS leading edge, and their propellers move with them
+          no wing pods on this class
+  PASS  trainer: nothing but the wing station and what hangs off the wing moves
+  PASS  trainer: the Build · Fly plan builds and prints the same station
+          plan 3.8156 m, fact "Leading edge at the root" 3.8156 (sized)
+  PASS  trainer: the fuselage's wing-attachment frames sit on the placed wing's root chord, marked computed
+          wing front spar, side of body 4.253 m, wing rear spar, side of body 4.952 m
+  PASS  trainer: called without a placement, the frames still say they are a convention
+  PASS  turboprop: the root leading edge IS balance.js's xWingRootLE, marked computed and cited
+          10.6939 m (convention 10.3234 m, moved +0.370 m = 15.1 % MAC)
+  PASS  turboprop: the drawn trapezoid's leading edge at y_MAC is the LEMAC, and its chord there is the MAC
+          LE 10.8621 = LEMAC 10.8621 m; chord 2.4615 = MAC 2.4615 m
+  PASS  turboprop: wing pods keep their convention lead ahead of THIS leading edge, and their propellers move with them
+          2 pods, lead 0.58, 0.58 of nacelle length
+  PASS  turboprop: nothing but the wing station and what hangs off the wing moves
+  PASS  turboprop: the Build · Fly plan builds and prints the same station
+          plan 10.6939 m, fact "Leading edge at the root" 10.6939 (sized)
+  PASS  turboprop: the fuselage's wing-attachment frames sit on the placed wing's root chord, marked computed
+          wing front spar, side of body 11.164 m, wing rear spar, side of body 12.637 m
+  PASS  turboprop: called without a placement, the frames still say they are a convention
+  PASS  bizjet: the root leading edge IS balance.js's xWingRootLE, marked computed and cited
+          7.6442 m (convention 6.7074 m, moved +0.937 m = 41.0 % MAC)
+  PASS  bizjet: the drawn trapezoid's leading edge at y_MAC is the LEMAC, and its chord there is the MAC
+          LE 9.0542 = LEMAC 9.0542 m; chord 2.2824 = MAC 2.2824 m
+  PASS  bizjet: wing pods keep their convention lead ahead of THIS leading edge, and their propellers move with them
+          no wing pods on this class
+  PASS  bizjet: nothing but the wing station and what hangs off the wing moves
+  PASS  bizjet: the Build · Fly plan builds and prints the same station
+          plan 7.6442 m, fact "Leading edge at the root" 7.6442 (sized)
+  PASS  bizjet: the fuselage's wing-attachment frames sit on the placed wing's root chord, marked computed
+          wing front spar, side of body 8.124 m, wing rear spar, side of body 9.629 m
+  PASS  bizjet: called without a placement, the frames still say they are a convention
+  PASS  transport: the root leading edge IS balance.js's xWingRootLE, marked computed and cited
+          11.6831 m (convention 14.4490 m, moved -2.766 m = -66.0 % MAC)
+  PASS  transport: the drawn trapezoid's leading edge at y_MAC is the LEMAC, and its chord there is the MAC
+          LE 15.3984 = LEMAC 15.3984 m; chord 4.1904 = MAC 4.1904 m
+  PASS  transport: wing pods keep their convention lead ahead of THIS leading edge, and their propellers move with them
+          2 pods, lead 0.58, 0.58 of nacelle length
+  PASS  transport: nothing but the wing station and what hangs off the wing moves
+  PASS  transport: the Build · Fly plan builds and prints the same station
+          plan 11.6831 m, fact "Leading edge at the root" 11.6831 (sized)
+  PASS  transport: the fuselage's wing-attachment frames sit on the placed wing's root chord, marked computed
+          wing front spar, side of body 12.284 m, wing rear spar, side of body 15.290 m
+  PASS  transport: called without a placement, the frames still say they are a convention
+  PASS  the convention and the placement genuinely differ, so the checks above are not vacuous
+          largest move 2.766 m
+  PASS  balance.js never reads the wing's station or a pod's x, so placing the wing cannot move its own input
+
+-- the general arrangement, rendered and measured --
+  PASS  trainer: at the MAC bar's station, the drawn leading and trailing edges ARE the MAC bar's ends
+          LE 5.259 / 5.259, TE 6.761 / 6.761 (sheet metres)
+  PASS  trainer: the side and front views draw the propeller at one height
+          lowest tip above the ground: side -0.0705 m, front -0.0705 m
+  PASS  turboprop: at the MAC bar's station, the drawn leading and trailing edges ARE the MAC bar's ends
+          LE 14.682 / 14.682, TE 17.144 / 17.143 (sheet metres)
+  PASS  turboprop: the side and front views draw the propeller at one height
+          lowest tip above the ground: side 0.2312 m, front 0.2312 m
+  PASS  turboprop: the propeller stands above the drawn ground by the 25.925(a) verdict's clearance, in BOTH views
+          side 0.2312 m, front 0.2312 m, verdict 0.2312 m (compliant, margin 0.053 m)
+  PASS  bizjet: at the MAC bar's station, the drawn leading and trailing edges ARE the MAC bar's ends
+          LE 11.714 / 11.715, TE 13.997 / 13.997 (sheet metres)
+  PASS  transport: at the MAC bar's station, the drawn leading and trailing edges ARE the MAC bar's ends
+          LE 20.567 / 20.567, TE 24.757 / 24.758 (sheet metres)
+  PASS  the clearance check ran on a class the 25.925(a) verdict covers
+          turboprop; classes drawing a propeller with no verdict are held to side = front only
+
+-- each defect put back must be caught --
+  PASS  mutant caught: the wing drawn at the convention again (F-G01)
+          trainer MAC: wing LE 3.597 vs 5.259, TE 5.098 vs 6.761 ;; turboprop MAC: wing LE 14.311 vs 14.682, TE 16.773 vs 17.143 ;; bizjet MAC: wing LE 10.778 vs 11.715, TE 13.060 vs 13.997
+  PASS  mutant caught: the planform started at the body side again (F-G01)
+          trainer MAC: wing LE 5.236 vs 5.259, TE 6.769 vs 6.761 ;; turboprop MAC: wing LE 14.647 vs 14.682, TE 17.194 vs 17.143 ;; bizjet MAC: wing LE 11.345 vs 11.715, TE 13.787 vs 13.997
+  PASS  mutant caught: the front view's dihedral rise restored (F-G05)
+          turboprop propeller: side 0.2312 vs front 0.6564 ;; turboprop propeller: side 0.2312, front 0.6564 vs verdict 0.2312
+
+WING STATION GATE PASSED (41 checks, 4 classes)
+```
+
+</details>
+
+<details><summary><code>geometry-preview.mjs</code> — exit 0, 4781 ms</summary>
+
+```
+GEOMETRY PREVIEW GATE — the preview draws the sized aircraft, to scale
+
+-- the section is the lofted body's --
+  PASS  liftcruise: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          8 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 2.2e-16 m
+  PASS  hybrid: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          8 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 2.2e-16 m
+  PASS  hybridPusher: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          8 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 2.2e-16 m
+  PASS  tiltrotor: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          8 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 2.2e-16 m
+  PASS  multicopter: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          13 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 0.0e+0 m
+  PASS  sideBySide: at every lofted station the section IS the 3-D mesh's ring, and its extents are the width and height printed
+          8 stations, worst vertex error 1.1e-16 m; worst extent-vs-label error over 41 cuts 2.2e-16 m
+  PASS  lift+cruise: the cabin section opens deeper than wide, as the reference cabin is (cabin.js: 1.5 W x 1.9 H)
+          t = 0.2943: 1.1243 m wide x 1.9018 m deep (the old table drew 1.650 x 1.452)
+
+-- the aerofoil equations reproduce tabulated values --
+  PASS  NACA 0012: 12 % thick, no camber
+          t 0.12003
+  PASS  NACA 4415: 4 % camber at 40 % chord
+          camber 0.04000 at 0.399
+  PASS  NACA 23012: the 230 mean line peaks at 15 % chord, about 1.84 % high
+          camber 0.01839 at 0.149
+  PASS  NACA 65-415: the a = 1.0 mean line peaks at mid-chord at 5.515 % per unit design CL (Abbott & von Doenhoff, App. II)
+          camber 0.02206 = 0.05516 x 0.4 at 0.500
+  PASS  a section whose ordinates the tool does not hold is labelled approximate; an analytic one is labelled exact
+
+-- the rendered preview, every configuration --
+  PASS  liftcruise: the width is printed above the section and the height beside it
+          both
+  PASS  liftcruise: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.1243 x 1.9018 m; model 1.1243 x 1.9018 m
+  PASS  liftcruise: the aerofoil is titled by the selected section and drawn at its t/c on one scale
+          NACA 65-415: drawn t/c 0.1499 vs 0.1500 (old drawing: x 1.556)
+  PASS  liftcruise: the planform's drawn span and root chord, divided by its scale, are the wing's
+          span 12.610 vs 12.610 m, root 1.933 vs 1.933 m
+  PASS  hybrid: the width is printed above the section and the height beside it
+          both
+  PASS  hybrid: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.1243 x 1.9018 m; model 1.1243 x 1.9018 m
+  PASS  hybrid: the aerofoil is titled by the selected section and drawn at its t/c on one scale
+          NACA 65-415: drawn t/c 0.1499 vs 0.1500 (old drawing: x 1.556)
+  PASS  hybrid: the planform's drawn span and root chord, divided by its scale, are the wing's
+          span 12.630 vs 12.630 m, root 1.936 vs 1.936 m
+  PASS  hybridPusher: the width is printed above the section and the height beside it
+          both
+  PASS  hybridPusher: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.1243 x 1.9018 m; model 1.1243 x 1.9018 m
+  PASS  hybridPusher: the aerofoil is titled by the selected section and drawn at its t/c on one scale
+          NACA 65-415: drawn t/c 0.1499 vs 0.1500 (old drawing: x 1.556)
+  PASS  hybridPusher: the planform's drawn span and root chord, divided by its scale, are the wing's
+          span 12.500 vs 12.500 m, root 1.915 vs 1.915 m
+  PASS  tiltrotor: the width is printed above the section and the height beside it
+          both
+  PASS  tiltrotor: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.1243 x 1.9018 m; model 1.1243 x 1.9018 m
+  PASS  tiltrotor: the aerofoil is titled by the selected section and drawn at its t/c on one scale
+          NACA 64A-212: drawn t/c 0.1200 vs 0.1200 (old drawing: x 1.556)
+  PASS  tiltrotor: the planform's drawn span and root chord, divided by its scale, are the wing's
+          span 11.880 vs 11.880 m, root 1.820 vs 1.820 m
+  PASS  multicopter: the width is printed above the section and the height beside it
+          both
+  PASS  multicopter: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.6501 x 2.0900 m; model 1.6500 x 2.0900 m
+  PASS  multicopter: a wingless layout draws no wing and says so
+  PASS  sideBySide: the width is printed above the section and the height beside it
+          both
+  PASS  sideBySide: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed
+          drawn 1.1243 x 1.9018 m; model 1.1243 x 1.9018 m
+  PASS  sideBySide: a wingless layout draws no wing and says so
+  PASS  with no sizing result the preview draws nothing and says why, with no fallback aircraft
+          Nothing to draw: no sizing result. The preview shows only the aircraft that was sized.
+  PASS  neither file falls back to a literal dimension (`|| 1.94` and the like)
+
+-- mutants: each defect put back must fail --
+  PASS  mutant fails: the old table's ellipse (fusDiam x 0.88 fusDiam) drawn under the model's labels
+          liftcruise section 1.6499 x 1.4520 vs 1.1243 x 1.9018
+  PASS  mutant fails: the section's width printed beside it and its height above (N-88)
+          liftcruise dimension 1.9m for 1.124 m, 1.12m for 1.902 m
+  PASS  mutant fails: the aerofoil drawn 1.556 times taller than its chord scale
+          liftcruise aerofoil t/c drawn 0.2333 vs 0.15
+  PASS  mutant fails: the planform drawn at fixed pixels (180 px span, 34 px root)
+          liftcruise planform 12.610 / 2.382 vs 12.610 / 1.933
+
+40 passed, 0 failed
+GEOMETRY PREVIEW GATE PASSED
+```
+
+</details>
+
+<details><summary><code>wb-plan.mjs</code> — exit 0, 4488 ms</summary>
+
+```
+W&B PLAN GATE — the CG envelope is drawn on the sized aircraft
+
+-- the rendered panel, every configuration and a moved battery --
+  PASS  default: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  default: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.44 mm (bound 12.51 mm, 0.1 px rounding at 48.3 px/m)
+  PASS  default: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          12 drawn, 12 in aircraftGeometry(); worst 0.94 mm
+  PASS  default: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2730 m, station 3.2729 m (0.38 L); OEW + battery row 3.578 m
+  PASS  liftcruise: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  liftcruise: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 0.99 mm (bound 10.97 mm, 0.1 px rounding at 55.2 px/m)
+  PASS  liftcruise: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          4 drawn, 4 in aircraftGeometry(); worst 0.80 mm
+  PASS  liftcruise: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2949 m, station 3.2954 m (0.38 L); OEW + battery row 3.788 m
+  PASS  hybrid: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  hybrid: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 0.95 mm (bound 11.79 mm, 0.1 px rounding at 51.3 px/m)
+  PASS  hybrid: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          12 drawn, 12 in aircraftGeometry(); worst 0.83 mm
+  PASS  hybrid: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2723 m, station 3.2729 m (0.38 L); OEW + battery row 3.579 m
+  PASS  hybridPusher: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  hybridPusher: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.09 mm (bound 13.27 mm, 0.1 px rounding at 45.6 px/m)
+  PASS  hybridPusher: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          6 drawn, 6 in aircraftGeometry(); worst 0.87 mm
+  PASS  hybridPusher: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2719 m, station 3.2729 m (0.38 L); OEW + battery row 3.659 m
+  PASS  tiltrotor: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  tiltrotor: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.17 mm (bound 12.39 mm, 0.1 px rounding at 48.8 px/m)
+  PASS  tiltrotor: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          6 drawn, 6 in aircraftGeometry(); worst 0.93 mm
+  PASS  tiltrotor: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2733 m, station 3.2729 m (0.38 L); OEW + battery row 3.55 m
+  PASS  multicopter: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          1 lines, 1 stations (wingless: no limits, AC or NP)
+  PASS  multicopter: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.55 mm (bound 16.85 mm, 0.1 px rounding at 35.8 px/m)
+  PASS  multicopter: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          4 drawn, 4 in aircraftGeometry(); worst 0.98 mm
+  PASS  multicopter: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 2.2344 m, station 2.2340 m (0.38 L); OEW + battery row 2.379 m
+  PASS  sideBySide: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          1 lines, 1 stations (wingless: no limits, AC or NP)
+  PASS  sideBySide: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.06 mm (bound 11.39 mm, 0.1 px rounding at 53.1 px/m)
+  PASS  sideBySide: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          2 drawn, 2 in aircraftGeometry(); worst 0.74 mm
+  PASS  sideBySide: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.2736 m, station 3.2729 m (0.38 L); OEW + battery row 3.438 m
+  PASS  default, battery at 0.45 L: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
+          5 lines, 5 stations (winged: limits, AC, CG, NP)
+  PASS  default, battery at 0.45 L: the drawn fuselage's half-width at every drawn station is the lofted body's
+          worst 1.44 mm (bound 12.51 mm, 0.1 px rounding at 48.3 px/m)
+  PASS  default, battery at 0.45 L: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
+          12 drawn, 12 in aircraftGeometry(); worst 0.94 mm
+  PASS  default, battery at 0.45 L: the battery is drawn, and the loading table balances it, at the engine's battery station
+          drawn 3.8772 m, station 3.8758 m (0.45 L); OEW + battery row 3.78 m
+  PASS  moving the battery station input moves the engine's CG and the drawn pack together (non-vacuous)
+          pack 3.273 -> 3.877 m; xCGtotal 3.554 -> 3.718 m
+
+-- mutants: each defect put back must fail --
+  PASS  mutant fails: the nine-station fusDiam outline
+          fuselage default: worst half-width error 0.3347 m
+  PASS  mutant fails: rotors at the old boom station fusDiam/2 + R + 0.2 m
+          rotors default: 12 drawn vs 12, worst 4.0954 m
+  PASS  mutant fails: the pack drawn at 0.43 L
+          battery default: drawn 3.7034 vs 3.2729 m
+  PASS  mutant fails: null CG stations drawn as lines (at the nose)
+          markers multicopter: 5 CG lines drawn, 1 stations exist
+  PASS  mutant fails: the loading table's literal 0.38 L battery station
+          table default, battery at 0.45 L: OEW row 3.617 vs 3.780 m
+  PASS  fraction model, multicopter: a CG, with no wing or tail mass in it
+          xCGempty 3.746 against 3.7464 from the split; xCGtotal 3.552; xCG 3.55 m in [0.86, 6.89] m — fallback frac | loaded pair 1.11× even split (fwd 55%), T/W 
+  PASS  fraction model, sideBySide: a CG, with no wing or tail mass in it
+          xCGempty 3.746 against 3.7464 from the split; xCGtotal 3.56; xCG 3.56 m in [0.86, 6.89] m — fallback frac | loaded pair 1.10× even split (fwd 55%), T/W 
+  PASS  fraction model, winged (hybrid): the wing and the tail keep their 18 % and 4 %
+          xCGempty 3.928 against 3.9281
+
+41 passed, 0 failed
+W&B PLAN GATE PASSED
+```
+
+</details>
+
+<details><summary><code>aircraft-polar.mjs</code> — exit 0, 18904 ms</summary>
+
+```
+AIRCRAFT POLAR GATE — the Wing & Aero polar and the report's Figure 4 against the engine
+====================================================================================
+
+DATA — every point on the engine's drag law, the cruise point at the engine's L/D
+  PASS  default
+          cruise L/D 11.862 = LDact 11.86; CLaW 5.0402; NACA 65-415
+  PASS  payload 600 kg
+          cruise L/D 12.627 = LDact 12.63; CLaW 5.0402; NACA 65-415
+  PASS  aspect ratio 12
+          cruise L/D 12.648 = LDact 12.65; CLaW 5.3227; NACA 65-415
+  PASS  liftcruise
+          cruise L/D 11.938 = LDact 11.94; CLaW 5.0402; NACA 65(2)-415
+  PASS  hybrid
+          cruise L/D 12.321 = LDact 12.32; CLaW 5.0402; NACA 65-415
+  PASS  hybridPusher
+          cruise L/D 11.817 = LDact 11.82; CLaW 5.0402; NACA 65-415
+  PASS  tiltrotor
+          cruise L/D 11.554 = LDact 11.55; CLaW 5.0402; NACA 64A-212
+  PASS  multicopter
+          no wing, no polar
+  PASS  sideBySide
+          no wing, no polar
+  PASS  the polar follows the design
+          payload 455 -> 600 kg: cruise CD 0.04632 -> 0.04351; AR 9 -> 12: CLaW 5.0402 -> 5.3227 /rad
+
+ZERO-LIFT ANGLE — thin-aerofoil theory against published values
+  PASS  NACA 2412: -2.077 deg (Anderson, the 2412 thin-aerofoil example)
+          computed -2.0772 deg
+  PASS  NACA 65-415, a = 1.0 mean line: exactly -c_li / 2 pi
+          computed -3.6469 deg, closed form -3.6476 deg
+  PASS  NACA 0012: zero (symmetric)
+  PASS  NACA 64A-212: unknown, not guessed (the A-series mean line is not here)
+
+RENDERED — the tab's three charts, read back from the drawn SVG
+  PASS  default
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  payload 600 kg
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  aspect ratio 12
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  liftcruise
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  hybrid
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  hybridPusher
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+  PASS  tiltrotor
+          every axis linear in its quantity (≤ 0.6 px); cruise marker on the curve (≤ 0.75 px); caption carries the engine's numbers
+
+REPORT — Figure 4, read back
+  PASS  default
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  payload 600 kg
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  aspect ratio 12
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  liftcruise
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  hybrid
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  hybridPusher
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+  PASS  tiltrotor
+          polar drawn to CLmax; cruise point on the polyline (≤ 0.75 px), labelled from the engine
+
+MUTANTS — each must be caught
+  PASS  mutant caught: polar on the section's CDmin (the old basis)
+          default: a point is off CD0tot + k CL^2 by 2.95e-2 (rounding bound 1.15e-5)
+  PASS  mutant caught: section lift slope 2 pi (1 + 0.77 t/c) (the old slope)
+          default: lift slope 7.0087 /rad vs CLaW 5.0402
+  PASS  mutant caught: zero-lift angle dropped
+          default: alpha at CL = 0 -0.000 vs alpha_L0 -3.647
+  PASS  mutant caught: drag polar on a category axis (the old chart)
+          default: drag polar: x is not linear in CD (worst 80.47 px off)
+  PASS  mutant caught: L/D against alpha slots (the old chart)
+          default: L/D: x is not linear in CL (worst 2.14 px off)
+  PASS  mutant caught: report cruise point at the legacy clDesign input
+          default: Figure 4: cruise point 7.60 px off the polar
+
+====================================================================================
+34 passed, 0 failed
+AIRCRAFT POLAR GATE PASSED
+```
+
+</details>
+
+<details><summary><code>wing-planform.mjs</code> — exit 0, 5644 ms</summary>
+
+```
+WING PLANFORM LABELS GATE — the Wing & Aero planform's sweep labels against the lines they annotate
+====================================================================================
+
+RENDERED — labels against the drawn lines, the identity and the 3-D wing
+  PASS  default
+          LE 9.57° (drawn 9.56°); c/4 7.21° (drawn 7.21°, identity 7.207°)
+  PASS  aspect ratio 12
+          LE 7.21° (drawn 7.21°); c/4 5.42° (drawn 5.42°, identity 5.422°)
+  PASS  taper 0.30
+          LE 13.46° (drawn 13.47°); c/4 10.18° (drawn 10.18°, identity 10.177°)
+  PASS  taper 0.80
+          LE 2.83° (drawn 2.82°); c/4 2.12° (drawn 2.12°, identity 2.125°)
+  PASS  liftcruise
+          LE 9.57° (drawn 9.56°); c/4 7.21° (drawn 7.21°, identity 7.208°)
+  PASS  hybrid
+          LE 9.57° (drawn 9.56°); c/4 7.21° (drawn 7.21°, identity 7.206°)
+  PASS  hybridPusher
+          LE 9.57° (drawn 9.56°); c/4 7.21° (drawn 7.21°, identity 7.209°)
+  PASS  tiltrotor
+          LE 9.57° (drawn 9.56°); c/4 7.21° (drawn 7.21°, identity 7.207°)
+
+MUTANTS — each must be caught
+  PASS  mutant caught: c/4 line labelled with the LE sweep (the old label)
+          default: c/4 label 9.57° vs drawn c/4 line 7.207°
+  PASS  mutant caught: c/4 angle with the wrong sign of the taper term
+          default: c/4 label 11.9° vs drawn c/4 line 7.207°
+  PASS  mutant caught: LE drawn at the c/4 angle (the audit's proposed reading)
+          default: LE label 9.57° vs drawn LE 7.207°
+
+====================================================================================
+11 passed, 0 failed
+WING PLANFORM LABELS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>vsp-export.mjs</code> — exit 0, 18015 ms</summary>
+
+```
+  PASS  the ventral case really carries a ventral fin
+          ventral area 0.436 m^2
+  PASS  the case with an own section is sized on it
+
+THE FILE AGAINST THE GEOMETRY AND THE SIZING
+  PASS  default (hybrid)
+          inventory, surfaces, notes and structure agree
+  PASS  payload 600 kg
+          inventory, surfaces, notes and structure agree
+  PASS  with a ventral fin
+          inventory, surfaces, notes and structure agree
+  PASS  a wing with an own section
+          inventory, surfaces, notes and structure agree
+  PASS  liftcruise
+          inventory, surfaces, notes and structure agree
+  PASS  hybrid
+          inventory, surfaces, notes and structure agree
+  PASS  hybridPusher
+          inventory, surfaces, notes and structure agree
+  PASS  tiltrotor
+          inventory, surfaces, notes and structure agree
+  PASS  multicopter
+          inventory, surfaces, notes and structure agree
+  PASS  sideBySide
+          inventory, surfaces, notes and structure agree
+  PASS  tiltrotor, none stopped
+          inventory, surfaces, notes and structure agree
+
+MUTANTS — each must be caught
+  PASS  mutant caught: the conventional tail dropped (the old exporter)
+          default (hybrid): 65 geoms in the file for 67 exported bodies
+  PASS  mutant caught: the V-tail written unswept (the old Sweep 0)
+          liftcruise: VTail sweep: file 0 against 34.44
+  PASS  mutant caught: the tails written at the wing's t/c (the old section)
+          default (hybrid): VerticalFin tc: file 0.15 against 0.12
+  PASS  mutant caught: the ventral fin stood up instead of hung
+          with a ventral fin: VentralFin Xrot: file 90 against -90
+  PASS  mutant caught: a wing reference printed for a wingless layout (F-R27)
+          multicopter: a wingless layout's notes do not say it has no wing
+  PASS  mutant caught: Xcg from the empty-weight CG
+          default (hybrid): notes Xcg is not the sizing's 3.554
+  PASS  mutant caught: the rudder put on the ventral fin as well
+          with a ventral fin: VentralFin nCtrl: file 1 against 0
+  PASS  mutant caught: the section offsets dropped (the old straight fuselage)
+          default (hybrid): Fuselage section 2 ZLocPercent: file 0 against dz/L 0.02227
+  PASS  mutant caught: a lofted boom written as a straight tube (the old arm)
+          default (hybrid): Boom 1: 2 sections in the file, 6 stations
+  PASS  mutant caught: a member's plan angle given to Y_Rotation (the old arms)
+          default (hybrid): Lift AL4 hub: ends 0.198 m from the part's second end
+  PASS  mutant caught: a vertical part written as a 0.5 m pipe (the old hubs)
+          default (hybrid): 66 geoms in the file for 67 exported bodies
+  PASS  mutant caught: the old section of 1.4 radii
+          default (hybrid): Tilt FL1 hub: section 0.227 x 0.227 m against 0.325 x 0.325
+  PASS  mutant caught: a leg's chord across the flight direction
+          default (hybrid): Main gear 1 strut: section 0.349 x 0.071 m against 0.071 x 0.349
+  PASS  mutant caught: a member that starts at its second end's height
+          default (hybrid): 30 geoms in the file for 67 exported bodies
+  PASS  mutant caught: a tilting disc at its hover hub (the old disc)
+          default (hybrid): Tilt FL1: the disc is 0.945 m from the rotor
+  PASS  mutant caught: a tilting stack left in hover attitude
+          default (hybrid): Tilt FL1 hub: starts 0.542 m from the part's first end
+  PASS  mutant caught: tilted the wrong way
+          default (hybrid): Tilt FL1 hub: starts 0.767 m from the part's first end
+  PASS  mutant caught: every section an ellipse (the old sections)
+          default (hybrid): Fuselage section 2: type 2, 1.0637750322304917 x 1.0310435965613656, exponents 2, 2 is not the drawn section (1.064 x 1.031, r 0.107692)
+  PASS  mutant caught: a thin section closed to a point (the old nacelle end)
+          default (hybrid): Tilt FL1 nacelle section 7: type 0, null x null, exponents null, null is not the drawn section (0.348 x 0.013, r 0.02)
+  PASS  mutant caught: open ends (the old bodies)
+          default (hybrid): Fuselage: open at an end
+  PASS  mutant caught: an angle set at every section (the old skin)
+          default (hybrid): Fuselage: the skin is given an angle at a section
+  PASS  mutant caught: one panel's area as the total (the old V-tail)
+          default (hybrid): MainWing: TotalArea 8.8364575 against the panels' 17.672915
+  PASS  mutant caught: the projected span not foreshortened (the old V-tail)
+          liftcruise: VTail: TotalProjectedSpan 5.376 against the panels' 4.236345811389738
+  PASS  mutant caught: the sized section named over an equivalent one (N-83)
+          a wing with an own section: notes MainWing: Own section 15 is not a section OpenVSP can build, and the note does not say that the file holds an equivalent
+  PASS  mutant caught: the wheels left out without a word
+          default (hybrid): the notes do not say that the 3 wheels are not in the file
+  PASS  mutant caught: the wing written with the old 1.5 deg of washout
+          default (hybrid): a surface is written with -1.5 deg of twist
+
+====================================================================================
+39 passed, 0 failed
+OPENVSP EXPORT GATE PASSED
+```
+
+</details>
+
+<details><summary><code>vsp-open.mjs</code> — exit 0, 18222 ms</summary>
+
+```
+OPENVSP OPEN GATE
+====================================================================================
+  PASS  default (hybrid)
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  with a ventral fin
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  liftcruise
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  hybrid
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  hybridPusher
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  tiltrotor
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  multicopter
+          opens; sections, skin, ends, boxes and caps agree
+  PASS  sideBySide
+          opens; sections, skin, ends, boxes and caps agree
+  worst section 0.23 mm, worst skin between sections 24.9 mm
+
+MUTANTS, each must be caught
+  PASS  mutant caught: the plan angle given to Y_Rotation (the old arms)
+          Arm 1: end 2 is 8459 mm from the part's
+  PASS  mutant caught: no end caps (the old open tubes)
+          Fuselage: an open end (caps 0,0)
+  PASS  mutant caught: an angle of 0 set at every section (the old skin)
+          Fuselage: the skin is 82 mm from the drawn one
+  PASS  mutant caught: one panel's area as the V-tail's total (the old totals)
+          MainWing: Span 4.61034 in OpenVSP against 6.52
+  PASS  mutant caught: the span not foreshortened (the old total)
+          VTail: Span 3.01003 in OpenVSP against 2.672
+  PASS  mutant caught: every section an ellipse (the old sections)
+          Fuselage section 2: 19.0 mm from the drawn one
+
+====================================================================================
+14 passed, 0 failed
+OPENVSP OPEN GATE PASSED
+```
+
+</details>
+
+<details><summary><code>vsp-tab.mjs</code> — exit 0, 26877 ms</summary>
+
+```
+
+THE TAB AND ITS CHECKLIST AGAINST THE FILE AND THE DRAWN BODIES
+  PASS  clearance, 9 designs
+          agrees
+  PASS  checklist, 9 designs
+          agrees
+  PASS  tab, 9 designs
+          agrees
+  PASS  the cases hold tails that a disc cuts and tails that none cuts
+          liftcruise, hybridPusher, tiltrotor
+
+MUTANTS — each must be caught
+  PASS  mutant caught: the rim ignored: a disc without an edge
+          (2,0,0) is 0.000 from the disc, not 1
+  PASS  mutant caught: nothing ever cut (the old clearance checks)
+          liftcruise: Cruise pusher cuts the VTail's chord plane and no cut is found
+  PASS  mutant caught: tilting rotors measured in hover only
+          default: 12 disc positions, 48 drawn
+  PASS  mutant caught: a tilting rotor turned about its hub
+          default: Tilt FL1 (15° of tilt) is 0.174 from the drawn Tilt FL1 at 15 deg
+  PASS  mutant caught: the cruise pusher left out
+          liftcruise: 4 disc positions, 5 drawn
+  PASS  mutant caught: a V-tail of half its span
+          liftcruise: Cruise pusher cuts the VTail's chord plane and no cut is found
+  PASS  mutant caught: the tail panels unswept
+          default: tail gap 0.102 against 0.889 to the VerticalFin's chord plane
+  PASS  mutant caught: rows skipped by the hub's distance
+          default: fuselage gap 0.945 (cut false) against 0.231 (cut false) on the drawn faces
+  PASS  mutant caught: the fuselage without its upsweep
+          default: fuselage gap 0.284 (cut false) against 0.231 (cut false) on the drawn faces
+  PASS  mutant caught: a row that does not apply counted as passed
+          default: score {"passed":16,"applicable":16,"notApplicable":1,"pct":100} for 15 / 0 / 1
+  PASS  mutant caught: wing rows passed without a wing (the old checklist)
+          multicopter: "Wing has a finite tip chord (no sharp tip)" is pass, not na (n/a: no wing on this layout)
+  PASS  mutant caught: the tail clearance always passed
+          liftcruise: "Rotor discs clear the tail" is pass, not fail (Cruise pusher cuts the V-tail (cruise))
+  PASS  mutant caught: the wing's symmetry always passed (the old `true`)
+          "Wing is one half" doctored on default: pass to pass (not mirrored in the file)
+  PASS  mutant caught: an assumed rotor station taken as measured
+          multicopter: "CG inside the rotor array (hover trim)" is pass, not fail (CG within the rotor polygon)
+  PASS  mutant caught: a V-tail's dihedral judged on a fin and a stabilator
+          default: "V-tail dihedral in this tool's band (20° to 60°)" is pass, not na (n/a: a fin and a stabilator, no V-tail)
+  PASS  mutant caught: a margin that is not there passed
+          "Static margin inside" doctored on default: pass to pass (static margin or its band not resolved)
+  PASS  mutant caught: the panel's own 2 % floor back (N-82)
+          "Static margin inside" doctored on default: pass to pass (SM 30.0 % MAC; Full-authority fly-by-wire: band −10 to 25 %, advisory)
+  PASS  mutant caught: the margin of the horizontal-tail model, not SM_vt
+          "Static margin inside" doctored on default: pass to pass (SM 30.0 % MAC; Full-authority fly-by-wire: band −10 to 25 %, advisory)
+  PASS  mutant caught: the ends of a body not read
+          "Fuselage and other bodies closed" doctored on default: pass to pass (all 52 capped; fuselage 8.613 m long, 1.124 m wide, 1.902 m deep)
+  PASS  mutant caught: pairs matched by place alone
+          "Every part off the centreline" doctored on liftcruise: pass to pass (22 parts, all in pairs)
+  PASS  mutant caught: metres under a heading in feet (N-84)
+          default (ft): MainWing x reads 2.95, the file has 9.692 ft
+  PASS  mutant caught: a file name without the layout
+          default (SI): the file name is not eVTOL_hybrid.vsp3
+  PASS  mutant caught: a tail area of one panel
+          default (SI): wing card "MainWing, one half mirrored: S 8.84 m², b 12.61 m"
+  PASS  mutant caught: the widths of the super-ellipse sections not read
+          default (SI): fuselage card "8 sections: 8.613 m long, 0.327 m wide, 1.902 m deep"
+  PASS  mutant caught: the root stub's dihedral in the table
+          default (SI): MainWing turned "dihedral 1.0°", the file has "0°"
+  PASS  mutant caught: a row that does not apply shown as a cross
+          default (SI): row "V-tail dihedral in this tool's band (20° to 60°)" shows ✗ "n/a: a fin and a stabilator, no V-tail" for na "n/a: a fin and a stabilator, no V-tail"
+  PASS  mutant caught: the panel called CFD-ready and a VSPAERO validation again
+          default (SI): "CFD-Ready Export Checklist — VSPAERO Validation"
+
+====================================================================================
+31 passed, 0 failed
+OPENVSP TAB GATE PASSED
+```
+
+</details>
+
+<details><summary><code>tail-views.mjs</code> — exit 0, 7001 ms</summary>
+
+```
+  PASS  the cases carry a V-tail, a fin and a stabilator
+          tail kinds present: vtail, vfin, htail
+  PASS  the ventral case really carries a ventral fin
+
+WHAT THE VIEWS DRAW AGAINST THE GEOMETRY AND THE SIZING
+  PASS  default (hybrid)
+          tips, thickness and lofted bodies agree
+  PASS  with a ventral fin
+          tips, thickness and lofted bodies agree
+  PASS  liftcruise
+          tips, thickness and lofted bodies agree
+  PASS  hybrid
+          tips, thickness and lofted bodies agree
+  PASS  hybridPusher
+          tips, thickness and lofted bodies agree
+  PASS  tiltrotor
+          tips, thickness and lofted bodies agree
+  PASS  multicopter
+          tips, thickness and lofted bodies agree
+  PASS  sideBySide
+          tips, thickness and lofted bodies agree
+
+MUTANTS — each must be caught
+  PASS  mutant caught: the three-view's V-tail with sin and cos exchanged (the old drawing)
+          liftcruise: three-view, V-tail: tip LE (9.090, 1.655, 2.768) against (9.090, 2.118, 2.305)
+  PASS  mutant caught: the three-view's V-tail tip at 0.6 x root chord (the old literal)
+          liftcruise: three-view, V-tail: tip LE (8.169, 2.118, 2.305) against (9.090, 2.118, 2.305)
+  PASS  mutant caught: the three-view without the fin
+          default (hybrid): three-view: Vertical fin is not drawn
+  PASS  mutant caught: the three-view without the stabilator
+          default (hybrid): three-view: Stabilator is not drawn
+  PASS  mutant caught: the three-view's loft without the stations' offsets
+          default (hybrid): three-view, Fuselage at x 0.917: drawn z -0.516 to 0.516 against the station's -0.324 to 0.707
+  PASS  mutant caught: the 3-D view's V-tail swept over the projected span (the old drawing)
+          liftcruise: 3-D view, V-tail: tip LE (8.700, 2.118, 2.305) against (9.090, 2.118, 2.305)
+  PASS  mutant caught: the V-tail body at the literal t/c 0.10 (the old geometry)
+          liftcruise: geometry, V-tail: thickRatio 0.1 against the sized vtTC 0.12
+
+====================================================================================
+17 passed, 0 failed
+TAIL VIEWS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>three-view.mjs</code> — exit 0, 11675 ms</summary>
+
+```
+  PASS  the designs carry every kind of body
+          fuselage, wing, vfin, htail, boom, nacelle, boom on a hinge, rotor, control, wheel, vtail, pusher
+
+EVERY BODY, AGAINST THE GEOMETRY AND THE 3-D VIEW
+  PASS  default (hybrid): 80 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  hybrid with a ventral fin: 81 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  liftcruise: 37 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  hybrid: 80 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  hybridPusher: 47 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  tiltrotor: 45 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  multicopter: 28 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  sideBySide: 17 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+  PASS  tiltrotor, two stopped: 45 bodies, two attitudes
+          drawn where the geometry and the 3-D view have them
+
+THE FOUR-UP'S LEGEND AND SIZES
+  PASS  default (hybrid)
+          legend and sizes, SI and imperial
+  PASS  hybrid with a ventral fin
+          legend and sizes, SI and imperial
+  PASS  liftcruise
+          legend and sizes, SI and imperial
+  PASS  hybrid
+          legend and sizes, SI and imperial
+  PASS  hybridPusher
+          legend and sizes, SI and imperial
+  PASS  tiltrotor
+          legend and sizes, SI and imperial
+  PASS  multicopter
+          legend and sizes, SI and imperial
+  PASS  sideBySide
+          legend and sizes, SI and imperial
+  PASS  tiltrotor, two stopped
+          legend and sizes, SI and imperial
+
+THE MISSION DRAWING
+  PASS  default (hybrid): 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  hybrid with a ventral fin: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  liftcruise: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  hybrid: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  hybridPusher: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  tiltrotor: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  multicopter: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  sideBySide: 24 drawings
+          texts, path, ticks, readout and rotors
+  PASS  tiltrotor, two stopped: 24 drawings
+          texts, path, ticks, readout and rotors
+
+MUTANTS — each must be caught
+  PASS  mutant caught: no wheels (the old view)
+          Main gear 1, airplane mode: not drawn
+  PASS  mutant caught: no nacelles (the old view)
+          Tilt FL1 nacelle, airplane mode: not drawn
+  PASS  mutant caught: no control surfaces (the old view)
+          Flap inboard 1 L, airplane mode: not drawn
+  PASS  mutant caught: straight members as rings normal to x (the old view)
+          Tilt FL1 hub, airplane mode: z extent 0.0000, a tube of radius 0.16234500000000002 needs more
+  PASS  mutant caught: a tilting disc upright at its hover place (the old view)
+          Tilt FL1, airplane mode: drawn [0.861, 0.861, -7.490, -5.120, 0.916, 3.286] against [0.329, 0.329, -7.490, -5.120, 0.135, 2.505]
+  PASS  mutant caught: the disc turned without its stack
+          Tilt FL1 hub, airplane mode: drawn [0.699, 1.023, -6.467, -6.143, 1.807, 2.101] against [0.329, 0.623, -6.305, -6.305, 1.320, 1.320]
+  PASS  mutant caught: the nacelle left in airplane mode
+          Tilt FL1 nacelle, helicopter mode: drawn [0.260, 1.709, -6.489, -6.121, 1.270, 1.626] against [0.812, 1.167, -6.489, -6.121, 0.721, 2.170]
+  PASS  mutant caught: a disc turned about its own hub
+          Tilt FL1, airplane mode: drawn [0.861, 0.861, -7.490, -5.120, 0.916, 3.286] against [0.329, 0.329, -7.490, -5.120, 0.135, 2.505]
+  PASS  mutant caught: the legend the same on every layout (the old view)
+          legend "turning rotor, stopped in cruise, cruise propulsor / V-tail, wing", not "turning rotor, stopped in cruise, fin / stabilator, wing"
+  PASS  mutant caught: the panes' sizes in metres under feet (the old view)
+          Top pane: "14.98 × 10.21 ft", drawn 49.15 × 33.49 ft
+  PASS  mutant caught: phase names not held inside the drawing
+          SI, whole flight at TO: "Vertical landing" runs off the drawing (868,21,954,30)
+  PASS  mutant caught: every phase name on the first line
+          SI, whole flight at TO: "Vertical take-off" over "Climb"
+  PASS  mutant caught: the readout not held inside the drawing
+          SI, whole flight at TO: "Vertical take-off — 8 m, 0.0 km, 0.5 m/s, 502 kW" runs off the drawing (-92,4,196,14)
+  PASS  mutant caught: the readout in SI under imperial
+          imperial, whole flight at TO: readout "Vertical take-off — 25 ft, 0.0 nm, 1.0 kts, 502 hp", not "Vertical take-off — 25 ft, 0.0 nm, 1.0 kts, 673 hp"
+  PASS  mutant caught: the path between samples only (its corners cut)
+          SI, whole flight at TO: the path misses the corner at 0.00 km, 15.2 m
+  PASS  mutant caught: the path not clipped to the axes
+          SI, TO at TO: the path leaves the axes at (737, -250)
+  PASS  mutant caught: the aircraft cut at the right edge (the old margin)
+          SI, whole flight at Land: the aircraft is cut at the edge
+  PASS  mutant caught: the phase framed without its end (the old window)
+          SI, TO at TO: the corner at 0.00 km, 15.2 m is outside the axes
+  PASS  mutant caught: the distance ticks in km under nm
+          imperial, whole flight at TO: x tick "20" stands at 10.799
+  PASS  mutant caught: rotors in airplane mode on the vertical legs
+          SI, whole flight at TO: 6 discs, 6 not in helicopter mode
+
+====================================================================================
+48 passed, 0 failed
+THREE-VIEW GATE PASSED
+```
+
+</details>
+
+<details><summary><code>noise-map.mjs</code> — exit 0, 15181 ms</summary>
+
+```
+NOISE MAP GATE — the Noise tab's contour map against the geometry and the noise model
+====================================================================================
+  PASS  default
+          12 rotors at their stations; rings 65:23.7m 55:92.2m; not reached: 75 dBA (7 m from the source), 70 dBA (17 m from the source),
+  PASS  liftcruise
+          4 rotors at their stations; rings 55:39.7m; not reached: 75 dBA (3 m from the source), 70 dBA (6 m from the source), 
+  PASS  hybrid
+          12 rotors at their stations; rings 70:10.2m 65:32.1m 55:115.5m; not reached: 75 dBA (12 m from the source), inside the 18 m height.
+  PASS  hybridPusher
+          6 rotors at their stations; rings 65:23.4m 55:91.1m; not reached: 75 dBA (7 m from the source), 70 dBA (17 m from the source),
+  PASS  tiltrotor
+          6 rotors at their stations; rings 65:24.5m 55:94.1m; not reached: 75 dBA (7 m from the source), 70 dBA (17 m from the source),
+  PASS  multicopter
+          4 rotors at their stations; rings 65:14.8m 55:73.6m; not reached: 75 dBA (6 m from the source), 70 dBA (14 m from the source),
+  PASS  sideBySide
+          2 rotors at their stations; rings 65:11.5m 55:67.4m; not reached: 75 dBA (6 m from the source), 70 dBA (13 m from the source),
+  PASS  loud (side-by-side, 2.37 m rotors)
+          2 rotors at their stations; rings 75:462.7m 70:773.8m 65:1249.9m 55:2857.9m
+
+MUTANTS — each must be caught
+  PASS  mutant caught: rotors on a ring of radius bWing/4 (the old map)
+          default: rotor at (x 0.861, y -6.305) m: nearest drawn rotor 3.853 m away
+  PASS  mutant caught: contour drawn at its distance from the source (the old rings)
+          default: 75 dBA drawn at 7.00 m, but the model reaches it 7 m from a source 18.42 m up: not on the ground
+  PASS  mutant caught: hover height without the hubs' height above the wheels
+          default: 70 dBA drawn at 7.53 m, but the model reaches it 17 m from a source 18.42 m up: not on the ground
+  PASS  mutant caught: fixed 0.38 px/m (the old scale)
+          hybrid: two ring labels 8.3 px apart overprint
+  PASS  mutant caught: nose to the left (x and y exchanged)
+          default: rotor at (x 0.861, y -6.305) m: nearest drawn rotor 3.379 m away
+
+====================================================================================
+13 passed, 0 failed
+NOISE MAP GATE PASSED
+```
+
+</details>
+
+<details><summary><code>noise-view.mjs</code> — exit 0, 36205 ms</summary>
+
+```
+NOISE VIEW GATE
+====================================================================================
+  PASS  default: the distance law, the contours, the harmonics and the parts are the engine's
+          92.09 dBA at 1 m, 1.687 dB/km
+  PASS  lift and cruise: the distance law, the contours, the harmonics and the parts are the engine's
+          87.64 dBA at 1 m, 1.599 dB/km
+  PASS  hybrid pusher: the distance law, the contours, the harmonics and the parts are the engine's
+          92.28 dBA at 1 m, 1.687 dB/km
+  PASS  tiltrotor: the distance law, the contours, the harmonics and the parts are the engine's
+          91.73 dBA at 1 m, 1.687 dB/km
+  PASS  multicopter: the distance law, the contours, the harmonics and the parts are the engine's
+          93.67 dBA at 1 m, 1.687 dB/km
+  PASS  side by side: the distance law, the contours, the harmonics and the parts are the engine's
+          94.5 dBA at 1 m, 1.749 dB/km
+  PASS  five blades, 190 m/s: the distance law, the contours, the harmonics and the parts are the engine's
+          98.59 dBA at 1 m, 1.825 dB/km
+  PASS  a hot day: the distance law, the contours, the harmonics and the parts are the engine's
+          91.39 dBA at 1 m, 1.687 dB/km
+  PASS  default, SI: the tab
+  PASS  lift and cruise, SI: the tab
+  PASS  hybrid pusher, SI: the tab
+  PASS  tiltrotor, SI: the tab
+  PASS  multicopter, SI: the tab
+  PASS  side by side, SI: the tab
+  PASS  five blades, 190 m/s, SI: the tab
+  PASS  a hot day, SI: the tab
+  PASS  default, imperial: the tab
+  PASS  lift and cruise, imperial: the tab
+  PASS  hybrid pusher, imperial: the tab
+  PASS  tiltrotor, imperial: the tab
+  PASS  multicopter, imperial: the tab
+  PASS  side by side, imperial: the tab
+  PASS  five blades, 190 m/s, imperial: the tab
+  PASS  a hot day, imperial: the tab
+  PASS  default, SI: the report
+  PASS  lift and cruise, SI: the report
+  PASS  hybrid pusher, SI: the report
+  PASS  tiltrotor, SI: the report
+  PASS  multicopter, SI: the report
+  PASS  side by side, SI: the report
+  PASS  five blades, 190 m/s, SI: the report
+  PASS  a hot day, SI: the report
+  PASS  default, imperial: the report
+  PASS  lift and cruise, imperial: the report
+  PASS  hybrid pusher, imperial: the report
+  PASS  tiltrotor, imperial: the report
+  PASS  multicopter, imperial: the report
+  PASS  side by side, imperial: the report
+  PASS  five blades, 190 m/s, imperial: the report
+  PASS  a hot day, imperial: the report
+  PASS  the provenance record and the reference aircraft say the same
+  PASS  one more blade raises the engine's level where its own sensitivity says it falls: not shown
+          -2.75 / +3.2, -3.26 / +6.8, -2.75 / +3.2, -2.75 / +2.5, -2.75 / +3.6, -2.47 / +1.3
+------------------------------------------------------------------------------------
+  PASS  mutant caught: a fixed 1.8 dB/km (the old curves)
+          at 500 m: 39.711, the engine 39.8
+  PASS  mutant caught: the ground term left out
+          at 25 m: 64.089, the engine 66.6
+  PASS  mutant caught: the ground term from 1 m
+          the curve at 1 m is 94.6, the engine's law 92.09
+  PASS  mutant caught: 10 m drawn once
+          the ground step at 10 m is 72.1
+  PASS  mutant caught: 20 log of the natural logarithm
+          at 25 m: 30.170, the engine 66.6
+  PASS  mutant caught: the harmonics at 1 m (the old chart)
+          harmonic 1 at 150 m is 77.9, not 36.6
+  PASS  mutant caught: the vortex part left out
+          the parts are 80.0 dBA, 68.0 dBA, 83.2 dBA, +8.9 dB, 92.1 dBA, the engine's 80.0 dBA, 68.0 dBA, 80.1 dBA, 83.2 dBA, +8.9 dB, 92.1 dBA
+  PASS  mutant caught: the interaction shown without its sign
+          the parts are 80.0 dBA, 68.0 dBA, 80.1 dBA, 83.2 dBA, 8.9 dB, 92.1 dBA, the engine's 80.0 dBA, 68.0 dBA, 80.1 dBA, 83.2 dBA, +8.9 dB, 92.1 dBA
+  PASS  mutant caught: the levels of the next distance
+          the level at 1 m is shown as 66.6 at 1.0 m, the engine has 92.09
+  PASS  mutant caught: the 70 dBA contour left out
+          the 70 dBA distance is shown as undefined undefined, the engine has 17 m
+  PASS  mutant caught: the status left out of both pages
+          the page does not say "not validated"
+  PASS  mutant caught: a limit under EASA's name (the old tab)
+          the page has "EASA UAM"
+  PASS  mutant caught: a level line under the FAA's name (the old chart)
+          a level line is called 55 dBA (FAA op.)
+  PASS  mutant caught: the level line smoothed
+          the level line is smoothed, which rounds off the ground step
+  PASS  mutant caught: the level lines coloured by 65 dBA (the old chart)
+          the level lines are coloured by a verdict
+  PASS  mutant caught: the distances in metres on the imperial tab
+          the level at 3 ft is shown as nothing, the engine has 92.09
+  PASS  mutant caught: a fixed absorption in the method list
+          the absorption rate is not the engine's
+  PASS  mutant caught: an accuracy claimed (the old footer)
+          the page has "±5 dB"
+  PASS  mutant caught: the report's figure on a law of its own
+          figure 8 is 8.16 dB off the engine's level
+  PASS  mutant caught: 25 ft for 25 m (the old table)
+          no row "3.3 ft" with 92.09 dBA
+  PASS  mutant caught: the figure's distance ticks in metres (the old figure)
+          figure 8's distance ticks are in another unit
+  PASS  mutant caught: the figure's line called a limit (the old figure)
+          the report has "10 m 50 m 150 m 500 m 40 50 60 70 80 90 EASA limit 65 dBA Distance fro"
+  PASS  mutant caught: the vortex constant of the published method under the engine's number (the old line)
+          the vortex constant is not the one the engine uses
+  PASS  mutant caught: the harmonics at one distance under both headings
+          harmonic 1 is not stated at both distances
+  PASS  mutant caught: the calibration term on a fixed base
+          the calibration term is not the engine's
+  PASS  mutant caught: the abstract without its caveat
+          the abstract does not say that the level is not validated
+
+====================================================================================
+68 passed, 0 failed
+NOISE VIEW GATE PASSED
+```
+
+</details>
+
+<details><summary><code>rotor-out-view.mjs</code> — exit 0, 35855 ms</summary>
+
+```
+ROTOR OUT VIEW GATE
+====================================================================================
+  PASS  the steady share cannot exceed the transient requirement it was compared with, so that check left the pages
+          48 designs, the requirement at least 1.300 times the share
+  PASS  default: the result holds the count and the margin the pages print
+          12 rotors, 19.17 %, applies true
+  PASS  lift and cruise: the result holds the count and the margin the pages print
+          12 rotors, 19.17 %, applies true
+  PASS  tiltrotor: the result holds the count and the margin the pages print
+          12 rotors, 19.17 %, applies true
+  PASS  multicopter: the result holds the count and the margin the pages print
+          12 rotors, 19.17 %, applies true
+  PASS  side by side as the app sets it, two rotors: the result holds the count and the margin the pages print
+          2 rotors, -35 %, applies false
+  PASS  six rotors: the result holds the count and the margin the pages print
+          6 rotors, 8.33 %, applies true
+  PASS  80 m/s cruise: the result holds the count and the margin the pages print
+          12 rotors, 19.17 %, applies true
+  PASS  six rotors at T/W 1.15, short of thrust: the result holds the count and the margin the pages print
+          6 rotors, -4.17 %, applies true
+  PASS  multicopter as the app sets it, four rotors at 1.333: the result holds the count and the margin the pages print
+          4 rotors, -0.03 %, applies true
+  PASS  default, SI: the V-n tab
+  PASS  lift and cruise, SI: the V-n tab
+  PASS  tiltrotor, SI: the V-n tab
+  PASS  multicopter, SI: the V-n tab
+  PASS  side by side as the app sets it, two rotors, SI: the V-n tab
+  PASS  six rotors, SI: the V-n tab
+  PASS  80 m/s cruise, SI: the V-n tab
+  PASS  six rotors at T/W 1.15, short of thrust, SI: the V-n tab
+  PASS  multicopter as the app sets it, four rotors at 1.333, SI: the V-n tab
+  PASS  default, imperial: the V-n tab
+  PASS  lift and cruise, imperial: the V-n tab
+  PASS  tiltrotor, imperial: the V-n tab
+  PASS  multicopter, imperial: the V-n tab
+  PASS  side by side as the app sets it, two rotors, imperial: the V-n tab
+  PASS  six rotors, imperial: the V-n tab
+  PASS  80 m/s cruise, imperial: the V-n tab
+  PASS  six rotors at T/W 1.15, short of thrust, imperial: the V-n tab
+  PASS  multicopter as the app sets it, four rotors at 1.333, imperial: the V-n tab
+  PASS  default, SI: the report's section 11
+  PASS  lift and cruise, SI: the report's section 11
+  PASS  tiltrotor, SI: the report's section 11
+  PASS  multicopter, SI: the report's section 11
+  PASS  side by side as the app sets it, two rotors, SI: the report's section 11
+  PASS  six rotors, SI: the report's section 11
+  PASS  80 m/s cruise, SI: the report's section 11
+  PASS  six rotors at T/W 1.15, short of thrust, SI: the report's section 11
+  PASS  multicopter as the app sets it, four rotors at 1.333, SI: the report's section 11
+  PASS  default, imperial: the report's section 11
+  PASS  lift and cruise, imperial: the report's section 11
+  PASS  tiltrotor, imperial: the report's section 11
+  PASS  multicopter, imperial: the report's section 11
+  PASS  side by side as the app sets it, two rotors, imperial: the report's section 11
+  PASS  six rotors, imperial: the report's section 11
+  PASS  80 m/s cruise, imperial: the report's section 11
+  PASS  six rotors at T/W 1.15, short of thrust, imperial: the report's section 11
+  PASS  multicopter as the app sets it, four rotors at 1.333, imperial: the report's section 11
+  PASS  default: the Performance tab's tile
+  PASS  lift and cruise: the Performance tab's tile
+  PASS  tiltrotor: the Performance tab's tile
+  PASS  multicopter: the Performance tab's tile
+  PASS  side by side as the app sets it, two rotors: the Performance tab's tile
+  PASS  six rotors at T/W 1.15, short of thrust: the Performance tab's tile
+  PASS  the provenance record says what the test is, and no source names AMC 27.65
+  PASS  the cases hold VA at VC and VA at VS √n+ both
+          true,true,true,true,false,true
+  PASS  the cases hold thrust enough and thrust short both
+          true,true,true,true,true,true,false,false
+------------------------------------------------------------------------------------
+  PASS  mutant caught: the count off by one
+          no row "Rotors" with "12" (has "11")
+  PASS  mutant caught: a pass whatever the margin
+          the headline is not "Thrust of 5 of 6 rotors does not hold the weight, −4.17 %"
+  PASS  mutant caught: a verdict on the side-by-side (the old pages)
+          the layout the test does not apply to is not said to be one, with the engine's reason
+  PASS  mutant caught: newtons under lbf
+          no row "Weight" with "5,445 lbf" (has "24,222 lbf")
+  PASS  mutant caught: the all-rotor power for the stopped case
+          no row "Hover power per motor, 11 turning, equal shares" with "45.6 kW" (has "41.8 kW")
+  PASS  mutant caught: the transient requirement as the rating (the old row)
+          no row "Continuous rating per motor, as sized" with "62 kW" (has "159 kW")
+  PASS  mutant caught: an unjudgeable check called met
+          the check "Motor peak capability ≥ OEI transient requirement" is not shown as "cannot be judged"
+  PASS  mutant caught: the equal shares not called a lower bound
+          the tab does not say what the test is and is not
+  PASS  mutant caught: the old verdict on the tab
+          the headline is not "Thrust of 11 of 12 rotors holds the weight, +19.17 %"
+  PASS  mutant caught: the engine's checks left off the tab
+          the check "Motor peak capability ≥ OEI transient requirement" is not shown as "not met (advisory)"
+  PASS  mutant caught: speed ticks round in m/s on the imperial tab
+          the speed ticks are not round in kts: 0.00, 38.88, 77.75, 116.63
+  PASS  mutant caught: the speeds in m/s whatever the units (the old rows)
+          Cruise Speed VC is "67.0 m/s (130 kt)", not "130.2 kts"
+  PASS  mutant caught: the gust speeds in m/s (the old rows)
+          gust 50 ft/s at VH/VNE not at its speed in the display unit
+  PASS  mutant caught: VA said to be VS √n+ when it is VC
+          VA is not said to be VC, because VS √n+ is above it
+  PASS  mutant caught: the old verdict in the report
+          the headline is not "Thrust of 11 of 12 rotors holds the weight, +19.17 %"
+  PASS  mutant caught: kN in the imperial report
+          no row "Weight" with "5,445 lbf" (has "24.22 kN")
+  PASS  mutant caught: the report's checks left out
+          the check "Motor peak capability ≥ OEI transient requirement" is not stated as "not met (advisory)"
+  PASS  mutant caught: figure 7 credited to CS-23 (the old caption)
+          the report has "CS-23": " (g) Figure 7. V-n envelope diagram per CS-23 Amendment 5 / FAR P"
+  PASS  mutant caught: the old tile
+          the tile shows "✓ Survivable", not "+19.17 %"
+
+====================================================================================
+74 passed, 0 failed
+ROTOR OUT VIEW GATE PASSED
+```
+
+</details>
+
+<details><summary><code>report-claims.mjs</code> — exit 0, 32940 ms</summary>
+
+```
+====================================================================================
+REPORT CLAIMS — the abstract, section 10, section 12 and the references against the result
+====================================================================================
+  PASS  the default design: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 35/35, failed: none
+  PASS  a 30 km distance reserve: feasible is the AND over the scored checks, and the counts count them
+          feasible false, 34/35, failed: Rotors fit within the span
+  PASS  a turboelectric: feasible is the AND over the scored checks, and the counts count them
+          feasible false, 33/35, failed: Cell peak < 55°C; Rotors fit within the span
+  PASS  a 25 % energy reserve floor: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 35/35, failed: none
+  PASS  tips past the Mach check: feasible is the AND over the scored checks, and the counts count them
+          feasible false, 33/35, failed: Tip Mach < 0.70; Rotors fit within the span
+  PASS  hybrid as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 35/35, failed: none
+  PASS  hybridPusher as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 35/35, failed: none
+  PASS  liftcruise as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible false, 34/35, failed: Climb gradient >= 2.5% (MOC VTOL.2120, Category enhanced)
+  PASS  tiltrotor as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 34/34, failed: none
+  PASS  multicopter as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible false, 23/24, failed: Cruise duty < 80% of continuous rating
+  PASS  sideBySide as the app sets it: feasible is the AND over the scored checks, and the counts count them
+          feasible true, 24/24, failed: none
+  PASS  the cases hold a check that is scored met
+  PASS  the cases hold a check that is scored not met
+  PASS  the cases hold a check that is advisory
+  PASS  the cases hold a check that is modelled (disclosure)
+  PASS  the cases hold a check that is not modelled
+  PASS  the cases hold a check that is indeterminate
+  PASS  the cases hold a check that is not applicable
+  PASS  the distance reserve flies other minutes than the input box holds
+          9.82 min against 20
+  PASS  a failed check's label holds a character HTML must escape
+  PASS  the cases hold six layout labels
+------------------------------------------------------------------------------------
+  PASS  SI report, the default design
+  PASS  SI report, a 30 km distance reserve
+  PASS  SI report, a turboelectric
+  PASS  SI report, a 25 % energy reserve floor
+  PASS  SI report, tips past the Mach check
+  PASS  SI report, hybrid as the app sets it
+  PASS  SI report, hybridPusher as the app sets it
+  PASS  SI report, liftcruise as the app sets it
+  PASS  SI report, tiltrotor as the app sets it
+  PASS  SI report, multicopter as the app sets it
+  PASS  SI report, sideBySide as the app sets it
+  PASS  imperial report, the default design
+  PASS  imperial report, a 30 km distance reserve
+  PASS  imperial report, a turboelectric
+  PASS  imperial report, a 25 % energy reserve floor
+  PASS  imperial report, tips past the Mach check
+  PASS  imperial report, hybrid as the app sets it
+  PASS  imperial report, hybridPusher as the app sets it
+  PASS  imperial report, liftcruise as the app sets it
+  PASS  imperial report, tiltrotor as the app sets it
+  PASS  imperial report, multicopter as the app sets it
+  PASS  imperial report, sideBySide as the app sets it
+------------------------------------------------------------------------------------
+  PASS  mutant caught: the old layout sentence
+          abstract layout is not "Hybrid tilt + lift — some rotors tilt for cruise, the rest stop": "aircraft. designated ¦Trail 1¦. The sizing methodology employs a dual-loop convergence algorithm p"
+  PASS  mutant caught: battery-electric whatever the powertrain
+          abstract does not say "turboelectric"
+  PASS  mutant caught: the input range for the mission's
+          abstract range is not the mission's 100.0 km
+  PASS  mutant caught: the input box's minutes in the abstract (N-124)
+          abstract reserve is not "The reserve energy is the larger of ¦9.8 minutes¦ of flight at the reserve speed (30.0 km to an alternate) and 10 % of the mission energy.": "The reserve energy is the larger of ¦20.0 minutes¦ of flight at the reserve speed (30.0 km to an alternate) and 10 % of the mission energy. The converg"
+  PASS  mutant caught: the input box's minutes in the row (N-124)
+          reserve row "¦Reserve Time¦t¦res,min¦20.00¦min¦Hover Height¦h¦hov¦15.240¦", not 9.82 min
+  PASS  mutant caught: the alternate's distance left out
+          abstract reserve is not "The reserve energy is the larger of ¦9.8 minutes¦ of flight at the reserve speed (30.0 km to an alternate) and 10 % of the mission energy.": "The reserve energy is the larger of ¦9.8 minutes¦ of flight at the reserve speed and 10 % of the mission energy. The converged design yields a Maximum "
+  PASS  mutant caught: the failed checks not named
+          abstract verdict is not "It fails ¦1¦ of the tool's 35 scored checks (section 10): Rotors fit within the span.": "It fails ¦1¦ of the tool's 35 scored checks (section 10): see section 10. These are the tool's own checks, not a finding of compliance with any regulation. All derivati"
+  PASS  mutant caught: the failed checks unescaped
+          abstract verdict is not "It fails ¦2¦ of the tool's 35 scored checks (section 10): Cell peak < 55°C; Rotors fit within the span.": "It fails ¦2¦ of the tool's 35 scored checks (section 10): Cell peak ¦Key Design Parameters¦MTOW¦1862.6 kg¦Empty Weight¦1291.5 kg¦Battery Mass¦83.0 kg¦Hover Power¦328.7 "
+  PASS  mutant caught: the old cover badge
+          cover badge is not "✗ Fails 1 of 35 scored checks": "Design Status¦⚠ CHECK DESIGN¦Key Results (values shown in SI"
+  PASS  mutant caught: every row a pass or a FAIL (the old section 10)
+          section 10 row "Mission matches the reference aircraft (Archer Midnight)" is ok "met (advisory)", not info "met (advisory)"
+  PASS  mutant caught: an old target back in section 12
+          section 12 says "≤ 6.0"
+  PASS  mutant caught: tip Mach not judged by the engine's check
+          section 12 row is not "¦Tip Mach¦0.4983¦Tip Mach < 0.70¦met¦": "¦Tip Mach¦0.4983¦no target¦not judged¦ "
+  PASS  mutant caught: energy over the total range
+          section 12 row is not "¦Total energy, reserve included / mission range¦1222.4 Wh/km¦no target¦not judged¦": "¦Total energy, reserve included / mission range¦758.8 Wh/km¦no target¦not judged¦Pack SED¦"
+  PASS  mutant caught: energy per km on the imperial page
+          section 12 row is not "¦Total energy, reserve included / mission range¦2263.9 Wh/nm¦no target¦not judged¦": "¦Total energy, reserve included / mission range¦1222.4 Wh/km¦no target¦not judged¦Pack SED"
+  PASS  mutant caught: pack energy per kg on the imperial page
+          section 12 row is not "¦Pack SED¦102.0 Wh/lb¦no target¦not judged¦": "¦Pack SED¦224.8 Wh/kg¦no target¦not judged¦Static Margin¦14.5% MAC¦−10 to 25 % MAC (this t"
+  PASS  mutant caught: hover power per kg on the imperial page
+          abstract hover power loading is not 0.124 hp/lb: "hover power loading is ¦203.2 W/kg¦ and tip Mach "
+  PASS  mutant caught: battery-electric keywords whatever the powertrain
+          keywords "Keywords:¦ eVTOL, urban air mobility, parametric sizing, actuator disk theory, battery-electric propulsion, aeroacoustics, direct operating "
+  PASS  mutant caught: figure 6 credited to NREL again
+          "00 − 20 (N/900)^0.8 %, not below 60 %. (NREL 2023 power-law). Red dashed l"
+  PASS  mutant caught: AC 21.17-4 dated 2023 again
+          AC 21.17-4 is "2024.¦FAA, ¦Advisory Circular 21.17-4, Type Certification—Powered-lift¦, 2023.¦Selig, M.S., ¦UIUC"
+  PASS  mutant caught: 220217 back in the footer
+          the footer cites NASA/CR-2019-220217
+  PASS  mutant caught: an advisory called met
+          section 10 row "Mission matches the reference aircraft (Archer Midnight)" is info "met", not info "met (advisory)"
+  PASS  mutant caught: a modelled disclosure called not modelled
+          section 10 row "Hover download" is info "not modelled", not info "modelled (disclosure)"
+  PASS  mutant caught: a disclosure called met or not met
+          section 10 row "Hover download" is info "met", not info "modelled (disclosure)"
+  PASS  mutant caught: a check that does not apply called met
+          section 10 row "Residual SoC" is info "met (advisory)", not info "not applicable"
+  PASS  mutant caught: advisories among the failed checks
+          abstract verdict is not "It fails ¦1¦ of the tool's 35 scored checks (section 10): Rotors fit within the span.": "It fails ¦3¦ of the tool's 35 scored checks (section 10): Motor peak capability ≥ OEI transient requirement; Hover load factor n_z >= 1.35 (continuous motor torque); Ro"
+
+====================================================================================
+68 passed, 0 failed
+REPORT CLAIMS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>cost-model.mjs</code> — exit 0, 15219 ms</summary>
+
+```
+COST MODEL GATE — one direct operating cost, on the tab and in the report (CHG-037)
+====================================================================================
+  PASS  no constant is called sourced or calibrated beside a source sentence that says the attribution failed
+          35 constants
+  PASS  every status is a declared one, and no constant cites NASA/CR-2019-220217 (a Boeing hazards analysis)
+  PASS  App.jsx passes the Cost tab's settings to both generateReport calls
+          generateReport(record.inputs,R,pdfBranding||{},useImperial,costInputs) | generateReport(params,SR,brandingWithLogo,useImperial,costInputs)
+  PASS  the sliders start from the model's one set of defaults
+  PASS  the default design, the starting settings
+  PASS  the default design, other settings
+  PASS  a 30 km distance reserve, the starting settings
+  PASS  a 30 km distance reserve, other settings
+  PASS  a 60 km mission, the starting settings
+  PASS  a 60 km mission, other settings
+  PASS  a turboelectric, the starting settings
+  PASS  a turboelectric, other settings
+  PASS  hybrid as the app sets it, the starting settings
+  PASS  hybrid as the app sets it, other settings
+  PASS  hybridPusher as the app sets it, the starting settings
+  PASS  hybridPusher as the app sets it, other settings
+  PASS  liftcruise as the app sets it, the starting settings
+  PASS  liftcruise as the app sets it, other settings
+  PASS  tiltrotor as the app sets it, the starting settings
+  PASS  tiltrotor as the app sets it, other settings
+  PASS  multicopter as the app sets it, the starting settings
+  PASS  multicopter as the app sets it, other settings
+  PASS  sideBySide as the app sets it, the starting settings
+  PASS  sideBySide as the app sets it, other settings
+  PASS  the mission and the total range differ, so the distance basis is tested
+          default: mission 100 km, total 161.1 km
+  PASS  cases fall on both sides of the helicopter benchmark, so the sign is tested
+          -5 12 -43 25 -7 2 -6 -8 -8 14
+  PASS  a case has more than one seat, so revenue's seat count is tested
+          5 5 5 5 5 5 5 5 5 5
+------------------------------------------------------------------------------------
+  PASS  mutant caught: cost per km over the mission and the reserve
+          model perKm = 2.929348298188217, reference 4.7191801083812175
+  PASS  mutant caught: revenue for one seat
+          model revenue = 351, reference 1755
+  PASS  mutant caught: the report ignores the tab's settings
+          SI D11 Flights per day is not 6: "¦Flights per day¦Cost tab setting¦10¦Flights per year¦10/day × 300 days/yr (assumed)¦3000¦Flight hours per yea"
+  PASS  mutant caught: D11 per km on the US page
+          US D11 row Energy is not 23.01 / 0.426 per nm: "¦Energy¦23.01¦0.230¦4.9%¦Battery¦125.66¦1.257¦26.6%¦Motors¦1"
+  PASS  mutant caught: the abstract's cost over the input range
+          US abstract: not "Direct operating cost is estimated at ¦$472 per flight¦ ($8.74/nm over the mission range)": "Direct operating cost is estimated at ¦$472 per flight¦ ($4.72/nm over the mission range); none of the cost model's 35 constants an"
+  PASS  mutant caught: the limits left out of D11's table
+          SI D11 constants table lacks limit sedFloor
+  PASS  mutant caught: a costlier design called cheaper
+          tab lacks "5% costlier"
+  PASS  mutant caught: the old 75 % in the break-even line
+          tab lacks "Need $1.21/km at 78% LF"
+  PASS  mutant caught: energy printed unrounded
+          tab lacks "143.8 kWh × $0.16/kWh"
+  PASS  mutant caught: the old calibration claim
+          tab still says "220217"
+  PASS  mutant caught: the panel's limits left out
+          tab panel does not list the model's limits
+  PASS  mutant caught: the pilot ratio changed in the model only
+          model total = 498.10533722701064, reference 471.91801083812175
+  PASS  mutant caught: a turboelectric's cost reported as its own
+          SI abstract: not "The tool's cost model prices a battery aircraft, so it gives no operating cost for this turboelectric design (appendix D11).": "Direct operating cost is estimated at ¦$338 per flight¦ ($3.38/km over the mission range); none of the cost model's 35 constants an"
+
+====================================================================================
+40 passed, 0 failed
+COST MODEL GATE PASSED
+```
+
+</details>
+
+<details><summary><code>competitor-claims.mjs</code> — exit 0, 4606 ms</summary>
+
+```
+========================================================================
+COMPETITOR CLAIMS GATE
+========================================================================
+  PASS  the tabs say what Joby's and Archer's filings and the FAA's rules say, or nothing
+  PASS  the cases include a winged design and one with no wing
+          the default design: wing 17.7 m²; the tiltrotor as the app sets it: wing 16.8 m²; the multicopter as the app sets it: wing none
+
+── MUTANTS (each must fail for its own reason) ─────────────────────────
+  PASS  mutant caught: the Joby label back to ~150 km
+          PerformanceTab: the Joby line is not drawn from CONFIG_REFERENCE with a display-unit label
+  PASS  mutant caught: the Joby line back at a literal 150
+          PerformanceTab: the Joby line is not drawn from CONFIG_REFERENCE with a display-unit label
+  PASS  mutant caught: the reference's Joby range not the 10-K's
+          CONFIG_REFERENCE.tiltrotor.range_km 150 is not Joby's 100 miles (160.9 km)
+  PASS  mutant caught: the caption silent on Archer
+          the default design, SI: payload-range caption does not say why Archer has no line
+  PASS  mutant caught: the caption silent on payload
+          the default design, SI: payload-range caption does not say the Joby figure has no payload
+  PASS  mutant caught: the corpus number back in the citation
+          the default design, SI: constraint diagram does not cite Silva (2019) by name: "reasons given in corpus S1482, Contributions to Conceptual Design of Electric and Hybrid-electric Aircraft (dissertation, Federal University of Uberlândi"
+  PASS  mutant caught: the tab writes the wing loading itself
+          the default design, SI: constraint diagram's wing loadings are not CONFIG_DEFAULTS': want "this tool's wing loadings for Archer (1300 N/m²) and Joby (1524 N/m²)", has "wing loadings for Archer (1371 N/m²) and Joby (1524 N/m²), so feeding them back returns a valu"
+  PASS  mutant caught: the wing loadings called published again
+          the default design, SI: constraint diagram does not say the wing loadings are estimates from CONFIG_REFERENCE's masses: "undefined"
+  PASS  mutant caught: the reference masses corrected and the sentence not
+          the default design, SI: constraint diagram says the FAA's masses are lower than the reference's (2900, 2404 kg); they are not
+  PASS  mutant caught: the design space's proprietary line back
+          the default design, SI: design space still says "proprietary"
+  PASS  mutant caught: App.jsx's design space intro back to proprietary tools
+          App.jsx still says "proprietary"
+  PASS  mutant caught: the unsourced L/D pair back
+          App.jsx still says "Archer 11.3"
+  PASS  mutant caught: the gear note back to fold or retract
+          App.jsx: the gear note does not give the FAA's fixed gear for Archer
+
+15 passed, 0 failed
+COMPETITOR CLAIMS GATE PASSED
+```
+
+</details>
+
+<details><summary><code>monte-carlo-text.mjs</code> — exit 0, 8366 ms</summary>
+
+```
+========================================================================
+MONTE CARLO TEXT GATE
+========================================================================
+  PASS  the Monte Carlo tab's notes, ranges, results and the Overview's box say what the ranges and results are
+  PASS  the sets give several inputs outside, one, and none
+          the default design against the tab's ranges: L/D 8.5 (range 11 to 17), mission range 100 km (range 150 to 230) and rotor count 12 (range 4 to 8)
+  PASS  the results include feasible and infeasible designs
+          the default design: 15 of 24 feasible; the tiltrotor as the app sets it: 22 of 24 feasible; the multicopter as the app sets it: 0 of 24 feasible
+
+── MUTANTS (each must fail for its own reason) ─────────────────────────
+  PASS  mutant caught: a note written in again
+          the default design, SI: the tab's ranges: the note for Lift/Drag L/D is not "±21 % about the midpoint": "Lift/Drag L/D MIN MAX 𝒩 Normal ⊡ Uniform ±18 % about the midpoint 11 μ=14 17 Hover FOM η "
+  PASS  mutant caught: the note's half-width taken as the full width
+          the default design, SI: the tab's ranges: the note for Battery SED is not "±17 % about the midpoint": "Battery SED MIN MAX 𝒩 Normal ⊡ Uniform ±33 % about the midpoint Wh/kg 250 μ=300 350 Empty"
+  PASS  mutant caught: the rotor note not rounded as App.jsx rounds
+          the default design, SI: L/D typed in reverse, rotors 5 to 9: the note for No. Rotors is not "even counts, 6 to 10": "No. Rotors MIN MAX 𝒩 Normal ⊡ Uniform even counts, 5 to 9 5 μ=7 9 Simulations: 1,000 ~60m"
+  PASS  mutant caught: App.jsx rounds a drawn rotor count to a whole number
+          App.jsx does not round the drawn rotor count to the nearest even number, as the note says
+  PASS  mutant caught: App.jsx's σ a quarter of the range
+          App.jsx's sampler is not the one the tab describes: no "const sigma=(max-min)/6;"
+  PASS  mutant caught: App.jsx draws an input the tab does not list
+          App.jsx draws nPropHover; the tab does not list it
+  PASS  mutant caught: the literature line back
+          the default design, SI: the Monte Carlo tab still says "Ng & Willcox"
+  PASS  mutant caught: the ranges called sourced again
+          the default design, SI: does not call the ranges this tool's assumptions
+  PASS  mutant caught: no input reported outside its range
+          the default design, SI: the tab's ranges: the outside sentence is not "This design's L/D 8.5 (range 11 to 17), mission range 100 km (range 150 to 230) and rotor count 12 (range 4 to 8) lie outside them, so the samples are of other aircraft, not of this one with its inputs varied.": "These ranges are this tool's assumptions, with no source found for any of them, and they are fixed: none is set from this design. This design's inputs all lie inside them. Battery SED MIN MAX 𝒩 Normal ⊡ Uniform ±17 % about the midpoint Wh/kg 250 μ=300 350 Emp"
+  PASS  mutant caught: the P95 sentence back to technology combinations
+          the default design, SI: the P95 sentence is not "P95 MTOW is 17.1% above the median: at least 95% of the 24 designs counted have an MTOW at or below P95 = 2972 kg, under the ranges set above.": "P95 MTOW is 17.1% above the median: at least 95% of the 24 designs counted have an MTOW at or below P95 = 2972 kg, covers 95% of the sampled technology combinations, under the uncertainty ranges set a"
+  PASS  mutant caught: the feasible sentence back to all constraints
+          the default design, SI: the feasible rate is not 62.5% of the designs' own flags: "Feasible: 62.5% of designs pass all constraints. "
+  PASS  mutant caught: the feasible rate from another flag
+          the default design, SI: the feasible rate is not 62.5% of the designs' own flags: "Feasible: 100.0% of them pass the checks the status bar's FEASIBLE needs. "
+  PASS  mutant caught: the no-result bounds back in kg
+          the default design, US: the no-result sentence is not "None of the 10 samples gave a design between 1102 and 13228 lb, so there is no distribution to show.": "None of the 10 samples gave a design between 500 and 6000 kg, so there is no distribution to show. Narrow the input rang"
+  PASS  mutant caught: the Overview's footer back
+          the default design, SI: the Overview's box does not say its spread is the last run's, over the tab's fixed ranges
+
+17 passed, 0 failed
+MONTE CARLO TEXT GATE PASSED
+```
+
+</details>
+
+<details><summary><code>chart-axes.mjs</code> — exit 0, 38792 ms</summary>
+
+```
+CHART AXES GATE — the V-n envelope and the Monte Carlo charts, read back from the render
+====================================================================================
+  Monte Carlo, spread: 60 samples, MTOW 2141.06-3041.37 kg, static margin 12.19-17.24 %
+  Monte Carlo, all heavier than nominal: 40 samples, MTOW 2762.29-2900.62 kg, static margin 14.56-14.60 %
+  Monte Carlo, static margin across the band (synthetic SM 18-32 %): 60 samples, MTOW 2141.06-3041.37 kg, static margin 18.00-32.00 %
+  Monte Carlo, multicopter (no wing): 30 samples, MTOW 1362.79-1740.86 kg, static margin none %
+  Monte Carlo, every sample outside 500-6000 kg: 0 samples, MTOW none kg, static margin none %
+  PASS  V-n, default, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  V-n, default, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  V-n, payload 600 kg, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  V-n, payload 600 kg, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  V-n, multicopter, no wing, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  V-n, multicopter, no wing, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, spread, bins
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, spread, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, spread, Overview, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, spread, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, spread, Overview, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, all heavier than nominal, bins
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, all heavier than nominal, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, all heavier than nominal, Overview, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, all heavier than nominal, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, all heavier than nominal, Overview, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, static margin across the band (synthetic SM 18-32 %), bins
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, static margin across the band (synthetic SM 18-32 %), SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, static margin across the band (synthetic SM 18-32 %), Overview, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, static margin across the band (synthetic SM 18-32 %), imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, static margin across the band (synthetic SM 18-32 %), Overview, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, multicopter (no wing), bins
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, multicopter (no wing), SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, multicopter (no wing), Overview, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, multicopter (no wing), imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, multicopter (no wing), Overview, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, every sample outside 500-6000 kg, bins
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, every sample outside 500-6000 kg, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, every sample outside 500-6000 kg, Overview, SI
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, every sample outside 500-6000 kg, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+  PASS  Monte Carlo, every sample outside 500-6000 kg, Overview, imperial
+          every marker at its value, labels clear; ticks round in the display unit
+
+MUTANTS — each must be caught
+  PASS  mutant caught: V-n airspeed on a category axis (the old chart)
+          V-n, default, SI: Vs = 40.28 m/s: no line drawn
+  PASS  mutant caught: MTOW histogram on a category axis (the old chart)
+          Monte Carlo, spread, SI: MTOW histogram: "μ" at 2509.59 is not drawn
+  PASS  mutant caught: CDF on a category axis (the old chart: a straight diagonal)
+          Monte Carlo, spread, SI: CDF: a sample is drawn 63.2 px from its value (samples in equal slots)
+  PASS  mutant caught: nominal MTOW not kept on the axis (discarded when outside the bins)
+          Monte Carlo, all heavier than nominal, SI: MTOW histogram: "Nominal" at 2469.91 is not drawn
+  PASS  mutant caught: bin centres rounded to 0.1 (the old binning: a narrow distribution's bars collide)
+          Monte Carlo, spread, bins: MTOW bin 0: centre 2152.3 against 2152.31387500 (span 900)
+  PASS  mutant caught: battery mass ticks in kg under a display-unit label
+          Monte Carlo, spread, imperial: Battery Mass Distribution: tick "500" stands where the axis is 1102.53 in display units
+  PASS  mutant caught: MTOW ticks left to Recharts (they start at the domain's end: 2127.3, 2377.3, ...)
+          Monte Carlo, spread, SI: MTOW histogram: ticks 2141, 2391, 2641 ... are not spaced by a 1-2-5 step
+  PASS  mutant caught: every marker label on one row (Va and Vc print over one another)
+          V-n, default, SI: V-n: labels "Va 67m/s" and "Vc 67m/s" print over one another
+  PASS  mutant caught: no top margin for the labels (the old 5 px: labels clipped)
+          V-n, default, SI: V-n: label "Vs 40.3m/s" clipped by the top of the chart (baseline at 1.0 px)
+  PASS  mutant caught: static margin band the literals 5 % and 25 %
+          Monte Carlo, spread, SI: static margin count reads "60 of 60 samples inside the Full-authority fly-by-wire band, 5 to 25% MAC (advisory).", expected "60 of 60 samples inside the Full-authority fly-by-wire band, -10 to 25% MAC"
+  PASS  mutant caught: static margin bars all one colour, whatever the band
+          Monte Carlo, static margin across the band (synthetic SM 18-32 %), SI: Static Margin Distribution: bar at 25.18 % is #00C896, the band is -10 to 25 %
+  PASS  mutant caught: static margin band limits never drawn
+          Monte Carlo, static margin across the band (synthetic SM 18-32 %), SI: Static Margin Distribution: "25%" at 25.00 is not drawn
+  PASS  mutant caught: CDF P90 and P95 labels on their lines (they print over one another)
+          Monte Carlo, spread, SI: CDF: labels "P90" and "P95" print over one another
+  PASS  mutant caught: CDF right margin 20 px (the old chart: P95 cut by the edge)
+          Monte Carlo, spread, SI: CDF: label "P50" runs 1.2 px off the side of the chart
+  PASS  mutant caught: growth risk P95 / mean, called P50 to P95 (the old box)
+          Monte Carlo, spread, SI: growth risk reads 13.0 %, P95/P50 is 13.5 %
+  PASS  mutant caught: a missing static margin collected as 0 % (null * 100)
+          Monte Carlo, multicopter (no wing), bins: SM: no such quantity, yet 1 bins and statistics
+  PASS  mutant caught: samples over 6000 kg counted
+          Monte Carlo, every sample outside 500-6000 kg, bins: 0 samples counted as failed, 40 are outside 500-6000 kg
+  PASS  mutant caught: V-n: a stall and a manoeuvre speed of 0 marked and printed on a design with no wing
+          V-n, multicopter, no wing, SI: "Stall Speed Vs" reads 0, expected —
+  PASS  mutant caught: nothing said when every sample failed
+          Monte Carlo, every sample outside 500-6000 kg, SI: nothing says why no distribution is shown
+  PASS  mutant caught: nothing said when the design has no static margin
+          Monte Carlo, multicopter (no wing), SI: no wing, and nothing says the static margin does not exist
+  PASS  mutant caught: summary table in kg and kW under the display unit
+          Monte Carlo, spread, imperial: summary table "MTOW": cell 2 reads 2141.1, expected 4720.2 lb
+  PASS  mutant caught: battery mass row of the table in kg
+          Monte Carlo, spread, imperial: summary table "Battery Mass": cell 2 reads 420.3, expected 926.5 lb
+  PASS  mutant caught: Overview bands: hover power in kW under the display unit
+          Monte Carlo, spread, Overview, imperial: Overview "Hover Power": reads "μ=515.5 ± 65.4 hp", expected "μ=691.2 ± 87.7 hp"
+
+====================================================================================
+54 passed, 0 failed
+CHART AXES GATE PASSED
+```
+
+</details>
+
+<details><summary><code>chart-markers.mjs</code> — exit 0, 234762 ms</summary>
+
+```
+CHART MARKERS GATE
+====================================================================================
+  multicopter: MTOW 2698 kg, MTOW/Phov 8.125 kg/kW, download 0, coaxial × overlap 1.000, no wing
+  sideBySide: MTOW 1796 kg, MTOW/Phov 7.471 kg/kW, download 0, coaxial × overlap 1.019, no wing
+  liftcruise: MTOW 2793 kg, MTOW/Phov 4.559 kg/kW, download 0, coaxial × overlap 1.000
+  tiltrotor: MTOW 2617 kg, MTOW/Phov 3.667 kg/kW, download 0.1469, coaxial × overlap 1.000
+  hybrid: MTOW 2478 kg, MTOW/Phov 4.305 kg/kW, download 0.0735, coaxial × overlap 1.000
+  hybridPusher: MTOW 2410 kg, MTOW/Phov 4.345 kg/kW, download 0.0735, coaxial × overlap 1.000
+  PASS  six layouts, two of them without a wing
+  PASS  the layouts include hover download and a coaxial or overlap factor (what F-99 left out)
+
+1. every chart in the source is drawn by a case here
+  PASS  69 charts in 29 files, every one drawn with data
+  PASS  no page here fails to render
+
+2. every reference line and dot declared is drawn where its value is
+  PASS  1308 marks on 732 drawn charts
+
+3. numeric x values at uneven steps are on a number axis
+  PASS  on every chart
+  PASS  217 legends show the colours drawn
+
+4. numeric ticks are the value at their position, in the unit the axis names
+  PASS  3524 ticks of the eVTOL charts read in SI and imperial
+  PASS  enough ticks were read for this to mean something
+
+5. the constraint diagram is the sized design's
+  PASS  hover, cruise, climb, turn, wing limit, corner and design on every layout, SI and imperial
+
+6. the sensitivity panel sizes the app's aircraft
+  PASS  the base of every sweep on every layout; the base, tooltip and units shown
+
+7. the stability tab
+  PASS  neutral point, both loading orders, the engine's margin band, no margin chart without a wing
+
+8. one colour per drag component
+  PASS  every layout, light and dark
+  PASS  the T/W mark, the payload-range mark, the level lines of a quiet aircraft, the Cd×10 line, the design space table
+
+9. sizing calls in the source
+  PASS  every one goes through engineInputs, with the pasted airfoil
+
+10. the V-tail plots are the engine's
+  PASS  7 designs, SI and imperial: curves, dots, marks, limit, texts
+  PASS  the layouts with a V-tail are among the cases
+          liftcruise, tiltrotor, hybridPusher
+
+11. the text of every chart
+  PASS  the estimator reads 16 texts whose place is known
+  PASS  11697 texts read, some on every chart
+  PASS  at 420 px: inside the chart, clear of the other texts
+  PASS  ticks at even steps, no number twice, no name on its own line
+  PASS  the same 732 charts at 340 px
+  PASS  at 340 px
+  PASS  the empty weight chart names its method and its rows
+  PASS  the names beside level lines stand apart, in order, on the plot
+
+Source mutants (each must be caught):
+  PASS  mutant a rate of climb in knots (N-162)
+          liftcruise, imperial: the climb line is named "Climb at 9.9 kts", not "Climb at 1000 ft/min"
+  PASS  mutant the hover line without the coaxial and overlap factor
+          sideBySide: states 7.61 and 7.61 kg/kW, the design hovers at 7.47 kg/kW
+  PASS  mutant the hover line without the download
+          tiltrotor: hover curve at 4.298 kg/kW (W/S 200), 17.2 % from MTOW/Phov 3.667 kg/kW
+  PASS  mutant the download counted twice in the disk loading
+          tiltrotor: hover curve at 3.387 kg/kW (W/S 200), 7.6 % from MTOW/Phov 3.667 kg/kW
+  PASS  mutant the diagram's own Oswald efficiency
+          liftcruise: cruise curve at 17.572 kg/kW (W/S 1813), 1.4 % from the design's own polar in level flight
+  PASS  mutant tan γ = RoC/V
+          liftcruise: climb curve at 8.355 kg/kW (W/S 1759), 0.2 % from the polar with sin γ = RoC/V
+  PASS  mutant the corner at the nearest grid point
+          with no hover limit: corner W/P 0.0807937480888843, the lowest curve at the wing limit is 0.08074471509703574
+  PASS  mutant a diagram that ends at the wing limit
+          src/tabs/ConstraintDiagramTab.jsx#1 (liftcruise at W/S 2600, 67 m/s): ReferenceLine "this design 2245.6" at 2245.6 is not drawn where its value is (505.6 px)
+  PASS  mutant the result's download under a name it does not have
+          tiltrotor: hover curve at 4.298 kg/kW (W/S 200), 17.2 % from MTOW/Phov 3.667 kg/kW
+  PASS  mutant no coaxial or overlap factor from the result
+          sideBySide: states 7.61 and 7.61 kg/kW, the design hovers at 7.47 kg/kW
+  PASS  mutant no Oswald efficiency from the result
+          liftcruise: cruise curve at 17.572 kg/kW (W/S 1813), 1.4 % from the design's own polar in level flight
+  PASS  mutant the installed disk loading
+          multicopter: states 7.13 and 7.13 kg/kW, the design hovers at 8.12 kg/kW
+  PASS  mutant wing loading on a category axis
+          src/tabs/ConstraintDiagramTab.jsx#1 (liftcruise): ReferenceLine "this design 1450" at 1450 is not drawn (it is not on the axis)
+  PASS  mutant residuals in kilograms under pounds
+          src/tabs/ConvergenceTab.jsx#3 (multicopter, imperial): y axis of logarithms moved by 0 to 0 between the unit systems, its label by 0.3433337429534295
+  PASS  mutant residual ticks of another power of ten
+          src/tabs/ConvergenceTab.jsx#3 (multicopter, imperial): y axis tick "-7" stands at -6
+  PASS  mutant mission builder: kilowatts under horsepower
+          src/tabs/MissionBuilderTab.jsx#1 (multicopter, imperial): y axis tick "25" stands at 33.526 hp
+  PASS  mutant mission builder: bars in colours the legend does not show
+          src/tabs/MissionBuilderTab.jsx#1 (multicopter): the bars of "Power (kW)" take another colour than its legend entry
+  PASS  mutant mission builder: a series without a colour
+          src/tabs/MissionBuilderTab.jsx#1 (multicopter): "Power (kW)" has no colour of its own and its legend entry none
+  PASS  mutant overview: kilowatts under horsepower
+          src/tabs/OverviewTab.jsx#1 (multicopter, imperial): y axis tick "200" stands at 268.20 hp
+  PASS  mutant wing loading ticks in SI under the imperial label
+          src/tabs/ConstraintDiagramTab.jsx#1 (liftcruise, imperial): x axis tick "500" stands at 10.443 lbf/ft²
+  PASS  mutant the corner drawn as the design
+          liftcruise: no dot at this design, 1450 N/m², 4.559 kg/kW
+  PASS  mutant the wing's speeds in m/s whatever the units
+          liftcruise, imperial: the speeds the wing carries the aircraft at are not stated as 74–91 kts
+  PASS  mutant the wing's speeds not converted
+          liftcruise, imperial: the speeds the wing carries the aircraft at are not stated as 74–91 kts
+  PASS  mutant the fitted transition speed in m/s
+          liftcruise, imperial: the fitted transition speed is not stated as "the ~80 kts transition speed"
+  PASS  mutant the wing limit's label in SI
+          liftcruise, imperial: "wing limit 1402", its value is 29.27 lbf/ft²
+  PASS  mutant power loading in kg/kW under the imperial label
+          multicopter, imperial: the loop's hover power loading 13.36 lb/hp is not stated
+  PASS  mutant no power loading stated for a layout with no wing
+          multicopter: states NaN and 8.13 kg/kW, the design hovers at 8.12 kg/kW
+  PASS  mutant a wing loading for a layout with no wing
+          multicopter: wing loading card reads "1371 N/m²"
+  PASS  mutant display-units: the wing loading factor left at 1
+          src/tabs/ConstraintDiagramTab.jsx#1 (liftcruise, imperial): x axis tick "500" stands at 10.443 lbf/ft²
+  PASS  mutant axis-ticks: log ticks placed in SI
+          noise distance axis (imperial): ticks 16.4042, 32.8084, 65.6168, 164.042, 328.084, 656.168, 1640.42, 3280.84
+  PASS  mutant axis-ticks: the number axis is a category axis
+          src/tabs/ConvergenceTab.jsx#4 (multicopter): x values 1, 1.05, 1.1, 1.15 ... 1.5 in equal slots
+  PASS  mutant axis-ticks: a span not rounded out
+          src/tabs/StabilityTab.jsx#2 (liftcruise): ReferenceLine "NP" at 3.934 is not drawn where its value is (-4.1 px)
+  PASS  mutant a CG axis fitted to the travel alone
+          src/tabs/StabilityTab.jsx#2 (tiltrotor): ReferenceLine "NP" at 3.752 is not drawn where its value is (-29.0 px)
+  PASS  mutant the neutral point left out
+          liftcruise: the neutral point is not marked
+  PASS  mutant the margin band of 5 and 25 %
+          liftcruise: the margin band is drawn at 5,25 %, the design's is -10,25 %
+  PASS  mutant the payload-first margins not drawn
+          liftcruise: the payload-first margins are not drawn
+  PASS  mutant the payload-first margins of the other order
+          liftcruise: the two branches are the same points
+  PASS  mutant a margin chart for a layout with no wing
+          multicopter: a static margin chart for a layout with no margin
+  PASS  mutant mass in kg under the imperial label
+          src/tabs/StabilityTab.jsx#2 (multicopter, imperial): x axis tick "1292.5" stands at 2849.5 lb
+  PASS  mutant distances in equal slots on the noise chart
+          src/tabs/NoiseTab.jsx#1 (multicopter, imperial): x axis tick "2" stands at 3.2808 ft
+  PASS  mutant the level lines dropped off the noise chart
+          src/tabs/NoiseTab.jsx#1 (40 dB quieter): ReferenceLine "55 dBA contour" at 55 is not drawn where its value is (-15.4 px)
+  PASS  mutant the pack line dropped off the energy chart
+          src/tabs/MissionTab.jsx#2 (multicopter): ReferenceLine "Pack: 279.123 kWh" at 279.123 is not drawn where its value is (25.1 px)
+  PASS  mutant payload on a category axis
+          src/tabs/PerformanceTab.jsx#2 (multicopter, imperial): x axis tick "1" stands at 0.0000 lb
+  PASS  mutant the payload-range mark at the required range
+          multicopter: no mark at the design's payload and range on the payload-range chart
+  PASS  mutant T/W on a category axis
+          src/tabs/ConvergenceTab.jsx#4 (multicopter): x values 1, 1.05, 1.1, 1.15 ... 1.5 in equal slots
+  PASS  mutant the T/W mark rounded
+          the T/W sweep marks 1.2, the design is at 1.23
+  PASS  mutant the sensitivity panel sizes the raw sliders
+          multicopter: "ewf" sweep's base is 2052 kg, the app sizes 2698
+  PASS  mutant the sensitivity panel leaves out the pasted airfoil
+          src/panels/SensitivityAnalysis.jsx: engineInputs({...params,[k]:base*(1+d)},null): does not pass the pasted airfoil
+  PASS  mutant energy in kilograms in the sensitivity tooltip
+          SI tooltip of Etot 60.5: "60.5 kg", not 60.5 kWh
+  PASS  mutant the sensitivity base in SI
+          imperial: payload sweep's base reads 455, the payload is 1003 lb
+  PASS  mutant design space MTOW ticks in kg under "lb"
+          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): y axis tick "2000" stands at 4409.2 lb
+  PASS  mutant design space wing area ticks in m² under "ft²"
+          src/panels/DesignSpacePanel.jsx#1 (liftcruise, imperial, bWing against Swing): y axis tick "15" stands at 161.46 ft²
+  PASS  mutant design space axes left to Recharts
+          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): x axis tick "45" stands at 24.298 nm
+  PASS  mutant design space table in kg under "lb"
+          design space table (imperial): row 98.9, 780, 3045.8, 1845, 180.66, 12.51, 16.17, 45.9 is none of the points in nm, lb, ft
+  PASS  mutant the stall line dropped off the angle of attack chart
+          src/panels/BEMPanel.jsx#4 (multicopter): ReferenceLine at -10 is not drawn where its value is (214.0 px)
+  PASS  mutant the Cd×10 line of ten times the row's index
+          the line called Cd×10 does not plot ten times Cd
+  PASS  mutant two drag components of one colour
+          liftcruise: V-Stab share a colour with another part
+  PASS  mutant drag colours by position
+          tiltrotor: Stopped Blades is #0ca30c, on another layout #9085e9
+  PASS  mutant a drag component without a colour of its own
+          liftcruise: Misc share a colour with another part
+  PASS  mutant no shares in the drag legend
+          liftcruise: the legend does not give the share of Wing
+  PASS  mutant SensPanel without the pasted airfoil
+          src/panels/SensPanel.jsx: engineInputs({...params,[k]:v*1.1}): does not pass the pasted airfoil
+  PASS  mutant design space without the pasted airfoil
+          src/panels/DesignSpacePanel.jsx: engineInputs(pS): does not pass the pasted airfoil
+  PASS  mutant the AI search on the raw sliders
+          src/panels/AIAssistantPanel.jsx: runSizing(p);                                        : sized without engineInputs
+  PASS  mutant the layout comparison without the pasted airfoil
+          src/tabs/CompareLayoutsTab.jsx: engineInputs(x): does not pass the pasted airfoil
+  PASS  mutant Monte Carlo without the pasted airfoil
+          src/App.jsx: engineInputs(pSample): does not pass the pasted airfoil
+  PASS  mutant V-tail: the area of the two panels counted twice
+          V-tail, liftcruise: area of both panels at 20° 37.016, the engine's is 18.508
+  PASS  mutant V-tail: the effective area of one panel
+          V-tail, liftcruise: pitch trim at input 25° 9.387, the engine's is 4.690
+  PASS  mutant V-tail: no lift slope in the trim
+          V-tail, liftcruise: pitch trim at input 25° 14.174, the engine's is 4.690
+  PASS  mutant V-tail: no control effectiveness in the trim
+          V-tail, liftcruise: pitch trim at input 25° 3.101, the engine's is 4.690
+  PASS  mutant V-tail: the trim at the dihedral built
+          V-tail, liftcruise: pitch trim at input 25° 5.399, the engine's is 4.690
+  PASS  mutant V-tail: the tail built at the input
+          V-tail, liftcruise: area dot at 45, 5.71, the design is at 38.01, 5.71
+  PASS  mutant V-tail: the tail always at the optimum
+          V-tail, tail at the dihedral input: area dot at 38.0083370187987, 9.55, the design is at 52.00, 9.55
+  PASS  mutant V-tail: a fixed section moment
+          V-tail, liftcruise: pitch trim at input 25° 1.565, the engine's is 4.690
+  PASS  mutant V-tail: the yaw plot's old form
+          V-tail, liftcruise: yaw trim at β 5° 16.882, the engine's is 9.275
+  PASS  mutant V-tail: yaw with the pitch area
+          V-tail, liftcruise: yaw trim at β 5° 5.665, the engine's is 9.275
+  PASS  mutant V-tail: the trim's sign dropped
+          V-tail, liftcruise: pitch trim at input 25° -4.694, the engine's is 4.690
+  PASS  mutant V-tail: a limit of 20 degrees
+          V-tail, liftcruise: pitch plot's limit is 20 "20° limit", the engine's is 15°
+  PASS  mutant V-tail: the chord plot at the set chord
+          V-tail, liftcruise: pitch trim at 25 % chord 6.016, the engine's is 6.530
+  PASS  mutant V-tail: angles on a category axis
+          src/tabs/VTailTab.jsx#1 (V-tail, liftcruise): ReferenceLine "built 38.0°" at 38.00710449588173 is not drawn (it is not on the axis)
+  PASS  mutant V-tail: the built mark at the input
+          V-tail, liftcruise: authority plot marks the built dihedral at 45, it is 38.01
+  PASS  mutant V-tail: the area dot at the input
+          V-tail, liftcruise: area dot at 45, 5.71, the design is at 38.01, 5.71
+  PASS  mutant V-tail: the area ticks in m² under "ft²"
+          src/tabs/VTailTab.jsx#1 (liftcruise, imperial): y axis tick "10" stands at 107.64 ft²
+  PASS  mutant V-tail: no limit line
+          src/tabs/VTailTab.jsx#1 (V-tail, liftcruise): ReferenceLine "undefined° limit" at  is not drawn (it is not on the axis)
+  PASS  mutant V-tail: the limit off the axis
+          src/tabs/VTailTab.jsx#1 (V-tail, liftcruise): ReferenceLine "15° limit" at 15 is not drawn where its value is (-59.3 px)
+  PASS  mutant V-tail: the upward limit for every section
+          a section with a nose-up moment has no upward limit
+  PASS  mutant V-tail: the least chord not marked
+          V-tail, liftcruise: the least chord, 25.0 %, is not marked
+  PASS  mutant V-tail: the rear view at the input
+          V-tail, liftcruise: the rear view draws 45.0°, the tail is built at 38.0°
+  PASS  mutant V-tail: the rear view's span in metres
+          V-tail, liftcruise: the rear view does not give the panel span as 2.672 m on both panels
+  PASS  mutant V-tail: the taper as a literal
+          V-tail, taper 0.5, wing t/c 0.12, chord 0.34: does not say "¦Taper ratio¦0.50¦"
+  PASS  mutant V-tail: the thickness as a literal
+          V-tail, liftcruise: does not say "¦t/c¦12.0%¦"
+  PASS  mutant V-tail: the chord as a literal
+          V-tail, taper 0.5, wing t/c 0.12, chord 0.34: does not say "34% chord"
+  PASS  mutant V-tail: graded against 20 degrees
+          V-tail, a small tail, Ch 0.15 and short travel: does not say "¦Pitch¦Exceeds¦"
+  PASS  mutant V-tail: pitch graded without the yaw on the same panel
+          9° of pitch and 8° of yaw on one panel are passed against a limit of 15°
+  PASS  mutant a panel not given the pasted airfoil
+          src/tabs/OverviewTab.jsx: <SensPanel> is not given the pasted airfoil
+  PASS  mutant weight chart: a name from the code
+          multicopter: the weight row "packSystems" is a name from the code
+  PASS  mutant weight chart: a method the masses are not from
+          multicopter: the empty weight chart does not name its method (Raymer component buildup)
+  PASS  mutant weight chart: a browser may leave names out
+          multicopter: a browser may leave out weight rows' names
+  PASS  mutant levels: labels not moved apart
+          levels 10,9.9: labels moved -11,0, not 0,11
+  PASS  mutant levels: labels past the end of the axis
+          levels 0.1,0: labels moved 0,11, not -11,0
+  PASS  mutant levels: moved the wrong way
+          levels 10,9.9: labels moved 0,-11, not 0,11
+  PASS  mutant levels: not moved on the tab
+          the stability tab's level names are not moved as their lines lie
+  PASS  mutant fuselage stations on a category axis
+          src/classes/aircraft/StructureViews.jsx#2 (aircraft turboprop/size/fuselage): ReferenceLine "x_wing" at 11.81 is not drawn (it is not on the axis)
+  PASS  mutant the ultimate strength line off the axis
+          src/classes/aircraft/StructureViews.jsx#3 (aircraft bizjet/size/structure): ReferenceLine "Ftu 441 — ultimate, 25.305(b)" at 441 is not drawn where its value is (-37.9 px)
+  PASS  mutant propulsion rpm on a category axis
+          src/classes/drone/PropulsionPanel.jsx#1 (drone propulsion): ReferenceLine "hover" at 4371.13390686837 is not drawn (it is not on the axis)
+  PASS  mutant sizing rpm on a category axis
+          src/classes/drone/SizingPanel.jsx#2 (drone sizing): ReferenceDot at 4371.13390686837, 9.7551650875 is not drawn
+  PASS  mutant text rows: labels not kept apart
+          src/tabs/MissionTab.jsx#1 (multicopter): "Climb" and "Cruise" overprint by 9 px
+  PASS  mutant text rows: a label over the top tick
+          src/tabs/MissionTab.jsx#1 (multicopter): "600" and "Climb" overprint by 2 px
+  PASS  mutant text rows: every label on the lowest row
+          src/tabs/VnDiagramTab.jsx#1 (liftcruise): "VA" and "VC" overprint by 9 px
+  PASS  mutant text rows: no room above the plot
+          src/tabs/MissionTab.jsx#1 (multicopter): "Climb" leaves the chart by 13 px
+  PASS  mutant text battery: the axis title outside
+          src/tabs/BatteryTab.jsx#1 (multicopter): "SoC (%)" leaves the chart by 10 px
+  PASS  mutant text convergence: the x titles over the ticks
+          src/tabs/ConvergenceTab.jsx#1 (multicopter): "14" and "Iteration" overprint by 2 px
+  PASS  mutant text cost: the replacement line's name right of the plot
+          src/tabs/CostTab.jsx#1 (multicopter): "80% SoH (replace)" leaves the chart by 81 px
+  PASS  mutant text mission: the pack line's name above it
+          src/tabs/MissionTab.jsx#2 (multicopter): "Pack: 279.123 kWh" and "Desc" overprint by 5 px
+  PASS  mutant text performance: V-n marks judged at a plot wider than the chart
+          src/tabs/PerformanceTab.jsx#1 (hybrid, imperial): "Va 130.2kts" and "Vd 162.8kts" overprint by 1 px
+  PASS  mutant text propulsion: the axis title outside
+          src/tabs/PropulsionTab.jsx#1 (multicopter): "kW" leaves the chart by 10 px
+  PASS  mutant text stability: the weight names wrapped over the next row
+          src/tabs/StabilityTab.jsx#1 (liftcruise): "Motors" and "Wing" overprint by 3 px
+  PASS  mutant text V-n: the limit's name right of the plot
+          src/tabs/VnDiagramTab.jsx#1 (liftcruise): "n+lim 3.5" leaves the chart by 34 px
+  PASS  mutant text drone: flight time ticks at uneven steps
+          src/classes/drone/FlightPanel.jsx#1 (drone flight trace): the bottom axis has uneven ticks: 0 3 6 9.5
+  PASS  mutant text aircraft: the loading chart's masses rounded to one number
+          src/classes/aircraft/BalanceViews.jsx#1 (aircraft trainer/size/balance): the bottom axis prints one number twice: 1t 1t 1t 1t
+  PASS  mutant text aircraft: V-n speed ticks at uneven steps
+          src/classes/aircraft/EnvelopeViews.jsx#1 (aircraft turboprop/size/structure): the bottom axis has uneven ticks: 0 80 160 310.47
+  PASS  mutant text wing: the polar's axis title outside
+          src/tabs/WingAeroTab.jsx#1 (liftcruise): "CL" leaves the chart by 6 px
+  PASS  mutant text blade element: the axis titles outside
+          src/panels/BEMPanel.jsx#1 (multicopter): "dT/dr (N/m)" leaves the chart by 9 px
+  PASS  mutant text aircraft: the design point named where there is no room
+          src/classes/aircraft/charts.jsx#1 (aircraft trainer/size/constraints): "Power loading P/W (hp/lb)" and "design point (14.66, 0.06089)" overprint by 4 px
+  PASS  mutant text drone: the avionics axis titles from the middle up
+          src/classes/drone/AvionicsPanel.jsx#1 (drone avionics): "rating / demand" leaves the chart by 41 px
+  PASS  mutant text drone: the endurance titles from the middle up
+          src/classes/drone/EndurancePanel.jsx#1 (drone endurance): "hover endurance (min)" leaves the chart by 13 px
+  PASS  mutant text drone: the risk gate's name above the chart
+          src/classes/drone/RiskPanel.jsx#1 (drone risk): "5 % gate" leaves the chart by 5 px
+  PASS  mutant text drone: the mass bar's end ticks past the edge
+          src/classes/drone/SizingPanel.jsx#1 (drone sizing): "0 kg" leaves the chart by 5 px
+  PASS  mutant text drone: the trade's axis title from the middle up
+          src/classes/drone/TradePanel.jsx#1 (drone trade): "Hover endurance (min)" leaves the chart by 13 px
+  PASS  mutant text battery: the limit's name right of the plot
+          src/tabs/BatteryTab.jsx#1 (multicopter): "SoCmin 16.0%" leaves the chart by 68 px
+  PASS  mutant text convergence: the y title from the middle up
+          src/tabs/ConvergenceTab.jsx#2 (multicopter): "Total Energy (kWh)" leaves the chart by 46 px
+  PASS  mutant text cost: break-even right of the plot
+          src/tabs/CostTab.jsx#3 (multicopter): "Break-even" leaves the chart by 39 px
+  PASS  mutant text mission: rows judged at a plot wider than the chart
+          src/tabs/MissionTab.jsx#3 (multicopter): "Desc" and "Res" overprint by 4 px
+  PASS  mutant text performance: the design range over the reference range
+          src/tabs/PerformanceTab.jsx#2 (hybrid): "Design range 161.1 km" and "Joby target 161 km" overprint by 9 px
+  PASS  mutant text stability: the margin band's names right of the chart
+          src/tabs/StabilityTab.jsx#3 (liftcruise): "-10% min" leaves the chart by 14 px
+  PASS  mutant text V-n: load factor ticks at uneven steps
+          src/tabs/VnDiagramTab.jsx#1 (liftcruise): the left axis has uneven ticks: -2.5 -0.5 1.5 5
+  PASS  mutant text aircraft: CG ticks at uneven steps
+          src/classes/aircraft/BalanceViews.jsx#1 (aircraft trainer/size/balance): the left axis has uneven ticks: -5 10 25 47
+  PASS  mutant text wing: the lift curve's x title over the ticks
+          src/tabs/WingAeroTab.jsx#2 (liftcruise): "6" and "α (°)" overprint by 2 px
+  PASS  mutant text aircraft: V_A and V_C on one row
+          src/classes/aircraft/EnvelopeViews.jsx#1 (aircraft turboprop/size/structure): "V_A" and "V_B" overprint by 11 px
+  PASS  mutant text aircraft: the last drag tick past the edge
+          src/classes/aircraft/charts.jsx#3 (aircraft trainer/size/aero): "0.1408" leaves the chart by 2 px
+  PASS  mutant text drone: no room for the demand's name
+          src/classes/drone/AvionicsPanel.jsx#1 (drone avionics): "1.0x" leaves the chart by 13 px
+  PASS  mutant text drone: the usable fraction's ticks as they fall
+          src/classes/drone/EndurancePanel.jsx#2 (drone endurance): "1.0000000000000004" leaves the chart by 43 px
+  PASS  mutant text battery: the x title over the ticks
+          src/tabs/BatteryTab.jsx#1 (liftcruise): "1500" and "Time (s)" overprint by 2 px
+  PASS  mutant text convergence: the tolerance's name right of the plot
+          src/tabs/ConvergenceTab.jsx#3 (multicopter): "0.01·W·ε" leaves the chart by 33 px
+  PASS  mutant text mission: no room above the power and energy chart
+          src/tabs/MissionTab.jsx#5 (multicopter): "Climb" leaves the chart by 13 px
+  PASS  mutant text performance: the design range's and Joby's names put without the rule
+          src/tabs/PerformanceTab.jsx#2 (liftcruise): "Design range 152.5 km" and "Joby target 161 km" overprint by 3 px
+  PASS  mutant text cost: health ticks at uneven steps
+          src/tabs/CostTab.jsx#1 (multicopter): the left axis has uneven ticks: 50 65 80 105
+  PASS  mutant text V-n: speed ticks as the number falls
+          src/tabs/VnDiagramTab.jsx#1 (liftcruise): the bottom axis has uneven ticks: 0 25 50 82.8
+  PASS  mutant text wing: cruise and best L/D named on one side
+          src/tabs/WingAeroTab.jsx#3 (liftcruise): "cruise 12.02" and "max 12.2" overprint by 9 px
+  PASS  mutant text aircraft: the neutral point's name over the aft limit's
+          src/classes/aircraft/BalanceViews.jsx#1 (aircraft trainer/size/balance): "neutral point 36 % (tail only)" and "aft limit — 5 % static margin" overprint by 2 px
+  PASS  mutant text drone: the usable fraction's marks above the chart
+          src/classes/drone/EndurancePanel.jsx#2 (drone endurance): "Dai 0.85" leaves the chart by 5 px
+  PASS  mutant text convergence: the T/W sweep's axis title outside
+          src/tabs/ConvergenceTab.jsx#4 (multicopter): "MTOW (kg)" leaves the chart by 10 px
+  PASS  mutant text battery: time ticks at uneven steps
+          src/tabs/BatteryTab.jsx#1 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3216
+  PASS  mutant text mission: energy left ticks at uneven steps
+          src/tabs/MissionTab.jsx#3 (multicopter): the left axis has uneven ticks: 0 80 160 301.5
+  PASS  mutant text performance: load factor ticks at uneven steps
+          src/tabs/PerformanceTab.jsx#1 (multicopter): the left axis has uneven ticks: -2.5 -0.5 1.5 4.5
+  PASS  mutant text battery: charge ticks at uneven steps
+          src/tabs/BatteryTab.jsx#1 (multicopter): the left axis has uneven ticks: 0 30 60 105
+  PASS  mutant text mission: share ticks at uneven steps
+          src/tabs/MissionTab.jsx#6 (multicopter): the left axis has uneven ticks: 0 30 60 110
+  PASS  mutant text performance: range ticks at uneven steps
+          src/tabs/PerformanceTab.jsx#2 (multicopter): the left axis has uneven ticks: 0 65 130 250
+  PASS  mutant text convergence: the converged mass's name on its line
+          src/tabs/ConvergenceTab.jsx#1 (multicopter): "Converged: 2698 kg" is struck through by its own line
+  PASS  mutant text mission: time ticks at uneven steps
+          src/tabs/MissionTab.jsx#4 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3216
+  PASS  mutant text performance: the limit's name on its line
+          src/tabs/PerformanceTab.jsx#1 (multicopter): "n=2" is struck through by its own line
+
+====================================================================================
+CHART MARKERS: 185 passed, 0 failed
+```
+
+</details>
+
+<details><summary><code>gallery.mjs</code> — exit 0, 46695 ms</summary>
+
+```
+  6 of 6 layouts converge as the app switches to them: liftcruise, hybrid, hybridPusher, tiltrotor, multicopter, sideBySide
+  PASS  the run-away design does not converge (the check would pass for the wrong reason)
+  PASS  at least four layouts converge, one of them without a wing
+  PASS  every row says its own layout, rotors and diameter, in the display unit
+  PASS  the top view is the geometry's, on every layout that converges
+  PASS  a sizing that does not converge is neither drawn, nor published, nor given a mass
+  PASS  numbers today's engine does not reproduce are told, others are not
+  PASS  what is published is the design's, and no address but the owner key
+  PASS  a failed write or read is told, one that worked is not
+  PASS  one design in the worker at a time, and a failed one answered for
+  PASS  the gallery's own entry
+
+MUTANTS — each must be caught
+  PASS  mutant caught: every card a lift + cruise (the old card)
+          liftcruise: the card does not say "Lift + cruise" (¦The liftcruise¦Person 0 · Lift+Cruise¦Community¦4-rotor¦MTOW: ¦2000kg¦Range: ¦60km¦Payloa)
+  PASS  mutant caught: the row's stated rotor count believed
+          liftcruise: the detail does not say "¦Person 0 · Lift + cruise · 4 hover rotors · D=3.724m¦"
+  PASS  mutant caught: the row's stated diameter believed
+          liftcruise: the detail does not say "¦Person 0 · Lift + cruise · 4 hover rotors · D=3.724m¦"
+  PASS  mutant caught: the stored rotor tag kept
+          liftcruise: the card's tag is not 4-rotor
+  PASS  mutant caught: an assumed layout not said
+          a row without a layout: "¦Odd one¦Person 0 · Hybrid tilt + lift¦Community¦8-rotor¦MTOW: ¦2000kg¦Range: ¦60km¦Payload: ¦300kg¦SM: ¦12.5%"
+  PASS  mutant caught: the span of a wingless design
+          multicopter: the tile's span is 13
+  PASS  mutant caught: filters in kilograms
+          imperial: no filter "Heavy (>7716 lb)"
+  PASS  mutant caught: the pusher left out
+          liftcruise: 13 shapes, 14 bodies
+  PASS  mutant caught: the pusher drawn as a solid member
+          liftcruise: Cruise pusher, a disc seen edge-on, is not one line
+  PASS  mutant caught: every disc turning in cruise
+          liftcruise: the discs are not the geometry's 4 rotors
+  PASS  mutant caught: tilting nacelles in airplane mode
+          hybrid: Tilt FL1 nacelle drawn [0.33,1.60,-6.17,-5.85], stated [0.82,1.13,-6.17,-5.85]
+  PASS  mutant caught: the default's stopped count filled back into the record (N-98)
+          hybridPusher: 2409.05 kg, feasible true
+  PASS  mutant caught: the drawing nose down
+          liftcruise: the discs are not to scale, nose up
+  PASS  mutant caught: the drawing scaled to its width alone
+          liftcruise: the picture runs off its frame
+  PASS  mutant caught: the last iterate of a run that ran away drawn
+          a sizing that does not converge is drawn or given a mass: {"ok":true,"MTOW":11192.6,"bWing":26.84,"Etot":2529.152,"SM":-0.3874,"feasible":
+  PASS  mutant caught: a run that ran away published
+          a sizing that does not converge can be published
+  PASS  mutant caught: a mass that moved not told
+          liftcruise: a mass that moved is not told (MTOW: published 3072 kg, today's engine 2793 kg)
+  PASS  mutant caught: every number called moved
+          liftcruise: numbers that did not move are called moved ("as published; today's engine gives other numbers")
+  PASS  mutant caught: the account's address as the author (the old row)
+          liftcruise: an address outside the owner key
+  PASS  mutant caught: the display name, part of the address, as the author
+          author "private.name", not "Ada Byron"
+  PASS  mutant caught: an address in an old row shown
+          an address is shown: "private.name@mail.test · Lift + cruise"
+  PASS  mutant caught: the mass on screen instead of the stored design's
+          liftcruise: published mtow 2469.91, the design's is 2793.01
+  PASS  mutant caught: a refused write not noticed (the old handlers)
+          Deleting, refused: says "Deleting failed: the gallery changed nothing."
+  PASS  mutant caught: a write that changed nothing taken for done
+          Deleting, nothing changed: says ""
+  PASS  mutant caught: a list that could not be read shown as an empty one
+          the list, refused: says ""
+  PASS  mutant caught: every design in the worker at once
+          5 designs in the worker at once
+
+====================================================================================
+36 passed, 0 failed (26 mutants)
+DESIGN GALLERY GATE PASSED
+```
+
+</details>
+
+<details><summary><code>wing-borne-display.mjs</code> — exit 0, 120203 ms</summary>
+
+```
+  multicopter: no wing
+  sideBySide: no wing
+  liftcruise: SM 15.0 %, with the tail 15.6 %, Vs 41.03, Va 57.6
+  tiltrotor: SM 15.0 %, with the tail 14.0 %, Vs 43.49, Va 81.35
+  hybrid: SM 15.0 %, with the tail 14.5 %, Vs 40.28, Va 67
+  hybridPusher: SM 15.0 %, with the tail 14.1 %, Vs 41.43, Va 67
+  PASS  two layouts without a wing and four with one
+  PASS  the engine publishes null margins and zero speeds for them (what the displays must not print)
+  PASS  the unaugmented criterion has another band than the default one, or the grades below test one band twice
+          0.05 to 0.25
+
+WHAT THE APP PRINTS
+  PASS  tabs
+  PASS  report
+  PASS  engine V-n table
+  PASS  history, gallery, design space
+  PASS  source scan
+
+MUTANTS — each must be caught
+  PASS  mutant caught: formatter: null * 100
+          tabs: multicopter Overview KPI: "0.0 no wing Mach DRV", not "— no wing"
+  PASS  mutant caught: formatter with unit: null * 100
+          tabs: multicopter Convergence SM: "0.0%", not "—"
+  PASS  mutant caught: verdict: no lower limit
+          tabs: own band −10 to 25 %, SM -10.4 %: Overview KPI colour #0B1524, not #B01C1C
+  PASS  mutant caught: verdict: no upper limit
+          tabs: own band −10 to 25 %, SM 25.4 %: Overview KPI colour #0B1524, not #B01C1C
+  PASS  mutant caught: verdict: the literals 5 % and 25 %
+          tabs: own band −10 to 25 %, SM -9.6 %: Overview KPI colour #B01C1C, not #0B1524
+  PASS  mutant caught: band text from literals
+          tabs: liftcruise Overview KPI: "15.0 % MAC ref 5 to 25 %, advisory", not "15.0 % MAC ref −10 to 25 %, advisory"
+  PASS  mutant caught: speeds: 0 shown as a speed
+          tabs: multicopter Convergence Vstall: "0 m/s", not "—"
+  PASS  mutant caught: hasWingOf always true
+          history, gallery, design space: history: a multicopter saved before CHG-023 reads as 0 / 0
+  PASS  mutant caught: Overview KPI: the old value
+          tabs: multicopter Overview KPI: "0.0 no wing Mach DRV", not "— no wing"
+  PASS  mutant caught: Overview KPI: the old literals
+          tabs: own band −10 to 25 %, SM -9.6 %: Overview KPI colour #B01C1C, not #0B1524
+  PASS  mutant caught: Overview KPI: a fixed band
+          tabs: liftcruise Overview KPI: "15.0 % MAC ref FBW −10 to 25%", not "15.0 % MAC ref −10 to 25 %, advisory"
+  PASS  mutant caught: Overview KPI: the band shown on a wingless design
+          tabs: multicopter Overview KPI: "— % MAC ref −10 to 25 %, advisory", not "— no wing"
+  PASS  mutant caught: Convergence: the old margin cell
+          tabs: multicopter Convergence SM: "0.0%", not "—"
+  PASS  mutant caught: Convergence: the old speeds
+          tabs: multicopter Convergence Vstall: "0 m/s", not "—"
+  PASS  mutant caught: tail tab KPI: the old literals
+          tabs: own band −10 to 25 %, SM -9.6 %: liftcruise tail tab KPI colour #B01C1C, not #0B1524
+  PASS  mutant caught: conventional tail KPI: the old literals
+          tabs: own band −10 to 25 %, SM -9.6 %: hybrid tail tab KPI colour #B01C1C, not #0B1524
+  PASS  mutant caught: tail table: the old literals
+          tabs: own band −10 to 25 %, SM -9.6 %: liftcruise tail table colour #B01C1C, not #146B30
+  PASS  mutant caught: certification: the margin printed without a wing
+          tabs: multicopter Certification: "no wing, no static margin" 0 times, not under both documents
+  PASS  mutant caught: certification: a fixed band
+          tabs: unaugmented band 5 to 25 %, SM 4.6 %: Certification does not name the band
+  PASS  mutant caught: V-n tab: VS drawn at 0
+          tabs: multicopter V-n tab: VS line drawn
+  PASS  mutant caught: V-n tab: VA drawn at 0
+          tabs: multicopter V-n tab: VA line drawn
+  PASS  mutant caught: V-n tab: 0/0 at v = 0
+          tabs: multicopter V-n tab: the boundary starts at x 64.22360248447205, not at v = 0 (x 60)
+  PASS  mutant caught: V-n tab: equivalent airspeed title
+          tabs: multicopter V-n tab: axis not titled true airspeed
+  PASS  mutant caught: engine: nPos 0/0 at v = 0
+          engine V-n table: multicopter vnData[0] = {"v":0,"nPos":"NaN","nNeg":-1.5}
+  PASS  mutant caught: engine: nNeg 0/0 at v = 0
+          engine V-n table: multicopter vnData[0] = {"v":0,"nPos":2,"nNeg":"NaN"}
+  PASS  mutant caught: engine: no wing taken as a wing that gives no lift
+          engine V-n table: multicopter vnData[0]: 0 / -1.5, not the limits 2 / -1.5 (no wing, nothing to stall)
+  PASS  mutant caught: report KPI: the old value
+          report: multicopter report: KPI "0.0%", not "—"
+  PASS  mutant caught: report abstract: the old sentence
+          report: multicopter report: abstract says ", reserve included, of ¦226.09 kWh¦, actual lift-to-drag ratio of ¦5.80¦, and a static margin of ¦—¦with the sized tail. The hover po"
+  PASS  mutant caught: report benchmark: the old target
+          report: multicopter report: benchmark row "—" "5–25 %" "n/a, no wing"
+  PASS  mutant caught: report benchmark: the old literals
+          report: multicopter report: benchmark row "—" "−10 to 25 %" "✗ Below"
+  PASS  mutant caught: report speeds: 0.0 on a wingless design
+          report: multicopter report: Stall Speed row "V|S|0.0|m/s", not "— (no wing)"
+  PASS  mutant caught: report figure: a wing loading of 500 for a wingless design
+          report: multicopter report V-n figure: positive boundary 84.9 px off the closed form at 0.0 m/s
+  PASS  mutant caught: report figure: VS at 20 m/s for a wingless design
+          report: multicopter report V-n figure: VS marked on a design with no wing
+  PASS  mutant caught: report figure: VA at 0 for a wingless design
+          report: multicopter report V-n figure: VA marked on a design with no wing
+  PASS  mutant caught: report figure: ticks in m/s under the display unit
+          report: multicopter report imperial V-n figure: positive boundary runs from 0.0 to 32.4 m/s, not 0 to VD = 63
+  PASS  mutant caught: report figure: the positive side stops at VA
+          report: liftcruise report V-n figure: positive boundary runs from 0.0 to 57.6 m/s, not 0 to VD = 72
+  PASS  mutant caught: report figure: the negative side stops at 0.9 VD
+          report: multicopter report V-n figure: negative boundary runs from 0.0 to 56.7 m/s, not 0 to VD = 63
+  PASS  mutant caught: report figure: the negative side on the positive CLmax
+          report: liftcruise report V-n figure: negative boundary 8.1 px off the closed form at 51.0 m/s
+  PASS  mutant caught: report figure: VA and VD labels swapped
+          report: multicopter report V-n figure: VD not marked
+  PASS  mutant caught: report figure: equivalent airspeed title
+          report: multicopter report V-n figure: axis title "Equivalent Airspeed (m/s)"
+  PASS  mutant caught: derivation D9: the old literals
+          report: report, own band, SM -9.6 %: derivation "✗ outside", not "✓ within"
+  PASS  mutant caught: derivation D9: the old target
+          report: liftcruise report: derivation D9 says "Static margin, % MAC (target 5–25 %, advisory): ✓ within"
+  PASS  mutant caught: history: the stored text passed to the unit formatters (N-57)
+          history, gallery, design space: history panel: threw v.toFixed is not a function
+  PASS  mutant caught: history: the change printed in kg under the display unit
+          history, gallery, design space: history panel imperial: MTOW "6063 lb +100.0lb", not "6063 lb +220.5lb"
+  PASS  mutant caught: history: 0.0 saved for a wingless design
+          history, gallery, design space: history: multicopter entry SM "0.0", read as null
+  PASS  mutant caught: history: an old wingless entry believed
+          history, gallery, design space: history: a multicopter saved before CHG-023 reads as 0 / 0
+  PASS  mutant caught: history: a change against a design with no margin
+          history, gallery, design space: history: a margin change against a design that has none: "15.6 % +15.6%"
+  PASS  mutant caught: history: the stored text shown with its unit
+          history, gallery, design space: history: new multicopter entry shown as "— % Energy"
+  PASS  mutant caught: gallery: the stored 0 believed
+          history, gallery, design space: gallery card, multicopter: "0%, 14%", not "—"
+  PASS  mutant caught: gallery card: a unit on the dash
+          history, gallery, design space: gallery card, multicopter: "—%, 14%", not "—"
+  PASS  mutant caught: gallery detail: a unit on the dash
+          history, gallery, design space: gallery detail, multicopter: "— %", not "—"
+  PASS  mutant caught: design space: null * 100 collected
+          history, gallery, design space: design space, multicopter: margins [0,0,0]
+  PASS  mutant caught: design space: nothing said when the plot is empty
+          history, gallery, design space: design space, multicopter: nothing says why the plot is empty
+  PASS  mutant caught: design space: coloured by a margin it has not
+          history, gallery, design space: design space, multicopter: coloured by a margin it has not (hsl(0,90%,55%))
+  PASS  mutant caught: design space: a unit on the dash in the table
+          history, gallery, design space: design space, multicopter: table margin "null%"
+  PASS  mutant caught: CSV: the old value
+          source scan: src/App.jsx: ["Static Margin baseline (% MAC)",(SR.SM*100).toFixed(2),""],
+  PASS  mutant caught: saved reports list: the old value
+          source scan: src/AuthSystem.jsx: MTOW: {r.results.MTOW}kg · E: {r.results.Etot}kWh · SM: {(r.results.SM*100)?.toFixed(1)}%
+  PASS  mutant caught: AI optimiser: the old penalty
+          source scan: src/panels/AIAssistantPanel.jsx: if (R.SM_vt < 0.04) penalty += (0.04 - R.SM_vt) * 8000;
+  PASS  mutant caught: AI prompt: the old value
+          source scan: src/panels/AIAssistantPanel.jsx: `Static Margin:${((liveR.SM_vt)*100).toFixed(1)}%\n` +
+
+====================================================================================
+67 passed, 0 failed
+WING-BORNE DISPLAY GATE PASSED
+```
+
+</details>
+
+<details><summary><code>provenance-report.mjs</code> — exit 0, 1868 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
@@ -2889,18 +5447,18 @@ INPUTS — 89 registered
   derived      16   18%  ███████
   unverified   27   30%  ████████████
 
-OUTPUTS — 471 registered
-  validated    16    3%  █
+OUTPUTS — 472 registered
+  validated    15    3%  █
   calibrated    5    1%  
-  sourced     141   30%  ████████████
-  derived     238   51%  ████████████████████
-  unverified   70   15%  ██████
+  sourced     127   27%  ███████████
+  derived     240   51%  ████████████████████
+  unverified   84   18%  ███████
 
 ══════════════════════════════════════════════════════════════════════════
-Engine emits 471 distinct keys over 16 runs (471 on the reference run); 471 are registered.
+Engine emits 472 distinct keys over 16 runs (472 on the reference run); 472 are registered.
 Every emitted output is classified.
 
-Bottom line: 16 of 471 engine outputs (3%) have been
+Bottom line: 15 of 472 engine outputs (3%) have been
 compared numerically against published aircraft data.
 
 ══════════════════════════════════════════════════════════════════════════
@@ -2909,35 +5467,37 @@ PROVENANCE GATE PASSED - every output any layout emits is classified.
 
 </details>
 
-<details><summary><code>api.mjs</code> — exit 0, 3987 ms</summary>
+<details><summary><code>api.mjs</code> — exit 0, 5191 ms</summary>
 
 ```
 ENGINE API GATE
 ========================================================================
   PASS  the package imports by its own name  — evtol-sizer
   PASS  size() returns the app's result for the same inputs
+  PASS  size() on a named layout stops the layout's own number of rotors  — liftcruise 12 12, hybrid 6 6, hybridPusher 8 8, tiltrotor 0 0, multicopter 0 0, sideBySide 0 0
+  PASS  size() keeps a stated number
   PASS  size() returns warnings and the domain with the numbers
   PASS  sizeMany() sizes each case
   PASS  a design that does not close reports converged: false
-  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"6b6c2b30a918","dirty":false,"builtAt":null,"mode":"node-api"}
+  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"6726a557277f","dirty":false,"builtAt":null,"mode":"node-api"}
   PASS  reopen() reproduces a record
   PASS  engineVersion() reports the package and format versions
   PASS  docs/API.md documents every export  — 19 exports
-  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit 6b6c2b30a918; API 1; design format 1)
+  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit 6726a557277f; API 1; design format 1)
   PASS  a clean design exits 0
   PASS  a design that does not close exits 1
   PASS  unreadable input exits 2
   PASS  an array gives one JSON line per case, each with its warnings
-  PASS  --reopen reproduces a saved design file and exits 0  — identical: 0 of 452 stored outputs moved
+  PASS  --reopen reproduces a saved design file and exits 0  — identical: 0 of 451 stored outputs moved
   PASS  no app module imports src/api.js (it uses node:fs)
   PASS  package.json exports the API and the command
 
-ENGINE API GATE PASSED (17 checks)
+ENGINE API GATE PASSED (19 checks)
 ```
 
 </details>
 
-<details><summary><code>turboelectric.mjs</code> — exit 0, 2142 ms</summary>
+<details><summary><code>turboelectric.mjs</code> — exit 0, 1991 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -2984,7 +5544,7 @@ TURBOELECTRIC POWERTRAIN
 
   PASS  the pack and mission energy are not VAL on a turboelectric design
   PASS  the fuel outputs are not VAL on a battery design (they are zero)
-  PASS  the take-off-mass card quotes the measured error for its own powertrain  — -10.7% on the one published turboelectric aircraft | ±5.8% mean error over 7 published aircraft
+  PASS  the take-off-mass card quotes the measured error for its own powertrain  — -10.7% on the one published turboelectric aircraft | ±6.7% mean error over 7 published aircraft
   PASS  the card no longer types its own accuracy figure
   PASS  every chip reads the powertrain of the design on screen
   PASS  the Cost tab says it does not price fuel
@@ -2996,7 +5556,7 @@ TURBOELECTRIC GATE PASSED (24 checks)
 
 </details>
 
-<details><summary><code>cpacs-export.mjs</code> — exit 0, 1880 ms</summary>
+<details><summary><code>cpacs-export.mjs</code> — exit 0, 1878 ms</summary>
 
 ```
 CPACS AND TRACEABILITY EXPORT GATE
@@ -3012,10 +5572,10 @@ CPACS AND TRACEABILITY EXPORT GATE
   PASS  …and the validator rejects a document missing a required mass
   PASS  liftcruise: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3684.29, OEM 3229.29 + payload 455
   PASS  hybrid: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2469.91, OEM 2014.92 + payload 455
-  PASS  hybridPusher: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2538.7, OEM 2083.7 + payload 455
-  PASS  tiltrotor: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2141.61, OEM 1686.6 + payload 455
-  PASS  multicopter: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3013.97, OEM 2558.97 + payload 455
-  PASS  sideBySide: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2171.86, OEM 1716.85 + payload 455
+  PASS  hybridPusher: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2721.91, OEM 2266.91 + payload 455
+  PASS  tiltrotor: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2098.51, OEM 1643.51 + payload 455
+  PASS  multicopter: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3459.79, OEM 3004.79 + payload 455
+  PASS  sideBySide: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2455.03, OEM 2000.03 + payload 455
   PASS  names are XML-escaped
   PASS  the header names the engine and the input hash
   PASS  a non-converged design is refused, not exported
@@ -3032,7 +5592,7 @@ EXPORT GATE PASSED (25 checks)
 
 </details>
 
-<details><summary><code>release.mjs</code> — exit 0, 200 ms</summary>
+<details><summary><code>release.mjs</code> — exit 0, 205 ms</summary>
 
 ```
 RELEASE GATE
@@ -3058,7 +5618,7 @@ RELEASE GATE PASSED (0.2.0-dev, in preparation)
 
 </details>
 
-<details><summary><code>aircraft-classes.mjs</code> — exit 0, 784 ms</summary>
+<details><summary><code>aircraft-classes.mjs</code> — exit 0, 814 ms</summary>
 
 ```
 AIRCRAFT-CLASS GATE
@@ -3074,7 +5634,7 @@ AIRCRAFT-CLASS GATE
   PASS  class "bizjet" is complete
   PASS  class "turboprop" is complete
   PASS  eVTOL DEFAULT_PARAMS unchanged (content hash)  — now 00262e4db22f09, pinned 00262e4db22f09
-  PASS  sizeDesign(eVTOL) equals the app's own call in every output  — 452 outputs
+  PASS  sizeDesign(eVTOL) equals the app's own call in every output  — 451 outputs
   PASS  an unknown class ("glider") is refused
   PASS  an unknown class ("") is refused
   PASS  an unknown class ("toString") is refused
@@ -3097,7 +5657,7 @@ AIRCRAFT-CLASS GATE PASSED (27 checks)
 
 </details>
 
-<details><summary><code>trainer.mjs</code> — exit 0, 170 ms</summary>
+<details><summary><code>trainer.mjs</code> — exit 0, 173 ms</summary>
 
 ```
 TRAINER GATE
@@ -3167,7 +5727,7 @@ TRAINER GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>trainer-domain.mjs</code> — exit 0, 634 ms</summary>
+<details><summary><code>trainer-domain.mjs</code> — exit 0, 731 ms</summary>
 
 ```
 
@@ -3205,7 +5765,7 @@ TRAINER DOMAIN GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>gear-drag.mjs</code> — exit 0, 648 ms</summary>
+<details><summary><code>gear-drag.mjs</code> — exit 0, 779 ms</summary>
 
 ```
 
@@ -3253,7 +5813,7 @@ GEAR DRAG GATE PASSED (29 checks)
 
 </details>
 
-<details><summary><code>aircraft-domain.mjs</code> — exit 0, 269 ms</summary>
+<details><summary><code>aircraft-domain.mjs</code> — exit 0, 479 ms</summary>
 
 ```
 
@@ -3309,7 +5869,7 @@ AIRCRAFT DOMAIN GATE PASSED (35 checks)
 
 </details>
 
-<details><summary><code>transport.mjs</code> — exit 0, 1467 ms</summary>
+<details><summary><code>transport.mjs</code> — exit 0, 2106 ms</summary>
 
 ```
 TRANSPORT GATE
@@ -3393,7 +5953,7 @@ TRANSPORT GATE PASSED (60 checks)
 
 </details>
 
-<details><summary><code>transport-mission.mjs</code> — exit 0, 511 ms</summary>
+<details><summary><code>transport-mission.mjs</code> — exit 0, 681 ms</summary>
 
 ```
 TRANSPORT MISSION AND LAYOUT GATE
@@ -3488,7 +6048,7 @@ TRANSPORT MISSION GATE PASSED (70 checks)
 
 </details>
 
-<details><summary><code>transport-aero.mjs</code> — exit 0, 2293 ms</summary>
+<details><summary><code>transport-aero.mjs</code> — exit 0, 2936 ms</summary>
 
 ```
 TRANSPORT DRAG BUILD-UP GATE
@@ -3545,7 +6105,7 @@ TRANSPORT DRAG GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>bizjet.mjs</code> — exit 0, 418 ms</summary>
+<details><summary><code>bizjet.mjs</code> — exit 0, 480 ms</summary>
 
 ```
 BUSINESS-JET GATE
@@ -3579,7 +6139,7 @@ BUSINESS-JET GATE PASSED (15 checks)
 
 </details>
 
-<details><summary><code>aircraft-engine.mjs</code> — exit 0, 1249 ms</summary>
+<details><summary><code>aircraft-engine.mjs</code> — exit 0, 1610 ms</summary>
 
 ```
 AIRCRAFT ENGINE GATE
@@ -3699,6 +6259,10 @@ AIRCRAFT ENGINE GATE
 
 10. Regulatory compliance
   PASS  the ICAO aerodrome reference code matches the real aircraft  — 737-class 4C, bizjet 2B, quad 4E
+  PASS  the code number is read from the aeroplane's own field length, not the one required  — bizjet 936 m own against 1091 m required (thrust set by initial cruise altitude); transport 2195 m against 2195 m (take-off sizes its thrust)
+  PASS  more thrust or power shortens the field and can lower the code number; the requirement does not move  — transport 4C -> 3C at 1.5 T/W (1463 m); turboprop 3C -> 2C at 1.25 P/m (1032 m)
+  PASS  on the 25.109/25.113 run the field is that run's, at sea level, at the design's thrust  — 1417.1 m at sea level against 2195 m required at the 5,000 ft, ISA + 15 field, thrust set by take-off
+  PASS  the code's source says where each band comes from, and that the letter bands are not verified  — Code number from this aeroplane's take-off field length, 936 m (1,091 m required): the class's take-off line (Loftin, Scholz 5.10) at this design's th …
   PASS  three states, and an unevaluated requirement is never a pass  — 4 pass, 0 fail, 8 not evaluated
   PASS  every row names its verification method and product form
   PASS  every row cites a paragraph on both sides
@@ -3707,6 +6271,8 @@ AIRCRAFT ENGINE GATE
   PASS  the second-segment gradient uses the nE/(nE-1) factor of the requirement line  — 6.90 % at T/W 0.321 against a 0.231 line
   PASS  an internal weight inconsistency is reported as a failure, not smoothed over  — the business jet sizes light, so its ratio-derived MZFW sits below its own design payload
   PASS  rows the tool cannot feed are listed with a reason, not omitted  — V_MCG, the pressure-vessel factor and the exit/seat rule are named as not evaluated
+  PASS  a class without a maximum zero-fuel or landing mass lists both 25.25(a) rows as not evaluated, with the reason  — turboprop 12 rows, 12 not evaluated; transport W-1a PASS, W-1c PASS
+  PASS  a Part 23 class is given no Part 25 row, and the tab says why  — trainer: 0 rows, part 23
 
 11. Fuselage internal arrangement
   PASS  25.365(e)(2) reproduces its own arithmetic  — A_s 100 ft^2 -> P 0.040026, H_o 4.003 ft^2
@@ -3740,6 +6306,9 @@ AIRCRAFT ENGINE GATE
 13. Flight envelope: V-n, gust, and which case governs
   PASS  the manoeuvre case governs on a transport, and by a wide margin  — n_gust 1.60 against n_man 2.50 at 123 lb/ft²
   PASS  the gust increment reproduces the research note's worked 737-400 case  — 1.75 against the note's 1.71 at V_C 340 kt
+  PASS  a V_C or V_D the tool sets to its minimum is not reported as meeting it  — vcMeets132 null, vdMeets null
+  PASS  a given V_C below V_B + 1.32 U_ref, and a given V_D below 1.25 V_C, fail; a V_C above it meets it  — V_C 239.8 against 256.2 kt: false; V_C 340 against 271.1: true; V_D 400 against 425: false
+  PASS  the margin at the assumed V_C is the largest the rule allows, and the tab's title says so  — Flight envelope — manoeuvre governs, by 36 % at the lowest V_C the rule allows | at V_C + 40 kt: 32.8 %
   PASS  the gust load factor rises as wing loading falls  — transport 1.60 at 123, bizjet 1.96 at 62 lb/ft²
   PASS  V_B/V_A agrees with the load factors it is built from, on the regulation's own velocity  — 0.859 against √(n_gust@U_ref)/√(n_man) = 0.859; the load uses U_ds and gives 1.60 instead of 1.84
   PASS  the gust envelope uses the current rule, so V_C is the critical gust speed  — V_B 1.50, V_C 1.60, V_D 1.38 — same U_ref B to C, halved at D
@@ -3795,26 +6364,26 @@ AIRCRAFT ENGINE GATE
   PASS  the Eq. (10) chord-referral contradiction is carried in the open, both values reported  — bare 1.280 against chord-referred 1.766; applying the referral takes the single-slotted CR-2214 case from +3.2 % to about +17 %, so the measurement contradicts it
   PASS  a leading-edge device replaces the section maximum lift rather than adding to it  — DATCOM: "Maximum lift increments of leading-edge and trailing-edge flaps cannot, in general, be added"
   PASS  the module declares that it is not wired into the sizing loop
-AIRCRAFT ENGINE GATE PASSED (176 checks)
+AIRCRAFT ENGINE GATE PASSED (185 checks)
 ```
 
 </details>
 
-<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2324 ms</summary>
+<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2411 ms</summary>
 
 ```
 AIRCRAFT BUILD & FLY GATE
 ========================================================================
 
 1. The plan is the general arrangement, read not recomputed
-  PASS  trainer/size: 6 steps, 37 facts (10 drawn), body 8.3 m, span 11.1 m
-  PASS  trainer/analyse: 6 steps, 37 facts (10 drawn), body 8.3 m, span 11.0 m
-  PASS  turboprop/size: 6 steps, 43 facts (9 drawn), body 27.2 m, span 28.6 m
-  PASS  turboprop/analyse: 6 steps, 43 facts (9 drawn), body 27.2 m, span 27.1 m
-  PASS  bizjet/size: 6 steps, 42 facts (9 drawn), body 17.7 m, span 20.1 m
-  PASS  bizjet/analyse: 6 steps, 42 facts (9 drawn), body 17.7 m, span 22.0 m
-  PASS  transport/size: 6 steps, 42 facts (9 drawn), body 38.0 m, span 35.1 m
-  PASS  transport/analyse: 6 steps, 42 facts (9 drawn), body 38.0 m, span 34.3 m
+  PASS  trainer/size: 6 steps, 37 facts (9 drawn), body 8.3 m, span 11.1 m
+  PASS  trainer/analyse: 6 steps, 37 facts (9 drawn), body 8.3 m, span 11.0 m
+  PASS  turboprop/size: 6 steps, 43 facts (8 drawn), body 27.2 m, span 28.6 m
+  PASS  turboprop/analyse: 6 steps, 43 facts (8 drawn), body 27.2 m, span 27.1 m
+  PASS  bizjet/size: 6 steps, 42 facts (8 drawn), body 17.7 m, span 20.1 m
+  PASS  bizjet/analyse: 6 steps, 42 facts (8 drawn), body 17.7 m, span 22.0 m
+  PASS  transport/size: 6 steps, 42 facts (8 drawn), body 38.0 m, span 35.1 m
+  PASS  transport/analyse: 6 steps, 42 facts (8 drawn), body 38.0 m, span 34.3 m
 
 2. The mission profile prints the sizing's numbers and no others
   PASS  trainer/size: takeoff drawn, climb partly, cruise derived, descent drawn, landing drawn
@@ -3870,7 +6439,7 @@ AIRCRAFT BUILD & FLY GATE PASSED (49 checks)
 
 </details>
 
-<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 4755 ms</summary>
+<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 4759 ms</summary>
 
 ```
 AIRCRAFT FREE-FLIGHT GATE
@@ -4008,7 +6577,7 @@ AIRCRAFT FREE-FLIGHT GATE PASSED (101 checks)
 
 </details>
 
-<details><summary><code>pilot-training.mjs</code> — exit 0, 2756 ms</summary>
+<details><summary><code>pilot-training.mjs</code> — exit 0, 2769 ms</summary>
 
 ```
 PILOT TRAINING GATE
@@ -4141,7 +6710,7 @@ PILOT TRAINING GATE PASSED (108 checks)
 
 </details>
 
-<details><summary><code>turboprop.mjs</code> — exit 0, 126 ms</summary>
+<details><summary><code>turboprop.mjs</code> — exit 0, 134 ms</summary>
 
 ```
 TURBOPROP GATE
@@ -4226,7 +6795,7 @@ TURBOPROP GATE PASSED (59 checks)
 
 </details>
 
-<details><summary><code>formula-register.mjs</code> — exit 0, 108 ms</summary>
+<details><summary><code>formula-register.mjs</code> — exit 0, 118 ms</summary>
 
 ```
 ==============================================================================
@@ -4253,7 +6822,7 @@ FORMULA REGISTER GATE PASSED (14 checks, 2429 formulas verified against source)
 
 </details>
 
-<details><summary><code>phase2-ledger.mjs</code> — exit 0, 110 ms</summary>
+<details><summary><code>phase2-ledger.mjs</code> — exit 0, 121 ms</summary>
 
 ```
 ==============================================================================
@@ -4313,13 +6882,13 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
 ==============================================================================
 
 -- 1. both manifests parse, and parse into something --
-  PASS  the npm test script parses into harness invocations  — 125 invocations, 124 distinct
-  PASS  the shared harness manifest is a well-formed list of [file, proves]  — 79 entries, 79 distinct
+  PASS  the npm test script parses into harness invocations  — 152 invocations, 151 distinct
+  PASS  the shared harness manifest is a well-formed list of [file, proves]  — 106 entries, 106 distinct
   PASS  neither manifest lists the same harness twice  — runner repeats 1 (golden-master runs twice, by design), report repeats 0
   PASS  the shared manifest exports HARNESSES and nothing else  — exports: HARNESSES
   PASS  the shared manifest declares nothing besides the list, so the whole-file skip in constants.mjs cannot hide a constant  — 0 other declaration(s), 0 import(s) — it must execute nothing when imported
-  PASS  every harness the runner names exists on disk  — all 124 present
-  PASS  every harness the report names exists on disk  — all 79 present
+  PASS  every harness the runner names exists on disk  — all 151 present
+  PASS  every harness the report names exists on disk  — all 106 present
 
 -- 2. a harness that holds an AUDIT/ artefact to the code must be reported --
   PASS  formula-register.mjs is described in the report  — holds AUDIT/FORMULA-REGISTER.md to the source it was extracted from
@@ -4330,7 +6899,7 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
   PASS  report-manifest.mjs is run by npm test  — in the test script
 
 -- 3. every reported harness is actually gated in npm test --
-  PASS  no harness is described in the report but left out of the test script  — all 79 reported harnesses run in npm test
+  PASS  no harness is described in the report but left out of the test script  — all 106 reported harnesses run in npm test
 
 -- 4. the runner-only population is pinned, so a NEW omission fails --
   PASS  the number of harnesses that run but are not described has not grown  — 45 runner-only, pinned at 45
@@ -4352,13 +6921,13 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
 
   on disk but in neither manifest (9): calibrate.mjs, drone-build-fly.mjs, drone-live-flight.mjs, evtol-build-lab.mjs, mission-flight-3d.mjs, report.mjs, sensitivity.mjs, test-flight.mjs, ui-audit.mjs
 
-REPORT MANIFEST GATE PASSED (16 checks, runner 124, report 79, runner-only 45)
+REPORT MANIFEST GATE PASSED (16 checks, runner 151, report 106, runner-only 45)
 ==============================================================================
 ```
 
 </details>
 
-<details><summary><code>paper-claims.mjs</code> — exit 0, 16781 ms</summary>
+<details><summary><code>paper-claims.mjs</code> — exit 0, 14382 ms</summary>
 
 ```
 PAPER CLAIM GATE
@@ -4401,8 +6970,8 @@ Checking 2 document(s): README.md, VFS-Forum-83-abstract.md
   ok   best rotor model in sweep (the cost of guessing) 23.6%
   ok   groups at or better than AFDD in population 11
   ok   mean out-of-population degradation ×1.4
-  ok   registered outputs               471
-  ok   validated outputs                16
+  ok   registered outputs               472
+  ok   validated outputs                15
   ok   golden master cases              277
 
 PASS: all 39 numeric claims in paper/ are reproduced by the harnesses
@@ -4410,7 +6979,7 @@ PASS: all 39 numeric claims in paper/ are reproduced by the harnesses
 
 </details>
 
-<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 431 ms</summary>
+<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 537 ms</summary>
 
 ```
 VTOL AUTOPILOT GATE
@@ -4468,7 +7037,7 @@ VTOL AUTOPILOT GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-frames.mjs</code> — exit 0, 79 ms</summary>
+<details><summary><code>drone-frames.mjs</code> — exit 0, 80 ms</summary>
 
 ```
 DRONE FRAME GATE
@@ -4491,7 +7060,7 @@ DRONE FRAME GATE PASSED (12 checks)
 
 </details>
 
-<details><summary><code>drone-components.mjs</code> — exit 0, 80 ms</summary>
+<details><summary><code>drone-components.mjs</code> — exit 0, 91 ms</summary>
 
 ```
 DRONE COMPONENT CATALOGUE GATE
@@ -4593,7 +7162,7 @@ DRONE ROTOR GATE PASSED (14 checks)
 
 </details>
 
-<details><summary><code>drone-motor.mjs</code> — exit 0, 81 ms</summary>
+<details><summary><code>drone-motor.mjs</code> — exit 0, 90 ms</summary>
 
 ```
 DRONE MOTOR GATE
@@ -4689,7 +7258,7 @@ DRONE MOTOR GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-esc.mjs</code> — exit 0, 88 ms</summary>
+<details><summary><code>drone-esc.mjs</code> — exit 0, 97 ms</summary>
 
 ```
 DRONE ESC GATE
@@ -4755,7 +7324,7 @@ DRONE ESC GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-battery.mjs</code> — exit 0, 79 ms</summary>
+<details><summary><code>drone-battery.mjs</code> — exit 0, 95 ms</summary>
 
 ```
 DRONE BATTERY GATE
@@ -4817,7 +7386,7 @@ DRONE BATTERY GATE PASSED (27 checks)
 
 </details>
 
-<details><summary><code>drone-sizing.mjs</code> — exit 0, 99 ms</summary>
+<details><summary><code>drone-sizing.mjs</code> — exit 0, 104 ms</summary>
 
 ```
 DRONE SIZING GATE
@@ -4868,7 +7437,7 @@ DRONE SIZING GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-trade.mjs</code> — exit 0, 701 ms</summary>
+<details><summary><code>drone-trade.mjs</code> — exit 0, 843 ms</summary>
 
 ```
 DRONE TRADE GATE
@@ -4916,7 +7485,7 @@ DRONE TRADE GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>drone-airframe.mjs</code> — exit 0, 94 ms</summary>
+<details><summary><code>drone-airframe.mjs</code> — exit 0, 96 ms</summary>
 
 ```
 DRONE AIRFRAME GATE
@@ -4974,7 +7543,7 @@ DRONE AIRFRAME GATE PASSED (33 checks)
 
 </details>
 
-<details><summary><code>drone-dynamics.mjs</code> — exit 0, 1189 ms</summary>
+<details><summary><code>drone-dynamics.mjs</code> — exit 0, 1436 ms</summary>
 
 ```
 DRONE DYNAMICS GATE
@@ -5043,7 +7612,7 @@ DRONE DYNAMICS GATE PASSED (38 checks)
 
 </details>
 
-<details><summary><code>drone-playback.mjs</code> — exit 0, 449 ms</summary>
+<details><summary><code>drone-playback.mjs</code> — exit 0, 566 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -5148,7 +7717,7 @@ DRONE PLAYBACK GATE PASSED
 
 </details>
 
-<details><summary><code>drone-risk.mjs</code> — exit 0, 121 ms</summary>
+<details><summary><code>drone-risk.mjs</code> — exit 0, 171 ms</summary>
 
 ```
 DRONE RISK GATE
@@ -5201,7 +7770,7 @@ DRONE RISK GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-avionics.mjs</code> — exit 0, 91 ms</summary>
+<details><summary><code>drone-avionics.mjs</code> — exit 0, 110 ms</summary>
 
 ```
 DRONE AVIONICS GATE
@@ -5252,7 +7821,7 @@ DRONE AVIONICS GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>drone-autopilot.mjs</code> — exit 0, 116 ms</summary>
+<details><summary><code>drone-autopilot.mjs</code> — exit 0, 181 ms</summary>
 
 ```
 DRONE AUTOPILOT GATE
@@ -5333,7 +7902,7 @@ DRONE AUTOPILOT GATE PASSED (52 checks)
 
 </details>
 
-<details><summary><code>drone-obstacles.mjs</code> — exit 0, 74 ms</summary>
+<details><summary><code>drone-obstacles.mjs</code> — exit 0, 89 ms</summary>
 
 ```
 DRONE OBSTACLE GATE
@@ -5423,7 +7992,7 @@ DRONE OBSTACLE GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 6309 ms</summary>
+<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 7914 ms</summary>
 
 ```
 DRONE FLIGHT ENERGY GATE
@@ -5471,7 +8040,7 @@ DRONE FLIGHT ENERGY GATE PASSED (29 checks)
 
 </details>
 
-<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 5846 ms</summary>
+<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 7879 ms</summary>
 
 ```
 DRONE FLIGHT WORKER GATE
@@ -5501,7 +8070,7 @@ DRONE FLIGHT WORKER GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>drone-regulatory.mjs</code> — exit 0, 92 ms</summary>
+<details><summary><code>drone-regulatory.mjs</code> — exit 0, 113 ms</summary>
 
 ```
 DRONE REGULATORY GATE

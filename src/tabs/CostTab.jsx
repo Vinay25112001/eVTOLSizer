@@ -378,19 +378,19 @@ export function CostTab(ctx) {
                   </Panel>
                   <Panel title="Battery Pack Degradation vs Charge Cycles" ht={280} onSave={true}>
                     <ResponsiveContainer width="100%" height={235}>
-                      <AreaChart data={degradationData} margin={{top:5,right:15,left:-10,bottom:0}}>
+                      <AreaChart data={degradationData} margin={{top:8,right:16,left:0,bottom:16}}>
                         <defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor={SC.amber} stopOpacity={0.4}/>
                           <stop offset="95%" stopColor={SC.amber} stopOpacity={0.02}/>
                         </linearGradient></defs>
                         <CartesianGrid {...chartGrid()}/>
                         <XAxis dataKey="cycles" {...numberAxis(0,batteryCycles,1,6)} tick={{fontSize:9,fill:SC.muted}}
-                          label={{value:"Cycles",position:"insideBottom",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis domain={[50,105]} tick={{fontSize:9,fill:SC.muted}}
-                          label={{value:"SoH (%)",angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                          label={{value:"Cycles",position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis {...numberAxis(50,105,1,6)} tick={{fontSize:9,fill:SC.muted}}
+                          label={{value:"SoH (%)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,n]}/>
                         <ReferenceLine y={80} ifOverflow="extendDomain" stroke={SC.red} strokeDasharray="4 3"
-                          label={{value:"80% SoH (replace)",fill:SC.red,fontSize:9,position:"right"}}/>
+                          label={{value:"80% SoH (replace)",fill:SC.red,fontSize:9,position:"insideTopLeft"}}/>
                         <Area isAnimationActive={false} type="monotone" dataKey="SoH" stroke={SC.amber} strokeWidth={2.5}
                           fill="url(#dg)" dot={false} name="State of Health (%)"/>
                       </AreaChart>
@@ -499,11 +499,11 @@ export function CostTab(ctx) {
                         label={{value:"Load factor (%)",position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis tick={{fontSize:9,fill:SC.muted}}
                         tickFormatter={v=>`$${v}`}
-                        label={{value:"Profit/flight ($)",angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        label={{value:"Profit/flight ($)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`$${v}`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:10,color:SC.muted}} {...chartLegend()}/>
                       <ReferenceLine y={0} ifOverflow="extendDomain" stroke={SC.muted} strokeWidth={1.5} strokeDasharray="4 2"
-                        label={{value:"Break-even",fill:SC.muted,fontSize:9,position:"right"}}/>
+                        label={{value:"Break-even",fill:SC.muted,fontSize:9,position:"insideBottomLeft"}}/>
                       {fareScenarios.map(s=>(
                         <Line isAnimationActive={false} key={s.label} type="monotone" dataKey={s.label}
                           stroke={s.col} strokeWidth={2} dot={false} name={s.label}/>

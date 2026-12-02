@@ -187,8 +187,12 @@ console.log("\n2b. THE DECLARATION IS INERT — it gates, it does not size");
   /* WHY THIS MATTERS BEYOND TIDINESS: it is the reason this change needs
      none of the four re-records (golden:record, render:record,
      domain:record, paper/). Same guarantee nSeats relies on, same proof. */
-  const base = JSON.stringify(sizeOf({}));
-  const withVno = JSON.stringify(sizeOf({ vno: 250 }));
+  /* SR.drv.inp is the inputs as the engine received them, for the report's
+     worked equations (CHG-013). It is the declaration coming back, not a
+     result: its vno is taken out, and everything else must be the same. */
+  const sized = (over) => { const R = sizeOf(over); const { vno: _, ...inp } = R.drv.inp; return JSON.stringify({ ...R, drv: { ...R.drv, inp } }); };
+  const base = sized({});
+  const withVno = sized({ vno: 250 });
   check(base === withVno,
     "declaring a VNO changes no sized result, byte for byte",
     `runSizing with and without VNO 250 KCAS → identical (${base.length} chars)`);

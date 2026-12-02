@@ -1,6 +1,6 @@
 /* =====================================================================
    CHART MARKERS GATE (N-53, N-59, N-60, N-63, F-99, F-G08b, F-G08c,
-   F-G10, F-23 in part; CHG-024. N-61; CHG-025)
+   F-G10, F-23 in part; CHG-024. N-61; CHG-025. N-65, N-70, N-71; CHG-026)
    =====================================================================
    A Recharts axis without type="number" is a category axis: each row gets
    the same width whatever its x, and a reference line or dot at an x that
@@ -30,7 +30,12 @@
    - the drag pie gave nine parts seven colours, by position (F-G08c);
    - the V-tail tab's plots recomputed the tail with formulas that were not
      the engine's: 27.3 deg of pitch trim for a design at 5.51, twice the
-     area built, a limit of 20 deg where the engine's is 15 (N-61).
+     area built, a limit of 20 deg where the engine's is 15 (N-61);
+   - half of the charts had a text cut off by the chart's edge or printed
+     over another (N-65), and the empty weight chart was titled with a
+     method the masses are not from and two of the code's own names (N-70);
+   - fourteen axes had ticks at uneven steps, one of them with every mass
+     rounded to the same "1t" (N-71).
 
    This gate finds every Recharts chart in src/ (each opening tag, stamped
    by the bundler), renders all of them with react-dom/server and the real
@@ -59,7 +64,15 @@
       against a list that says why each exception is right;
   10. the V-tail plots: each curve against the engine run at that input,
       the dots, marks and limit against the result, and the tab's texts
-      against the result's numbers.
+      against the result's numbers;
+  11. every text of every chart is inside the chart and clear of the other
+      texts, at 420 px and at 340 px of width. There is no browser in CI:
+      the boxes are estimated (lib/svg-text.mjs), on the large side. The
+      ticks of one axis are compared with one another where Recharts draws
+      them all or the axis is vertical; on the others a browser leaves out
+      those that would meet. Legends are HTML and are not read. The ticks of
+      a linear axis are at even steps, no two ticks read the same and no
+      name lies on its own line.
 
    Section 3 needs values, so a chart drawn from no data is not excused by
    it; section 1 requires at least one case with data.
@@ -80,6 +93,7 @@ import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import { CONFIG_DEFAULTS, capabilitiesFor, solveRotorDiameter } from "../src/engine/configuration.js";
 import { hiddenTabs, TAB } from "../src/lib/tabvisibility.js";
 import { staticMarginCriterion } from "../src/engine/cg.js";
+import { textBoxes, textFindings } from "./lib/svg-text.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const fails = [];
@@ -139,7 +153,7 @@ async function bundle(entrySrc, mutate = []) {
   writeFileSync(shim, `export * from "recharts";
 import React from "react";
 import * as R from "recharts";
-export const ResponsiveContainer = ({ children, height }) => React.cloneElement(children, { width: 420, height: typeof height === "number" ? height : 240 });
+export const ResponsiveContainer = ({ children, height }) => React.cloneElement(children, { width: globalThis.__width ?? 420, height: typeof height === "number" ? height : 240 });
 const G = globalThis.__charts ||= [];
 const flat = (c) => React.Children.toArray(c).flatMap((e) => (e?.type === React.Fragment ? flat(e.props.children) : [e]));
 const wrap = (name) => ({ __site, ...props }) => {
@@ -197,6 +211,7 @@ export { DesignSpacePanel } from ${src("src/panels/DesignSpacePanel.jsx")};
 export { SensitivityAnalysis } from ${src("src/panels/SensitivityAnalysis.jsx")};
 export { BEMPanel } from ${src("src/panels/BEMPanel.jsx")};
 export { DragPie } from ${src("src/panels/charts.jsx")};
+export { labelShifts } from ${src("src/ui/axis-ticks.js")};
 export { runSweeps, sweepKey } from ${src("src/lib/convergence-sweeps.js")};
 export { newSamples, addSample, mcSummary } from ${src("src/lib/mc-stats.js")};
 export { constraintDiagram } from ${src("src/engine/constraints.js")};
@@ -445,6 +460,11 @@ const AIR = new Map();
 /* The drone studio reads its address once, when the module loads, so each
    tab is a fresh import of the same bundle. */
 const DTABS = [...text("src/classes/drone/DroneStudio.jsx").slice(0, 60000).matchAll(/^\s*\["([a-z]+)",\s*"/gm)].map((m) => m[1]);
+function traceCharts(M) {
+  const trace = Array.from({ length: 20 }, (_, i) => ({ t: i * 0.5, alt: i, altCmd: 5, speed: 1, roll: 0, pitch: 0, yaw: 0, throttle: 0.5 }));
+  try { return { charts: render(React.createElement(M.FlightTraces, { trace }), "drone flight trace").charts, out: [] }; }
+  catch (e) { return { charts: [], out: [`drone flight trace: threw ${e.message.slice(0, 120)}`] }; }
+}
 async function droneCharts(M, onlyTab = null) {
   const all = [], out = [], file = fileOf.get(M);
   for (const t of onlyTab ? [onlyTab] : DTABS) {
@@ -464,8 +484,8 @@ async function droneCharts(M, onlyTab = null) {
   }
   globalThis.window.location.search = "";
   if (onlyTab) return { charts: all, out };
-  const trace = Array.from({ length: 20 }, (_, i) => ({ t: i * 0.5, alt: i, altCmd: 5, speed: 1, roll: 0, pitch: 0, yaw: 0, throttle: 0.5 }));
-  try { all.push(...render(React.createElement(M.FlightTraces, { trace }), "drone flight trace").charts); } catch (e) { out.push(`drone flight trace: threw ${e.message.slice(0, 120)}`); }
+  const tr = traceCharts(M);
+  all.push(...tr.charts); out.push(...tr.out);
   return { charts: all, out };
 }
 const generic = ({ charts, out }) => [...out, ...charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c)])];
@@ -778,6 +798,80 @@ function callFindings(mutate = []) {
   return out;
 }
 
+/* ── 11: the text of the charts ─────────────────────────────────────── */
+/* linear ticks at even steps, no two that read the same, no name on its own line */
+const linear = (c, o) => !(o === "left" || o === "right" ? c.y : c.x).some((p) => p.scale === "log");
+function evenOf(c) {
+  const out = [], say = (text) => out.push({ site: c.site, where: c.where, text });
+  for (const o of ["left", "right", "top", "bottom"]) {
+    const k = o === "left" || o === "right" ? "y" : "x";
+    const t = [...c.svg.matchAll(/<text\b([^>]*)>([^]*?)<\/text>/g)].filter((q) => /axis-tick-value/.test(q[1]) && q[1].includes(`orientation="${o}"`)).map((q) => ({ p: at(q[1], k), s: unesc(q[2].replace(/<[^>]*>/g, "")) }));
+    if (t.some((q) => !Number.isFinite(parseFloat(q.s.replace(/[$,]/g, ""))))) continue;
+    if (new Set(t.map((q) => q.s)).size < t.length) say(`the ${o} axis prints one number twice: ${t.map((q) => q.s).join(" ")}`);
+    const d = t.slice(1).map((q, i) => Math.abs(q.p - t[i].p));
+    if (linear(c, o) && d.length > 1 && Math.max(...d) / Math.min(...d) > 1.05) say(`the ${o} axis has uneven ticks: ${t.map((q) => q.s).join(" ")}`);
+  }
+  for (const r of c.refs) if (r.kind === "ReferenceLine" && (typeof r.label === "string" || (r.label?.value !== undefined && !r.label.position))) say(`"${r.label.value ?? r.label}" is struck through by its own line`);
+  return out;
+}
+const boxesOf = (c) => textFindings(c.svg, { all: ["left", "right", ...(c.x.some((p) => p.interval === 0) ? ["bottom", "top"] : [])] })
+  .map((f) => ({ site: c.site, where: c.where, text: f.kind === "clip" ? `"${f.t}" leaves the chart by ${f.px.toFixed(0)} px` : `"${f.t}" overprint by ${f.px.toFixed(0)} px` }));
+const textLine = (f) => `${f.site} (${f.where}): ${f.text}`;
+/* one line per chart and text; the first design that shows it */
+const textLines = (cs) => [...new Map(cs.flatMap(boxesOf).map((f) => [f.site + f.text.replace(/[\d.]+/g, "#"), textLine(f)])).values()];
+async function atWidth(w, run) { globalThis.__width = w; try { return await run(); } finally { globalThis.__width = undefined; } }
+function estimatorFindings() {
+  const out = [], svg = (s) => `<svg class="recharts-surface" width="200" height="100">${s}</svg>`;
+  const is = (name, s, want, o) => { const f = textFindings(svg(s), o).map((x) => x.kind).join(" "); if (f !== want) out.push(`estimator, ${name}: "${f}", not "${want}"`); };
+  is("a text inside", '<text x="20" y="50" font-size="10">ten chars</text>', "");
+  is("past the right edge", '<text x="150" y="50" font-size="10">ten chars.</text>', "clip");
+  is("the same, ending there", '<text x="198" y="50" font-size="10" text-anchor="end">ten chars.</text>', "");
+  is("the same, as a style", '<text x="198" y="50" font-size="10" text-anchor="start" style="text-anchor:end">ten chars.</text>', "");
+  is("above the top", '<text x="20" y="4" font-size="10">top</text>', "clip");
+  is("on its side, from the middle up", '<text x="20" y="50" font-size="10" text-anchor="start" transform="rotate(-90, 20, 50)">eleven char</text>', "clip");
+  is("on its side, centred", '<text x="20" y="50" font-size="10" text-anchor="middle" transform="rotate(-90, 20, 50)">eleven char</text>', "");
+  is("two over each other", '<text x="20" y="50" font-size="10">one</text><text x="30" y="55" font-size="10">two</text>', "over");
+  is("two rows", '<text x="20" y="50" font-size="10">one</text><text x="20" y="62" font-size="10">two</text>', "");
+  is("a slanted one clear of one it would box with", '<text x="60" y="30" font-size="10" transform="rotate(45, 60, 30)">slanted text</text><text x="10" y="90" font-size="10">flat</text>', "");
+  is("a slanted one over another", '<text x="60" y="30" font-size="10" transform="rotate(45, 60, 30)">slanted text</text><text x="80" y="60" font-size="10">flat</text>', "over");
+  const tick = (o, y, t) => `<text orientation="${o}" width="50" class="recharts-text recharts-cartesian-axis-tick-value" x="60" y="${y}" font-size="10" text-anchor="end"><tspan x="60" dy="0.355em">${t}</tspan></text>`;
+  is("ticks of one axis", tick("bottom", 50, "100") + tick("bottom", 55, "200"), "");
+  is("ticks of one axis that draws all", tick("bottom", 50, "100") + tick("bottom", 55, "200"), "over", { all: ["bottom"] });
+  is("a name wrapped at the axis over the next row", tick("left", 50, "Flight controls") + tick("left", 64, "Wing"), "over");
+  is("a name that fits", tick("left", 50, "Controls") + tick("left", 64, "Wing"), "");
+  try { textBoxes(svg('<text transform="translate(3,4)">x</text>')); out.push("estimator: a move it cannot follow was read"); } catch { /* it says so */ }
+  return out;
+}
+/* labels beside level lines: 12 px apart, in the order of the lines, on the plot */
+function levelFindings(M) {
+  const out = [];
+  for (const [v, want] of [[[9, 1], [0, 0]], [[10, 9.9], [0, 11]], [[0.1, 0], [-11, 0]], [[9.9, 10], [11, 0]], [[5, 5.1, 4.9], [11, 0, 22]], [[0.2, 0.1, 0], [-22, -11, 0]]]) {
+    const got = M.labelShifts(v, 0, 10, 100).map((x) => +x.toFixed(6));
+    const p = v.map((x, i) => 100 - 10 * x + got[i]);
+    if (got.join() !== want.join()) out.push(`levels ${v}: labels moved ${got}, not ${want}`);
+    if (p.some((y, i) => p.some((z, j) => j > i && Math.abs(y - z) < 12 - 1e-6))) out.push(`levels ${v}: labels closer than 12 px`);
+    if (p.some((y) => y < -1e-6 || y > 100 + 1e-6)) out.push(`levels ${v}: a label off the plot`);
+  }
+  const d = DESIGNS.find((q) => q.key === "liftcruise"), c = render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key).charts.find((q) => q.site === `${"src/tabs/StabilityTab.jsx"}#2`);
+  const lv = c.refs.filter((r) => /^(NP|OEW|MTOW)$/.test(r.label?.value)), [lo, hi] = c.y[0].domain;
+  const want = M.labelShifts(lv.map((r) => r.y), lo, hi, 127);
+  if (lv.length !== 3 || lv.some((r, i) => Math.abs((r.label.dy ?? 0) - want[i]) > 1e-9)) out.push("the stability tab's level names are not moved as their lines lie");
+  return out;
+}
+function weightChartFindings(M) {
+  const out = [];
+  for (const d of DESIGNS) {
+    const r = render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key);
+    const c = r.charts.find((q) => q.layout === "vertical"), names = c?.data.map((q) => q.name) ?? [];
+    if (!unesc(r.html).includes(`Empty Weight Breakdown — ${d.SR.weightBreakBasis}`)) out.push(`${d.key}: the empty weight chart does not name its method (${d.SR.weightBreakBasis})`);
+    if (names.length !== d.SR.weightBreak.length) out.push(`${d.key}: ${names.length} weight rows of ${d.SR.weightBreak.length}`);
+    for (const n of names) if (/^[a-z]/.test(n) || /[a-z][A-Z]/.test(n)) out.push(`${d.key}: the weight row "${n}" is a name from the code`);
+    if (new Set(names).size !== names.length) out.push(`${d.key}: two weight rows of one name`);
+    if (c?.y[0].interval !== 0) out.push(`${d.key}: a browser may leave out weight rows' names`);
+  }
+  return out;
+}
+
 /* ── Running ────────────────────────────────────────────────────────── */
 const t0 = Date.now(), log = (s) => process.argv.includes("--time") && console.log(`          [${((Date.now() - t0) / 1000).toFixed(0)} s] ${s}`);
 const report = (label, f) => check(f.length === 0, label, [...new Set(f)].slice(0, 8).join("\n          "));
@@ -823,6 +917,20 @@ report("every one goes through engineInputs, with the pasted airfoil", callFindi
 console.log("\n10. the V-tail plots are the engine's");
 report(`${VCASES.length} designs, SI and imperial: curves, dots, marks, limit, texts`, vtailFindings(M0)); log("V-tail");
 check(VT.length >= 3, "the layouts with a V-tail are among the cases", VT.map((d) => d.key).join(", "));
+
+console.log("\n11. the text of every chart");
+report("the estimator reads 16 texts whose place is known", estimatorFindings());
+{
+  const n = ALL.reduce((k, c) => k + textBoxes(c.svg).length, 0), bare = [...new Set(ALL.filter((c) => textBoxes(c.svg).length < 2).map((c) => c.site))];
+  check(n > 8000 && !bare.length, `${n} texts read, some on every chart`, bare.join(", "));
+  report("at 420 px: inside the chart, clear of the other texts", textLines(ALL)); log("text at 420");
+  report("ticks at even steps, no number twice, no name on its own line", [...new Map(ALL.flatMap(evenOf).map((f) => [f.site + f.text.slice(0, 24), textLine(f)])).values()]);
+  const narrow = await atWidth(340, async () => [...(await evtolCharts(M0)).charts, ...aircraftCharts(M0).charts, ...(await droneCharts(M0)).charts]);
+  check(narrow.length === ALL.length, `the same ${narrow.length} charts at 340 px`);
+  report("at 340 px", textLines(narrow)); log("text at 340");
+  report("the empty weight chart names its method and its rows", weightChartFindings(M0));
+  report("the names beside level lines stand apart, in order, on the plot", levelFindings(M0));
+}
 if (process.argv.includes("--no-mutants")) { rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0); }
 
 /* ── Source mutants ─────────────────────────────────────────────────── */
@@ -920,6 +1028,13 @@ const MUT = [
   ["V-tail: graded against 20 degrees", VV, '["Pitch",Math.abs(SR.delta_rv_deg)<=lim?', '["Pitch",Math.abs(SR.delta_rv_deg)<=20?', vtailFindings],
   ["V-tail: pitch graded without the yaw on the same panel", VV, '["Pitch + yaw",both<=lim?', '["Pitch + yaw",Math.abs(SR.delta_rv_deg)<=lim?', vtailFindings],
   ["a panel not given the pasted airfoil", "src/tabs/OverviewTab.jsx", " customAirfoil={customAFData}", "", calls],
+  ["weight chart: a name from the code", ST, "name:GROUP_NAME[w.name]||w.name,", "", weightChartFindings],
+  ["weight chart: a method the masses are not from", ST, "{`Empty Weight Breakdown — ${SR.weightBreakBasis}`}", '"Empty Weight Breakdown (Roskam)"', weightChartFindings],
+  ["weight chart: a browser may leave names out", ST, 'type="category" interval={0} width={96}', 'type="category" width={96}', weightChartFindings],
+  ["levels: labels not moved apart", "src/ui/axis-ticks.js", "Math.max(y[i], p[k - 1] + gap)", "y[i]", levelFindings],
+  ["levels: labels past the end of the axis", "src/ui/axis-ticks.js", "p[k] = Math.min(p[k], end);", "{}", levelFindings],
+  ["levels: moved the wrong way", "src/ui/axis-ticks.js", "out[i] = p[k] - y[i];", "out[i] = y[i] - p[k];", levelFindings],
+  ["levels: not moved on the tab", ST, "dy:cgShift[i]", "dy:0", levelFindings],
 ];
 const DRONE = [
   ["propulsion rpm on a category axis", "src/classes/drone/PropulsionPanel.jsx", "{...numberAxis(...niceSpan([...motorCurve.map((r) => r.rpm), ok ? result.hover.rpm : NaN], 1, 6), 1, 6)}", "", "propulsion"],
@@ -948,6 +1063,99 @@ for (const [name, file, from, to, run] of JOBS.filter((j) => !picked || j[0].inc
     check(caught.length > 0, `mutant ${name}`, caught[0] ?? (fresh[0] ? `does not run: ${fresh[0]}` : "survived"));
   } catch (e) { check(false, `mutant ${name}`, `did not run: ${e.message.slice(0, 160)}`); }
   log("");
+}
+/* Text mutants run together, one per chart and bundle: a finding names its
+   chart, so it is laid to the mutant that is there. */
+const AT = "src/ui/axis-ticks.js", MI = "src/tabs/MissionTab.jsx", VN = "src/tabs/VnDiagramTab.jsx", WA = "src/tabs/WingAeroTab.jsx", CV = "src/tabs/ConvergenceTab.jsx", CO = "src/tabs/CostTab.jsx";
+const BA = "src/tabs/BatteryTab.jsx", BE = "src/panels/BEMPanel.jsx", BV = "src/classes/aircraft/BalanceViews.jsx", EV = "src/classes/aircraft/EnvelopeViews.jsx", AC = "src/classes/aircraft/charts.jsx";
+const AV = "src/classes/drone/AvionicsPanel.jsx", EN = "src/classes/drone/EndurancePanel.jsx", RI = "src/classes/drone/RiskPanel.jsx", SZ = "src/classes/drone/SizingPanel.jsx", TR = "src/classes/drone/TradePanel.jsx", FP = "src/classes/drone/FlightPanel.jsx";
+const AFT = (a, b) => `"${a}" }} />\n        <ReferenceLine y={aftLimit} stroke={SC.caution} strokeDasharray="4 3"\n          label={{ value: \`aft limit — \${(100 * bal.neutralPoint.marginMin).toFixed(0)} % static margin\`, fill: SC.caution, fontSize: 10, position: "${b}"`;
+const MID = 'style:{textAnchor:"middle"},', MID2 = ' style: { textAnchor: "middle" },';
+/* [name, file, from, to, chart, the text it must be caught by, shared by other charts] */
+const TEXT = [
+  ["rows: labels not kept apart", AT, "while (r < ends.length && ends[r] > c - half - 4) r++;", "", `${MI}#1`, /Climb|Desc|Land|Res/, true],
+  ["rows: a label over the top tick", AT, "let r = c - half < 0 ? 1 : 0;", "let r = 0;", `${MI}#1`, /" and "Climb/, true],
+  ["rows: every label on the lowest row", AT, "offset: 4 + r * ROW_PX", "offset: 4", `${VN}#1`, /V[ASCD]/, true],
+  ["rows: no room above the plot", AT, "(n) => 6 + n * ROW_PX", "(n) => 6", `${MI}#1`, /leaves/, true],
+  ["battery: the axis title outside", BA, "margin={{top:8,right:16,left:0,bottom:16}}", "margin={{top:8,right:16,left:-10,bottom:16}}", `${BA}#1`, /Battery|SoC|leaves/],
+  ["battery: the limit's name right of the plot", BA, 'fill:SC.red,fontSize:11,position:"insideTopLeft"', 'fill:SC.red,fontSize:11,position:"right"', `${BA}#1`, /leaves/],
+  ["battery: the x title over the ticks", BA, 'position:"insideBottom",offset:-8,', 'position:"insideBottom",', `${BA}#1`, /Time/],
+  ["convergence: the x titles over the ticks", CV, 'label={{value:"Iteration",position:"insideBottom",offset:-8,', 'label={{value:"Iteration",position:"insideBottom",', `${CV}#1`, /Iteration/, false, 3],
+  ["convergence: the y title from the middle up", CV, MID, "", `${CV}#2`, /leaves/, false, 4],
+  ["convergence: the tolerance's name right of the plot", CV, 'fontSize:10,position:"insideBottomLeft"', 'fontSize:10,position:"right"', `${CV}#3`, /W·ε/],
+  ["convergence: the T/W sweep's axis title outside", CV, "margin={{top:5,right:20,left:0,bottom:20}}", "margin={{top:5,right:20,left:-10,bottom:20}}", `${CV}#4`, /leaves/],
+  ["cost: the replacement line's name right of the plot", CO, 'fill:SC.red,fontSize:9,position:"insideTopLeft"', 'fill:SC.red,fontSize:9,position:"right"', `${CO}#1`, /80%/],
+  ["cost: break-even right of the plot", CO, 'fill:SC.muted,fontSize:9,position:"insideBottomLeft"', 'fill:SC.muted,fontSize:9,position:"right"', `${CO}#3`, /Break-even/],
+  ["mission: the pack line's name above it", MI, 'kWh`,fill:SC.amber,fontSize:10,position:"insideTopRight"', 'kWh`,fill:SC.amber,fontSize:10,position:"insideBottomRight"', `${MI}#2`, /Pack/],
+  ["mission: rows judged at a plot wider than the chart", MI, "SR.tPhases[SR.tPhases.length-1],PLOT_PX)", "SR.tPhases[SR.tPhases.length-1],600)", `${MI}#3`, /Climb|Desc|Land|Res/],
+  ["mission: no room above the power and energy chart", MI, "margin={{top:phTop,right:60,", "margin={{top:10,right:60,", `${MI}#5`, /leaves/],
+  ["performance: V-n marks judged at a plot wider than the chart", "src/tabs/PerformanceTab.jsx", "labelRows(vnMarks, 0, vnHi, 220);", "labelRows(vnMarks, 0, vnHi, 600);", "src/tabs/PerformanceTab.jsx#1", /V[sacd] /],
+  ["performance: the design range over the reference range", "src/tabs/PerformanceTab.jsx", 'fill:SC.amber,fontSize:10,position:"insideBottomLeft"', 'fill:SC.amber,fontSize:10,position:"insideTopRight"', "src/tabs/PerformanceTab.jsx#2", /Design/],
+  ["propulsion: the axis title outside", "src/tabs/PropulsionTab.jsx", "margin={{top:5,right:8,left:0,bottom:0}}", "margin={{top:5,right:8,left:-10,bottom:0}}", "src/tabs/PropulsionTab.jsx#1", /leaves|overprint/],
+  ["stability: the weight names wrapped over the next row", ST, "interval={0} width={96}", "interval={0}", `${ST}#1`, /overprint/],
+  ["stability: the margin band's names right of the chart", ST, "margin={{top:6,right:56,left:-4,bottom:14}}", "margin={{top:6,right:34,left:-4,bottom:14}}", `${ST}#3`, /leaves/],
+  ["V-n: the limit's name right of the plot", VN, 'fontSize:9,position:"insideBottomLeft"', 'fontSize:9,position:"right"', `${VN}#1`, /n\+lim|leaves/],
+  ["V-n: load factor ticks at uneven steps", VN, "{...numberAxis(yMin,yMax,1,8)}", "domain={[yMin,yMax]}", `${VN}#1`, /uneven/],
+  ["battery: time ticks at uneven steps", BA, "{...numberAxis(SR.socSteps[0].t,SR.socSteps[SR.socSteps.length-1].t,1,6)}", 'type="number" domain={["dataMin","dataMax"]}', `${BA}#1`, /bottom axis has uneven/],
+  ["battery: charge ticks at uneven steps", BA, "{...numberAxis(0,105,1,6)}", "domain={[0,105]}", `${BA}#1`, /left axis has uneven/],
+  ["cost: health ticks at uneven steps", CO, "{...numberAxis(50,105,1,6)}", "domain={[50,105]}", `${CO}#1`, /uneven/],
+  ["mission: time ticks at uneven steps", MI, "const tAxis = numberAxis(SR.tPhases[0],SR.tPhases[SR.tPhases.length-1],1,6);", 'const tAxis = {type:"number",domain:["dataMin","dataMax"]};', `${MI}#4`, /uneven/, true],
+  ["mission: energy left ticks at uneven steps", MI, "{...numberAxis(0,+(SR.PackkWh*1.08).toFixed(1),1,6)}", "domain={[0, +(SR.PackkWh*1.08).toFixed(1)]}", `${MI}#3`, /uneven/],
+  ["mission: share ticks at uneven steps", MI, "{...numberAxis(0,110,1,6)}", "domain={[0,110]}", `${MI}#6`, /uneven/],
+  ["performance: load factor ticks at uneven steps", "src/tabs/PerformanceTab.jsx", "{...numberAxis(Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1),1,8)}", "domain={[Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1)]}", "src/tabs/PerformanceTab.jsx#1", /uneven/],
+  ["performance: range ticks at uneven steps", "src/tabs/PerformanceTab.jsx", "{...numberAxis(0,Math.ceil(SR.ferryRange*1.1/50)*50,U.distK,6)}", "domain={[0, Math.ceil(SR.ferryRange*1.1/50)*50]} tickFormatter={v=>U.dist(v)}", "src/tabs/PerformanceTab.jsx#2", /uneven/],
+  ["performance: the limit's name on its line", "src/tabs/PerformanceTab.jsx", 'fontWeight:600,position:"insideBottomLeft"', "fontWeight:600", "src/tabs/PerformanceTab.jsx#1", /struck/],
+  ["convergence: the converged mass's name on its line", CV, ',position:"insideTopRight",offset:8', "", `${CV}#1`, /struck/, false, 2],
+  ["drone: flight time ticks at uneven steps", FP, "{...numberAxis(trace[0]?.t ?? 0, trace[trace.length - 1]?.t ?? 1, 1, 6)}", 'type="number" domain={["dataMin", "dataMax"]}', `${FP}#1`, /uneven/],
+  ["aircraft: the loading chart's masses rounded to one number", BV, "{...numberAxis(data[0].mass, data[data.length - 1].mass, 1 / 1000, 5)}", 'type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => (v / 1000).toFixed(0) + "t"}', `${BV}#1`, /prints one number twice/],
+  ["aircraft: CG ticks at uneven steps", BV, "{...numberAxis(Math.floor(lo), Math.ceil(hi), 1, 6)}", "domain={[Math.floor(lo), Math.ceil(hi)]}", `${BV}#1`, /left axis has uneven/],
+  ["aircraft: V-n speed ticks at uneven steps", EV, "{...numberAxis(0, vMax, 1, 7)}", 'type="number" domain={[0, +vMax.toFixed(0)]}', `${EV}#1`, /uneven/],
+  ["V-n: speed ticks as the number falls", VN, "{...vAxis}", 'type="number" domain={[0,VD*1.15]}', `${VN}#1`, /\.\d/],
+  ["wing: the polar's axis title outside", WA, 'insideLeft",offset:12,', 'insideLeft",', `${WA}#1`, /"CL"/],
+  ["wing: the lift curve's x title over the ticks", WA, 'value:"α (°)",position:"insideBottom",offset:-8,', 'value:"α (°)",position:"insideBottom",', `${WA}#2`, /α/],
+  ["wing: cruise and best L/D named on one side", WA, '`cruise ${SR.LDact}`,"bottom")', '`cruise ${SR.LDact}`,"top")', `${WA}#3`, /cruise/],
+  ["blade element: the axis titles outside", BE, "margin={{top:4,right:12,left:0,bottom:16}}", "margin={{top:4,right:12,left:-10,bottom:16}}", `${BE}#1`, /leaves/, false, 4],
+  ["aircraft: the neutral point's name over the aft limit's", BV, AFT("insideBottomLeft", "insideTopRight"), AFT("insideTopLeft", "insideBottomRight"), `${BV}#1`, /overprint/],
+  ["aircraft: V_A and V_C on one row", EV, "spRows.rows[i]", "0", `${EV}#1`, /V_/],
+  ["aircraft: the design point named where there is no room", AC, 'position: dx < 1 / 3 ? "right" : dx > 2 / 3 ? "left" : "top"', 'position: "left"', `${AC}#1`, /design point/],
+  ["aircraft: the last drag tick past the edge", AC, "{...niceTicks(0, Math.max(...data.map((d) => d.cd)), 5)}", 'domain={["dataMin", "dataMax"]}', `${AC}#3`, /leaves/],
+  ["drone: the avionics axis titles from the middle up", AV, MID2, "", `${AV}#1`, /leaves/, false, 2],
+  ["drone: no room for the demand's name", AV, "escChart} margin={{ top: 8, right: 36,", "escChart} margin={{ top: 8, right: 16,", `${AV}#1`, /1\.0x/],
+  ["drone: the endurance titles from the middle up", EN, MID2, "", `${EN}#1`, /leaves/, false, 3],
+  ["drone: the usable fraction's ticks as they fall", EN, "{...numberAxis(0.5, 1, 1, 5)}", 'type="number" domain={[0.5, 1]}', `${EN}#2`, /0000/],
+  ["drone: the usable fraction's marks above the chart", EN, "usableSweep} margin={{ top: 20,", "usableSweep} margin={{ top: 8,", `${EN}#2`, /leaves/],
+  ["drone: the risk gate's name above the chart", RI, "ex.curve} margin={{ top: 20,", "ex.curve} margin={{ top: 8,", `${RI}#1`, /leaves/],
+  ["drone: the mass bar's end ticks past the edge", SZ, "margin={{ top: 4, right: 18, bottom: 4, left: 16 }}", "margin={{ top: 4, right: 8, bottom: 4, left: 8 }}", `${SZ}#1`, /leaves/],
+  ["drone: the trade's axis title from the middle up", TR, MID2, "", `${TR}#1`, /leaves/],
+];
+{
+  const mine = TEXT.filter((j) => !picked || `text ${j[0]}`.includes(picked)), groups = [];
+  for (const j of mine) {
+    const g = j[6] ? null : groups.find((q) => !q.shared && !q.some((k) => k[4] === j[4] || k[1] === j[1]));
+    if (g) g.push(j); else { const q = [j]; q.shared = !!j[6]; groups.push(q); }
+  }
+  const file = (p) => p.split("#")[0], tabOf = (p) => p.split("/").pop().replace(".jsx", "");
+  const DR = { [AV]: "avionics", [EN]: "endurance", [RI]: "risk", [SZ]: "sizing", [TR]: "trade" };
+  for (const t of Object.values(DR)) if (!DTABS.includes(t)) throw new Error(`no drone tab ${t}`);
+  const draw = async (M, sites) => {
+    const fs = [...new Set(sites.map(file))], cs = [], out = [];
+    const ev = fs.filter((p) => /^src\/(tabs|panels)\//.test(p)).map(tabOf);
+    for (const w of [420, 340]) await atWidth(w, async () => {
+      const got = [ev.length ? await evtolCharts(M, ev) : null, fs.some((p) => p.startsWith("src/classes/aircraft/")) ? aircraftCharts(M) : null];
+      for (const p of fs) if (DR[p]) got.push(await droneCharts(M, DR[p])); else if (p === FP) got.push(traceCharts(M));
+      for (const g of got) if (g) { cs.push(...g.charts); out.push(...g.out.filter((q) => / threw /.test(q))); }
+    });
+    return { f: cs.flatMap((c) => [...boxesOf(c), ...evenOf(c)]), out };
+  };
+  for (const g of groups) {
+    let r = null, err = "";
+    try { r = await draw(await bundle(ENTRY, g.map(([, f0, from, to, , , , n]) => ({ file: f0, from, to, n }))), g.map((j) => j[4])); } catch (e) { err = e.message.slice(0, 160); }
+    for (const [name, , , , site, re] of g) {
+      const hit = r?.f.find((x) => x.site === site && re.test(x.text));
+      check(!!hit && !r.out.length, `mutant text ${name}`, err ? `did not run: ${err}` : r.out[0] ? `does not run: ${r.out[0]}` : hit ? textLine(hit) : "survived");
+    }
+    log("");
+  }
 }
 rmSync(TMP, { recursive: true, force: true });
 console.log("\n" + "=".repeat(84));

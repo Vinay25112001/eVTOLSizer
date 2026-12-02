@@ -21,6 +21,7 @@ import {
   ReferenceLine, ReferenceDot, Legend, BarChart, Bar, Cell, Area, AreaChart,
 } from "recharts";
 import { SC } from "../../lib/theme.js";
+import { numberAxis } from "../../ui/axis-ticks.js";
 import { T, S, MONO } from "../../ui/tokens.js";
 import { Card, Kpi, th, td } from "../ui-kit.jsx";
 import { VEHICLE_BATTERIES, VOLTAGE_FIELD_ANOMALIES } from "../../data/drone-vehicles.js";
@@ -161,9 +162,9 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
                 <XAxis dataKey="payloadKg" {...axis} type="number"
                   label={{ value: "payload (kg)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="l" {...axis}
-                  label={{ value: "hover endurance (min)", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                  label={{ value: "hover endurance (min)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="r" orientation="right" {...axis}
-                  width={46} label={{ value: "all-up kg", angle: 90, position: "insideRight", fill: SC.muted, fontSize: 11 }} />
+                  width={46} label={{ value: "all-up kg", angle: 90, position: "insideRight", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(x, n) => [num(+x, 2), n]} />
                 <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
                 <Line yAxisId="l" type="monotone" dataKey="minutes" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} name="endurance" />
@@ -180,11 +181,11 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
 
           <Card title="How much the declared usable fraction moves the answer">
             <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={usableSweep} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
+              <LineChart data={usableSweep} margin={{ top: 20, right: 16, bottom: 26, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
-                <XAxis dataKey="usable" {...axis} type="number" domain={[0.5, 1]}
+                <XAxis dataKey="usable" {...axis} {...numberAxis(0.5, 1, 1, 5)}
                   label={{ value: "usable fraction (declared)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
-                <YAxis {...axis} label={{ value: "minutes", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                <YAxis {...axis} label={{ value: "minutes", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(x) => `${num(+x, 1)} min`} />
                 <Line type="monotone" dataKey="minutes" stroke="#f2a33c" strokeWidth={2.5} dot={false} isAnimationActive={false} name="endurance" />
                 <ReferenceLine x={0.85} stroke={SC.caution} strokeDasharray="4 3"

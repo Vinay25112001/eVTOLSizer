@@ -282,7 +282,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U, cus
                   label={{value:axes.find(a=>a.key===xAxis)?.label,position:"insideBottom",offset:-18,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis {...axisFor(yAxis,filterPts)} dataKey={yAxis} name={axes.find(a=>a.key===yAxis)?.label}
                   tick={{fontSize:9,fill:SC.muted}}
-                  label={{value:axes.find(a=>a.key===yAxis)?.label,angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                  label={{value:axes.find(a=>a.key===yAxis)?.label,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip cursor={{strokeDasharray:"3 3"}} content={TooltipContent} {...chartTooltip()}/>
                 {Object.entries(buckets).map(([key,{col,r,pts:bpts}])=>(
                   <Scatter isAnimationActive={false} key={key}

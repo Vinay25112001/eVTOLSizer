@@ -126,27 +126,27 @@ export function ConvergenceTab(ctx) {
 
                 <Panel title={`MTOW Convergence History — Actual Run at ε = 10^${params.convTolExp} (${SR.itersR2} R2 iters${SR.r2Converged?"":", cap hit"})`} ht={280} onSave={true}>
                   <ResponsiveContainer width="100%" height={230}>
-                    <LineChart data={SR.convData} margin={{top:5,right:20,left:-10,bottom:0}}>
+                    <LineChart data={SR.convData} margin={{top:8,right:20,left:0,bottom:16}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.mass(v)} label={{value:`MTOW (${U.massU})`,angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.mass(v)} label={{value:`MTOW (${U.massU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.mass(v)} ${U.massU}`,n]}/>
                       <ReferenceLine y={SR.MTOW1} stroke={SC.muted} strokeDasharray="4 3" label={{value:`R1: ${U.mass(SR.MTOW1)} ${U.massU}`,fill:SC.muted,fontSize:10,position:"insideTopLeft"}}/>
                       <Line isAnimationActive={false} type="monotone" dataKey="MTOW" stroke={SC.amber} strokeWidth={2} dot={{r:3,fill:SC.amber}} name={`MTOW (${U.massU})`}/>
-                      <ReferenceLine y={SR.MTOW} stroke={SC.green} strokeDasharray="4 3" label={{value:`Converged: ${U.mass(SR.MTOW)} ${U.massU}`,fill:SC.green,fontSize:11}}/>
+                      <ReferenceLine y={SR.MTOW} stroke={SC.green} strokeDasharray="4 3" label={{value:`Converged: ${U.mass(SR.MTOW)} ${U.massU}`,fill:SC.green,fontSize:11,position:"insideTopRight",offset:8}}/>
                     </LineChart>
                   </ResponsiveContainer>
                 </Panel>
 
                 <Panel title="Energy Convergence History" ht={255} onSave={true}>
                   <ResponsiveContainer width="100%" height={205}>
-                    <LineChart data={SR.convData.filter(d=>d.Energy!=null)} margin={{top:5,right:20,left:-10,bottom:0}}>
+                    <LineChart data={SR.convData.filter(d=>d.Energy!=null)} margin={{top:8,right:20,left:0,bottom:16}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:"Total Energy (kWh)",angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:"Total Energy (kWh)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} {...chartTooltip()}/>
                       <Line isAnimationActive={false} type="monotone" dataKey="Energy" stroke={SC.teal} strokeWidth={2} dot={{r:3,fill:SC.teal}} name="Energy (kWh)"/>
-                      <ReferenceLine y={SR.Etot} stroke={SC.green} strokeDasharray="4 3" label={{value:"Converged",fill:SC.green,fontSize:11}}/>
+                      <ReferenceLine y={SR.Etot} stroke={SC.green} strokeDasharray="4 3" label={{value:"Converged",fill:SC.green,fontSize:11,position:"insideTopRight",offset:8}}/>
                     </LineChart>
                   </ResponsiveContainer>
                 </Panel>
@@ -157,15 +157,15 @@ export function ConvergenceTab(ctx) {
                     Each bar shows log₁₀ of the MTOW change per iteration. Convergence when bar drops below the <span style={{color:"#22d3ee"}}>ε threshold line</span>.
                   </div>
                   <ResponsiveContainer width="100%" height={205}>
-                    <ComposedChart data={SR.convData.filter(d=>d.logResidual!=null)} margin={{top:5,right:20,left:5,bottom:0}}>
+                    <ComposedChart data={SR.convData.filter(d=>d.logResidual!=null)} margin={{top:8,right:20,left:5,bottom:16}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:`log₁₀(|ΔW₀| kg)`,angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:`log₁₀(|ΔW₀| kg)`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`10^${v.toFixed(2)} ${U.massU}`,n]}/>
                       {/* the line sits at the threshold as APPLIED. It used to sit at the raw
                           exponent, which was the same number only while tol was absolute. */}
                       <ReferenceLine y={+Math.log10(SR.tol).toFixed(4)} stroke={SC.advisory} strokeDasharray="4 3"
-                        label={{value:`0.01·W·ε`,fill:SC.advisory,fontSize:10,position:"right"}}/>
+                        label={{value:`0.01·W·ε`,fill:SC.advisory,fontSize:10,position:"insideBottomLeft"}}/>
                       <Bar isAnimationActive={false} dataKey="logResidual" fill={SC.amber} opacity={0.8} name="log₁₀(|ΔW|)" radius={[2,2,0,0]}/>
                     </ComposedChart>
                   </ResponsiveContainer>
@@ -221,12 +221,12 @@ export function ConvergenceTab(ctx) {
                   {sweepButton}
                   {fresh&&(
                   <ResponsiveContainer width="100%" height={255}>
-                    <ComposedChart data={fresh.tw.filter(d=>!d.failed)} margin={{top:5,right:20,left:-10,bottom:20}}>
+                    <ComposedChart data={fresh.tw.filter(d=>!d.failed)} margin={{top:5,right:20,left:0,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="tw" {...numberAxis(Math.min(params.twRatio,...fresh.tw.map(d=>d.tw)),Math.max(params.twRatio,...fresh.tw.map(d=>d.tw)),1,6)} tick={{fontSize:11,fill:SC.muted}}
                         label={{value:"Installed T/W Ratio",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.mass(v)}
-                        label={{value:`MTOW (${U.massU})`,angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}}
+                        label={{value:`MTOW (${U.massU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}}
                         domain={['auto','auto']} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.mass(v)} ${U.massU}`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:12,color:SC.muted,paddingTop:4}} {...chartLegend()}/>

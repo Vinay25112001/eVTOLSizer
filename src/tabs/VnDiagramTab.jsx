@@ -13,6 +13,7 @@ import {
 import { SC } from "../lib/theme.js";
 import { ULTIMATE_FACTOR_OF_SAFETY } from "../engine/loadcases.js";
 import { wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
+import { numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 
 /* Tab 18 — VnDiagram.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -24,6 +25,9 @@ export function VnDiagramTab(ctx) {
               const g0=9.80665,rhoMSL=1.225;
               const MTOW=SR.MTOW,WL=SR.WL,g=g0;
               const Vstall=wingSpeed(SR.Vstall),VA=wingSpeed(SR.VA),VD=SR.VD,VC=params.vCruise;   // no wing: no VS, no VA
+              /* VS, VA, VC and VD above the plot, apart from one another */
+              const speeds=[["VS",Vstall,SC.amber],["VA",VA,SC.purple],["VC",VC,SC.teal],["VD",VD,SC.red]].filter(s=>s[1]!=null).map(([text,x,col])=>({text,x,col,fontSize:9}));
+              const vAxis=numberAxis(0,VD*1.15,1,6), spRows=labelRows(speeds,0,vAxis.domain[1]);
               const spd=(v)=>v==null?`${NO_VALUE} (no wing)`:`${v.toFixed(1)} m/s (${(v*1.944).toFixed(0)} kt)`;
               /* ── EVERY LOAD FACTOR ON THIS TAB COMES FROM THE ENGINE ──────
                  This block used to be a private structural model:
@@ -106,18 +110,15 @@ export function VnDiagramTab(ctx) {
                   <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:"12px 14px"}}>
                     <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>V-n Maneuvering Envelope</div>
                     <ResponsiveContainer width="100%" height={280}>
-                      <ComposedChart data={pts} margin={{top:10,right:20,left:0,bottom:20}}>
+                      <ComposedChart data={pts} margin={{top:rowsMargin(spRows.n)+4,right:20,left:0,bottom:20}}>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="v" type="number" domain={[0,VD*1.15]} tick={{fontSize:9,fill:SC.muted}} label={{value:"True airspeed at cruise height (m/s)",position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis domain={[yMin,yMax]} tick={{fontSize:9,fill:SC.muted}} label={{value:"Load Factor n",angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        <XAxis dataKey="v" {...vAxis} tick={{fontSize:9,fill:SC.muted}} label={{value:"True airspeed at cruise height (m/s)",position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis {...numberAxis(yMin,yMax,1,8)} tick={{fontSize:9,fill:SC.muted}} label={{value:"Load Factor n",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[+v.toFixed(3),n]}/>
                         <ReferenceLine y={0} stroke={SC.border} strokeWidth={1}/>
-                        <ReferenceLine y={nPosLimit} stroke={SC.green} strokeDasharray="5 3" label={{value:`n+lim ${nPosLimit}`,fill:SC.green,fontSize:9,position:"right"}}/>
-                        <ReferenceLine y={nNegLimit} stroke={SC.red} strokeDasharray="5 3" label={{value:`n-lim ${nNegLimit}`,fill:SC.red,fontSize:9,position:"right"}}/>
-                        {Vstall!=null&&<ReferenceLine x={Vstall} stroke={SC.amber} strokeDasharray="4 2" label={{value:"VS",fill:SC.amber,fontSize:9,position:"top"}}/>}
-                        {VA!=null&&<ReferenceLine x={VA} stroke={SC.purple} strokeDasharray="4 2" label={{value:"VA",fill:SC.purple,fontSize:9,position:"top"}}/>}
-                        <ReferenceLine x={VC} stroke={SC.teal} strokeDasharray="4 2" label={{value:"VC",fill:SC.teal,fontSize:9,position:"top"}}/>
-                        <ReferenceLine x={VD} stroke={SC.red} strokeDasharray="4 2" label={{value:"VD",fill:SC.red,fontSize:9,position:"top"}}/>
+                        <ReferenceLine y={nPosLimit} stroke={SC.green} strokeDasharray="5 3" label={{value:`n+lim ${nPosLimit}`,fill:SC.green,fontSize:9,position:"insideBottomLeft"}}/>
+                        <ReferenceLine y={nNegLimit} stroke={SC.red} strokeDasharray="5 3" label={{value:`n-lim ${nNegLimit}`,fill:SC.red,fontSize:9,position:"insideTopLeft"}}/>
+                        {speeds.map((s,i)=><ReferenceLine key={s.text} x={s.x} stroke={s.col} strokeDasharray="4 2" label={rowLabel(s.text,s.col,9,spRows.rows[i])}/>)}
                         <Line isAnimationActive={false} type="monotone" dataKey="nPos" stroke={SC.advisory} strokeWidth={2.5} dot={false} name="n+ (manoeuvre)"/>
                         <Line isAnimationActive={false} type="monotone" dataKey="nNeg" stroke={SC.warning} strokeWidth={2} dot={false} name="n- (manoeuvre)"/>
                         {/* SC-VTOL gust lines, MOC VTOL.2215(f) */}

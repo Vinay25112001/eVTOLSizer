@@ -24,6 +24,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
          ReferenceLine, ReferenceDot, ComposedChart } from "recharts";
 import { SC } from "../../lib/theme.js";
 import { grid, axis, tooltip, legend } from "../../ui/chart.js";
+import { numberAxis, labelRows, rowLabel, rowsMargin } from "../../ui/axis-ticks.js";
 import { MONO } from "../../ui/tokens.js";
 import { LEVEL_FLIGHT_N } from "./flight-envelope.js";
 
@@ -70,24 +71,24 @@ export function VnDiagram({ env, height = 380 }) {
     });
   }
   const gC = env.gust.find((x) => x.label === "V_C");
+  /* V_A and V_C can sit within a few knots of each other: each name takes
+     the lowest row above the plot where it is clear of the others. */
+  const speeds = [["vaKt", "V_A"], ["vbKt", "V_B"], ["vcKt", "V_C"], ["vdKt", "V_D"]].map(([k, text]) => ({ x: +s[k].toFixed(1), text, fontSize: 10 }));
+  const spRows = labelRows(speeds, 0, vMax);
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={rows} margin={{ top: 8, right: 24, left: 8, bottom: 22 }}>
+      <ComposedChart data={rows} margin={{ top: rowsMargin(spRows.n) + 4, right: 24, left: 8, bottom: 22 }}>
         <CartesianGrid {...grid()} />
-        <XAxis dataKey="v" type="number" domain={[0, +vMax.toFixed(0)]} {...axis()}
+        <XAxis dataKey="v" {...numberAxis(0, vMax, 1, 7)} {...axis()}
                label={xT("equivalent airspeed (kt)")} />
         <YAxis {...axis()} label={yT("load factor n")} width={62}
-               domain={[Math.floor(Math.min(-1.4, 1 - gC.dn - 0.2)), Math.ceil(env.manoeuvreN + 0.6)]} />
+               {...numberAxis(Math.floor(Math.min(-1.4, 1 - gC.dn - 0.2)), Math.ceil(env.manoeuvreN + 0.6), 1, 6)} />
         <Tooltip {...tooltip()} />
         <Legend {...topLegend()} />
         <ReferenceLine y={0} stroke={SC.dim} />
         <ReferenceLine y={LEVEL_FLIGHT_N} stroke={SC.dim} strokeDasharray="2 4" />
-        {/* Speed markers. V_A and V_C can sit within a few knots of each
-            other, so the labels alternate height rather than overprint. */}
-        {[["vaKt", "V_A"], ["vbKt", "V_B"], ["vcKt", "V_C"], ["vdKt", "V_D"]].map(([k, l], i) => (
-          <ReferenceLine key={l} x={+s[k].toFixed(1)} stroke={SC.dim} strokeDasharray="3 4"
-            label={{ value: l, fill: SC.subtle, fontSize: 10,
-                     position: i % 2 === 0 ? "top" : "insideTopLeft" }} />
+        {speeds.map((m, i) => (
+          <ReferenceLine key={m.text} x={m.x} stroke={SC.dim} strokeDasharray="3 4" label={rowLabel(m.text, SC.subtle, 10, spRows.rows[i])} />
         ))}
         {/* The vertical D-E leg. It is not a function of speed, so it cannot
             be a data series — without it the envelope reads as open on the

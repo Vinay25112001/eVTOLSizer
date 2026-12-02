@@ -135,7 +135,7 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
                            position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis type="number" dataKey="y" {...axis} domain={["auto", "auto"]}
                   label={{ value: `${OBJECTIVES[y].label} (${OBJECTIVES[y].units})`,
-                           angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                           angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <ZAxis range={[28, 28]} />
                 <Tooltip cursor={{ strokeDasharray: "3 3" }}
                   formatter={(val, name) => [num(val, 2), name === "x" ? OBJECTIVES[x].label : OBJECTIVES[y].label]}

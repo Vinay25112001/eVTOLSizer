@@ -50,6 +50,7 @@ import {
   Legend,
 } from "recharts";
 import { SC } from "../../lib/theme.js";
+import { numberAxis } from "../../ui/axis-ticks.js";
 import { useDarkMode } from "../../lib/display.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
@@ -91,12 +92,12 @@ const FlightTraces = memo(function FlightTraces({ trace }) {
     <ResponsiveContainer width="100%" height={c.height}>
       <LineChart data={trace} margin={{ top: c.top, right: c.right, bottom: c.bottom, left: c.left }}>
         <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
-        <XAxis dataKey="t" {...axis} type="number" domain={["dataMin", "dataMax"]} height={c.xAxisH}
+        <XAxis dataKey="t" {...axis} {...numberAxis(trace[0]?.t ?? 0, trace[trace.length - 1]?.t ?? 1, 1, 6)} height={c.xAxisH}
           label={{ value: "s", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
         <YAxis yAxisId="a" {...axis} width={c.yAxisW}
-          label={{ value: "deg", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+          label={{ value: "deg", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
         <YAxis yAxisId="h" orientation="right" {...axis} width={c.yAxisW}
-          label={{ value: "m", angle: 90, position: "insideRight", fill: SC.muted, fontSize: 11 }} />
+          label={{ value: "m", angle: 90, position: "insideRight", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
         <Tooltip formatter={(x, n) => [num(+x, 2), n]} labelFormatter={(t) => `t = ${num(+t, 2)} s`} />
         <Legend verticalAlign="top" height={c.legendH} wrapperStyle={{ fontSize: 11 }} />
         <Line yAxisId="a" type="monotone" dataKey="rollDeg" stroke="#4ea1ff" dot={false} strokeWidth={2} isAnimationActive={false} name="roll" />

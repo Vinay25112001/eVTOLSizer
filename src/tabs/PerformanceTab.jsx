@@ -34,7 +34,7 @@ export function PerformanceTab(ctx) {
   const vnT = niceTicks(0, vnHi, U.speedK ?? 1);
   const vnMarks = [["Vs", wingSpeed(SR?.Vstall), SC.amber], ["Va", wingSpeed(SR?.VA), SC.green], ["Vc", params.vCruise, SC.teal], ["Vd", SR?.VD, SC.red]]
     .filter(([, x]) => Number.isFinite(x)).map(([k, x, fill]) => ({ x, fill, fontSize: 9, text: `${k} ${U.speed(x)}${U.speedU}` }));
-  const vnRows = labelRows(vnMarks, 0, vnHi);
+  const vnRows = labelRows(vnMarks, 0, vnHi, 220);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -55,13 +55,13 @@ export function PerformanceTab(ctx) {
                         <XAxis type="number" dataKey="v" domain={[0,vnHi]} ticks={vnT.ticks} tick={{fontSize:11,fill:SC.muted}}
                           tickFormatter={vnT.fmt}
                           label={{value:`Airspeed (${U.speedU})`,position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis domain={[Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1)]} tick={{fontSize:11,fill:SC.muted}} label={{value:"Load factor n",angle:-90,position:"insideLeft",offset:10,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis {...numberAxis(Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1),1,8)} tick={{fontSize:11,fill:SC.muted}} label={{value:"Load factor n",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${U.speed(v)} ${U.speedU}`}/>
                         <ReferenceLine y={0} stroke={SC.muted}/>
                         {/* The design's own manoeuvre limits (engine vnBasis), not the
                             literals 3.5 / -1.5 this chart used to draw for every design. */}
-                        <ReferenceLine y={SR.vnBasis?.capPos} stroke={SC.blue} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capPos}`,fill:SC.blue,fontSize:11,fontWeight:600}}/>
-                        <ReferenceLine y={SR.vnBasis?.capNeg} stroke={SC.red} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capNeg}`,fill:SC.red,fontSize:11,fontWeight:600}}/>
+                        <ReferenceLine y={SR.vnBasis?.capPos} stroke={SC.blue} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capPos}`,fill:SC.blue,fontSize:11,fontWeight:600,position:"insideBottomLeft"}}/>
+                        <ReferenceLine y={SR.vnBasis?.capNeg} stroke={SC.red} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capNeg}`,fill:SC.red,fontSize:11,fontWeight:600,position:"insideTopLeft"}}/>
                         {vnMarks.map((m,i)=>(
                           <ReferenceLine key={m.text} x={m.x} stroke={m.fill} strokeDasharray="4 3" label={{...rowLabel(m.text,m.fill,9,vnRows.rows[i]),fontWeight:600}}/>
                         ))}
@@ -161,10 +161,9 @@ export function PerformanceTab(ctx) {
                         tick={{fontSize:11,fill:SC.muted}}
                         label={{value:`Payload (${U.massU})`,position:"insideBottom",offset:-12,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis
-                        domain={[0, Math.ceil(SR.ferryRange*1.1/50)*50]}
+                        {...numberAxis(0,Math.ceil(SR.ferryRange*1.1/50)*50,U.distK,6)}
                         tick={{fontSize:11,fill:SC.muted}}
-                        tickFormatter={v=>U.dist(v)}
-                        label={{value:`Range (${U.distU})`,angle:-90,position:"insideLeft",offset:10,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                        label={{value:`Range (${U.distU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip
                         {...TTP}
                         formatter={(v,n,props)=>{
@@ -181,7 +180,7 @@ export function PerformanceTab(ctx) {
                         }}/>
                       <ReferenceLine y={SR?SR.totalRange:params.range} stroke={SC.amber}
                         strokeDasharray="5 3"
-                        label={{value:`Design range ${U.dist(SR?SR.totalRange:params.range)} ${U.distU}`,fill:SC.amber,fontSize:10,position:"insideTopRight"}}/>
+                        label={{value:`Design range ${U.dist(SR?SR.totalRange:params.range)} ${U.distU}`,fill:SC.amber,fontSize:10,position:"insideBottomLeft"}}/>
                       <ReferenceLine x={params.payload} stroke={SC.amber}
                         strokeDasharray="5 3"
                         label={{value:`${U.mass(params.payload)} ${U.massU}`,fill:SC.amber,fontSize:10,position:"top"}}/>

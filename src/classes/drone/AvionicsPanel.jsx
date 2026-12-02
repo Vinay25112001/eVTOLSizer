@@ -113,16 +113,16 @@ export default function AvionicsPanel({ design }) {
               <Kpi label="Lightest viable" value={num(escs.find((c) => c.viable)?.massG, 1)} unit="g" />
             </div>
             <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={escChart} margin={{ top: 8, right: 16, bottom: 74, left: 6 }}>
+              <BarChart data={escChart} margin={{ top: 8, right: 36, bottom: 74, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                 <XAxis dataKey="name" {...axis} angle={-34} textAnchor="end" interval={0} height={78} />
                 {/* In multiples of the demand, so the demand line is 1.0x on the
                     same axis as the ratings. Linear, from zero: the bars are lengths. */}
                 <YAxis {...axis} width={54}
-                  label={{ value: "rating / demand", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                  label={{ value: "rating / demand", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(v, n, p) => [`${(+v).toFixed(1)}x  (${p.payload.rating} A)`, "headroom"]} />
                 <ReferenceLine y={1} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
-                  label={{ value: `demand ${num(demandA, 1)} A = 1.0x`, fill: SC.caution, fontSize: 10, position: "insideTopRight" }} />
+                  label={{ value: "1.0x", fill: SC.caution, fontSize: 10, position: "right" }} />
                 <Bar dataKey="headroomX" isAnimationActive={false}>
                   {escChart.map((d, i) => <Cell key={i} fill={d.viable ? "#4ea1ff" : "#6b7280"} />)}
                 </Bar>
@@ -257,7 +257,7 @@ export default function AvionicsPanel({ design }) {
                 <XAxis dataKey="rateHz" type="number" scale="log" domain={["dataMin", "dataMax"]} {...axis}
                   label={{ value: "packet rate (Hz)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis {...axis} width={54}
-                  label={{ value: "free-space ceiling (km)", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                  label={{ value: "free-space ceiling (km)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(v, n) => [n === "km" ? `${num(+v, 1)} km` : v, n]}
                   labelFormatter={(r) => `${r} Hz`} />
                 <Line type="monotone" dataKey="km" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} name="km" />

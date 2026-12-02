@@ -86,9 +86,9 @@ export default function PropulsionPanel({ built, result, ok, rho }) {
                 <XAxis dataKey="rpm" {...axis} {...numberAxis(...niceSpan([...motorCurve.map((r) => r.rpm), ok ? result.hover.rpm : NaN], 1, 6), 1, 6)}
                   label={{ value: "rpm (measured rows)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="l" {...axis} domain={[0, 100]}
-                  label={{ value: "η motor (%)", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                  label={{ value: "η motor (%)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="r" orientation="right" {...axis}
-                  width={46} label={{ value: "current A", angle: 90, position: "insideRight", fill: SC.muted, fontSize: 11 }} />
+                  width={46} label={{ value: "current A", angle: 90, position: "insideRight", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(x, n) => [num(+x, 2), n]} />
                 <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
                 <Line yAxisId="l" type="monotone" dataKey="etaMotor" stroke="#54c7a8" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} name="η motor %" />
@@ -120,7 +120,7 @@ export default function PropulsionPanel({ built, result, ok, rho }) {
             <XAxis dataKey="duty" {...axis} type="number" domain={[0.2, 1]}
               label={{ value: "duty  (V motor / V pack)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
             <YAxis {...axis} domain={[55, 100]}
-              label={{ value: "joint residual (%)", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+              label={{ value: "joint residual (%)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
             <Tooltip formatter={(x, n) => [Array.isArray(x) ? `${num(x[0])}–${num(x[1])}` : num(+x), n]} />
             <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
             <Area type="monotone" dataKey="band" stroke="none" fill="#4ea1ff" fillOpacity={0.18} isAnimationActive={false} name="p10–p90 measured spread" />

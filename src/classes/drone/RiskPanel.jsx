@@ -91,12 +91,12 @@ export default function RiskPanel({ design, frame }) {
           <Kpi label="P(|err| > 5 %)" value={num(at(5), 1)} unit="%" />
         </div>
         <ResponsiveContainer width="100%" height={300}>
-          <AreaChart data={ex.curve} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
+          <AreaChart data={ex.curve} margin={{ top: 20, right: 16, bottom: 26, left: 6 }}>
             <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
             <XAxis dataKey="errPct" type="number" {...axis}
               label={{ value: "thrust-coefficient error x (%)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
             <YAxis {...axis} domain={[0, 100]} width={50}
-              label={{ value: "P(|error| > x)  %", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+              label={{ value: "P(|error| > x)  %", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
             <Tooltip formatter={(v) => `${(+v).toFixed(2)} %`}
               labelFormatter={(x) => `|error| > ${(+x).toFixed(2)} %`} />
             <Area type="stepAfter" dataKey="exceed" stroke="#4ea1ff" strokeWidth={2.5}

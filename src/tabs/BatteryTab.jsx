@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { PHC, SC } from "../lib/theme.js";
+import { numberAxis } from "../ui/axis-ticks.js";
 
 /* Tab 4 — Battery.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -30,16 +31,16 @@ export function BatteryTab(ctx) {
                 </div>
                 <Panel title="Battery State of Charge — Full Mission" ht={285} onSave={true}>
                   <ResponsiveContainer width="100%" height={235}>
-                    <AreaChart data={SR.socSteps} margin={{top:5,right:10,left:-10,bottom:0}}>
+                    <AreaChart data={SR.socSteps} margin={{top:8,right:16,left:0,bottom:16}}>
                       <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={SC.green} stopOpacity={0.5}/><stop offset="95%" stopColor={SC.red} stopOpacity={0.05}/>
                       </linearGradient></defs>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]} tick={{fontSize:11,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis domain={[0,105]} tick={{fontSize:11,fill:SC.muted}} label={{value:"SoC (%)",angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="t" {...numberAxis(SR.socSteps[0].t,SR.socSteps[SR.socSteps.length-1].t,1,6)} tick={{fontSize:11,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis {...numberAxis(0,105,1,6)} tick={{fontSize:11,fill:SC.muted}} label={{value:"SoC (%)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v)=>[`${v}%`,"SoC"]}/>
                       <ReferenceLine y={params.socMin/(1+params.socMin)*100} stroke={SC.red} strokeDasharray="5 3"
-                        label={{value:`SoCmin ${(params.socMin/(1+params.socMin)*100).toFixed(1)}%`,fill:SC.red,fontSize:11,position:"right"}}/>
+                        label={{value:`SoCmin ${(params.socMin/(1+params.socMin)*100).toFixed(1)}%`,fill:SC.red,fontSize:11,position:"insideTopLeft"}}/>
                       <Area isAnimationActive={false} type="stepAfter" dataKey="SoC" stroke={SC.green} strokeWidth={2.5} fill="url(#sg)" dot={false}/>
                       {SR.tPhases.slice(1,-1).map((tp,i)=><ReferenceLine key={i} x={Math.round(tp)} stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1}/>)}
                     </AreaChart>

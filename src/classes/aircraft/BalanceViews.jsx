@@ -22,6 +22,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
          ReferenceLine, ReferenceArea, ComposedChart, Scatter } from "recharts";
 import { SC } from "../../lib/theme.js";
 import { grid, axis, tooltip, legend } from "../../ui/chart.js";
+import { numberAxis } from "../../ui/axis-ticks.js";
 import { MONO } from "../../ui/tokens.js";
 import { fuselageSideOutline, outlinePath } from "./geometry.js";
 
@@ -53,10 +54,10 @@ export function LoadingDiagram({ bal, height = 320 }) {
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 8, right: 20, left: 8, bottom: 20 }}>
         <CartesianGrid {...grid()} />
-        <XAxis dataKey="mass" {...axis()} type="number" domain={["dataMin", "dataMax"]}
-               label={xT("mass (kg), at zero fuel")} tickFormatter={(v) => (v / 1000).toFixed(0) + "t"} />
+        <XAxis dataKey="mass" {...axis()} {...numberAxis(data[0].mass, data[data.length - 1].mass, 1 / 1000, 5)}
+               label={xT("mass (t), at zero fuel")} />
         <YAxis {...axis()} label={yT("centre of gravity (% MAC)")} width={76}
-               domain={[Math.floor(lo), Math.ceil(hi)]} />
+               {...numberAxis(Math.floor(lo), Math.ceil(hi), 1, 6)} />
         <Tooltip {...tooltip()} />
         <Legend {...topLegend()} />
         <ReferenceArea y1={100 * bal.envelope.fwd.pctMac} y2={100 * bal.envelope.aft.pctMac}
@@ -64,9 +65,9 @@ export function LoadingDiagram({ bal, height = 320 }) {
         {/* The two lines sit one static margin apart — five per cent MAC, a
             dozen pixels — so their labels go to opposite ends. */}
         <ReferenceLine y={np} stroke={SC.warning} strokeDasharray="6 4"
-          label={{ value: `neutral point ${np.toFixed(0)} % (tail only)`, fill: SC.warning, fontSize: 10, position: "insideTopLeft" }} />
+          label={{ value: `neutral point ${np.toFixed(0)} % (tail only)`, fill: SC.warning, fontSize: 10, position: "insideBottomLeft" }} />
         <ReferenceLine y={aftLimit} stroke={SC.caution} strokeDasharray="4 3"
-          label={{ value: `aft limit — ${(100 * bal.neutralPoint.marginMin).toFixed(0)} % static margin`, fill: SC.caution, fontSize: 10, position: "insideBottomRight" }} />
+          label={{ value: `aft limit — ${(100 * bal.neutralPoint.marginMin).toFixed(0)} % static margin`, fill: SC.caution, fontSize: 10, position: "insideTopRight" }} />
         <Line type="monotone" dataKey="fwdPct" name="passengers packed forward" stroke={SC.primary}
               strokeWidth={2} dot={false} isAnimationActive={false} />
         <Line type="monotone" dataKey="aftPct" name="passengers packed aft" stroke={SC.nominal}

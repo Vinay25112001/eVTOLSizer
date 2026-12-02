@@ -258,7 +258,7 @@ export function MonteCarloTab(ctx) {
                               again on its own scale, so the line did not meet the bars it
                               restated; the tooltip gives the share instead (CHG-022). */}
                           <YAxis yAxisId="left" tick={{fontSize:9,fill:SC.muted}}
-                            label={{value:"Count",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                            label={{value:"Count",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                           <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n,pr)=>[`${v} (${pr?.payload?.pct}% of runs)`,"Count"]}/>
                           <Bar isAnimationActive={false} yAxisId="left" dataKey="count" fill={SC.purple} opacity={0.8} name="Count" radius={[2,2,0,0]}/>
                           {refLines(AX.MTOW,"left")}
@@ -282,7 +282,7 @@ export function MonteCarloTab(ctx) {
                           <XAxis type="number" dataKey="x" domain={AX.CDF.domain} ticks={AX.CDF.ticks} tickFormatter={AX.CDF.fmt} tick={{fontSize:9,fill:SC.muted}}
                             label={{value:`MTOW (${U.massU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                           <YAxis domain={[0,100]} tick={{fontSize:9,fill:SC.muted}}
-                            label={{value:"Probability (%)",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                            label={{value:"Probability (%)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                           <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${v}%`,"P(MTOW ≤ x)"]}/>
                           <Area isAnimationActive={false} type="monotone" dataKey="cdf" stroke={SC.purple} strokeWidth={2.5} fill="url(#cdfg)" dot={false} name="CDF"/>
                           <ReferenceLine y={50}  stroke={SC.muted}   strokeDasharray="4 2" label={{value:"P50",fill:SC.muted,fontSize:9,position:"right"}}/>

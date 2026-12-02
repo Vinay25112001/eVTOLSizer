@@ -91,8 +91,8 @@ export function SensitivityAnalysis({params,SR,SC,TTP,U,customAirfoil}){
                   <LineChart data={data} margin={{top:8,right:20,left:10,bottom:20}}>
                     <CartesianGrid {...chartGrid()}/>
                     <XAxis dataKey="delta" {...numberAxis(-20,20,1,9)} tick={{fontSize:10,fill:SC.muted}} label={{value:"Parameter change (%)",position:"insideBottom",offset:-8,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                    <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>uc.mass(v)} label={{value:`Mass (${uc.massU})`,angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                    <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:90,position:"insideRight",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                    <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>uc.mass(v)} label={{value:`Mass (${uc.massU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                    <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:90,position:"insideRight",style:{textAnchor:"middle"},offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                     <Tooltip {...TTP} formatter={(v,n,row)=>[row?.dataKey==="Etot"?`${v} kWh`:`${uc.mass(v)} ${uc.massU}`,n]} labelFormatter={v=>`Δ${v}%`}/>
                     <ReferenceLine x={0} yAxisId="left" stroke={SC.muted} strokeDasharray="3 3"/>
                     <Line isAnimationActive={false} yAxisId="left" type="monotone" dataKey="MTOW" stroke={SC.amber} strokeWidth={2.5} dot={{r:3}} name={`MTOW (${uc.massU})`}/>

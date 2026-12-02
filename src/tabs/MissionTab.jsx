@@ -21,6 +21,10 @@ import {
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { PHC, SC } from "../lib/theme.js";
 import { PhaseDurationPie } from "../panels/charts.jsx";
+import { numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
+
+/* the narrowest plot the two-column charts get: 340 px less the axis and margins */
+const PLOT_PX = 230;
 
 /* Tab 1 — Mission.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -28,6 +32,12 @@ import { PhaseDurationPie } from "../panels/charts.jsx";
    dependency on App state is visible in one place. */
 export function MissionTab(ctx) {
   const { SR, TTP, U, params, tab } = ctx;
+  /* The phase names stand above the plot, in as many rows as keep them apart
+     and off the axis. Each was drawn at its own line, over its neighbours. */
+  const phases = ["Climb","Cruise","Desc","Land","Res"].map((text,i)=>({x:Math.round(SR.tPhases[i+1]),text,fontSize:9}));
+  const phRows = labelRows(phases,SR.tPhases[0],SR.tPhases[SR.tPhases.length-1],PLOT_PX), phTop = rowsMargin(phRows.n)+4;
+  const tAxis = numberAxis(SR.tPhases[0],SR.tPhases[SR.tPhases.length-1],1,6);
+  const phLabel = (i) => rowLabel(phases[i].text,PHC[i],9,phRows.rows[i]);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -52,18 +62,18 @@ export function MissionTab(ctx) {
                 {/* Power vs Time */}
                 <Panel title={`Power vs Mission Time (${U.powerU})`} ht={270} onSave={true}>
                   <ResponsiveContainer width="100%" height={220}>
-                    <AreaChart data={SR.powerSteps} margin={{top:5,right:16,left:-5,bottom:16}}>
+                    <AreaChart data={SR.powerSteps} margin={{top:phTop,right:16,left:-5,bottom:16}}>
                       <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={SC.amber} stopOpacity={0.4}/><stop offset="95%" stopColor={SC.amber} stopOpacity={0.02}/>
                       </linearGradient></defs>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>U.power(v)} label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="t" {...tAxis} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>U.power(v)} label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.power(v)} ${U.powerU}`,n]}/>
-                      <Area isAnimationActive={false} type="stepAfter" dataKey="P" stroke={SC.amber} strokeWidth={2.5} fill="url(#pg)" dot={false} name="Power (kW)"/>
+                      <Area isAnimationActive={false} type="stepAfter" dataKey="P" stroke={SC.amber} strokeWidth={2.5} fill="url(#pg)" dot={false} name={`Power (${U.powerU})`}/>
                       {SR.tPhases.slice(1,-1).map((tp,i)=>(
                         <ReferenceLine key={i} x={Math.round(tp)} stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1.5}
-                          label={{value:["Climb","Cruise","Desc","Land","Res"][i],fill:PHC[i],fontSize:9,position:"top"}}/>
+                          label={phLabel(i)}/>
                       ))}
                     </AreaChart>
                   </ResponsiveContainer>
@@ -72,22 +82,22 @@ export function MissionTab(ctx) {
                 {/* Energy vs Time — NEW */}
                 <Panel title="Cumulative Energy Consumed vs Mission Time (kWh)" ht={270} onSave={true}>
                   <ResponsiveContainer width="100%" height={220}>
-                    <AreaChart data={SR.energySteps} margin={{top:22,right:16,left:-5,bottom:16}}>
+                    <AreaChart data={SR.energySteps} margin={{top:phTop,right:16,left:-5,bottom:16}}>
                       <defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={SC.teal} stopOpacity={0.45}/><stop offset="95%" stopColor={SC.teal} stopOpacity={0.02}/>
                       </linearGradient></defs>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="t" {...tAxis} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${v} kWh`,n]}/>
                       <Area isAnimationActive={false} type="monotone" dataKey="E" stroke={SC.teal} strokeWidth={2.5} fill="url(#eg)" dot={false} name="Cumulative Energy (kWh)"/>
                       <ReferenceLine y={SR.Etot} ifOverflow="extendDomain" stroke={SC.green} strokeDasharray="5 3"
-                        label={{value:`Total: ${SR.Etot} kWh`,fill:SC.green,fontSize:10,position:"insideTopRight"}}/>
+                        label={{value:`Total: ${SR.Etot} kWh`,fill:SC.green,fontSize:10,position:"insideTopLeft"}}/>
                       <ReferenceLine y={SR.PackkWh} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="5 3"
-                        label={{value:`Pack: ${SR.PackkWh} kWh`,fill:SC.amber,fontSize:10,position:"insideBottomRight"}}/>
+                        label={{value:`Pack: ${SR.PackkWh} kWh`,fill:SC.amber,fontSize:10,position:"insideTopRight"}}/>
                       {SR.tPhases.slice(1,-1).map((tp,i)=>(
                         <ReferenceLine key={i} x={Math.round(tp)} stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1.5}
-                          label={{value:["Climb","Cruise","Desc","Land","Res"][i],fill:PHC[i],fontSize:9,position:"top"}}/>
+                          label={phLabel(i)}/>
                       ))}
                     </AreaChart>
                   </ResponsiveContainer>
@@ -98,21 +108,19 @@ export function MissionTab(ctx) {
                   <ResponsiveContainer width="100%" height={220}>
                     <AreaChart
                       data={SR.energySteps.map(s=>({t:s.t, Erem:+Math.max(0,SR.PackkWh-s.E).toFixed(3)}))}
-                      margin={{top:10,right:24,left:10,bottom:20}}>
+                      margin={{top:phTop,right:24,left:10,bottom:20}}>
                       <defs><linearGradient id="edg" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={SC.teal} stopOpacity={0.55}/>
                         <stop offset="95%" stopColor={SC.teal} stopOpacity={0.04}/>
                       </linearGradient></defs>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]}
+                      <XAxis dataKey="t" {...tAxis}
                         tick={{fontSize:9,fill:SC.muted}}
                         label={{value:"Mission Time (s)",position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis
-                        domain={[0, +(SR.PackkWh*1.08).toFixed(1)]}
-                        tickCount={6}
-                        tickFormatter={v=>v.toFixed(0)}
+                        {...numberAxis(0,+(SR.PackkWh*1.08).toFixed(1),1,6)}
                         tick={{fontSize:9,fill:SC.muted}}
-                        label={{value:"Energy Remaining (kWh)",angle:-90,position:"insideLeft",offset:0,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                        label={{value:"Energy Remaining (kWh)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:0,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v)=>[`${(+v).toFixed(2)} kWh`,"Energy Remaining"]}/>
                       <Area isAnimationActive={false} type="monotone" dataKey="Erem" stroke={SC.teal} strokeWidth={2.5}
                         fill="url(#edg)" dot={false} name="Energy Remaining"/>
@@ -122,7 +130,7 @@ export function MissionTab(ctx) {
                         label={{value:`Reserve: ${Math.max(0,SR.PackkWh-SR.Etot).toFixed(1)} kWh`,fill:SC.red,fontSize:9,position:"insideBottomRight"}}/>
                       {SR.tPhases.slice(1,-1).map((tp,i)=>(
                         <ReferenceLine key={i} x={Math.round(tp)} stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1.5}
-                          label={{value:["Climb","Cruise","Desc","Land","Res"][i],fill:PHC[i],fontSize:9,position:"top"}}/>
+                          label={phLabel(i)}/>
                       ))}
                     </AreaChart>
                   </ResponsiveContainer>
@@ -136,8 +144,8 @@ export function MissionTab(ctx) {
                         <stop offset="5%" stopColor={SC.blue} stopOpacity={0.4}/><stop offset="95%" stopColor={SC.blue} stopOpacity={0.02}/>
                       </linearGradient></defs>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>U.speed(v)} label={{value:`Speed (${U.speedU})`,angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <XAxis dataKey="t" {...tAxis} tick={{fontSize:10,fill:SC.muted}} label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>U.speed(v)} label={{value:`Speed (${U.speedU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.speed(v)} ${U.speedU}`,n]}/>
                       <Area isAnimationActive={false} type="stepAfter" dataKey="V" stroke={SC.blue} strokeWidth={2.5} fill="url(#vg)" dot={false} name={`Speed (${U.speedU})`}/>
                       <ReferenceLine y={params.vCruise} stroke={SC.amber} strokeDasharray="4 3"
@@ -176,25 +184,25 @@ export function MissionTab(ctx) {
                         });
                         return pts;
                       })()}
-                      margin={{top:10,right:60,left:10,bottom:20}}>
+                      margin={{top:phTop,right:60,left:10,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="t" type="number" domain={["dataMin","dataMax"]} tick={{fontSize:10,fill:SC.muted}}
+                      <XAxis dataKey="t" {...tAxis} tick={{fontSize:10,fill:SC.muted}}
                         label={{value:"Time (s)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       {/* Left Y — Power */}
                       <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.amber}} tickFormatter={v=>U.power(v)}
-                        label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",offset:14,fontSize:11,fill:SC.amber}} {...chartAxis()}/>
+                        label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:14,fontSize:11,fill:SC.amber}} {...chartAxis()}/>
                       {/* Right Y — Energy */}
                       <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.green}}
-                        label={{value:"Energy (kWh)",angle:90,position:"insideRight",offset:14,fontSize:11,fill:SC.green}} {...chartAxis()}/>
+                        label={{value:"Energy (kWh)",angle:90,position:"insideRight",style:{textAnchor:"middle"},offset:14,fontSize:11,fill:SC.green}} {...chartAxis()}/>
                       <Tooltip {...TTP}
-                        formatter={(v,n)=>n===`Power (${U.powerU})`||n==="Power (kW)"?[`${U.power(v)} ${U.powerU}`,`Power (${U.powerU})`]:[`${v} kWh`,n]}
+                        formatter={(v,n)=>n===`Power (${U.powerU})`?[`${U.power(v)} ${U.powerU}`,`Power (${U.powerU})`]:[`${v} kWh`,n]}
                         labelFormatter={tval=>`t = ${tval} s`}/>
                       <Legend iconSize={10} wrapperStyle={{fontSize:11,color:SC.muted,paddingTop:4}} {...chartLegend()}/>
                       {/* Phase reference lines */}
                       {SR.tPhases.slice(1,-1).map((tp,i)=>(
                         <ReferenceLine key={i} x={Math.round(tp)} yAxisId="left"
                           stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1.5}
-                          label={{value:["Climb","Cruise","Desc","Land","Res"][i],fill:PHC[i],fontSize:9,position:"top"}}/>
+                          label={phLabel(i)}/>
                       ))}
                       {/* Power line — amber, step, left axis */}
                       <Line isAnimationActive={false} yAxisId="left" type="stepAfter" dataKey="P" stroke={SC.amber} strokeWidth={2.5}
@@ -243,7 +251,7 @@ export function MissionTab(ctx) {
                       margin={{top:5,right:20,left:-10,bottom:0}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="ph" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"%",angle:-90,position:"insideLeft",offset:20,fontSize:11,fill:SC.muted}} domain={[0,110]} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"%",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:20,fontSize:11,fill:SC.muted}} {...numberAxis(0,110,1,6)} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:11,color:SC.muted}} {...chartLegend()}/>
                       <Bar isAnimationActive={false} dataKey="power" name="Power (% of peak)" fill={SC.amber} radius={[3,3,0,0]} maxBarSize={28}/>

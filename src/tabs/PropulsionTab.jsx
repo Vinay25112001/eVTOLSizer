@@ -51,10 +51,10 @@ export function PropulsionTab(ctx) {
                   <Panel title={`Phase Power Comparison (${U.powerU})`} ht={320} onSave={true}>
                     <ResponsiveContainer width="100%" height={270}>
                       <BarChart data={[{ph:"T/O",v:SR.Phov},{ph:"Climb",v:SR.Pcl},{ph:"Cruise",v:SR.Pcr},{ph:"Descent",v:SR.Pdc},{ph:"Land",v:SR.Phov},{ph:"Reserve",v:SR.Pres}]}
-                        margin={{top:5,right:8,left:-10,bottom:0}}>
+                        margin={{top:5,right:8,left:0,bottom:0}}>
                         <CartesianGrid {...chartGrid()}/>
                         <XAxis dataKey="ph" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.power(v)} label={{value:U.powerU,angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.power(v)} label={{value:U.powerU,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[`${U.power(v)} ${U.powerU}`,n]}/>
                         <Bar isAnimationActive={false} dataKey="v" radius={[3,3,0,0]} name={`Power (${U.powerU})`}>{(()=>{const f=seriesBar([SR.Phov,SR.Pcl,SR.Pcr,SR.Pdc,SR.Phov,SR.Pres]);return [0,1,2,3,4,5].map(i=><Cell key={i} {...f(i)}/>);})()}</Bar>
                       </BarChart>

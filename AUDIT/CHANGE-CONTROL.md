@@ -3515,3 +3515,89 @@ import-resolution.
   checklist (l.41) describe the tail at the dihedral input, with the panel area formula without its half,
   a wing at 2° and a file name that are not the design's; the report and the OpenVSP tab describe a V-tail
   on layouts with a fin and stabilator.
+
+---
+
+## CHG-026 — Every text on a chart can be read
+
+**Findings:** N-65, N-70, N-71; N-75 (a gate that CHG-013 broke).
+**Files:** 27 under `src/` (the tabs, the aircraft and drone panels, `src/ui/axis-ticks.js`);
+`validation/chart-markers.mjs` (section 11); `validation/lib/svg-text.mjs` (new); two mutants of
+`validation/wing-borne-display.mjs`; one comparison of `validation/reg-applicability.mjs`; the gate's entry
+in `validation/harness-manifest.mjs`. No registered file is touched.
+
+### BEFORE
+
+- **N-65.** Texts left the chart or were printed over other texts: rotated axis titles placed by the end
+  of their line, so that the second half ran off the plot; line names to the right of the plot area; the
+  mission phases on one row; category names wider than their column; a tick that read
+  1.0000000000000004. The gate's estimate found 1,093 cases on the 732 charts it draws at 420 px.
+- **N-70.** The empty-weight chart on the stability tab was titled "(Roskam)" whatever method the result
+  used, showed two groups by their variable names (`packSystems`, `cruisePropulsion`), and drew the
+  neutral point and CG names over each other where the lines are close.
+- **N-71.** 21 axes had ticks at uneven steps, or two ticks with the same number, or a line's name printed
+  on its own line.
+- **N-75.** `reg-applicability.mjs` compares the sizing with and without a declared VNO as text. Since
+  CHG-013 the result carries the inputs (`SR.drv.inp`), so the declaration itself comes back and the
+  comparison failed. No result differs. The gate is in `npm test` and was not run between CHG-013 and here.
+
+### AFTER
+
+- 50 rotated titles are centred on their axis (`textAnchor: middle`), and margins are what the texts need.
+- `labelShifts` (new) moves the names beside level lines apart, in the order of the lines and on the plot;
+  `labelRows` starts at row 1 beside the value axis, where row 0 is the axis's top tick.
+- Of the 21 axes, 18 have ticks at even steps in the unit shown (`numberAxis`). The other three
+  are as they should be: on a logarithmic scale, or at the data's own steps.
+- The empty-weight chart is titled by `SR.weightBreakBasis` and every row has a name.
+- `reg-applicability` takes `vno` out of `SR.drv.inp` on both sides and compares everything else.
+
+### FORMULA / SOURCE
+
+None. Text boxes are estimated from the font size and per-character widths in `svg-text.mjs`, which the
+gate checks against 16 texts of known place. No browser is needed, so the gate runs in CI.
+
+### EXPECTED EFFECT
+
+Display only. No engine result moves.
+
+### ACTUAL EFFECT
+
+Golden master: 277 cases, bit-identical; not re-recorded. Register 2429 rows and ledger 7,685
+determinations, as before. Text findings at 420 px: 1,093 → 0, and 0 at 340 px. Uneven axes: 18 → 0.
+
+### REGRESSION RESULT
+
+`chart-markers.mjs` gained section 11: every text of the 732 charts (11,670 texts) at 420 and at 340 px,
+in the chart and clear of the others; ticks at even steps, no number twice; no name on its own line; the
+weight chart's method and rows; the level names' order and distance. Legends are HTML and are not read.
+61 source mutants in that section (54 of texts and ticks, 4 of the level names, 3 of the weight chart),
+each caught by a finding the source does not have. One mutant of the first version (the cruise and best
+L/D names on one side) did not harm once the "max" name had moved above its point; it was replaced by one
+that does, and caught. Two mutants of `wing-borne-display` named code that this change rewrote and were
+rewritten for it (66 checks, 0 failed).
+
+Passing after the change: chart-markers (0 failed), wing-borne-display, chart-axes, tab-render,
+analysis-layers, scope-check, report-manifest, harness-manifest, studio-render, unit-system, constants,
+formula-register, phase2-ledger, provenance-drift, golden-master, report-closure, reg-applicability,
+load-factor-source, wing-planform, noise-map, aircraft-polar, wing-station, weather-effects, wb-plan,
+turboelectric, landing-gear, general-arrangement, fuselage-outline, geometry-preview, test-flight,
+pilot-training, pavement, economics, the drone and aircraft gates, and import-resolution on the snapshot.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-72** (CHG-027). The .vsp3 writes every straight member (arm, hub, spacer, motor, gear leg) wrongly:
+  a multicopter's side arms stand straight up and straight down, the hubs and motors are 0.5 m pipes lying
+  along the fuselage, the two main gear legs are not mirror images. Found by opening the files in
+  OpenVSP 3.51.3. A tilting rotor's disc, hub and motor are written in hover places with a cruise attitude.
+- **N-73** (CHG-027). The .vsp3's wing has a washout of 1.5° that is not in the sizing or the 3-D view.
+- **N-74** (A3). `geometry.js` l.1188 draws the V-tail at the dihedral of least area also when
+  `autoVtGamma: false` sized it at the input. No control of the app sets that.
+- **N-76** (CHG-027, display). The export checklist's disc-fuselage and disc-V-tail checks look for
+  entries that `geometry.js` never writes, so they cannot fail.
+- **N-77** (A3, with N-37). On lift+cruise and hybrid+pusher the pusher's disc cuts the drawn V-tail: the
+  disc is placed behind the root chord (x 8.96 m), and the panel's trailing edge, swept aft 18.9° by the
+  convention of N-37, passes that station 0.47 m out along the panel. `geometry.js` l.2320 tests the root
+  chord only.
+- **N-78** (A3, model). Inside the sizing loop the tail weight includes a ventral fin of 0.3018 of the fin
+  (`engine.js` l.1246) that the aircraft does not have by default (l.2037 is 0).
+- **N-31** stands (A6).

@@ -273,7 +273,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
             <div style={grid}>
               <Card title="Mass breakdown">
                 <ResponsiveContainer width="100%" height={150}>
-                  <BarChart data={massBars} layout="vertical" margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
+                  <BarChart data={massBars} layout="vertical" margin={{ top: 4, right: 18, bottom: 4, left: 16 }}>
                     <XAxis type="number" {...axis} unit=" kg" />
                     <YAxis type="category" dataKey="name" hide />
                     <Tooltip formatter={(x) => `${(+x).toFixed(3)} kg`} />
@@ -308,7 +308,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
                   <LineChart data={thrustCurve} margin={{ top: 6, right: 18, bottom: 18, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis dataKey="rpm" {...axis} {...numberAxis(...niceSpan([...thrustCurve.map((r) => r.rpm), result.hover.rpm], 1, 6), 1, 6)} label={{ value: "rpm", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
-                    <YAxis {...axis} label={{ value: "N", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                    <YAxis {...axis} label={{ value: "N", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                     <Tooltip formatter={(x, n) => [`${(+x).toFixed(2)}`, n]} />
                     <Line type="monotone" dataKey="thrustN" stroke="#4ea1ff" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} name="thrust" />
                     <ReferenceLine y={result.hover.thrustPerRotorN} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
@@ -330,7 +330,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
                     <XAxis type="number" dataKey="diameterIn" {...axis} name="diameter"
                       label={{ value: "diameter (in)", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
                     <YAxis type="number" dataKey="shaftW" {...axis}
-                      label={{ value: "shaft W", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                      label={{ value: "shaft W", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                     <Tooltip cursor={{ strokeDasharray: "3 3" }}
                       formatter={(x, n) => [(+x).toFixed(1), n === "shaftW" ? "shaft W" : n]} />
                     <Scatter data={propSweep} isAnimationActive={false}>
@@ -376,7 +376,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
                             margin={{ top: 6, right: 10, bottom: 50, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis dataKey="name" {...axis} angle={-35} textAnchor="end" interval={0} height={60} />
-                    <YAxis {...axis} label={{ value: "W/kg", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
+                    <YAxis {...axis} label={{ value: "W/kg", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                     <Tooltip formatter={(x) => `${(+x).toFixed(1)} W/kg`} />
                     <Bar dataKey="wkg" isAnimationActive={false}>
                       {[...fleet, { basis: "computed" }].map((f, i) => (

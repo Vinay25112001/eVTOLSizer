@@ -49,6 +49,8 @@ export function ConstraintChart({ diagram, height = 380 }) {
   }, [diagram]);
   const P = palette();
   const wsMax = r3(diagram.verticals[0]?.x);
+  /* the name of the point goes to the side that has the room */
+  const dx = (diagram.design.x - xAxis.domain[0]) / (xAxis.domain[1] - xAxis.domain[0]);
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 16, right: 28, bottom: 26, left: 14 }}>
@@ -70,7 +72,7 @@ export function ConstraintChart({ diagram, height = 380 }) {
             label={{ value: v.name, fill: SC.warning, fontSize: T.micro, position: "insideBottomRight", offset: 8 }} />
         ))}
         <ReferenceDot x={r3(diagram.design.x)} y={r3(diagram.design.y)} r={6} fill={SC.caution} stroke={SC.bg} strokeWidth={2}
-          label={{ value: `design point (${r3(diagram.design.x)}, ${r3(diagram.design.y)})`, fill: SC.text, fontSize: T.micro, position: "left", offset: 10 }} />
+          label={{ value: `design point (${r3(diagram.design.x)}, ${r3(diagram.design.y)})`, fill: SC.text, fontSize: T.micro, offset: 10, position: dx < 1 / 3 ? "right" : dx > 2 / 3 ? "left" : "top" }} />
       </ComposedChart>
     </ResponsiveContainer>
   );
@@ -105,9 +107,9 @@ export function PolarChart({ polar, height = 280 }) {
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data} margin={{ top: 10, right: 16, bottom: 24, left: 8 }}>
           <CartesianGrid {...grid()} />
-          <XAxis dataKey="cd" type="number" domain={["dataMin", "dataMax"]} {...axis()}
+          <XAxis dataKey="cd" type="number" {...niceTicks(0, Math.max(...data.map((d) => d.cd)), 5)} {...axis()}
             label={{ value: "CD", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: T.micro }} />
-          <YAxis dataKey="cl" type="number" {...axis()} label={{ value: "CL", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: T.micro }} />
+          <YAxis dataKey="cl" type="number" {...axis()} label={{ value: "CL", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: T.micro }} />
           <Tooltip {...tooltip()} />
           <Line dataKey="cl" stroke={SC.advisory} dot={false} strokeWidth={1.8} isAnimationActive={false} />
         </LineChart>
@@ -117,7 +119,7 @@ export function PolarChart({ polar, height = 280 }) {
           <CartesianGrid {...grid()} />
           <XAxis dataKey="cl" type="number" {...axis()}
             label={{ value: "CL", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: T.micro }} />
-          <YAxis {...axis()} label={{ value: "L/D", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: T.micro }} />
+          <YAxis {...axis()} label={{ value: "L/D", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: T.micro }} />
           <Tooltip {...tooltip()} />
           <Line dataKey="ld" stroke={SC.caution} dot={false} strokeWidth={1.8} isAnimationActive={false} />
         </LineChart>

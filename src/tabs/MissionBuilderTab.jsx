@@ -178,9 +178,9 @@ export function MissionBuilderTab(ctx) {
                           <CartesianGrid {...chartGrid()}/>
                           <XAxis dataKey="name" tick={{fontSize:9,fill:SC.muted}} angle={-20} textAnchor="end" {...chartAxis()}/>
                           <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.amber}}
-                            label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",fontSize:10,fill:SC.amber}} {...chartAxis()}/>
+                            label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.amber}} {...chartAxis()}/>
                           <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.teal}}
-                            label={{value:"Energy (kWh)",angle:90,position:"insideRight",fontSize:10,fill:SC.teal}} {...chartAxis()}/>
+                            label={{value:"Energy (kWh)",angle:90,position:"insideRight",style:{textAnchor:"middle"},fontSize:10,fill:SC.teal}} {...chartAxis()}/>
                           <Tooltip {...TTP} formatter={(v,n)=>n===`Power (${U.powerU})`||n==="Power (kW)"?[`${U.power(v)} ${U.powerU}`,`Power (${U.powerU})`]:[`${v} kWh`,n]}/>
                           <Legend iconSize={9} wrapperStyle={{fontSize:11}} {...chartLegend()}/>
                           <Bar isAnimationActive={false} yAxisId="left" dataKey="power" name={`Power (${U.powerU})`} radius={[3,3,0,0]} maxBarSize={30}>

@@ -80,7 +80,7 @@ export function labelRows(items, lo, hi, plotPx = MIN_PLOT_PX) {
     const it = items[i];
     const c = span > 0 ? ((it.x - lo) / span) * plotPx : 0;
     const half = (String(it.text).length * CHAR_W * (it.fontSize || 9)) / 2;
-    let r = 0;
+    let r = c - half < 0 ? 1 : 0;   // left of the axis row 0 is the top tick of the value axis
     while (r < ends.length && ends[r] > c - half - 4) r++;
     ends[r] = c + half;
     rows[i] = r;
@@ -92,3 +92,17 @@ export function labelRows(items, lo, hi, plotPx = MIN_PLOT_PX) {
 /* The Recharts label for a marker on row r, and the top margin n rows need. */
 export const rowLabel = (value, fill, fontSize, r) => ({ value, fill, fontSize, position: "top", offset: 4 + r * ROW_PX });
 export const rowsMargin = (n) => 6 + n * ROW_PX;
+
+/* How far down (px) each label beside a level line moves so that labels
+   stand `gap` px apart: `values` are the levels, on an axis lo..hi that is
+   plotPx high. The order of the labels is the order of the lines. */
+export function labelShifts(values, lo, hi, plotPx, gap = ROW_PX) {
+  const y = values.map((v) => ((hi - v) / (hi - lo || 1)) * plotPx);
+  const order = values.map((_, i) => i).sort((i, j) => y[i] - y[j]);
+  const p = [];
+  order.forEach((i, k) => { p[k] = k ? Math.max(y[i], p[k - 1] + gap) : y[i]; });
+  for (let k = p.length - 1, end = plotPx; k >= 0; k--, end = p[k + 1] - gap) p[k] = Math.min(p[k], end);
+  const out = [];
+  order.forEach((i, k) => { out[i] = p[k] - y[i]; });
+  return out;
+}

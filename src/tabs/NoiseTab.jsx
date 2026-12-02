@@ -85,7 +85,7 @@ export function NoiseTab(ctx) {
                         <XAxis dataKey="r" {...logAxis(1,500,U.lenK)} interval="preserveStartEnd" tick={{fontSize:9,fill:SC.muted}}
                           label={{value:`Distance (${U.lenU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                         <YAxis tick={{fontSize:9,fill:SC.muted}}
-                          label={{value:"dBA",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                          label={{value:"dBA",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} labelFormatter={v=>`${U.len(v)} ${U.lenU}`} formatter={(v)=>[`${v} dBA`,"SPL"]}/>
                         <ReferenceLine y={65} ifOverflow="extendDomain" stroke={SC.green}  strokeDasharray="5 3"
                           label={{value:"65 dBA (EASA UAM)",fill:SC.green,fontSize:9,position:"insideTopRight"}}/>
@@ -157,7 +157,7 @@ export function NoiseTab(ctx) {
                         tickFormatter={fhz=>`${fhz} Hz`}
                         label={{value:"Frequency (Hz)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis tick={{fontSize:9,fill:SC.muted}}
-                        label={{value:"SPL (dBA at 150m)",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                        label={{value:"SPL (dBA at 150m)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v)=>[`${v} dBA`,"SPL"]}
                         labelFormatter={fval=>`BPF×${SR.bpfHarmonics.findIndex(harm=>harm.freq===fval)+1} = ${fval} Hz`}/>
                       <Bar isAnimationActive={false} dataKey="SPL" radius={[4,4,0,0]} name="dBA at 150m">

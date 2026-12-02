@@ -172,15 +172,15 @@ export function WingAeroTab(ctx) {
                   const hasAlpha=P.every(d=>Number.isFinite(d.alpha));
                   const aL0=zeroLiftAngleRad(SR.selAF?.name);
                   const tk={fontSize:11,fill:SC.muted};
-                  const dot=(x,y,c,lab)=><ReferenceDot x={x} y={y} r={4} fill={c} stroke={SC.panel||"#0f172a"} strokeWidth={1} isFront={true} label={{value:lab,position:"right",fill:c,fontSize:10}}/>;
+                  const dot=(x,y,c,lab,side="right")=><ReferenceDot x={x} y={y} r={4} fill={c} stroke={SC.panel||"#0f172a"} strokeWidth={1} isFront={true} label={{value:lab,position:side,fill:c,fontSize:10}}/>;
                   return (<>
                   <div data-polar="aircraft" data-cd0={SR.CD0tot} data-ldact={SR.LDact} style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
                     <Panel title="Drag Polar — aircraft" ht={235} onSave={true}>
                       <ResponsiveContainer width="100%" height={185}>
-                        <LineChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                        <LineChart data={P} margin={{top:8,right:18,left:-6,bottom:16}}>
                           <CartesianGrid {...chartGrid()}/>
-                          <XAxis type="number" dataKey="CD" domain={[0,"auto"]} tickFormatter={v=>(+v).toFixed(2)} tick={tk} label={{value:"CD",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                          <YAxis type="number" domain={["auto","auto"]} tick={tk} label={{value:"CL",angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <XAxis type="number" dataKey="CD" domain={[0,"auto"]} tickFormatter={v=>(+v).toFixed(2)} tick={tk} label={{value:"CD",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <YAxis type="number" domain={["auto","auto"]} tick={tk} label={{value:"CL",angle:-90,position:"insideLeft",offset:12,style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                           <Tooltip {...TTP} {...chartTooltip()}/>
                           <Line isAnimationActive={false} type="linear" dataKey="CL" stroke={SC.blue} strokeWidth={2} dot={false} data-series="drag-polar"/>
                           {dot(cr.CD,cr.CL,SC.amber,"cruise")}
@@ -190,9 +190,9 @@ export function WingAeroTab(ctx) {
                     <Panel title="Lift Curve — wing" ht={235} onSave={true}>
                       {hasAlpha?(
                       <ResponsiveContainer width="100%" height={185}>
-                        <LineChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                        <LineChart data={P} margin={{top:8,right:18,left:-6,bottom:16}}>
                           <CartesianGrid {...chartGrid()}/>
-                          <XAxis type="number" dataKey="alpha" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(0)} tick={tk} label={{value:"α (°)",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <XAxis type="number" dataKey="alpha" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(0)} tick={tk} label={{value:"α (°)",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                           <YAxis type="number" domain={["auto","auto"]} tick={tk} {...chartAxis()}/>
                           <Tooltip {...TTP} {...chartTooltip()}/>
                           <Line isAnimationActive={false} type="linear" dataKey="CL" stroke={SC.green} strokeWidth={2} dot={false}/>
@@ -207,17 +207,17 @@ export function WingAeroTab(ctx) {
                     </Panel>
                     <Panel title="L/D — aircraft" ht={235} onSave={true}>
                       <ResponsiveContainer width="100%" height={185}>
-                        <AreaChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                        <AreaChart data={P} margin={{top:8,right:18,left:-6,bottom:16}}>
                           <defs><linearGradient id="ldg" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor={SC.amber} stopOpacity={0.3}/><stop offset="95%" stopColor={SC.amber} stopOpacity={0}/>
                           </linearGradient></defs>
                           <CartesianGrid {...chartGrid()}/>
-                          <XAxis type="number" dataKey="CL" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(1)} tick={tk} label={{value:"CL",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <XAxis type="number" dataKey="CL" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(1)} tick={tk} label={{value:"CL",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                           <YAxis type="number" domain={["auto","auto"]} tick={tk} {...chartAxis()}/>
                           <Tooltip {...TTP} {...chartTooltip()}/>
                           <Area isAnimationActive={false} type="linear" dataKey="LD" stroke={SC.amber} strokeWidth={2} fill="url(#ldg)" dot={false}/>
-                          {dot(cr.CL,cr.LD,SC.green,`cruise ${SR.LDact}`)}
-                          {dot(best.CL,best.LD,SC.amber,`max ${(+best.LD).toFixed(1)}`)}
+                          {dot(cr.CL,cr.LD,SC.green,`cruise ${SR.LDact}`,"bottom")}
+                          {dot(best.CL,best.LD,SC.amber,`max ${(+best.LD).toFixed(1)}`,"top")}
                         </AreaChart>
                       </ResponsiveContainer>
                     </Panel>

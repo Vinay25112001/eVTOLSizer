@@ -179,7 +179,7 @@ function TailChart({ TTP, data, height = 180, x, xLabel, y, yLabel, lines, marks
         <XAxis dataKey="x" {...x} tick={{fontSize:10,fill:SC.muted}}
           label={{value:xLabel,position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
         <YAxis {...y} tick={{fontSize:10,fill:SC.muted}}
-          label={{value:yLabel,angle:-90,position:"insideLeft",offset:12,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+          label={{value:yLabel,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:12,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
         <Tooltip {...TTP} labelFormatter={(v)=>`${xLabel} ${+Number(v).toFixed(2)}`}
           formatter={(v,n)=>[(lines.find(l=>l.name===n)??lines[0]).text(v),n]}/>
         {limit!=null&&<ReferenceLine y={limit} stroke={SC.red} strokeDasharray="3 2"

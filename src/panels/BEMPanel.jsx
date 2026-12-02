@@ -388,14 +388,14 @@ export function BEMPanel({ params, SR, SC, U }) {
           <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:'12px 14px'}}>
             <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Thrust Grading dT/dr (N/m) vs r/R</div>
             <ResponsiveContainer width="100%" height={190}>
-              <AreaChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
+              <AreaChart data={results.stations} margin={{top:4,right:12,left:0,bottom:16}}>
                 <defs><linearGradient id="bemg1" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={SC.green} stopOpacity={0.45}/>
                   <stop offset="95%" stopColor={SC.green} stopOpacity={0.02}/>
                 </linearGradient></defs>
                 <CartesianGrid {...chartGrid()}/>
                 <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'dT/dr (N/m)',angle:-90,position:'insideLeft',fontSize:8,fill:SC.muted}} {...chartAxis()}/>
+                <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'dT/dr (N/m)',angle:-90,position:'insideLeft',style:{textAnchor:"middle"},fontSize:8,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip formatter={(v)=>[`${v} N/m`,'dT/dr']} contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}}/>
                 <Area isAnimationActive={false} type="monotone" dataKey="dT" stroke={SC.green} strokeWidth={2} fill="url(#bemg1)" dot={false}/>
               </AreaChart>
@@ -405,7 +405,7 @@ export function BEMPanel({ params, SR, SC, U }) {
           <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:'12px 14px'}}>
             <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Axial (a) & Tangential (a′) Induction vs r/R</div>
             <ResponsiveContainer width="100%" height={190}>
-              <LineChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
+              <LineChart data={results.stations} margin={{top:4,right:12,left:0,bottom:16}}>
                 <CartesianGrid {...chartGrid()}/>
                 <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
@@ -421,7 +421,7 @@ export function BEMPanel({ params, SR, SC, U }) {
           <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:'12px 14px'}}>
             <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Section Cl, Cd & Inflow Angle φ (°) vs r/R</div>
             <ResponsiveContainer width="100%" height={190}>
-              <LineChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
+              <LineChart data={results.stations} margin={{top:4,right:12,left:0,bottom:16}}>
                 <CartesianGrid {...chartGrid()}/>
                 <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
@@ -437,14 +437,14 @@ export function BEMPanel({ params, SR, SC, U }) {
           <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:'12px 14px'}}>
             <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Section AoA α (°) vs r/R — stall onset at 10°</div>
             <ResponsiveContainer width="100%" height={190}>
-              <AreaChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
+              <AreaChart data={results.stations} margin={{top:4,right:12,left:0,bottom:16}}>
                 <defs><linearGradient id="bemg2" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={SC.blue} stopOpacity={0.35}/>
                   <stop offset="95%" stopColor={SC.blue} stopOpacity={0.02}/>
                 </linearGradient></defs>
                 <CartesianGrid {...chartGrid()}/>
                 <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'α (°)',angle:-90,position:'insideLeft',fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'α (°)',angle:-90,position:'insideLeft',style:{textAnchor:"middle"},fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip formatter={(v)=>[`${v}°`,'AoA']} contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}}/>
                 <ReferenceLine y={10} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="4 3" label={{value:'Stall onset 10°',fill:SC.amber,fontSize:8,position:'insideTopRight'}}/>
                 <ReferenceLine y={-10} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="4 3"/>

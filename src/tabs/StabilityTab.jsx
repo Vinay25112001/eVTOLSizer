@@ -18,11 +18,14 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
-import { numberAxis, niceSpan } from "../ui/axis-ticks.js";
+import { numberAxis, niceSpan, labelShifts } from "../ui/axis-ticks.js";
 import { capabilitiesFor } from "../engine/configuration.js";
 import { staticMarginCriterion } from "../engine/cg.js";
 import { smBandText } from "../lib/wing-borne.js";
 import { MTOWPie } from "../panels/charts.jsx";
+
+/* weight groups the engine has no display name for */
+const GROUP_NAME = { packSystems: "Pack Systems", cruisePropulsion: "Cruise Prop" };
 
 /* Tab 6 — Stability.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -126,12 +129,12 @@ export function StabilityTab(ctx) {
                       </div>
                     ))}
                   </Panel>
-                  <Panel title="Empty Weight Breakdown (Roskam)" ht={290}>
+                  <Panel title={`Empty Weight Breakdown — ${SR.weightBreakBasis}`} ht={290}>
                     <ResponsiveContainer width="100%" height={240}>
-                      <BarChart layout="vertical" data={SR.weightBreak.map(w=>({...w,val:U.mass(w.val)}))} margin={{top:0,right:30,left:60,bottom:0}}>
+                      <BarChart layout="vertical" data={SR.weightBreak.map(w=>({...w,name:GROUP_NAME[w.name]||w.name,val:U.mass(w.val)}))} margin={{top:0,right:30,left:20,bottom:16}}>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis type="number" tick={{fontSize:11,fill:SC.muted}} label={{value:U.massU,position:"insideBottom",offset:-4,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis dataKey="name" type="category" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                        <XAxis type="number" tick={{fontSize:11,fill:SC.muted}} label={{value:U.massU,position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis dataKey="name" type="category" interval={0} width={96} tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[`${v} ${U.massU}`,n]}/>
                         <Bar isAnimationActive={false} dataKey="val" radius={[0,3,3,0]} name={U.massU}>
                           {(()=>{const f=seriesBar(SR.weightBreak.map(w=>w.val));return SR.weightBreak.map((_,i)=><Cell key={i} {...f(i)}/>);})()}
@@ -183,6 +186,7 @@ export function StabilityTab(ctx) {
                        the line was dropped. Every level drawn is on the axis. */
                     const levels=[["NP",SR.xNP,SC.blue,"4 2"],["OEW",SR.xCGempty,SC.muted,"3 2"],["MTOW",SR.xCGtotal,SC.amber,"3 2"]].filter(l=>Number.isFinite(l[1]));
                     const cgSpan=niceSpan([...pts.flatMap(p=>[p.cg,p.cgAlt]),...levels.map(l=>l[1])],U.lenK,5);
+                    const cgAxis=numberAxis(cgSpan[0],cgSpan[1],U.lenK,5), cgShift=labelShifts(levels.map(l=>l[1]),cgAxis.domain[0],cgAxis.domain[1],127);
                     const band=[["min",smCrit.smMin],["max",smCrit.smMax]].filter(b=>Number.isFinite(b[1])).map(([n,v])=>[n,+(v*100).toFixed(1)]);
                     const smSpan=niceSpan([...pts.flatMap(p=>[p.sm,p.smAlt]),...band.map(b=>b[1])],1,5);
                     return(
@@ -197,12 +201,12 @@ export function StabilityTab(ctx) {
                             <CartesianGrid {...chartGrid()}/>
                             <XAxis dataKey="mass" {...massX} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:`Mass (${U.massU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                            <YAxis {...numberAxis(cgSpan[0],cgSpan[1],U.lenK,5)} tick={{fontSize:10,fill:SC.muted}}
-                              label={{value:`xCG (${U.lenU})`,angle:-90,position:"insideLeft",offset:12,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                            <YAxis {...cgAxis} tick={{fontSize:10,fill:SC.muted}}
+                              label={{value:`xCG (${U.lenU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:12,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${U.len(v)} ${U.lenU}`,n]}/>
-                            {levels.map(([n,v,col,dash])=>(
+                            {levels.map(([n,v,col,dash],i)=>(
                               <ReferenceLine key={n} y={v} stroke={col} strokeDasharray={dash}
-                                label={{value:n,fill:col,fontSize:9,position:"right"}}/>
+                                label={{value:n,fill:col,fontSize:9,position:"right",dy:cgShift[i]}}/>
                             ))}
                             <Line isAnimationActive={false} type="monotone" dataKey="cg" stroke={SC.green} strokeWidth={2} dot={false} name={`battery first (${U.lenU})`}/>
                             <Line isAnimationActive={false} type="monotone" dataKey="cgAlt" stroke={SC.amber} strokeWidth={2} strokeDasharray="4 2" dot={false} name={`payload first (${U.lenU})`}/>
@@ -216,7 +220,7 @@ export function StabilityTab(ctx) {
                           Static Margin (% MAC) vs Aircraft Mass — band from the engine criterion, advisory
                         </div>
                         <ResponsiveContainer width="100%" height={175}>
-                          <AreaChart data={pts} margin={{top:4,right:44,left:-12,bottom:14}}>
+                          <AreaChart data={pts} margin={{top:6,right:56,left:-4,bottom:14}}>
                             <defs>
                               <linearGradient id="smg" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="5%" stopColor={SC.green} stopOpacity={0.3}/>
@@ -227,7 +231,7 @@ export function StabilityTab(ctx) {
                             <XAxis dataKey="mass" {...massX} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:`Mass (${U.massU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <YAxis {...numberAxis(smSpan[0],smSpan[1],1,5)} tick={{fontSize:10,fill:SC.muted}}
-                              label={{value:"SM (%)",angle:-90,position:"insideLeft",offset:15,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                              label={{value:"SM (%)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},offset:15,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${v}%`,n]}/>
                             {band.map(([n,v])=>(
                               <ReferenceLine key={n} y={v} stroke={SC.red} strokeDasharray="3 2"

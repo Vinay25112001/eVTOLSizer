@@ -2515,3 +2515,251 @@ Three mutants, each caught:
   drawn 7.207°).
 
 Also passing: tab-render, report-manifest (runner 132, report 87), scope-check.
+
+---
+
+## CHG-019 — The OpenVSP export carries the aircraft the 3-D view shows and the sizing analysed
+
+**Closes:** F-R27 (REGULATORY-AUDIT), N-36 (HIGH, raised and closed here)
+**Raises (open):** N-37 (LOW), N-38 (MEDIUM), N-39 (LOW), N-40 (LOW)
+**Files:** `src/export/vsp3.js` (802 → 652 lines), `validation/vsp-export.mjs` (new),
+`validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-018
+**Register / ledger rows changed:** none (`vsp3.js` carries no register row).
+
+### N-36 — The default layout's OpenVSP file had no tail, and the V-tail was unswept — HIGH — VERIFIED
+
+Raised while tracing the readers of `SR.sweep` for CHG-018. The exporter emits one geom per body of
+the shared geometry (`aircraftGeometry`), but its loop had branches for the fuselage, sponsons,
+nacelles, wing, V-tail, booms, rotors and pusher only. Measured on the HEAD exporter:
+
+- **Hybrid (the app's default layout), payload 455 kg:** 65 geoms for 67 exported bodies. The
+  vertical fin (height 1.440 m, root 1.865 m, tip 0.746 m, Λ_LE 57.24°) and the all-moving
+  stabilator (span 2.773 m, root 1.585 m, tip 0.634 m, Λ_LE 34.44°) were not in the file. The
+  same at payload 600 kg and in the app's hybrid configuration.
+- **With a ventral fin** (RAVEN v01_003's ventral-to-fin ratio, `ventralOverFin` 0.2533/0.8392):
+  the ventral fin (0.436 m², 1.0025 m) was dropped too.
+- **V-tail layouts** (lift+cruise, hybrid pusher, tiltrotor): the V-tail was written with Sweep 0
+  where the sizing and the 3-D view carry `sweep_vt` = 34.44°, so its outboard section's trailing
+  edge was swept FORWARD 18.93° instead of aft 18.92° (app lift+cruise). Its section was a symmetric 4-digit at
+  the WING's t/c (0.15), while the sizing's tail wetted area and form factor use `vtTC` = 0.12
+  (`engine.js:1991`, 2092, 2099).
+- `geometry.js:1307-1316` says the export "still has its rudder, deflectable, attached to the
+  tail". For the conventional tail it had no tail to attach one to.
+
+A VSPAERO or CFD run on the default file analysed an aeroplane with no empennage.
+
+### The exported bodies were straight (found while measuring the tails for N-38)
+
+Every fuselage, sponson and nacelle section was written with `ZLocPercent 0`. The geometry
+raises each station by its `dz` (RAVEN's tail upsweep: 0.636 m at the tail of the default
+fuselage, `ZLocPercent` 0.0738), and the 3-D view and the geometry-export gate lift it the same
+way, so the exported fuselage was a straight body the surfaces did not reach. Measured as the
+highest point of the body under each root chord, default hybrid:
+
+| Surface | Root z | Body top, drawn | Body top, in the file |
+|---|---|---|---|
+| Wing | 1.587 m | 1.567 m | 0.941 m |
+| Vertical fin | 0.691 m | 0.840 m | 0.406 m |
+| Stabilator | 0.691 m | 0.818 m | 0.383 m |
+| V-tail (lift+cruise) | 0.685 m | 0.915 m | 0.480 m |
+
+The tilt and tip-rotor nacelles lost their offsets the same way (three of eight sections each).
+The lofted tail booms (two to six per layout, RAVEN's upswept sponson profile, which `mesh.js`
+lofts through `loftFaces`) were written as straight two-section tubes 1.4 × radius wide
+(0.124 m), where the geometry and the view carry six stations up to 0.178 m wide, rising 0.319 m.
+
+### F-R27 — the notes comment (BEFORE)
+
+The comment at the end of the file was built from a legacy station block, `vsp3.js:36-126`: 18
+`Number(SR.x) || <literal>` fallbacks and a boom layout derived from them, written for builders the
+output no longer used (`wingXML`, `boomXML`, the ring layout, the pusher, V-tail, nacelle and
+tilt-rotor builders, `geomsForConfiguration`). Only the comment still read them. Measured:
+
+Default (hybrid, which has no V-tail):
+```
+Trail1 eVTOL  |  Wright State University
+MTOW: 2469.9 kg  |  Wing: b=12.61 m  S=17.67 m²
+CG: 3.554 m from nose  |  SM: 14.5% MAC
+Boom: Fwd=0.500 m  Aft=7.608 m  L=7.108 m  Y=±2.210 m
+V-tail: Γ=45.0°  bvt=2.49 m  Λ=34.4°
+V-tail clearance: vtClearAft=10.884 m > boomXAft=7.608 m → ⚠ CHECK REQUIRED
+```
+Multicopter (no wing, no tail):
+```
+MTOW: 2512.3 kg  |  Wing: b=12.67 m  S=17.83 m²
+CG: 2.374 m from nose  |  SM: 22.0% MAC
+Boom: Fwd=0.500 m  Aft=5.248 m  L=4.748 m  Y=±4.466 m
+V-tail: Γ=45.0°  bvt=3.77 m  Λ=34.4°
+V-tail clearance: vtClearAft=11.769 m > boomXAft=5.248 m → ⚠ CHECK REQUIRED
+```
+Every default export carried a V-tail line and a "CHECK REQUIRED" verdict for a tail the aircraft
+does not have, on a boom layout (`boomXAft = 2·xCG + 0.5`) that is not the one the file contains.
+The multicopter's wing, static margin and V-tail are the literals. Γ = 45° is `p.vtGamma`, not the
+sized 38°. A code comment (`vsp3.js:693-700`) also said the rotor blade count and solidity were
+written into this comment; they were not.
+
+### AFTER
+
+- The conventional tail is exported. A fin is a half wing on its root: one panel, no planar
+  symmetry (`Sym_Planar_Flag 0`), turned +90° about x so its span runs up (−90° for the ventral fin,
+  which the geometry carries with a negative span). The vertical fin carries RAVEN's measured
+  rudder (`RAVEN_CONTROLS.vtail`, which in RAVEN's file sits on the fin); the ventral fin and the
+  all-moving stabilator carry none. The stabilator is a mirrored half span, as the wing is.
+- The V-tail is written at the body's `sweepDeg` (`sweep_vt`), at `Sweep_Location 0` (leading edge),
+  as the wing is.
+- Every lofted body is written with its stations' vertical offsets, `ZLocPercent = dz / length`:
+  the inverse of how `geometry.js` builds dz from RAVEN's file (`dz: st.dz * fL`; OpenVSP stores
+  ZLocPercent as a fraction of the body length, as `tools/extract-raven-profiles.py` reads it).
+  A boom that carries stations is written as a lofted body through them, as the 3-D view draws
+  it. A boom without stations (a radial arm, a pylon) is still the slim two-section arm.
+- Every tail is written at the sized tail thickness `SR.vtTC` (0.12 on the default), or at the
+  geometry body's own `thickRatio` if the engine published none.
+- The notes comment is written from GEO and SR only: tool name and version
+  (`appVersionLabel()`), the layout, the VSPAERO reference values (Sref, bref, cref = MAC) and Xcg,
+  MTOW, one line per lifting surface (span, LE sweep, section), the rotor groups with their
+  diameters, the sizing's blade count and solidity, and what the file does not contain (landing
+  gear). A wingless layout says it has no wing. A value the engine did not publish is left out.
+  No verdicts. Two hyphens in a row are stripped (XML forbids them in a comment).
+- The legacy station block and every dead builder are deleted, with the unused
+  `resolveConfiguration` import. The wing's section is passed explicitly (`wingSec`, or a symmetric
+  section at the wing body's t/c if the engine published none); the implicit `p.tc` default inside
+  the section builder is gone. The remaining `||` guards in the file (boom length and radius,
+  station reference length, the wing's sweep) protect degenerate emitted geometry; none is printed.
+
+Default notes now:
+```
+eVTOL Sizer (unversioned build): OpenVSP geometry export
+Layout: hybrid. Every geom is written from the geometry the 3-D view draws.
+VSPAERO reference: Sref 17.670 m^2, bref 12.610 m, cref (MAC) 1.468 m.
+Xcg 3.554 m aft of the nose (gross weight).
+MTOW 2469.9 kg.
+MainWing: span 12.610 m, LE sweep 9.57 deg, section NACA 65-415.
+VerticalFin: height 1.440 m, LE sweep 57.24 deg, symmetric, t/c 0.120.
+Stabilator: span 2.773 m, LE sweep 34.44 deg, symmetric, t/c 0.120, all-moving.
+Rotors: 12 Disk geoms (6 lift, D 2.370 m; 6 tilting, written in cruise attitude, D 2.370 m).
+Rotor blades 3, solidity 0.1823 (the sizing's rotor values; a Disk geom carries the diameter only).
+Not exported: landing gear (3 wheels).
+```
+("unversioned build" is the Node run; the app build prints its version.) Multicopter: "No wing:
+this layout has no reference area, span or chord.", then Xcg 2.374 m, MTOW 2512.3 kg and its four
+6.882 m rotors.
+
+### WHY
+
+The file is handed to OpenVSP, VSPAERO or a CFD mesher as this aircraft. A missing empennage, a
+tail of the wrong sweep and thickness, or a design record of invented values all make the
+downstream analysis describe a different aeroplane.
+
+### FORMULA / SOURCE
+
+No new formula. The surfaces are copied from the geometry bodies and the sizing result. OpenVSP
+conventions used are the ones this file already writes and the shipped RAVEN file uses (wing geom,
+`Sym_Planar_Flag`, `X_Rotation`, `Sweep_Location 0` = leading edge, SS_Control sub-surfaces). The
+fin's ±90° rotation about x is the right-hand rotation that takes the panel's +y span direction to
+±z. Not verified by opening the file in OpenVSP: OpenVSP is not installed here (`vsp-run.mjs` needs
+it), so a load test is left for a machine that has it.
+
+### EXPECTED EFFECT
+
+Hybrid files gain two geoms (three with a ventral fin). V-tail files change the V-tail's sweep and
+section. Every upswept fuselage, every tilt and tip-rotor nacelle and every lofted boom gains its
+section offsets, and each lofted boom gains its stations. The notes change everywhere. Nothing
+else in any file moves. No engine number moves.
+
+### ACTUAL EFFECT
+
+Before and after captured for ten cases (the default, payload 600 kg, the ventral-fin design,
+lift+cruise with 6 rotors, and the six configurations as the app builds them), with the generated
+IDs normalised (the counter shifts because the dead builders no longer draw IDs) and the notes set
+aside:
+
+| Case | Geoms | Change |
+|---|---|---|
+| default, payload 600, app hybrid | 65 → 67 | + VerticalFin, + Stabilator; offsets (a); 6 tilt nacelles (b); Booms 1-6 (c) |
+| ventral fin | 65 → 68 | as the default, + VentralFin |
+| lift+cruise (n 6 and app) | unchanged | VTail (d); offsets (a); Booms 1-4 (n 6) or 1-2 (app) (c) |
+| hybrid pusher | unchanged | VTail (d); offsets (a); 2 tip-rotor nacelles (b); Booms 1-2 (c) |
+| tiltrotor | unchanged | VTail (d); offsets (a); 6 nacelles (b) |
+| side-by-side | unchanged | offsets (a) |
+| multicopter | unchanged | none (its fuselage profile carries no offsets) |
+
+(a) Fuselage: `ZLocPercent` at 6 of 8 sections, 0 → 0.0223 … 0.0738.
+(b) Each nacelle: `ZLocPercent` at 3 of 8 sections, 0 → 0.00297, 0.00212, −0.00477.
+(c) Each lofted boom: 2 sections → 6, widths to 0.178 m, `ZLocPercent` up to 0.0530.
+(d) VTail: Sweep, Sec_Sweep and the four LE sweep parms 0 → 34.44°; outboard TE sweep
+−18.93° → +18.92°; ThickChord 0.15 → 0.12.
+
+Every other geom is byte-identical after normalisation in all ten cases.
+
+### REGRESSION RESULT
+
+New gate `validation/vsp-export.mjs` (19 checks), in `npm test` and the harness manifest. It reads
+the file back for the default, payload 600 kg, the ventral-fin design and the six configurations
+as the app builds them:
+- one geom per exported body, with the expected name for every lifting surface;
+- every lifting surface's location, rotation, symmetry, span, chords, sweep, sweep location,
+  dihedral and tail t/c equal to its geometry body and `SR.vtTC` (relative 1e-9);
+- the rudder on the upper fin or the V-tail only;
+- every lofted body (fuselage, sponson, nacelle, boom with stations) with one section per
+  station, at the station's x, vertical offset (dz / length) and width, and the body's
+  location and length;
+- every number in the notes equal to the sizing result or the exported geom, a wingless layout
+  saying it has no wing, and none of the legacy text, NaN, `undefined` or "--";
+- the XML well formed.
+
+Nine mutants, each caught:
+- the conventional tail dropped (65 geoms for 67 bodies);
+- the V-tail unswept (file 0 against 34.44);
+- the tails at the wing's t/c (0.15 against 0.12);
+- the ventral fin stood up (X_Rotation 90 against −90);
+- a wing reference for a wingless layout;
+- Xcg from the empty-weight CG;
+- a rudder on the ventral fin;
+- the section offsets dropped (Fuselage section 2: 0 against 0.02227);
+- a lofted boom written as a tube (2 sections for 6 stations).
+
+Also passing: geometry-export, vsp-models, tab-render, report-manifest (runner 133, report 88),
+scope-check, citations, and import-resolution on the snapshot.
+
+### N-37 — Fin and V-tail sweep use half a panel as the semi-span — LOW — VERIFIED, OPEN
+
+`engine.js:1979` (`sweep_vt`) and `panelGeom` (`engine.js:2047-2054`, used for the fin, stabilator
+and ventral fin) set Λ_LE = atan((Cr − Ct)/(b/2)). For the wing and the stabilator, b is the full
+span and b/2 the semi-span, so the trailing edge is unswept. A fin and a V-tail panel are half
+surfaces: their semi-span is the panel span b, and b/2 doubles tan Λ_LE. On the default design the
+fin is drawn and exported at Λ_LE 57.24° with its TE swept 37.85°, where the wing's convention gives
+Λ_LE 37.85° and an unswept TE; the lift+cruise V-tail is at 34.44° with its TE swept 18.92°. The comment
+on line 1979 says "semi-span". No sizing number reads these sweeps (they reach the 3-D view, the
+export, the report and the OpenVSP tab), and `provenance.js` classes `sweep_vt` as unverified
+geometry. A tail planform convention needs a source before anything changes. Left for A3.
+
+### N-38 — The 3-D view draws the V-tail at a different sweep, and every tail at t/c 0.10 — MEDIUM — VERIFIED, OPEN
+
+`mesh.js` draws a V-tail panel through `panelFaces` with `span = 2·b·cos Γ`, so the tip leading
+edge sits at x + b·cos Γ·tan Λ. The engine's `sweep_vt` is an in-plane angle (computed from the
+panel's own span and chords), and the export and `CFDChecklist.jsx:72` place the tip at x + b·tan Λ.
+On the lift+cruise V-tail at the default parameters (b 3.433 m, Γ 38°, Λ 34.44°) the drawn tip LE is 1.855 m aft of
+the root against 2.354 m in the file: in-plane sweeps of 28.4° (LE) and 11.2° (TE) drawn, against
+34.44° and 18.92°. Separately, `geometry.js:1118, 1128, 1172, 1182, 1189` give every tail body the
+literal `thickRatio: 0.10`, while the sizing uses `vtTC` = 0.12. The export now follows the sizing
+on both; the 3-D view does not. Its own geometry change.
+
+### N-39 — The exported wing carries a −1.5° tip twist nothing else has — LOW — VERIFIED, OPEN
+
+`vsp3.js` writes the main wing's outboard section with Twist −1.5° (at 0.25 c). The sizing has no
+twist input or term, and the 3-D view draws none. No source is given. A VSPAERO run on the file
+analyses a washed-out wing that the polar (CHG-017) does not describe. Needs a source, or removal;
+removing it changes the exported geometry, so it gets its own change.
+
+### N-40 — The exported bodies have elliptical sections where the geometry draws RAVEN's rounded rectangles — LOW — VERIFIED, OPEN
+
+`vsp3.js` writes every fuselage, sponson and nacelle section as an ellipse (`fusXSec`,
+`Ellipse_Width` and `Ellipse_Height`). The geometry carries RAVEN's RoundedRect sections (6 of
+the default fuselage's 8 stations have a corner radius, from `src/data/raven-profiles.js`), and
+the 3-D view draws them (`mesh.js` `ring`). After this change width, height, x and vertical
+offset agree; the section shape does not, so the wetted area and volume an OpenVSP CompGeom run
+reports are those of an elliptical body. Writing a RoundedRect section needs OpenVSP's schema for
+it (curve type code and parameter names) from a primary source. RAVEN's .vsp3 is not on this
+machine (`tools/extract-raven-profiles.py` reads it from the unzipped release) and OpenVSP is not
+installed. Left open until that source is in hand.

@@ -1,7 +1,6 @@
-/* Configuration comes from the ENGINE's own resolver, so the exported file and
-   the sized aircraft cannot disagree about the layout. (This file previously
-   imported `Area` from recharts and never used it.) */
-import { resolveConfiguration } from "../engine/configuration.js";
+/* The notes comment at the end of the file names the tool and its version;
+   every number in it comes from the sized aircraft (CHG-019). */
+import { appVersionLabel } from "../lib/designfile.js";
 import { selectAirfoil, vspSection } from "../engine/airfoils.js";
 import { aircraftGeometry, RAVEN_CONTROLS } from "../engine/geometry.js";
 
@@ -33,85 +32,13 @@ export function generateVSP3File(p, SR) {
   };
   const V = (tag,val) => `<${tag} Value="${sci(val)}" ID="${ID()}"/>`;
 
-  // ─── Sizing values from engine ────────────────────────────────────────
-  const fL   = Number(p.fusLen)              || 6.5;
-  const fD   = Number(p.fusDiam)             || 1.65;
-  const bW   = Number(SR.bWing)              || 12.67;
-  const SW   = Number(SR.Swing)              || 17.83;
-  const Cr   = Number(SR.Cr_)               || 1.94;
-  const Ct   = Number(SR.Ct_)               || 0.87;
-  const sw   = Number(SR.sweep)              || 9.57;
-  const tc   = Number(p.tc)                  || 0.12;
-  const xACw = Number(SR.xACwing)            || fL*0.39;
-  const MAC  = Number(SR.MAC)               || 1.40;
-  const Drot = Number(SR.Drotor)             || 3.0;
-  const Rrot = Drot / 2;                     // rotor radius (m)
-  const MTOW = Number(SR.MTOW)              || 2721;
-  const xCG  = Number(SR.xCGtotal)          || fL*0.35;
-  const SM   = Number(SR.SM_vt||SR.SM)       || 0.22;
-  // V-tail from sizing engine (the calculated values)
-  const CrVT = Number(SR.Cr_vt)             || 2.15;
-  const CtVT = Number(SR.Ct_vt)             || 0.86;
-  const bvt  = Number(SR.bvt_panel)         || 3.77;
-  const swVT = Number(SR.sweep_vt)          || 34.4;
-  const vtG  = Number(p.vtGamma)            || 40;
-  const lv   = Number(SR.lv)               || fL*0.50;
-
-  // ─── Component positions ──────────────────────────────────────────────
-  const xWingLE = xACw - 0.25*Cr;       // wing LE (absolute x from nose)
-  const xWingTE = xWingLE + Cr;         // wing TE (absolute x from nose)
-
-  // ── HIGH-WING: Z raised to sit flush on TOP of fuselage ──────────────
-  const zWing   = fD / 2;
-
-  // V-tail geometry (for aft-X clearance calculation)
-  const xVtLE  = Math.min(xACw + lv - 0.25*CrVT, fL - 0.05);
-  const zVtRoot= 0;
-
-  // ── LONGITUDINAL LIFT BOOMS ─────────────────────────────────────────────
-  //
-  // Y-AXIS: fixed at 2.525 m — just clears fuselage side + one rotor radius + 0.2 m gap.
-  const yBoom = (fD / 2) + Rrot + 0.2;        // = (0.825 + 1.5 + 0.2) = 2.525 m
-
-  // X-AXIS: boom is symmetric about CG, shifted 0.5 m aft for balance trim.
-  //   boomXFwd = 2·xCG offset from nose    (front rotor position)
-  //   boomXAft = boomXFwd + 2·xCG           (aft rotor position, equal arm from CG)
-  //   boomXOffset: tune this single value to slide both rotors together.
-  // V-tail geometry is retained below only to keep xVtTipTE available for
-  // the safety-check log embedded in the .vsp3 file.
-  const xVtTipTE   = xVtLE + bvt * Math.tan(swVT * Math.PI / 180) + CtVT;
-  const vtClearAft = xVtTipTE + Rrot + 0.2;   // safety-check reference only
-  const boomDiam   = 0.25;
-
-  // ── BOOM X POSITIONS ─────────────────────────────────────────────────
-  const boomXOffset = 0.5;                     // aft shift applied to both tips equally
-  const boomXFwd    = 0 + boomXOffset;         // front boom tip x-position
-  const boomXAft    = 2 * xCG + boomXOffset;   // aft   boom tip x-position (= 2·xCG from front)
-  const boomLen     = boomXAft - boomXFwd;     // total boom length = 2·xCG
-  const zBoom       = fD / 2;                  // flush with top of fuselage (high-wing)
-
-  // ── LIFT ROTOR POSITIONS — DERIVED FROM BOOM TIPS ────────────────────
-  const zLiftRotor = zBoom + boomDiam / 2;     // hub centred on top of boom
-  const xRotFwd    = boomXFwd;                 // front rotor at front boom tip
-  const xRotAft    = boomXAft;                 // aft   rotor at aft   boom tip
-
-  // ── CENTER PUSHER ROTOR ───────────────────────────────────────────────
-  const xPusher   = fL;
-  const dPusher   = Drot * 0.5;
-
-  // ── WINGTIP NACELLES + TILTING ROTORS ────────────────────────────────
-  // FIX 3 — EXACT WINGTIP Y (Y-axis):
-  // Set nacelle Y = bW/2 — the absolute extreme half-span of the main wing.
-  // Tilting rotors share the same Y, keeping them attached to nacelle nose.
-  const yTipRot   = bW / 2;                    // = 6.385m — exact wingtip edge
-  const nacLen    = 0.80;
-  const nacDiam   = 0.30;
-  const xNacStart = xWingLE;                   // nacelle front at wing LE
-  // Z: nacelle centred on wing chord midline (unchanged from previous fix)
-  const zNac      = zWing + (Number(p.tc)||0.15) * Cr / 2;
-  // X: rotor disc 5cm forward of nacelle nose face (unchanged from previous fix)
-  const xTipRot   = xNacStart - 0.05;
-  const zTipRot   = zNac;
+  /* THE LEGACY STATION BLOCK IS GONE (CHG-019). This file used to compute
+     a second aircraft from the sizing scalars, each with a literal fallback
+     (`Number(SR.bWing) || 12.67` and seventeen more: F-R27), for builders
+     nothing emitted. Only the notes comment still read them, so a
+     multicopter's file described a 12.67 m wing, a boom layout and a V-tail
+     clearance verdict on geometry it does not contain. Every geom and every
+     note below now comes from GEO and SR. */
 
   // ─── TE-sweep helper ──────────────────────────────────────────────────
   const sweepTE = (swDeg, halfSpan, rC, tC) => {
@@ -122,8 +49,15 @@ export function generateVSP3File(p, SR) {
     ) * 180 / Math.PI;
     return isFinite(te) ? te : swDeg*0.5;
   };
-  const wTE  = sweepTE(sw,   bW/2,  Cr,   Ct  );
-  const vtTE = sweepTE(swVT, bvt,   CrVT, CtVT);
+  /* THE TAIL SECTION IS THE ONE THE SIZING ANALYSED. engine.js computes the
+     tail's wetted area and form factor at vtTC (tailThickness: 0.90 of the
+     wing t/c, held to 9-12 %). The V-tail used to be written at the WING's
+     t/c (0.15 on the default), so the file's tail was 25 % thicker than the
+     one whose drag the sizing counted. The geometry body's own thickRatio is
+     used only if the engine published no vtTC. */
+  const tailTC = Number(SR.vtTC);
+  const tailSec = (b) => SYM_SEC(tailTC > 0 ? tailTC : b.thickRatio);
+
 
   // ─── Disk AngelScript — verbatim from joby_s2.vsp3 ───────────────────
   const DS = `//==== Init Is Called Once During Each Custom Geom Construction  ============================//
@@ -239,7 +173,7 @@ void Scale(double curr_scale )
               </DriverGroup>
               <XSecCurve>
                 <ParmContainer>
-                  <ID>${ID()}</ID><Name>${(sec || SYM_SEC(tc)).container}</Name>
+                  <ID>${ID()}</ID><Name>${sec.container}</Name>
                   <Cap>
                     ${V('LE_Cap_Length',1)}${V('LE_Cap_Offset',0)}${V('LE_Cap_Strength',0.5)}${V('LE_Cap_Type',1)}
                     ${V('TE_Cap_Length',1)}${V('TE_Cap_Offset',0)}${V('TE_Cap_Strength',0.5)}${V('TE_Cap_Type',1)}
@@ -253,12 +187,12 @@ void Scale(double curr_scale )
                     ${V('TE_Trim_AbsRel',0)}${V('TE_Trim_Thick',0)}${V('TE_Trim_Thick_Chord',0)}${V('TE_Trim_Type',0)}${V('TE_Trim_X',0)}${V('TE_Trim_X_Chord',0)}
                   </Trim>
                   <XSecCurve>
-                    ${Object.entries((sec || SYM_SEC(tc)).parms).map(([k, x]) => V(k, x)).join('')}${V('Chord',tC)}
+                    ${Object.entries(sec.parms).map(([k, x]) => V(k, x)).join('')}${V('Chord',tC)}
                     ${V('DeltaX',0)}${V('DeltaY',0)}${V('EqArcLenFlag',1)}${V('FitDegree',7)}
                     ${V('Invert',0)}${V('Scale',1)}${V('ShiftLE',0)}${V('Theta',0)}
                   </XSecCurve>
                 </ParmContainer>
-                <XSecCurve><Type>${(sec || SYM_SEC(tc)).type}</Type></XSecCurve>
+                <XSecCurve><Type>${sec.type}</Type></XSecCurve>
               </XSecCurve>
             </XSec>
           </XSec>`;
@@ -411,7 +345,7 @@ void Scale(double curr_scale )
                 ${V('TopLSlew',0)}${V('TopLSlewSet',1)}${V('TopLStrength',st.tS)}${V('TopLStrengthSet',1)}
                 ${V('TopRAngle',st.tA)}${V('TopRAngleSet',1)}${V('TopRCurve',0)}${V('TopRCurveSet',0)}
                 ${V('TopRSlew',0)}${V('TopRSlewSet',1)}${V('TopRStrength',st.tS)}${V('TopRStrengthSet',1)}
-                ${V('XLocPercent',st.p)}${V('XRotate',0)}${V('YLocPercent',0)}${V('YRotate',0)}${V('ZLocPercent',0)}${V('ZRotate',0)}
+                ${V('XLocPercent',st.p)}${V('XRotate',0)}${V('YLocPercent',0)}${V('YRotate',0)}${V('ZLocPercent',st.zp || 0)}${V('ZRotate',0)}
               </XSec>
             </ParmContainer>
             <XSec>
@@ -467,20 +401,6 @@ void Scale(double curr_scale )
       </FuselageGeom>
     </Geom>`;
 
-  // ═══ BUILD COMPONENTS ══════════════════════════════════════════════════
-
-  // ── 1. MAIN FUSELAGE — GEOMETRY UNCHANGED ─────────────────────────────
-  const maxW = fD, maxH = fD*0.88;
-  const fusSt = [
-    {p:0.000, W:fD*0.01, H:fD*0.01, tA: 90, bA: 90, tS:0.40, bS:0.40, ell:false, refLen:fL},
-    {p:0.150, W:maxW*0.60, H:maxH*0.55, tA:0,  bA:0,  tS:1.0,  bS:1.0,  ell:true,  refLen:fL},
-    {p:0.380, W:maxW,      H:maxH,      tA:0,  bA:0,  tS:1.0,  bS:1.0,  ell:true,  refLen:fL},
-    {p:0.700, W:maxW*0.72, H:maxH*0.60, tA:-4, bA:-4, tS:1.0,  bS:1.0,  ell:true,  refLen:fL},
-    {p:1.000, W:fD*0.01, H:fD*0.01, tA:-90, bA:-90, tS:0.25, bS:0.25, ell:false, refLen:fL},
-  ];
-  const fusXML = fusGeom('Fuselage', 0,0,0, 0,0,0, 0, fL, 0, fusSt, 16, 17);
-
-  // ── 2. MAIN WING — SHAPE UNCHANGED, HIGH-WING (Z = fD/2) ──────────────
   /* THE SECTION THE SIZING LOOP ACTUALLY USED, not Camber 0. engine.js picks
      an airfoil (engine/airfoils.js selectAirfoil) and computes the entire
      polar from it; this file then exported a symmetric one, so the shape and
@@ -503,175 +423,7 @@ void Scale(double curr_scale )
     })();
     return sel ? vspSection(sel) : null;
   })();
-  const wingXML = wingGeom(
-    'MainWing', 0,0,255,
-    xWingLE, zWing, 0,
-    Cr, Ct, bW/2, sw, 2.0, -1.5,
-    33, 2, bW, SW, MAC, '', wingSec
-  );
 
-  // ── 3. LONGITUDINAL LIFT BOOMS (fixed, V-tail collision resolved) ──────
-  // Straight boom cross-section: tiny nose/tail tapers, full diameter in between.
-  // p:0.08/0.92 gives a long cylindrical mid-section — the original clean shape.
-  // XZ symmetry (sym=2) mirrors to −yBoom automatically.
-  const boomSt = [
-    {p:0.00, W:boomDiam*0.15, H:boomDiam*0.15, tA: 90, bA: 90, tS:0.4, bS:0.4, ell:false, refLen:boomLen},
-    {p:0.08, W:boomDiam,      H:boomDiam,       tA:0,  bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:boomLen},
-    {p:0.92, W:boomDiam,      H:boomDiam,       tA:0,  bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:boomLen},
-    {p:1.00, W:boomDiam*0.15, H:boomDiam*0.15, tA:-90, bA:-90, tS:0.25,bS:0.25,ell:false, refLen:boomLen},
-  ];
-  const boomXML = fusGeom(
-    'LiftBoom', 200,200,200,
-    boomXFwd, yBoom, zBoom,   // fwd tip X, Y=yBoom lateral (clears V-tail), Z=wing surface
-    0,                         // yRot=0 → boom runs perfectly parallel to X-axis
-    boomLen, 2, boomSt, 8, 9
-  );
-
-  // ── 4. FOUR FIXED LIFT ROTORS — ON BOOM TIPS ──────────────────────────
-  // Forward pair: at boom fwd tips (xRotFwd, ±yBoom)
-  // Aft pair:     at boom aft tips (xRotAft, ±yBoom) — behind V-tail TE
-  // YRot=90 → horizontal disk → thrust straight UP (+Z).
-  // XZ symmetry on each geom → 2 geoms × 2 mirrors = 4 rotors total.
-  const liftRotFwdXML = diskGeom(
-    'LiftRotor_Fwd', 255,80,0,
-    xRotFwd, yBoom, zLiftRotor,
-    90, Drot, 2
-  );
-  const liftRotAftXML = diskGeom(
-    'LiftRotor_Aft', 255,80,0,
-    xRotAft, yBoom, zLiftRotor,  // aft boom tip — boom passes outboard of V-tail (y=yBoom > V-tail span)
-    90, Drot, 2
-  );
-
-  /* ══ CONFIGURATION-AWARE ASSEMBLY ═══════════════════════════════════
-     This exporter had NO configuration awareness at all — a grep for
-     configType / nRotorsStopped / nTilting over this file returned zero. It
-     always emitted fuselage + wing + booms + 4 lift rotors + pusher + V-tail
-     + 2 tilting nacelles, so selecting `multicopter` in the UI still exported
-     an aeroplane with a wing and a pusher it does not have. The geometry did
-     not switch when the engine did.
-
-     The configuration is resolved from the SAME module the engine uses
-     (engine/configuration.js), so the exported file and the sized aircraft
-     agree by construction rather than by being edited in step.
-
-     For a WINGLESS layout the fore/aft boom pair is meaningless — the rotors
-     sit on a ring — so a ring of booms and rotors is emitted instead, using
-     the same non-overlap spacing engine/booms.js enforces on the mass model
-     (a >= R/sin(pi/N)). Otherwise the drawing would show rotors intersecting
-     while the structure had already been sized for clearance. */
-  const cfgV     = resolveConfiguration(p, p.nPropHover);
-  const hasWingV = !!(cfgV.capabilities?.hasWing);
-  const nRotV    = Math.max(1, p.nPropHover || 4);
-
-  /* Ring layout, wingless only. One boom + one rotor per arm. */
-  let ringXML = "";
-  if (!hasWingV) {
-    const ringR = nRotV > 2
-      ? Math.max(Drot / 2 / Math.sin(Math.PI / nRotV), fD)
-      : fD * 1.6 + Drot / 2;
-    const armLen = Math.max(0.3, ringR - fD * 0.5);
-    const armD   = Math.max(0.06, 2 * (Number(SR.boomDetail?.radiusM) || 0.10));
-    const armSt  = [
-      {p:0.00, W:armD*0.5, H:armD*0.5, tA: 90, bA: 90, tS:0.4, bS:0.4, ell:false, refLen:armLen},
-      {p:0.12, W:armD,     H:armD,     tA:0,   bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:armLen},
-      {p:0.88, W:armD,     H:armD,     tA:0,   bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:armLen},
-      {p:1.00, W:armD*0.5, H:armD*0.5, tA:-90, bA:-90, tS:0.25,bS:0.25,ell:false, refLen:armLen},
-    ];
-    const parts = [];
-    for (let k = 0; k < nRotV; k++) {
-      const th = (2 * Math.PI * k) / nRotV - Math.PI / 2;
-      const cx = fL * 0.5 + ringR * Math.cos(th);
-      const cy = ringR * Math.sin(th);
-      const ax = fL * 0.5 + (fD * 0.5) * Math.cos(th);
-      const ay = (fD * 0.5) * Math.sin(th);
-      /* ZRot places each arm along its radial direction. */
-      parts.push(fusGeom(`Arm_${k + 1}`, 190,190,190, ax, ay, fD * 0.35,
-        (th * 180 / Math.PI), armLen, 0, armSt, 8, 9));
-      parts.push(diskGeom(`Rotor_${k + 1}`, 255,80,0, cx, cy, fD * 0.42, 90, Drot, 0));
-    }
-    ringXML = parts.join("\n");
-  }
-
-  /* Which geoms belong to THIS configuration. */
-  function geomsForConfiguration(g) {
-    if (!hasWingV) return g.ringXML;                     // rotor-borne: ring only
-    const out = [g.wingXML, g.vtailXML];
-    if (cfgV.hasBooms && (cfgV.nStopped ?? 0) > 0)
-      out.push(g.boomXML, g.liftRotFwdXML, g.liftRotAftXML);
-    if (cfgV.hasCruiseProp) out.push(g.pusherXML);
-    if ((cfgV.nTilting ?? 0) > 0)
-      out.push(g.nacRightXML, g.nacLeftXML, g.tiltRotRightXML, g.tiltRotLeftXML);
-    return out.join("\n");
-  }
-
-  // ── 5. CENTER PUSHER ROTOR ─────────────────────────────────────────────
-  // Single prop at extreme aft tip of fuselage (x = fL), on centreline.
-  // YRot = 0 → disk plane perpendicular to X-axis → thrust vector in +X (pusher).
-  // No symmetry (sym=0): single centreline component.
-  const pusherXML = diskGeom(
-    'CruisePusher', 0,200,50,
-    xPusher, 0, 0,   // fuselage tail, centreline
-    0,               // YRot=0 → disc ⊥ X → thrust in +X
-    dPusher, 0       // no symmetry
-  );
-
-  // ── 6. V-TAIL — GEOMETRY UNCHANGED ────────────────────────────────────
-  const vtailXML = wingGeom(
-    'VTail', 255,215,0,
-    xVtLE, zVtRoot, 0,
-    CrVT, CtVT, bvt, swVT, vtG, 0,
-    17, 2,
-    bvt*2, bvt*(CrVT+CtVT)/2, (CrVT+CtVT)/2
-  );
-
-  // ── 7. WINGTIP NACELLES (tilt mechanism housings) ─────────────────────
-  // Two small pods, one at each wingtip, running along +X.
-  // Front face of nacelle at xNacStart = xWingLE; rotor disc at xTipRot = xNacStart − 0.05m.
-  // Z = zNac = zWing (flush with high-wing surface).
-  // Y = ±yTipRot: guarantees ≥1.7m blade-tip clearance from boom rotors.
-  // XZ symmetry NOT used — left and right nacelles are separate geoms so
-  // each tilting rotor can be independently controlled in VSP animation.
-  const nacSt = [
-    {p:0.00, W:nacDiam*0.12, H:nacDiam*0.12, tA: 90, bA: 90, tS:0.4, bS:0.4, ell:false, refLen:nacLen},
-    {p:0.10, W:nacDiam,      H:nacDiam,       tA:0,  bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:nacLen},
-    {p:0.90, W:nacDiam,      H:nacDiam,       tA:0,  bA:0,   tS:1.0, bS:1.0, ell:true,  refLen:nacLen},
-    {p:1.00, W:nacDiam*0.12, H:nacDiam*0.12, tA:-90, bA:-90, tS:0.25,bS:0.25,ell:false, refLen:nacLen},
-  ];
-  const nacRightXML = fusGeom(
-    'TiltNacelle_Right', 80,200,180,
-    xNacStart, +yTipRot, zNac,  // right wingtip nacelle (+Y)
-    0,                           // yRot=0 → nacelle runs along +X
-    nacLen, 0, nacSt, 8, 9      // no symmetry — independent left/right
-  );
-  const nacLeftXML = fusGeom(
-    'TiltNacelle_Left', 80,200,180,
-    xNacStart, -yTipRot, zNac,  // left wingtip nacelle (-Y)
-    0,
-    nacLen, 0, nacSt, 8, 9
-  );
-
-  // ── 8. TWO TILTING WINGTIP ROTORS — MOUNTED AT NACELLE NOSE ──────────
-  // Disc at xTipRot = xNacStart − 0.05m (5cm forward of nacelle nose, clears body).
-  // TILT MECHANISM — RotY encodes tilt angle:
-  //   RotY = 90°  → disc horizontal → thrust UP (+Z)  [HOVER — default]
-  //   RotY =  0°  → disc vertical   → thrust FWD (+X) [CRUISE]
-  // Animate Y_Rotation 90→0 in OpenVSP to simulate transition to forward cruise.
-  // Left and right are separate geoms (no symmetry) for independent tilt control.
-  const tiltRotRightXML = diskGeom(
-    'TiltRotor_Right', 0,220,100,
-    xTipRot, +yTipRot, zTipRot,  // right nacelle nose (+Y)
-    90,                            // RotY=90: HOVER default (disc horizontal, thrust UP)
-    Drot, 0
-  );
-  const tiltRotLeftXML = diskGeom(
-    'TiltRotor_Left', 0,220,100,
-    xTipRot, -yTipRot, zTipRot,  // left nacelle nose (-Y)
-    90,                            // RotY=90: HOVER default (disc horizontal, thrust UP)
-    Drot, 0
-  );
-
-  // ── Assemble final VSP3 XML ────────────────────────────────────────────
   /* =====================================================================
      GEOMS FROM THE SHARED GEOMETRY — the export and the 3D view are now the
      SAME aircraft
@@ -696,11 +448,21 @@ void Scale(double curr_scale )
      and run to 150 kB each, and with no OpenVSP available here to open the
      result, shipping an unverifiable format change would risk a file that does
      not load at all. The rotor design data NASA carry on a Propeller —
-     diameter, blade count, solidity — is written into the header comment
-     instead, so nothing is lost. */
+     diameter, blade count, solidity — is written into the notes comment at
+     the end of the file instead, so nothing is lost. */
+  /* THE SECTION OFFSETS GO INTO THE FILE (CHG-019). Every station carries a
+     vertical offset dz, which is how RAVEN raises its tail boom above the
+     cabin centreline (0.636 m at the tail on the default design). This file
+     wrote ZLocPercent 0 at every station, so the exported fuselage was
+     straight: the wing sat 0.84 m and the tail 0.40 m above it, attached
+     to nothing, and every hybrid nacelle lost its own offsets. OpenVSP
+     stores ZLocPercent as a fraction of the body's length; geometry.js
+     builds dz the other way (`dz: st.dz * fL`, from RAVEN's file), so the
+     inverse is dz / length. */
   const toFusStations = (b) => b.stations.map(st => ({
     p: st.t, W: st.w, H: st.h, tA: 0, bA: 0, tS: 1.0, bS: 1.0,
     ell: st.w > 0.02 && st.h > 0.02, refLen: (b.x1 - b.x0) || 1,
+    zp: (st.dz || 0) / ((b.x1 - b.x0) || 1),
   }));
 
   function geomsFromSharedGeometry() {
@@ -737,10 +499,15 @@ void Scale(double curr_scale )
                              everywhere and looked like the section had failed
                              to apply; it had simply been applied to the branch
                              nothing emits. */
-                          wingSec));
+                          wingSec || SYM_SEC(b.thickRatio)));
       else if (b.kind === "vtail")
+        /* THE V-TAIL AT ITS OWN SWEEP. It was written with Sweep 0 while the
+           3-D view and the sizing carry sweep_vt (34.44 deg on the default
+           lift+cruise design), so the file's tail had a straight leading edge
+           the aircraft does not. The section is the sized tail thickness, not
+           the wing's: see tailSec. */
         out.push(wingGeom('VTail', 255,215,0, b.x, b.z, 0,
-                          b.rootChord, b.tipChord, b.span, 0, b.dihedralDeg||45, 0,
+                          b.rootChord, b.tipChord, b.span, b.sweepDeg ?? 0, b.dihedralDeg ?? 45, 0,
                           17, 2, b.span*2, b.span*(b.rootChord+b.tipChord)/2,
                           (b.rootChord+b.tipChord)/2,
                           /* THE RUDDER COMES FROM THE MEASURED TABLE, NOT FROM A
@@ -755,7 +522,46 @@ void Scale(double curr_scale )
                              RAVEN_CONTROLS.vtail. */
                           RAVEN_CONTROLS.vtail
                             .map(c => ssControl(String(c.name).replace(/\s+/g, '_'),
-                                       c.eta0, c.eta1, c.chord)).join('')));
+                                       c.eta0, c.eta1, c.chord)).join(''),
+                          tailSec(b)));
+      else if (b.kind === "vfin") {
+        /* THE CONVENTIONAL TAIL WAS NEVER EXPORTED (CHG-019). The hybrid
+           layout, the app's default, carries a vertical fin and an all-moving
+           stabilator; this loop had no branch for either, so its .vsp3 had
+           no tail at all. A fin is a half wing stood on its root: one panel,
+           no planar symmetry, turned about x. +90 deg takes the panel's span
+           direction (+y) to +z, so the fin stands up; the ventral fin, which
+           the geometry carries with a negative span, takes -90 and hangs
+           below. The rudder is RAVEN's measured SS_Control, which in RAVEN's
+           file sits on the fin; the ventral fin carries none. */
+        const h = Math.abs(b.span), up = b.span >= 0;
+        const upper = /Vertical fin/.test(b.label || "");
+        out.push(wingGeom(upper ? 'VerticalFin' : 'VentralFin', 255,215,0,
+                          b.x, b.z, up ? 90 : -90,
+                          b.rootChord, b.tipChord, h, b.sweepDeg ?? 0, 0, 0,
+                          17, 0, h, h*(b.rootChord+b.tipChord)/2,
+                          (b.rootChord+b.tipChord)/2,
+                          upper ? RAVEN_CONTROLS.vtail
+                            .map(c => ssControl(String(c.name).replace(/\s+/g, '_'),
+                                       c.eta0, c.eta1, c.chord)).join('') : '',
+                          tailSec(b)));
+      }
+      else if (b.kind === "htail")
+        /* All-moving: the surface IS the control, so no sub-surface. Mirrored
+           like the main wing, from a half span. */
+        out.push(wingGeom(b.allMoving ? 'Stabilator' : 'HorizontalTail', 255,215,0,
+                          b.x, b.z, 0,
+                          b.rootChord, b.tipChord, b.span/2, b.sweepDeg ?? 0, b.dihedralDeg ?? 0, 0,
+                          17, 2, b.span, b.span*(b.rootChord+b.tipChord)/2,
+                          (b.rootChord+b.tipChord)/2, '', tailSec(b)));
+      else if (b.kind === "boom" && b.stations)
+        /* A BOOM THAT CARRIES STATIONS IS LOFTED, as the 3-D view lofts it
+           (mesh.js draws it with loftFaces). It was written as the straight
+           two-station tube below, 1.4 x radius wide, so the file had a
+           0.124 m pipe where the view draws a 0.178 m section rising 0.32 m
+           toward the tail (CHG-019). */
+        out.push(fusGeom(b.label || 'Boom', 90,96,104, b.x0, b.y, b.z, 0,
+                         b.x1 - b.x0, 0, toFusStations(b), 12, 13));
       else if (b.kind === "boom") {
         /* A radial arm on a rotor-borne layout: a slim pod along its own axis. */
         const len = Math.hypot(b.x1-(b.x0), b.y-(b.y0 ?? b.y)) || 0.5;
@@ -778,6 +584,56 @@ void Scale(double curr_scale )
     return out.join(String.fromCharCode(10));
   }
 
+  /* ── THE NOTES COMMENT ────────────────────────────────────────────────
+     Written from GEO and SR only (CHG-019). It used to name a project
+     ("Trail1 eVTOL | Wright State University") and print a wing, a static
+     margin, a boom layout and a V-tail clearance verdict from the legacy
+     block's fallbacks, whether or not the aircraft had any of them. Now a
+     wingless layout says it has no wing, a quantity the engine did not
+     publish is left out rather than invented, and nothing here is a verdict.
+     The reference values are the ones VSPAERO asks for. An XML comment may
+     not contain two hyphens in a row, so the text is stripped of them. */
+  const notes = (() => {
+    const num = (v) => typeof v === "number" && Number.isFinite(v);
+    const f = (v, d) => Number(v).toFixed(d);
+    const lines = [`eVTOL Sizer ${appVersionLabel()}: OpenVSP geometry export`,
+      `Layout: ${SR.configType || p.configType}. Every geom is written from the geometry the 3-D view draws.`];
+    const wing = GEO.bodies.find(b => b.kind === "wing");
+    if (wing && num(SR.Swing) && num(SR.bWing) && num(SR.MAC))
+      lines.push(`VSPAERO reference: Sref ${f(SR.Swing, 3)} m^2, bref ${f(SR.bWing, 3)} m, cref (MAC) ${f(SR.MAC, 3)} m.`);
+    else if (!wing)
+      lines.push("No wing: this layout has no reference area, span or chord.");
+    if (num(SR.xCGtotal)) lines.push(`Xcg ${f(SR.xCGtotal, 3)} m aft of the nose (gross weight).`);
+    if (num(SR.MTOW)) lines.push(`MTOW ${f(SR.MTOW, 1)} kg.`);
+    const surfName = { wing: "MainWing", vtail: "VTail", htail: "Stabilator" };
+    for (const b of GEO.bodies.filter(b => ["wing", "vtail", "vfin", "htail"].includes(b.kind))) {
+      const name = b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
+        : b.kind === "htail" && !b.allMoving ? "HorizontalTail" : surfName[b.kind];
+      const sec = b.kind === "wing"
+        ? (SR.selAF?.name ? `section ${SR.selAF.name}` : `symmetric, t/c ${f(b.thickRatio, 3)}`)
+        : `symmetric, t/c ${f(tailTC > 0 ? tailTC : b.thickRatio, 3)}`;
+      const span = b.kind === "vtail" ? `panel span ${f(b.span, 3)} m, dihedral ${f(b.dihedralDeg ?? 45, 1)} deg`
+        : b.kind === "vfin" ? `height ${f(Math.abs(b.span), 3)} m` : `span ${f(b.span, 3)} m`;
+      lines.push(`${name}: ${span}, LE sweep ${f(b.sweepDeg ?? 0, 2)} deg, ${sec}${b.allMoving ? ", all-moving" : ""}.`);
+    }
+    const discs = GEO.bodies.filter(b => b.kind === "rotor" || b.kind === "pusher");
+    if (discs.length) {
+      const groups = [["lift", discs.filter(b => b.kind === "rotor" && !b.tilting)],
+        ["tilting, written in cruise attitude", discs.filter(b => b.kind === "rotor" && b.tilting)],
+        ["pusher", discs.filter(b => b.kind === "pusher")]].filter(([, g]) => g.length);
+      const parts = groups.map(([k, g]) =>
+        `${g.length} ${k}, D ${[...new Set(g.map(b => f(b.radius * 2, 3)))].join(" / ")} m`).join("; ");
+      lines.push(`Rotors: ${discs.length} Disk geoms (${parts}).`);
+      if (num(SR.Nbld) || num(SR.solidityUsed))
+        lines.push(`Rotor blades ${num(SR.Nbld) ? SR.Nbld : "not published"}, solidity `
+          + `${num(SR.solidityUsed) ? f(SR.solidityUsed, 4) : "not published"} (the sizing's `
+          + "rotor values; a Disk geom carries the diameter only).");
+    }
+    const wheels = GEO.bodies.filter(b => b.kind === "wheel").length;
+    if (wheels) lines.push(`Not exported: landing gear (${wheels} wheels).`);
+    return lines.map(s => "       " + String(s).replace(/-{2,}/g, "-")).join(String.fromCharCode(10)).replace(/^ {7}/, "");
+  })();
+
   const xml = `<?xml version="1.0"?>
 <Vsp_Geometry>
   <Version>4</Version>
@@ -788,12 +644,7 @@ void Scale(double curr_scale )
     </ParmContainer>
 ${geomsFromSharedGeometry()}
   </Vehicle>
-  <!-- Trail1 eVTOL  |  Wright State University
-       MTOW: ${MTOW.toFixed(1)} kg  |  Wing: b=${bW.toFixed(2)} m  S=${SW.toFixed(2)} m²
-       CG: ${xCG.toFixed(3)} m from nose  |  SM: ${(SM*100).toFixed(1)}% MAC
-       Boom: Fwd=${boomXFwd.toFixed(3)} m  Aft=${boomXAft.toFixed(3)} m  L=${boomLen.toFixed(3)} m  Y=±${yBoom.toFixed(3)} m
-       V-tail: Γ=${vtG.toFixed(1)}°  bvt=${bvt.toFixed(2)} m  Λ=${swVT.toFixed(1)}°
-       V-tail clearance: vtClearAft=${vtClearAft.toFixed(3)} m ${vtClearAft<=boomXAft?'≤':'>'} boomXAft=${boomXAft.toFixed(3)} m → ${vtClearAft<=boomXAft?'OK':'⚠ CHECK REQUIRED'}
+  <!-- ${notes}
   -->
 </Vsp_Geometry>`;
 

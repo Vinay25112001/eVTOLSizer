@@ -27,6 +27,7 @@
    fuselage centreline, x aft, y starboard, z up.
    ===================================================================== */
 import { generalArrangement, val, fuselageOutlinePoints, fuselagePlanOutline, leSweepRad } from "../geometry.js";
+import { placedArrangement } from "../placed-arrangement.js";
 import { balanceOf } from "../balance.js";
 import { gearOf } from "../gear.js";
 
@@ -170,7 +171,9 @@ export function planRefusal(result) {
 export function buildPlanOf(result) {
   const refusal = planRefusal(result);
   if (refusal) return { ok: false, refusal };
-  const g = generalArrangement(result);
+  /* The PLACED arrangement: the wing where the balance model puts it, the
+     station the Balance tab, the loads and the drawing all use (F-G01). */
+  const g = placedArrangement(result);
   const L = val(g.fuselage.length), W = val(g.fuselage.width), H = val(g.fuselage.height);
   const stations = fuselageStations(g.fuselage);
 

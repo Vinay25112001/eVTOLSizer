@@ -30,7 +30,8 @@ import {
   SURFACE_STATIONS_MEASURED, HOWE_AILERON_CONVENTION, TAIL_SURFACE_SPAN_IMPLIED,
   NACELLE_ETA_CONVENTION, surfaceStations, nacelleEtas, howeAileronEta,
 } from "../src/classes/aircraft/control-surface-stations.js";
-import { surfacePanelPlan, trailingEdgeRun, generalArrangement, leSweepRad, val } from "../src/classes/aircraft/geometry.js";
+import { surfacePanelPlan, trailingEdgeRun, leSweepRad, val, macOf } from "../src/classes/aircraft/geometry.js";
+import { placedArrangement } from "../src/classes/aircraft/placed-arrangement.js";
 import { SURFACE_CONVENTIONS } from "../src/classes/aircraft/control-surfaces.js";
 import * as E from "../src/classes/aircraft/engine.js";
 
@@ -237,16 +238,23 @@ check(TAIL_SURFACE_SPAN_IMPLIED.drawnSpanFraction === 1.0 && /chord ratio/.test(
 /* ── 8. A DRAWN PANEL LIES ON THE SURFACE IT IS DRAWN ON ─────────────── */
 console.log("\n-- a control-surface panel sits on its planform --");
 
-const G = generalArrangement(E.designAircraft({ type: "transport" }));
+const G = placedArrangement(E.designAircraft({ type: "transport" }));
 const semi = G.wing.span / 2, y0 = val(G.fuselage.width) / 2 * 0.98;
 const sweepLE = leSweepRad(G.wing.sweepDeg, (G.wing.span ** 2) / G.wing.area, G.wing.taper);
 const geom = { rootLE: val(G.wing.rootLE), root: G.wing.root, tip: G.wing.tip, semi, sweepLE, y0 };
 const CF = SURFACE_CONVENTIONS.aileron.chordRatio;
 const panel = surfacePanelPlan({ ...geom, side: 1, eta0: outbdAil[0], eta1: outbdAil[1], chordFrac: CF });
 
-const chordAt = (y) => geom.root + (geom.tip - geom.root) * ((y - y0) / (semi - y0));
-const teAt = (y) => geom.rootLE + (y - y0) * Math.tan(sweepLE) + chordAt(y);
-const leAt = (y) => geom.rootLE + (y - y0) * Math.tan(sweepLE);
+/* The REFERENCE trapezoid, from the centreline: the planform macOf() and
+   the balance model are written on. The panel is clipped at y0, the body
+   side, which is where the drawing cuts the wing, not where it starts (F-G01). */
+const chordAt = (y) => geom.root + (geom.tip - geom.root) * (y / semi);
+const teAt = (y) => geom.rootLE + y * Math.tan(sweepLE) + chordAt(y);
+const leAt = (y) => geom.rootLE + y * Math.tan(sweepLE);
+const M0 = macOf({ area: G.wing.area, span: G.wing.span, taper: G.wing.taper, sweepC4Deg: G.wing.sweepDeg });
+check(G.wingPlacement?.placed && near(leAt(M0.yMac), G.wingPlacement.xLemac, 1e-9) && near(chordAt(M0.yMac), M0.mac, 1e-9),
+  "that planform carries the balance model's MAC: its leading edge at y_MAC IS the LEMAC, its chord there IS the MAC",
+  `LE(y_MAC) ${leAt(M0.yMac).toFixed(4)} m, LEMAC ${G.wingPlacement?.xLemac?.toFixed(4)} m; c(y_MAC) ${chordAt(M0.yMac).toFixed(4)} = MAC ${M0.mac.toFixed(4)} m`);
 check(panel.every(([x, y]) => x >= leAt(y) - 1e-9 && x <= teAt(y) + 1e-9),
   "every corner of the panel lies between the local leading and trailing edges",
   `${panel.length} corners, aileron chord ${(100 * CF).toFixed(0)} % of local`);

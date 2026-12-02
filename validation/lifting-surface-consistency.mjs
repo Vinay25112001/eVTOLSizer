@@ -91,9 +91,11 @@ for (const type of CLASSES) {
     `${val(z).toFixed(4)} m against -0.16 x ${val(GA[type].fuselage.height).toFixed(4)} m`);
 }
 
-check(/sZ\(wingZ\)/.test(CODE) && /fZ\(wingZ\)/.test(CODE),
+/* Both views draw the wing where the plan view cuts it, the body side, at
+   the dihedral rise the 3-D scene uses from the centreline (F-G01, F-G08c). */
+check(/sZ\(wingZ \+ sob \* Math\.tan\(dih\)\)/.test(CODE) && /fZ\(wingZ \+ sob \* Math\.tan\(dih\)\)/.test(CODE),
   "both the side view and the front view read that one station",
-  "sZ(wingZ) and fZ(wingZ) are both present");
+  "sZ(wingZ + sob·tanΓ) and fZ(wingZ + sob·tanΓ) are both present");
 
 check(!/[-(]\s*H\s*\*\s*0\.1[0-9]/.test(CODE),
   "no view has re-hardcoded a wing height beside it",

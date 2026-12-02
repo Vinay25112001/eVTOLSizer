@@ -416,17 +416,17 @@ export function sectionStringerPoints({ count, width, height, steps = 4000 }) {
    forward from the trailing edge, so the panel tapers with the surface it
    sits on, as a real one does.
 
-   The leading edge and the chord are built exactly the way the planform
-   itself builds them, from y0 outboard, so a panel cannot drift off the
-   surface it is drawn on. That is the same failure the outline functions
-   above were hoisted to stop. */
+   The leading edge and the chord are those of the REFERENCE trapezoid,
+   from the centreline, clipped at y0 — the way the planform is drawn and
+   the 3-D scene is built — so a panel cannot drift off its surface (F-G01).
+   That is the same failure the outline functions above were hoisted to stop. */
 export function surfacePanelPlan({ rootLE, root, tip, semi, sweepLE, side = 1, y0 = 0,
                                    eta0, eta1, chordFrac }) {
   const lo = Math.min(eta0, eta1) * semi, hi = Math.max(eta0, eta1) * semi;
   const yA = Math.min(Math.max(lo, y0), semi), yB = Math.min(Math.max(hi, y0), semi);
-  const span = Math.max(semi - y0, 1e-9);
-  const chordAt = (y) => root + (tip - root) * ((y - y0) / span);
-  const teAt = (y) => rootLE + (y - y0) * Math.tan(sweepLE) + chordAt(y);
+  const span = Math.max(semi, 1e-9);
+  const chordAt = (y) => root + (tip - root) * (y / span);
+  const teAt = (y) => rootLE + y * Math.tan(sweepLE) + chordAt(y);
   const cA = chordAt(yA), cB = chordAt(yB);
   return [
     [teAt(yA) - chordFrac * cA, side * yA],
@@ -745,7 +745,7 @@ export function generalArrangement(result) {
   const tailLen = conePart(Math.min(0.26 * L, FUSELAGE_FINENESS.tailCone * D),
                            FUSELAGE_FINENESS.tailConeRange, "tail-cone");
   const wingRootLE = drawn(type === "trainer" ? 0.26 * L : 0.38 * L,
-                           "wing longitudinal position needs a balance model (audit Gap 6)");
+                           "PRELIMINARY: placedArrangement() moves the wing to the balance model station");
 
   /* Wing VERTICAL station on the body. It lives here for the same reason
      the fuselage outline does: the side view drew the wing at −0.18H and

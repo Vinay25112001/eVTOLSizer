@@ -28,8 +28,9 @@
 
 import { SC } from "../../lib/theme.js";
 import { MONO, SANS } from "../../ui/tokens.js";
+import { placedArrangement } from "./placed-arrangement.js";
 import {
-  generalArrangement, val, leSweepRad,
+  val, leSweepRad,
   fuselageSideOutline, fuselagePlanOutline, outlinePath,
   surfacePanelPlan, trailingEdgeRun,
 } from "./geometry.js";
@@ -53,12 +54,17 @@ const pts = (a) => a.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(" 
    same wing draws the same leading edge. */
 const leSweep = leSweepRad;
 
-/* A straight-tapered half-surface in plan, from the root leading edge out to
-   the tip, returned as a closed polygon for one side. */
+/* A straight-tapered half-surface in plan, returned as a closed polygon for
+   one side. It is the REFERENCE trapezoid — root chord and root leading edge
+   at the centreline, the planform macOf() and the balance model are written
+   on — cut at y0, the body side. It used to start the centreline chord AT the
+   body side, a different trapezoid, so the MAC drawn from the balance model
+   did not sit on the drawn wing (F-G01). The 3-D scene builds it this way. */
 function halfPlanform({ rootLE, root, tip, semi, sweepLE, side, y0 = 0 }) {
-  const yTip = side * semi;
-  const xTipLE = rootLE + Math.abs(semi - y0) * Math.tan(sweepLE);
-  return [[rootLE, side * y0], [xTipLE, yTip], [xTipLE + tip, yTip], [rootLE + root, side * y0]];
+  const leAt = (y) => rootLE + y * Math.tan(sweepLE);
+  const cAt = (y) => root + (tip - root) * (y / Math.max(semi, 1e-9));
+  return [[leAt(y0), side * y0], [leAt(semi), side * semi], [leAt(semi) + tip, side * semi],
+          [leAt(y0) + cAt(y0), side * y0]];
 }
 
 /* An aerofoil-ish sliver: a surface seen edge-on, drawn with a rounded nose
@@ -70,7 +76,10 @@ function sliver(x0, chord, z0, thick) {
 }
 
 export function GeneralArrangement({ result, height = 460, showTitleBlock = true }) {
-  const g = generalArrangement(result);
+  /* The PLACED arrangement: the wing at the station the balance model solves,
+     which is the datum of the MAC bar, the CG envelope and the gear drawn
+     below. Drawing the wing anywhere else drew two aeroplanes (F-G01). */
+  const g = placedArrangement(result);
   if (!g) return null;
 
   /* ── the centre of gravity and the gear stations ────────────────────
@@ -251,6 +260,16 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
   /* One wing height for both views — see geometry.js. The side view used
      −0.18H and the front view −0.16H. */
   const wingZ = val(g.wing.z);
+  /* The body side, where the plan view cuts the wing, and the reference
+     trapezoid's chord there. The side and front views draw the wing from the
+     same station, at the same dihedral the 3-D scene uses (from the centreline).
+     A wing pod hangs at the nacelle height generalArrangement() gives it in
+     EVERY view: the side view and the 25.925(a) propeller-clearance check read
+     that height, and the front view used to add the dihedral rise on top, which
+     drew the turboprop's propeller 2.84x the clearance the verdict assessed
+     (F-G05). Dihedral is not sized; it is not credited to clearance. */
+  const sob = W / 2 * 0.98;
+  const sobChord = g.wing.root + (g.wing.tip - g.wing.root) * (sob / Math.max(semi, 1e-9));
 
   /* The CG is drawn at the LOADED VERTICAL centroid where gear.js resolved
      one — that is a height above the GROUND, not above the body centre
@@ -425,7 +444,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         <polygon points={pts(vtProfile)} {...fillS} {...line} />
         <polygon points={pts(rudderProfile)} {...surf} />
         <path d={sideFus} {...fillS} {...line} />
-        <path d={sliver(sX(wingLE), g.wing.root, sZ(wingZ), g.wing.root * g.wing.tc)}
+        <path d={sliver(sX(wingLE + sob * Math.tan(wingSweepLE)), sobChord, sZ(wingZ + sob * Math.tan(dih)), sobChord * g.wing.tc)}
               {...fillS} stroke={SC.primary} strokeWidth={u * 1.3} />
         <path d={sliver(sX(g.ht.rootLE), g.ht.root, sZ(g.ht.z), g.ht.root * tailTC)}
               fill={SC.inset} fillOpacity={0.9} stroke={SC.primary} strokeWidth={u * 1.6} />
@@ -505,10 +524,10 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         <line x1={fY(0)} y1={sZ(zTop + m * 0.2)} x2={fY(0)} y2={sZ(zBot - m * 0.2)} {...centre} />
         {[1, -1].map((s) => (
           <polygon key={`fw${s}`} {...fillS} {...line}
-            points={pts([[fY(s * W * 0.45), fZ(wingZ)],
+            points={pts([[fY(s * sob), fZ(wingZ + sob * Math.tan(dih))],
                          [fY(s * semi), fZ(wingZ + semi * Math.tan(dih))],
                          [fY(s * semi), fZ(wingZ + semi * Math.tan(dih) - g.wing.tip * g.wing.tc)],
-                         [fY(s * W * 0.45), fZ(wingZ - g.wing.root * g.wing.tc)]])} />
+                         [fY(s * sob), fZ(wingZ + sob * Math.tan(dih) - sobChord * g.wing.tc)]])} />
         ))}
         <polygon key="fht" {...fillS} {...line}
           points={pts([[fY(-g.ht.span / 2), fZ(g.ht.z)], [fY(g.ht.span / 2), fZ(g.ht.z)],
@@ -521,11 +540,11 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                        [fY(g.vt.tip * tailTC / 2), fZ(vtTop)], [fY(g.vt.root * tailTC / 2), fZ(H / 2)]])} />
         <ellipse cx={fY(0)} cy={fZ(0)} rx={W / 2} ry={H / 2} {...fillS} {...line} />
         {g.nacelles.filter((n) => n.kind !== "nose").map((n, i) => (
-          <ellipse key={`fn${i}`} cx={fY(n.y)} cy={fZ(n.z + (n.kind === "pod" && n.eta ? n.eta * semi * Math.tan(dih) : 0))}
+          <ellipse key={`fn${i}`} cx={fY(n.y)} cy={fZ(n.z)}
                    rx={n.d / 2} ry={n.d / 2} {...fillS} stroke={SC.caution} strokeWidth={u * 1.3} />
         ))}
         {g.props.map((p, i) => (
-          <circle key={`fp${i}`} cx={fY(p.y)} cy={fZ(p.z + (p.y ? Math.abs(p.y) * Math.tan(dih) : 0))} r={p.d / 2}
+          <circle key={`fp${i}`} cx={fY(p.y)} cy={fZ(p.z)} r={p.d / 2}
                   fill="none" stroke={SC.caution} strokeWidth={u * 1.0} opacity={0.5} strokeDasharray={`${u * 5} ${u * 4}`} />
         ))}
         <line x1={fY(-b / 2 - m * 0.3)} y1={fZ(zBot)} x2={fY(b / 2 + m * 0.3)} y2={fZ(zBot)}

@@ -207,15 +207,15 @@ export function fuselageStructure(result, opts = {}) {
     : null;
 
   /* Heavy frames at the attachments. FAA-H-8083-31B p. 1-8 says they are
-     there; the stations follow the drawing's wing and tail positions, which
-     are conventions until balance is modelled. */
+     there; the wing frames sit at opts.xWingRootLE (the balance model's placed
+     wing, passed by placedFuselageStructure) and the tail frames at the drawing's. */
   const spars = SPARS_BY_CLASS[type] ?? SPARS_BY_CLASS.transport;
-  const wingLE = val(ga.wing.rootLE), cRoot = ga.wing.root;
+  const wingPlaced = Number.isFinite(opts.xWingRootLE), wingLE = wingPlaced ? opts.xWingRootLE : val(ga.wing.rootLE), cRoot = ga.wing.root;
   const heavy = [
     { x: wingLE + spars.front * cRoot, label: "wing front spar, side of body",
-      sized: false, why: "wing longitudinal position is a drawing convention (audit Gap 6)" },
+      sized: wingPlaced, why: wingPlaced ? "wing placed by the balance model, Scholz (10.24)" : "wing longitudinal position is a drawing convention (audit Gap 6)" },
     { x: wingLE + spars.rear * cRoot, label: "wing rear spar, side of body",
-      sized: false, why: "wing longitudinal position is a drawing convention (audit Gap 6)" },
+      sized: wingPlaced, why: wingPlaced ? "wing placed by the balance model, Scholz (10.24)" : "wing longitudinal position is a drawing convention (audit Gap 6)" },
     { x: val(ga.vt.rootLE), label: "fin front attachment",
       sized: false, why: "tail-cone length is a drawing convention" },
   ];

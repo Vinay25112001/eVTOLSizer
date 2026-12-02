@@ -1889,9 +1889,9 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-GEOM-022 | `src/classes/aircraft/geometry.js` | `t` | 397 | `return [a * Math.sin(t), b * Math.cos(t)];` | C5 | — |
 | FORMULA-GEOM-023 | `src/classes/aircraft/geometry.js` | `f` | 401 | `const f = (i + 0.5) / n;` | C5 | — |
 | FORMULA-GEOM-024 | `src/classes/aircraft/geometry.js` | `surfacePanelPlan` | 425 | `const lo = Math.min(eta0, eta1) * semi, hi = Math.max(eta0, eta1) * semi;` | C5 | — |
-| FORMULA-GEOM-025 | `src/classes/aircraft/geometry.js` | `surfacePanelPlan` | 427 | `const span = Math.max(semi - y0, 1e-9);` | C5 | — |
-| FORMULA-GEOM-026 | `src/classes/aircraft/geometry.js` | `chordAt` | 428 | `const chordAt = (y) => root + (tip - root) * ((y - y0) / span);` | C5 | — |
-| FORMULA-GEOM-027 | `src/classes/aircraft/geometry.js` | `teAt` | 429 | `const teAt = (y) => rootLE + (y - y0) * Math.tan(sweepLE) + chordAt(y);` | C5 | — |
+| FORMULA-GEOM-025 | `src/classes/aircraft/geometry.js` | `surfacePanelPlan` | 427 | `const span = Math.max(semi, 1e-9);` | C5 | — |
+| FORMULA-GEOM-026 | `src/classes/aircraft/geometry.js` | `chordAt` | 428 | `const chordAt = (y) => root + (tip - root) * (y / span);` | C5 | — |
+| FORMULA-GEOM-027 | `src/classes/aircraft/geometry.js` | `teAt` | 429 | `const teAt = (y) => rootLE + y * Math.tan(sweepLE) + chordAt(y);` | C5 | — |
 | FORMULA-GEOM-028 | `src/classes/aircraft/geometry.js` | `yMac` | 463 | `const yMac = (span / 6) * ((1 + 2 * taper) / (1 + taper));` | C5 | — |
 | FORMULA-GEOM-029 | `src/classes/aircraft/geometry.js` | `ar` | 464 | `const ar = (span * span) / Math.max(area, 1e-9);` | C5 | — |
 | FORMULA-GEOM-030 | `src/classes/aircraft/geometry.js` | `ar` | 465 | `const xLeMacFromRootLE = yMac * Math.tan(leSweepRad(sweepC4Deg, ar, taper));` | C5 | — |

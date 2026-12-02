@@ -1913,3 +1913,133 @@ high). The report now prints both energies and a note saying which one sizes the
 `CrateHov = isTE ? 0 : …` (zero net battery flow, as NASA reports), but
 `Pheat = (Phov·1000/PackV)²·Rint` has no turboelectric branch, so a turboelectric pack is given the
 ohmic heat of carrying the whole hover power. The report labels it as the engine-out upper bound.
+
+---
+
+## CHG-014 — One wing station in every view of the aircraft classes
+
+**Closes:** F-G01 (HIGH), F-G05 (HIGH), F-G08(c) (MEDIUM)
+**Files:** `src/classes/aircraft/placed-arrangement.js` (new), `src/classes/aircraft/geometry.js`
+(lines 427–429 and two comment/string lines, edited in place, no line added or removed),
+`src/classes/aircraft/GeneralArrangement.jsx`, `src/classes/aircraft/build-fly/plan.js`,
+`src/classes/aircraft/fuselage-structure.js` (in place), `src/classes/aircraft/tabs.jsx` (in place),
+`validation/wing-station.mjs` (new), `validation/control-surface-stations.mjs`,
+`validation/lifting-surface-consistency.mjs`, `validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-013
+**Register / ledger rows changed:** FORMULA-GEOM-025, -026, -027 (`surfacePanelPlan`, lines 427–429):
+expression text only, same lines. No ledger row exists for any of them. FORMULA-GEOM-041 (line 747,
+the convention station) is unchanged: it now only seeds the arrangement before placement. Register
+2,429 of 2,429 matched.
+
+### BEFORE
+
+`generalArrangement()` put the wing root leading edge at 0.38 L (0.26 L on the trainer), a drawing
+convention; `balance.js` places it by Scholz (10.24). The general arrangement drew the wing,
+the wing pods, their propellers, the Build · Fly plan's wing and the fuselage's wing-attachment
+frames at the convention, and the MAC bar, CG envelope, gear and every %-MAC figure at the placed
+station. Measured, with the gate below:
+
+| class | convention LE (m) | placed LE (m) | Δ (m) | Δ (% MAC) |
+|---|---|---|---|---|
+| trainer | 2.1532 | 3.8156 | +1.662 | +110.7 % |
+| turboprop | 10.3234 | 10.6939 | +0.370 | +15.1 % |
+| bizjet | 6.7074 | 7.6442 | +0.937 | +41.0 % |
+| transport | 14.4490 | 11.6831 | −2.766 | −66.0 % |
+
+A second, separate error in the plan view: the half-planform put the CENTRELINE root chord and root
+leading edge at the body side (y₀ = 0.49 W) and tapered from there, which is a different
+trapezoid from the one `macOf()`, the balance model and the 3-D scene use. Even at the placed
+station the MAC bar would have sat off the drawn wing (transport: by y₀·tan Λ_LE = 0.980 m). The
+front view started the wing at 0.45 W with the root chord and took the dihedral rise over the
+whole semi-span (F-G08(c)), and added a dihedral rise to the wing pods and propellers that the side
+view and the 14 CFR 25.925(a) check do not have: the turboprop's propeller was drawn 0.6564 m above
+the ground against the 0.2312 m the "compliant, margin 0.053 m" verdict rests on (2.84×, F-G05).
+
+### AFTER
+
+`placedArrangement(result, opts)` returns `generalArrangement()` with the root leading edge at
+`balanceOf(result, opts).xWingRootLE` (marked computed, citing Scholz (10.24) and the target CG),
+and the wing pods moved to their convention lead (0.58 of nacelle length, read back from the base
+arrangement) ahead of the placed leading edge at their own span station, with their propellers.
+Nothing else moves; the gate checks that. It is two-stage because `balanceOf()` reads the
+arrangement; that is exact rather than an iteration because `balance.js` never reads the wing's
+own station or a pod's x (the gate checks the source).
+
+The general arrangement, the Build · Fly plan (`buildPlanOf`) and the fuselage structure
+(`placedFuselageStructure`, used by the Balance and Structure tabs) read it. `surfacePanelPlan`,
+the plan view, the side view and the front view all build the reference trapezoid from the
+centreline and cut it at the body side, as the 3-D scene already did. Wing pods and propellers are
+drawn at the one height the side view and the clearance check use, in every view; the unsized 5°
+dihedral is not credited to clearance.
+
+### WHY
+
+The CG envelope is the thing a reader most needs to trust on this sheet, and it was annotated
+against a wing drawn somewhere else. A propeller clearance verdict of 0.053 m margin cannot sit
+beside a drawing that shows 0.479 m.
+
+### FORMULA
+
+No new formula. The reference-trapezoid identities (LE(y) = x_rootLE + |y|·tan Λ_LE,
+c(y) = c_r + (c_t − c_r)·|y|/(b/2)) are the ones `macOf()` and `scene.js` already use.
+
+### SOURCE
+
+Scholz, *Aircraft Design*, Ch. 10, eq. (10.24), already the source of `balance.js`. The trapezoid
+geometry is an identity.
+
+### EXPECTED EFFECT
+
+The drawing, plan and frames move to the placed station; no sizing, balance, gear or loads number
+moves.
+
+### ACTUAL EFFECT
+
+- Drawn wing root LE, Build · Fly plan wing, fuselage wing-spar frames: moved by the Δ above. The
+  plan's "Leading edge at the root" fact now prints its value (it was a drawn fact with no number)
+  and the wing frames are marked computed.
+- Wing pods and their propellers: turboprop +0.498 m, transport −2.376 m (the station change plus
+  the pods now following the leading edge's own sweep rather than the quarter-chord's).
+- Body-side chord drawn: c(y₀) instead of c_r: trainer 1.696 m (was 1.748, −3.0 %), turboprop
+  2.994 (3.135, −4.5 %), bizjet 2.961 (3.202, −7.5 %), transport 5.531 (6.012, −8.0 %).
+- Front view propeller clearance, turboprop: 0.6564 m → 0.2312 m = the verdict.
+- Golden master: bit-identical (the aircraft drawing is not in it). No sizing output moves.
+
+### REGRESSION RESULT
+
+New gate `validation/wing-station.mjs` (41 checks, 4 classes), in `npm test`: the placed station
+equals `xWingRootLE` exactly; the reference trapezoid's LE at y_MAC is the LEMAC and its chord there
+the MAC (1e-9 m); pods keep their lead; nothing else moves; the plan and frames read the station.
+The general arrangement is RENDERED to SVG for every class and measured: drawn LE and TE at the MAC
+bar's station equal the bar's ends, and the propeller's lowest point stands above the drawn ground
+by the verdict's clearance in the side and front views (2 mm bound: `pts()` rounds to 1 mm). Three
+source mutants, each must fail: convention station (trainer LE 2.760 vs 4.423), planform from the
+body side (bizjet LE 9.587 vs 9.957), dihedral rise restored (front 0.6564 vs 0.2312).
+
+Two existing gates encoded the old body-side trapezoid and were brought to the reference one:
+`control-surface-stations.mjs` §8 builds its reference chord and edges from the centreline and gains
+a check that its planform carries the LEMAC and MAC (60 checks, was 59);
+`lifting-surface-consistency.mjs` checks that both views draw the wing at the body-side station.
+Passing: aircraft-build-fly 49, aircraft-engine 176, aircraft-free-flight 101, general-arrangement
+77, fuselage-loads 93, fuselage-bending 56, fuselage-pressure 72, fuselage-shear 29,
+fuselage-outline 104, gear-geometry 38, ground-line 28, vertical-cg 29, loading-diagram 84,
+formula-register 2,429, phase2-ledger, report-manifest.
+
+## NEW FINDINGS RAISED BY THIS CHANGE
+
+### N-30 — The trainer's propeller is drawn through the ground, and no clearance check runs on it — MEDIUM — VERIFIED
+
+The trainer's nose propeller (1.9304 m, on the fuselage centreline) reaches 0.9652 m below the
+centreline; the trainer's ground line, a convention for the class, is 0.8947 m below it. The drawn
+tip is **70.5 mm below the ground**, in both views. There is no 23.925(a) verdict for the class:
+`gearOf()` does not resolve the trainer's gear geometry (one combined "Landing gear" mass item, no
+wheelbase), so `gear-geometry.js` never evaluates the clearance. Both heights are conventions;
+closing it needs a sourced thrust-line height or ground stance for the trainer.
+
+### N-31 — Three gates outside `npm test` fail at HEAD — LOW — VERIFIED
+
+`mission-flight-3d.mjs`, `drone-build-fly.mjs` and `evtol-build-lab.mjs` each hold a list of the
+files allowed to import three.js. The pilot-training merge (66b1b75) added
+`classes/aircraft/build-fly/scene.js` and `classes/aircraft/pilot-training/flight-sheet/scene.js`,
+and the lists were not updated, so all three fail on an unchanged tree. None is in the `npm test`
+chain or the harness manifest, which is why CI stayed green. Not caused by this change.

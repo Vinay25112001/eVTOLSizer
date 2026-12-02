@@ -19,7 +19,7 @@ import { uncertaintyOf } from "./uncertainty.js";
 import { wingBox, MATERIALS, MATERIAL_IDS } from "./wing-structure.js";
 import { ShearMomentDiagram, StressMarginPlot, BoxSection, StructuralPlanform,
          FuselageLoadDiagram } from "./StructureViews.jsx";
-import { fuselageStructure } from "./fuselage-structure.js";
+import { placedFuselageStructure } from "./placed-arrangement.js";
 import { fuselageLoads } from "./fuselage-structure-loads.js";
 import { fuselagePressureShell, PA_PER_PSI } from "./fuselage-pressure-shell.js";
 import { fuselageBendingMaterial } from "./fuselage-bending-material.js";
@@ -363,7 +363,7 @@ export function BalanceTab({ type, result }) {
      happen live is the most instructive thing on this tab. */
   const [target, setTarget] = useState(BALANCE_DEFAULTS.targetCgPctMac);
   const bal = useMemo(() => balanceOf(result, { targetCgPctMac: target }), [result, target]);
-  const fus = useMemo(() => fuselageStructure(result), [result]);
+  const fus = useMemo(() => placedFuselageStructure(result, { targetCgPctMac: target }), [result, target]);
   if (!bal) return <Empty>This type does not report the wing geometry and mass breakdown that a balance needs.</Empty>;
   const np = bal.neutralPoint, y = bal.yaw;
   const pct = (v) => `${(100 * v).toFixed(1)} %`;
@@ -696,7 +696,7 @@ export function ControlsTab({ type, result }) {
 /* ── Fuselage internal arrangement ───────────────────────────────────── */
 
 export function FuselageTab({ type, result }) {
-  const f = useMemo(() => fuselageStructure(result), [result]);
+  const f = useMemo(() => placedFuselageStructure(result), [result]);
   const fl = useMemo(() => fuselageLoads(result), [result]);
   /* dp is a REQUIREMENT with no default, by the holder's decision: the
      field starts blank and the shell is reported not evaluated until a

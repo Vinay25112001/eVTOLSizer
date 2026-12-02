@@ -132,6 +132,10 @@ const UNVERIFIABLE = [
      a 5C thermal limit, and the gate listed neither. Being unable to check a
      citation is a fact worth printing; silently not noticing it is not. */
   /\bFAR \d+\.\d+/g, /\bRTCA DO-\d+[A-Z]?/g,
+  /* Added by CHG-047 (F-R05). "CS-VTOL AMC 27.65" was carried on the OEI margin and no pattern here matched it: there
+     is no document called CS-VTOL, and AMC 27.65 belongs to CS-27, which is not held. Both spellings are now listed.
+     The pair itself is failed by rotor-out-view.mjs, which bans 27.65 from src/. */
+  /\bCS-VTOL\b/g, /\bAMC \d+\.\d+/g,
 ];
 
 function walk(dir, out = []) {

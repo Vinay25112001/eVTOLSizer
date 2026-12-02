@@ -5711,3 +5711,63 @@ No formula. Sources, read in the corpus 2026-12-02:
   `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`,
   `test-flight`, `turboelectric`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
   `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-047 — The citation gate lists the CS-VTOL and AMC spellings
+
+**Findings:** F-R05 (the rest: the citation gate's blind spot). CHG-034 closed its noise rows, and CHG-035 its V-n rows
+and provenance record (N-119 to N-122).
+**Files:** `validation/citations.mjs` (two patterns in `UNVERIFIABLE`, with their reason).
+
+**Register rows:** none.
+
+### BEFORE
+
+- **F-R05 (rest).** The OEI margin was carried under "CS-VTOL AMC 27.65 / FAA AC 21.17-4":
+  - there is no document called CS-VTOL;
+  - AMC 27.65 belongs to CS-27, which is not held.
+
+  `citations.mjs` matches `VTOL.NNNN`, `SC-VTOL … §NNNN` and `PL.NNNN` against the corpus, and lists eight unverifiable
+  families without failing them. No pattern matched either spelling, so the gate neither checked the citation nor
+  listed it. The same blind spot its own comment records for the `§2540` spelling.
+- Since CHG-035, no page and no provenance record names AMC 27.65. `rotor-out-view.mjs` fails any `src/` file
+  that does. The citation gate was the only check that could not see it.
+
+### AFTER
+
+- `UNVERIFIABLE` gains `/\bCS-VTOL\b/` and `/\bAMC \d+\.\d+/`. Each site is listed under "NO PRIMARY DOCUMENT ON DISK —
+  reported, not failed", like `CS-27`, `FAR` and `RTCA DO-`. The list goes from 51 references to 54:
+  - `AMC 25.341`, 2 sites, `flight-envelope.js`: CS-25's, not held;
+  - `AMC 27.65`, 6 sites: the gates that ban it;
+  - `CS-VTOL`, 5 sites: comments recording the old label as wrong.
+- Not failed. A miss proves nothing here, as the gate's own rule says. "CS-VTOL" is in no text in the corpus, and EASA
+  may yet publish a document of that name.
+
+### MOVED NUMBERS
+
+None. The gate's report lists three more references; every other line of its output is unchanged.
+
+### FORMULA / SOURCE
+
+None. The corpus has no text containing "CS-VTOL" (searched 2026-12-02); `SC-VTOL-02_issue2.txt` and the MOC documents
+held name the Special Condition SC-VTOL.
+
+### VALIDATION
+
+- `citations`: PASSED. The output is identical before and after except for the three added references and the count
+  (51 → 54).
+- Can fail, and the other gate fails it. "CS-VTOL AMC 27.65 / FAA AC 21.17-4" was planted into `provenance.js`'s
+  `oeiSurvivable` note:
+  - `citations` listed it, `AMC 27.65` 6 → 7 sites and `CS-VTOL` 5 → 6;
+  - `rotor-out-view` FAILed, "the provenance record says what the test is, and no source names AMC 27.65".
+
+- Gates run on this tree, all exit 0 (53): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `drone-components`, `drone-playback`, `economics`,
+  `formula-register`, `fuselage-pressure`, `golden-master`, `harness-manifest`, `identities`, `load-cases`,
+  `load-factor-source`, `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`,
+  `provenance-drift`, `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.

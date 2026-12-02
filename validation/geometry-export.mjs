@@ -288,13 +288,17 @@ for (const [cfg, ns] of CASES) for (const n of ns) {
       const m = seg.match(new RegExp(`<${k} Value="([-0-9.eE+]+)"`));
       return m ? parseFloat(m[1]) : NaN;
     };
-    for (const [k, want] of [["X_Location", r.x], ["Y_Location", r.y], ["Z_Location", r.z]]) {
+    /* A tilting rotor is written in airplane mode (CHG-027): its hub turned
+       90 deg forward about the hinge, so what stood above it is ahead of it. */
+    const h = r.tilting ? r.hinge : null;
+    const at = h ? [h.x - (r.z - h.z), h.y + (r.y - h.y), h.z + (r.x - h.x)] : [r.x, r.y, r.z];
+    for (const [k, want] of [["X_Location", at[0]], ["Y_Location", at[1]], ["Z_Location", at[2]]]) {
       const dev = Math.abs(gx(k) - want);
       if (!(dev <= 1e-6)) { if (!(dev <= maxDev)) { maxDev = dev; devAt = `${cfg} n=${n} ${r.label} ${k}`; } }
     }
   }
 }
-check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it",
+check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a tilting one in airplane mode",
   isFinite(maxDev) ? `worst deviation ${maxDev.toExponential(1)} m` : devAt);
 
 /* ── 3. every geom in the file is named, the way OpenVSP reads them ───── */

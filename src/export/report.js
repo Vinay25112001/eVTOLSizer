@@ -126,7 +126,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
 
   // ── 1. DESIGN INPUTS ─────────────────────────────────────────────────
   const s1 = sec("inputs","1. Design Inputs & Mission Requirements",`
-  <p>The following input parameters define the baseline design for the Trail 1 eVTOL configuration. All sizing calculations are derived directly from these values. ${R.note}</p>
+  <p>The following input parameters define the design. Layout: ${SR.configLabel}. ${R.note}</p>
   ${table(["Parameter","Symbol","Value","Unit"],[
     row("Payload","m<sub>pay</sub>",R.mass(p.payload),R.massU),
     row("Design Range","SR",R.dist(p.range),R.distU),
@@ -135,11 +135,11 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Reserve Time","t<sub>res,min</sub>",reserveMinutesOf(p),"min"),
     row("Hover Height","h<sub>hov</sub>",R.len(p.hoverHeight),R.lenU),
     row("L/D (design)","(L/D)<sub>des</sub>",p.LD,""),
-    row("Wing AR","AR",p.AR,""),
+    ...(!DV.B.hasWing?[]:[row("Wing AR","AR",p.AR,""),
     row("Oswald Efficiency"+(p.eOsw==null?" (computed)":""),"e",p.eOsw??fmt(SR.eOsw,4),""),
     row("Design C<sub>L</sub>"+((p.wingSizedBy??"ws")!=="cl"?" (unused: wing sized by wing loading)":""),"C<sub>L,des</sub>",p.clDesign,""),
     row("Taper Ratio","λ",p.taper,""),
-    row("t/c Ratio","(t/c)",p.tc,""),
+    row("t/c Ratio","(t/c)",p.tc,"")]),
     row("No. of Rotors","N<sub>rot</sub>",p.nPropHover,""),
     row("Rotor Diameter"+(Math.abs(SR.Drotor-p.propDiam)>5e-4?" (solved)":""),"D<sub>rot</sub>",R.len(SR.Drotor),R.lenU),
     row("Hover FOM","η<sub>hov</sub>",p.etaHov,""),
@@ -152,10 +152,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Empty Weight Frac.","EWF",p.ewf,""),
     row("Fuselage Length","L<sub>fus</sub>",R.len(p.fusLen),R.lenU),
     row("Fuselage Diameter","D<sub>fus</sub>",R.len(p.fusDiam),R.lenU),
-    row("V-Tail Dihedral","Γ",p.vtGamma,"°"),
-    row("Horiz. Tail Vol. Coeff.","C<sub>h</sub>",p.vtCh,""),
-    row("Vert. Tail Vol. Coeff.","C<sub>v</sub>",p.vtCv,""),
-    row("V-Tail AR","AR<sub>vt</sub>",p.vtAR,""),
+    ...DV.tailInputs.map(t=>row(...t)),
   ])}
   `);
 
@@ -280,30 +277,8 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   ])}
   `);
 
-  // ── 9. V-TAIL ────────────────────────────────────────────────────────
-  const s9 = sec("vtail","9. V-Tail Sizing (Ruscheweyh / Raymer)",!DV.B.hasWing ? `<p>Rotor-borne layout: no tail is sized from wing area and span.</p>` : `
-  <p>The V-tail replaces both the horizontal and vertical stabilisers. Each panel is inclined at dihedral angle Γ = ${DV.B.pe.vtGamma}° from horizontal.</p>
-  ${eq("S_{h,req} = \\frac{C_h\\,S_w\\,\\bar{c}}{l_v} = \\frac{"+DV.B.pe.vtCh+"\\times"+fmt(DV.B.Sref,4)+"\\times"+fmt(SR.MAC,3)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sh_req,3)+"\\text{ m}^2","Required horizontal tail area")}
-  ${eq("S_{v,req} = \\frac{C_v\\,S_w\\,b_w}{l_v} = \\frac{"+DV.B.pe.vtCv+"\\times"+fmt(DV.B.Sref,4)+"\\times"+fmt(SR.bWing,2)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sv_req,3)+"\\text{ m}^2","Required vertical tail area")}
-  ${eq("S_{panel} = \\max\\!\\left(\\frac{S_{h,req}}{\\cos^2\\Gamma},\\,\\frac{S_{v,req}}{\\sin^2\\Gamma}\\right) = "+fmt(SR.Svt_panel,3)+"\\text{ m}^2","V-tail panel area (governing constraint)")}
-  ${eq("\\Gamma_{opt} = \\arctan\\!\\sqrt{\\frac{S_{v,req}}{S_{h,req}}} = "+fmt(SR.vtGamma_opt,1)+"^\\circ","Optimal dihedral angle for minimum panel area")}
-  ${eq("b_{vt} = \\sqrt{AR_{vt}\\cdot S_{panel}} = "+fmt(SR.bvt_panel,3)+"\\text{ m}, \\quad C_{r,vt} = "+fmt(SR.Cr_vt,3)+"\\text{ m}, \\quad C_{t,vt} = "+fmt(SR.Ct_vt,3)+"\\text{ m}","V-tail panel geometry")}
-  ${table(["Parameter","Symbol","Value","Unit"],[
-    row("Tail moment arm","l<sub>v</sub>",R.len(SR.lv),R.lenU),
-    row("Req. H-tail area","S<sub>h,req</sub>",R.area(SR.Sh_req),R.areaU),
-    row("Req. V-tail area","S<sub>v,req</sub>",R.area(SR.Sv_req),R.areaU),
-    row("Panel area","S<sub>panel</sub>",R.area(SR.Svt_panel),R.areaU),
-    row("Total V-tail area","S<sub>vt,total</sub>",R.area(SR.Svt_total),R.areaU),
-    row("Optimal Γ","Γ<sub>opt</sub>",fmt(SR.vtGamma_opt,1),"°"),
-    row("Chosen Γ","Γ",DV.B.pe.vtGamma,"°"),
-    row("Panel span","b<sub>vt</sub>",R.len(SR.bvt_panel),R.lenU),
-    row("Root chord","C<sub>r,vt</sub>",R.len(SR.Cr_vt),R.lenU),
-    row("Tip chord","C<sub>t,vt</sub>",R.len(SR.Ct_vt),R.lenU),
-    row("LE sweep","Λ<sub>LE,vt</sub>",fmt(SR.sweep_vt,2),"°"),
-    row("Pitch authority","—",fmt(SR.pitch_ratio*100,1),"%"),
-    row("Yaw authority","—",fmt(SR.yaw_ratio*100,1),"%"),
-  ])}
-  `);
+  // ── 9. TAIL ──────────────────────────────────────────────────────────
+  const s9 = sec("tail","9. Tail Sizing",DV.tail);
 
   // ── 10. FEASIBILITY ──────────────────────────────────────────────────
   const s10 = sec("feasibility","10. Feasibility Checks",`
@@ -618,7 +593,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["3","Weight & Energy Sizing (Iterative)","3"],["4","Mission Energy Breakdown","4"],
     ["5","Wing Design & Aerodynamics","5"],["6","Hover Propulsion Sizing","7"],
     ["7","Battery System Sizing","8"],["8","Longitudinal Stability","9"],
-    ["9","V-Tail Sizing","10"],["10","Feasibility Checks","11"],
+    ["9","Tail Sizing","10"],["10","Feasibility Checks","11"],
     ["11","V-n Diagram & OEI Analysis","12"],["12","Community Design Benchmarks","14"],
     ["A","D1: Round 1 Initial MTOW Estimate","15"],["A","D2: Round 2 Coupled Convergence","16"],
     ["A","D3: Mission Phase Timing","17"],["A","D4: Phase Power & Energy","18"],
@@ -647,7 +622,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["7","Hover Propulsion Parameters","§6"],
     ["8","Battery Pack Architecture","§7"],
     ["9","Longitudinal Stability Summary","§8"],
-    ["10","V-Tail Sizing Parameters","§9"],
+    ["10","Tail Sizing Parameters","§9"],
     ["11","Feasibility Check Results","§10"],
     ["12","V-n Load Factor Envelope","§11"],
     ["13","OEI Survivability Analysis","§11"],

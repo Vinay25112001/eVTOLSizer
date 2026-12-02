@@ -33,7 +33,8 @@
 import { runSizing } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
 import { generateVSPScript } from "../src/export/vspscript.js";
-import { writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "node:fs";
+import { findOpenVSP } from "./lib/openvsp.mjs";
+import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,40 +46,6 @@ const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.2
   climbLDPenalty:0.13, deltaISA:0, sedCell:300, etaBat:0.9, socMin:0.19,
   ewf:0.5, weightModel:"buildup", autoPositionWing:true, targetSM:0.15, fusLen:7.2,
   fusDiam:1.65, vtGamma:45, vtCh:0.45, vtCv:0.032, vtAR:2.5 };
-
-function findExe() {
-  if (process.env.OPENVSP_EXE && existsSync(process.env.OPENVSP_EXE))
-    return process.env.OPENVSP_EXE;
-  const roots = [join(process.env.USERPROFILE || "", "Downloads"),
-                 "C:/Program Files", "C:/Program Files (x86)", "/usr/local/bin"];
-  for (const r of roots) {
-    if (!existsSync(r)) continue;
-    /* one level of OpenVSP-* directories, then their own single subdir */
-    for (const d of readdirSync(r)) {
-      if (!/openvsp/i.test(d)) continue;
-      /* Downloads holds the zip next to the unpacked tree; scandir on a file
-         throws ENOTDIR and took the whole gate down with it. */
-      try { if (!statSync(join(r, d)).isDirectory()) continue; } catch { continue; }
-      for (const cand of [join(r, d, "vspscript.exe"),
-                          ...readdirSync(join(r, d), { withFileTypes: true })
-                            .filter(e => e.isDirectory())
-                            .map(e => join(r, d, e.name, "vspscript.exe"))]) {
-        if (existsSync(cand)) return cand;
-      }
-    }
-  }
-  /* eVTOL/ holds the reference releases and the install alongside them */
-  const ev = join(process.env.USERPROFILE || "", "Downloads", "eVTOL");
-  if (existsSync(ev)) for (const d of readdirSync(ev)) {
-    if (!/openvsp/i.test(d)) continue;
-    try { if (!statSync(join(ev, d)).isDirectory()) continue; } catch { continue; }
-    for (const e of readdirSync(join(ev, d), { withFileTypes: true })) {
-      const c = join(ev, d, e.name, "vspscript.exe");
-      if (e.isDirectory() && existsSync(c)) return c;
-    }
-  }
-  return null;
-}
 
 console.log("OPENVSP SCRIPT-RUN GATE");
 console.log("=".repeat(72));
@@ -99,7 +66,7 @@ for (const k of keys) {
 }
 console.log(`  ${keys.length} scripts written to ${dir}`);
 
-const exe = findExe();
+const exe = findOpenVSP();
 if (!exe) {
   console.log("");
   console.log("  SKIPPED — no vspscript.exe found. OpenVSP is not a dependency of");

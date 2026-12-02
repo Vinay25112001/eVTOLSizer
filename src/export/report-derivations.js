@@ -409,6 +409,58 @@ export function reportDerivations(SR, h) {
   ])}`);
   }
 
+  /* ── 9. tail — engine.js, after the wing ──────────────────────────────
+     The section always described a V-tail, at the entered dihedral, also when
+     the aircraft carries a fin and a stabilator and when the sizing used the
+     angle of least area instead (N-69). */
+  {
+    const conv = SR.tailType === "conventional", auto = pe.autoVtGamma !== false && num(SR.vtGamma_opt);
+    const G = auto ? SR.vtGamma_opt : pe.vtGamma, ventral = conv && SR.ventralArea > 0;
+    out.tailInputs = !hasWing ? [] : [
+      ["Horiz. Tail Vol. Coeff.", "C<sub>h</sub>", pe.vtCh, ""],
+      ["Vert. Tail Vol. Coeff.", "C<sub>v</sub>", pe.vtCv, ""],
+      ...(conv ? [["Fin AR", "AR<sub>f</sub>", x(SR.finAR, 3), ""], ["Stabilator AR", "AR<sub>s</sub>", x(SR.stabAR, 3), ""]]
+        : [["V-Tail Dihedral" + (auto ? " (entered; not used, see section 9)" : ""), "Γ", pe.vtGamma, "°"], ["V-Tail AR", "AR<sub>vt</sub>", pe.vtAR, ""]]),
+      ["Tail Taper Ratio", "λ<sub>t</sub>", SR.vtTaper, ""],
+    ];
+    /* A surface of area S: span, chords and sweep as engine.js computes them. */
+    const planform = (name, k, S, AR, ARs, b, cr, ct, sweep) => `
+  ${eq(L`b_{${k}} = \sqrt{AR_{${k}}\,S_{${k}}} = \sqrt{${ARs}\times ${x(S, 3)}} = ${x(b, 3)}\text{ m}`, `${name} span`)}
+  ${eq(L`C_{r,${k}} = \frac{2S_{${k}}}{b_{${k}}(1+\lambda_t)} = \frac{2\times ${x(S, 3)}}{${x(b, 3)}\,(1+${x(SR.vtTaper, 4)})} = ${x(cr, 3)}\text{ m},\quad C_{t,${k}} = \lambda_t C_{r,${k}} = ${x(SR.vtTaper, 4)}\times ${x(cr, 3)} = ${x(ct, 3)}\text{ m}`, `${name} root and tip chord`)}
+  ${eq(L`\Lambda_{LE,${k}} = \arctan\left(\frac{C_{r,${k}}-C_{t,${k}}}{b_{${k}}/2}\right) = \arctan\left(\frac{${x(cr, 3)}-${x(ct, 3)}}{${x(b, 3)}/2}\right) = ${x(sweep, 2)}^\circ`, `${name} leading edge sweep`)}`;
+    const len = (label, sym, v) => row(label, sym, R.len(v), R.lenU), area = (label, sym, v) => row(label, sym, R.area(v), R.areaU);
+    const areas = `
+  ${eq(L`S_{h,req} = \frac{C_h\,S_w\,\bar{c}}{l_v} = \frac{${pe.vtCh}\times ${x(Sref, 4)}\times ${x(SR.MAC, 3)}}{${x(SR.lv, 3)}} = ${x(SR.Sh_req, 3)}\text{ m}^2`, "Required horizontal tail area")}
+  ${eq(L`S_{v,req} = \frac{C_v\,S_w\,b_w}{l_v} = \frac{${pe.vtCv}\times ${x(Sref, 4)}\times ${x(SR.bWing, 2)}}{${x(SR.lv, 3)}} = ${x(SR.Sv_req, 3)}\text{ m}^2`, "Required vertical tail area")}`;
+    const common = [len("Tail moment arm", "l<sub>v</sub>", SR.lv),
+      area("Required horizontal tail area", "S<sub>h,req</sub>", SR.Sh_req), area("Required vertical tail area", "S<sub>v,req</sub>", SR.Sv_req)];
+    const authority = [row("Pitch authority", "—", x(SR.pitch_ratio * 100, 1), "%"), row("Yaw authority", "—", x(SR.yaw_ratio * 100, 1), "%")];
+    const head = ["Parameter", "Symbol", "Value", "Unit"];
+    out.tail = !hasWing ? `<p>Rotor-borne layout: no tail surface is sized or drawn.</p>` : conv ? `
+  <p>A vertical fin carries the required vertical tail area and an all-moving stabilator the required horizontal tail area. Each surface acts on one axis only, so there is no V-tail and no dihedral.</p>
+  ${areas}
+  ${ventral ? eq(L`S_{fin} = S_{v,req} - S_{ventral} = ${x(SR.Sv_req, 3)} - ${x(SR.ventralArea, 3)} = ${x(SR.finArea, 3)}\text{ m}^2`, "Fin area: the ventral fin carries its share of the required vertical area") : ""}
+  ${planform("Fin", "fin", SR.finArea, SR.finAR, x(SR.finAR, 3), SR.finSpan, SR.finRootChord, SR.finTipChord, SR.finSweep)}
+  ${planform("Stabilator", "stab", SR.stabArea, SR.stabAR, x(SR.stabAR, 3), SR.stabSpan, SR.stabRootChord, SR.stabTipChord, SR.stabSweep)}
+  ${table(head, [...common,
+    area("Fin area", "S<sub>fin</sub>", SR.finArea), len("Fin height", "b<sub>fin</sub>", SR.finSpan),
+    len("Fin root chord", "C<sub>r,fin</sub>", SR.finRootChord), len("Fin tip chord", "C<sub>t,fin</sub>", SR.finTipChord), row("Fin LE sweep", "Λ<sub>LE,fin</sub>", x(SR.finSweep, 2), "°"),
+    ...(ventral ? [area("Ventral fin area", "S<sub>ventral</sub>", SR.ventralArea), len("Ventral fin span", "b<sub>ventral</sub>", SR.ventralSpan)] : []),
+    area("Stabilator area", "S<sub>stab</sub>", SR.stabArea), len("Stabilator span", "b<sub>stab</sub>", SR.stabSpan),
+    len("Stabilator root chord", "C<sub>r,stab</sub>", SR.stabRootChord), len("Stabilator tip chord", "C<sub>t,stab</sub>", SR.stabTipChord), row("Stabilator LE sweep", "Λ<sub>LE,stab</sub>", x(SR.stabSweep, 2), "°"),
+    ...authority])}` : `
+  <p>The V-tail replaces both the horizontal and the vertical surface. Each panel stands at Γ = ${auto ? x(G, 1) : G}° from the horizontal: ${auto ? `the angle of least panel area${pe.vtGamma === SR.vtGamma_opt ? "" : `, not the ${pe.vtGamma}° entered`}` : "the angle entered"}.</p>
+  ${areas}
+  ${eq(L`\Gamma_{opt} = \arctan\left(\sqrt{\frac{S_{v,req}}{S_{h,req}}}\right) = \arctan\left(\sqrt{\frac{${x(SR.Sv_req, 3)}}{${x(SR.Sh_req, 3)}}}\right) = ${x(SR.vtGamma_opt, 1)}^\circ`, "Dihedral of least panel area: the pitch and the yaw requirement ask for the same panel")}
+  ${eq(L`S_{vt} = \max\left(\frac{S_{h,req}}{2\cos^2\Gamma},\,\frac{S_{v,req}}{2\sin^2\Gamma}\right) = \max\left(\frac{${x(SR.Sh_req, 3)}}{2\cos(${auto ? x(G, 1) : G}^\circ)^2},\,\frac{${x(SR.Sv_req, 3)}}{2\sin(${auto ? x(G, 1) : G}^\circ)^2}\right) = ${x(SR.Svt_panel, 3)}\text{ m}^2`, "Area of one V-tail panel; the two panels share each load")}
+  ${planform("V-tail panel", "vt", SR.Svt_panel, pe.vtAR, pe.vtAR, SR.bvt_panel, SR.Cr_vt, SR.Ct_vt, SR.sweep_vt)}
+  ${table(head, [...common,
+    area("Panel area", "S<sub>vt</sub>", SR.Svt_panel), area("Total V-tail area", "S<sub>vt,total</sub>", SR.Svt_total),
+    row("Least-area Γ", "Γ<sub>opt</sub>", x(SR.vtGamma_opt, 1), "°"), row("Γ used", "Γ", auto ? x(G, 1) : G, "°"),
+    len("Panel span", "b<sub>vt</sub>", SR.bvt_panel), len("Root chord", "C<sub>r,vt</sub>", SR.Cr_vt), len("Tip chord", "C<sub>t,vt</sub>", SR.Ct_vt),
+    row("LE sweep", "Λ<sub>LE,vt</sub>", x(SR.sweep_vt, 2), "°"), ...authority])}`;
+  }
+
   /* ── V-n figure: the engine's own envelope inputs (engine.js vnData) ── */
   out.vn = { rho: SR.rhoCr, CLmaxPos: pe.clMaxWing ?? 1.5 };
   out.B = B;

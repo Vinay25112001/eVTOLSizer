@@ -186,6 +186,13 @@ function measure(render, k) {
   const kF = attr(sec, "data-k"), w = attr(sec, "data-w"), h = attr(sec, "data-h");
   const e = ext(partPts(sec, "section"));
   out.secW = e.dx / kF; out.secH = e.dy / kF; out.modelW = w; out.modelH = h;
+  /* the dimension above the section is its width, the one beside it its height */
+  const label = (anchor, want) => {
+    const t = [...sec.matchAll(new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)" text-anchor="${anchor}"[^>]*>([\\s\\S]*?)</text>`, "g"))]
+      .find(([, x, y]) => (anchor === "middle" ? +y < e.y0 : +x > e.x0 + e.dx));
+    return t?.[3].replace(/<!-- -->/g, "") === `${+want.toFixed(2)}m` ? null : `${t?.[3].replace(/<!-- -->/g, "")} for ${want.toFixed(3)} m`;
+  };
+  out.labels = [label("middle", w), label("start", h)].filter(Boolean);
   const af = svgOf(html, "airfoil");
   if (af) {
     const ch = attr(af, "data-ch"), pts = partPts(af, "airfoil"), n = (pts.length - 1) / 2;
@@ -209,6 +216,8 @@ function drawingChecks(render, tag, quiet) {
   for (const k of KEYS) {
     const m = measure(render, k), M = CASES[k].M;
     const okSec = near(m.secW, m.modelW, 5e-4) && near(m.secH, m.modelH, 5e-4);
+    if (m.labels.length) bad.push(`${k} dimension ${m.labels.join(", ")}`);
+    if (!quiet) check(!m.labels.length, `${tag}${k}: the width is printed above the section and the height beside it`, m.labels.join(", ") || "both");
     if (!okSec) bad.push(`${k} section ${m.secW.toFixed(4)} x ${m.secH.toFixed(4)} vs ${m.modelW.toFixed(4)} x ${m.modelH.toFixed(4)}`);
     if (!quiet) check(okSec && m.html.includes(`width ${+m.modelW.toFixed(2)}m`) && m.html.includes(`height ${+m.modelH.toFixed(2)}m`),
       `${tag}${k}: the drawn section, divided by the drawing's scale, IS the model's width and height, and those are the numbers printed`,
@@ -252,6 +261,9 @@ const MUTANTS = [
     (s) => s.replace("const cs = bodySectionAt(M.body, t);",
       "const cs0 = bodySectionAt(M.body, t), fD0 = Number(params.fusDiam); const cs = { ...cs0, pts: cs0.pts.map((_, i, a) => [fD0 / 2 * Math.cos(2 * Math.PI * i / a.length), cs0.dz + 0.44 * fD0 * Math.sin(2 * Math.PI * i / a.length)]) };"),
     /section/],
+  ["the section's width printed beside it and its height above (N-88)",
+    (s) => s.replace("{uc.len(cs.w)}{uc.lenU}\n          </text>", "{uc.len(cs.h)}{uc.lenU}\n          </text>")
+      .replace("{uc.len(cs.h)}{uc.lenU}\n          </text>\n          <line", "{uc.len(cs.w)}{uc.lenU}\n          </text>\n          <line"), /dimension/],
   ["the aerofoil drawn 1.556 times taller than its chord scale",
     (s) => s.replace("[PADX + x * CH, y0 - y * CH]", "[PADX + x * CH, y0 - y * CH * 1.556]"), /aerofoil/],
   ["the planform drawn at fixed pixels (180 px span, 34 px root)",

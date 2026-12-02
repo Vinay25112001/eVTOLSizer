@@ -3,6 +3,7 @@
 import { appVersionLabel } from "../lib/designfile.js";
 import { selectAirfoil, vspSection } from "../engine/airfoils.js";
 import { aircraftGeometry, RAVEN_CONTROLS } from "../engine/geometry.js";
+import { ring, tiltPt, tiltAngleRad } from "../engine/mesh.js";
 
 /* NAME TAGS: `<Name>`, NOT `<n>`.
    Every ParmContainer in this file used to emit `<n>Label</n>`. OpenVSP reads
@@ -233,7 +234,13 @@ void Scale(double curr_scale )
   const wingGeom = (label, R,G,B, xLoc,zLoc, xRot,
                     rC,tC,halfSpan,swDeg,dihed,twist,
 
-                    tessW, sym, totSpan, totArea, totChord, subs = '', sec = null) => {
+                    tessW, sym, subs = '', sec = null) => {
+    /* The totals are the panels' own (CHG-027). The V-tail's were one panel's
+       area and the span not foreshortened by its dihedral, and OpenVSP, which
+       takes a total as given, rescaled the tail to them: a panel of 2.67 m
+       span and 1.53 m root opened at 2.13 m and 0.96 m, half its area. */
+    const sides = sym === 2 ? 2 : 1;
+    const totSpan = sides * halfSpan, totChord = (rC + tC) / 2, totArea = totSpan * totChord;
     const s0 = wingXSec(1.0, rC, 1.0, 0, 0.0, 0, 0, 6, '1, 5, 6, ', swDeg, sec);
     const s1 = wingXSec(rC, tC, halfSpan, swDeg, 0.0, dihed, twist, 6, '1, 3, 2, ', undefined, sec);
     return `
@@ -247,7 +254,7 @@ void Scale(double curr_scale )
           ${V('LECluster',0.25)}${V('RelativeDihedralFlag',0)}${V('RelativeTwistFlag',0)}
           ${V('RotateAirfoilMatchDideralFlag',0)}${V('TECluster',0.25)}
           ${V('TotalArea',totArea)}${V('TotalChord',totChord)}
-          ${V('TotalProjectedSpan',totSpan)}${V('TotalSpan',totSpan)}
+          ${V('TotalProjectedSpan',totSpan * Math.cos(dihed * Math.PI / 180))}${V('TotalSpan',totSpan)}
         </WingGeom>
         <XForm>
           ${V('Abs_Or_Relitive_flag',1)}${V('Last_Scale',1)}${V('Origin',0)}${V('Scale',1)}
@@ -316,35 +323,25 @@ void Scale(double curr_scale )
     </Geom>`;
 
   // ─── Fuselage XSec builder (proven working) ───────────────────────────
+  /* A section, and how the skin runs through it (CHG-027). The 3-D view joins
+     one station to the next with straight edges, so no angle, strength or
+     curvature is set here: OpenVSP then joins them the same way. The file set
+     an angle of 0 and a strength of 1 at every station, and the fuselage
+     OpenVSP drew was level at each one, up to 81 mm off the drawn body between
+     them. `n` is the exponent of the drawn section (mesh.js `ring`): 2 is the
+     ellipse, more is the rounded rectangle, which OpenVSP has as a super
+     ellipse. */
+  const SIDES = ['Bottom', 'Left', 'Right', 'Top'];
   const fusXSec = st => `
           <XSec>
             <ParmContainer>
               <ID>${ID()}</ID><Name>Default</Name>
               <XSec>
-                ${V('AllSym',0)}
-                ${V('BottomLAngle',st.bA)}${V('BottomLAngleSet',1)}${V('BottomLCurve',0)}${V('BottomLCurveSet',0)}
-                ${V('BottomLRAngleEq',1)}${V('BottomLRCurveEq',0)}${V('BottomLRSlewEq',0)}${V('BottomLRStrengthEq',0)}
-                ${V('BottomLSlew',0)}${V('BottomLSlewSet',1)}${V('BottomLStrength',st.bS)}${V('BottomLStrengthSet',1)}
-                ${V('BottomRAngle',st.bA)}${V('BottomRAngleSet',1)}${V('BottomRCurve',0)}${V('BottomRCurveSet',0)}
-                ${V('BottomRSlew',0)}${V('BottomRSlewSet',1)}${V('BottomRStrength',st.bS)}${V('BottomRStrengthSet',1)}
-                ${V('ContinuityBottom',0)}${V('ContinuityLeft',0)}${V('ContinuityRight',0)}${V('ContinuityTop',0)}
-                ${V('LeftLAngle',st.tA)}${V('LeftLAngleSet',1)}${V('LeftLCurve',0)}${V('LeftLCurveSet',0)}
-                ${V('LeftLRAngleEq',1)}${V('LeftLRCurveEq',0)}${V('LeftLRSlewEq',0)}${V('LeftLRStrengthEq',0)}
-                ${V('LeftLSlew',0)}${V('LeftLSlewSet',1)}${V('LeftLStrength',st.tS)}${V('LeftLStrengthSet',1)}
-                ${V('LeftRAngle',st.tA)}${V('LeftRAngleSet',1)}${V('LeftRCurve',0)}${V('LeftRCurveSet',0)}
-                ${V('LeftRSlew',0)}${V('LeftRSlewSet',1)}${V('LeftRStrength',st.tS)}${V('LeftRStrengthSet',1)}
+                ${V('AllSym',0)}${SIDES.map(s => `
+                ${V(`Continuity${s}`,0)}${['Angle', 'Slew', 'Strength', 'Curve'].map(k =>
+                  `${V(`${s}L${k}`,0)}${V(`${s}L${k}Set`,0)}${V(`${s}R${k}`,0)}${V(`${s}R${k}Set`,0)}${V(`${s}LR${k}Eq`,k === 'Angle' ? 1 : 0)}`).join('')}`).join('')}
                 ${V('RLSym',1)}${V('RefLength',st.refLen || 1)}
-                ${V('RightLAngle',st.tA)}${V('RightLAngleSet',1)}${V('RightLCurve',0)}${V('RightLCurveSet',0)}
-                ${V('RightLRAngleEq',1)}${V('RightLRCurveEq',0)}${V('RightLRSlewEq',0)}${V('RightLRStrengthEq',0)}
-                ${V('RightLSlew',0)}${V('RightLSlewSet',1)}${V('RightLStrength',st.tS)}${V('RightLStrengthSet',1)}
-                ${V('RightRAngle',st.tA)}${V('RightRAngleSet',1)}${V('RightRCurve',0)}${V('RightRCurveSet',0)}
-                ${V('RightRSlew',0)}${V('RightRSlewSet',1)}${V('RightRStrength',st.tS)}${V('RightRStrengthSet',1)}
                 ${V('SectTess_U',6)}${V('Spin',0)}${V('TBSym',1)}
-                ${V('TopLAngle',st.tA)}${V('TopLAngleSet',1)}${V('TopLCurve',0)}${V('TopLCurveSet',0)}
-                ${V('TopLRAngleEq',1)}${V('TopLRCurveEq',0)}${V('TopLRSlewEq',0)}${V('TopLRStrengthEq',0)}
-                ${V('TopLSlew',0)}${V('TopLSlewSet',1)}${V('TopLStrength',st.tS)}${V('TopLStrengthSet',1)}
-                ${V('TopRAngle',st.tA)}${V('TopRAngleSet',1)}${V('TopRCurve',0)}${V('TopRCurveSet',0)}
-                ${V('TopRSlew',0)}${V('TopRSlewSet',1)}${V('TopRStrength',st.tS)}${V('TopRStrengthSet',1)}
                 ${V('XLocPercent',st.p)}${V('XRotate',0)}${V('YLocPercent',0)}${V('YRotate',0)}${V('ZLocPercent',st.zp || 0)}${V('ZRotate',0)}
               </XSec>
             </ParmContainer>
@@ -355,19 +352,22 @@ void Scale(double curr_scale )
                   <ID>${ID()}</ID><Name>Default</Name>
                   <XSecCurve>
                     ${V('DeltaX',0)}${V('DeltaY',0)}
-                    ${st.ell?V('Ellipse_Height',st.H):''}
-                    ${st.ell?V('Ellipse_Width', st.W):''}
+                    ${!st.ell ? '' : st.n > 2.0001
+                      ? V('Super_Height',st.H) + V('Super_Width',st.W) + V('Super_M',st.n) + V('Super_N',st.n)
+                        + V('Super_M_bot',st.n) + V('Super_N_bot',st.n) + V('Super_MaxWidthLoc',0) + V('Super_TopBotSym',1)
+                      : V('Ellipse_Height',st.H) + V('Ellipse_Width',st.W)}
                     ${V('Scale',1)}${V('ShiftLE',0)}${V('Theta',0)}
                   </XSecCurve>
                 </ParmContainer>
-                <XSecCurve><Type>${st.ell?2:0}</Type></XSecCurve>
+                <XSecCurve><Type>${!st.ell ? 0 : st.n > 2.0001 ? 3 : 2}</Type></XSecCurve>
               </XSecCurve>
             </XSec>
           </XSec>`;
 
   // ─── Fuselage Geom builder (used for main body AND boom rods) ─────────
-  // yRot: Y_Rotation (-90 = points upward/+Z; 0 = default along +X)
-  const fusGeom = (label, R,G,B, xLoc,yLoc,zLoc, yRot, length, sym, stations, tessU=16, tessW=17) => `
+  // yRot: Y_Rotation (-90 = points upward/+Z; 0 = default along +X); zRot: Z_Rotation, turned first
+  // Both ends are closed by a flat cap (OpenVSP's CapUMinOption / CapUMaxOption 1); they were open.
+  const fusGeom = (label, R,G,B, xLoc,yLoc,zLoc, yRot, length, sym, stations, tessU=16, tessW=17, zRot=0) => `
     <Geom>
       <ParmContainer>
         <ID>${ID()}</ID><Name>${label}</Name>
@@ -379,8 +379,9 @@ void Scale(double curr_scale )
           ${V('Abs_Or_Relitive_flag',1)}${V('Last_Scale',1)}${V('Origin',0)}${V('Scale',1)}
           ${V('X_Location',xLoc)}${V('X_Rel_Location',xLoc)}${V('X_Rel_Rotation',0)}${V('X_Rotation',0)}
           ${V('Y_Location',yLoc)}${V('Y_Rel_Location',yLoc)}${V('Y_Rel_Rotation',yRot)}${V('Y_Rotation',yRot)}
-          ${V('Z_Location',zLoc)}${V('Z_Rel_Location',zLoc)}${V('Z_Rel_Rotation',0)}${V('Z_Rotation',0)}
+          ${V('Z_Location',zLoc)}${V('Z_Rel_Location',zLoc)}${V('Z_Rel_Rotation',zRot)}${V('Z_Rotation',zRot)}
         </XForm>
+        <EndCap>${V('CapUMaxOption',1)}${V('CapUMinOption',1)}</EndCap>
       </ParmContainer>
       <GeomBase>
         <TypeName>Fuselage</TypeName><TypeID>4</TypeID><TypeFixed>0</TypeFixed>
@@ -442,14 +443,16 @@ void Scale(double curr_scale )
      user's own parameters. Change a rotor count, a span, a fuselage length or
      the configuration and both the picture and the file follow.
 
-     The XML builders below are unchanged and already proven to load; only WHAT
-     they are asked to draw has changed. Rotors stay `Disk` geoms rather than
-     native `Propeller` geoms: NASA's Propeller blocks carry 30 blade sections
-     and run to 150 kB each, and with no OpenVSP available here to open the
-     result, shipping an unverifiable format change would risk a file that does
-     not load at all. The rotor design data NASA carry on a Propeller —
+     The files are opened in OpenVSP 3.51.3 by validation/vsp-open.mjs where it
+     is installed. Rotors are `Disk` geoms, not native `Propeller` geoms: NASA's
+     Propeller blocks carry 30 blade sections and run to 150 kB each, and no
+     Propeller has been written or opened here. The rotor design data NASA
+     carry on a Propeller —
      diameter, blade count, solidity — is written into the notes comment at
      the end of the file instead, so nothing is lost. */
+  /* The exponent of the section the 3-D view draws at corner radius r, read
+     from the drawn ring itself: at 45 degrees its half width is (1/2)^(1/n). */
+  const sectionExponent = (r) => Math.log(0.5) / Math.log(ring(0, 0, 0, 1, 1, 8, r || 0)[1][1]);
   /* THE SECTION OFFSETS GO INTO THE FILE (CHG-019). Every station carries a
      vertical offset dz, which is how RAVEN raises its tail boom above the
      cabin centreline (0.636 m at the tail on the default design). This file
@@ -460,10 +463,46 @@ void Scale(double curr_scale )
      builds dz the other way (`dz: st.dz * fL`, from RAVEN's file), so the
      inverse is dz / length. */
   const toFusStations = (b) => b.stations.map(st => ({
-    p: st.t, W: st.w, H: st.h, tA: 0, bA: 0, tS: 1.0, bS: 1.0,
-    ell: st.w > 0.02 && st.h > 0.02, refLen: (b.x1 - b.x0) || 1,
+    p: st.t, W: st.w, H: st.h, n: sectionExponent(st.r),
+    ell: Math.max(st.w, st.h) > 0.02, refLen: (b.x1 - b.x0) || 1,
     zp: (st.dz || 0) / ((b.x1 - b.x0) || 1),
   }));
+
+  /* ONE ATTITUDE FOR THE WHOLE FILE: AIRPLANE MODE (CHG-027). geometry.js
+     authors a lofted nacelle in airplane attitude and everything else that
+     tilts in hover attitude (mesh.js, "the posing convention"), so the bodies
+     as they stand are not a pose the aircraft holds. The file wrote the
+     nacelle and the disc's axis in one attitude and the disc's centre, hub,
+     spacer and motor in the other. Each point of a tilting part now turns
+     about its own hinge exactly as the 3-D view turns it at tilt 0. */
+  const CRUISE = 90;                   // tiltAngleRad's sense: 90 = airplane mode
+  const inCruise = (b, [x, y, z]) => (b.tilting && b.hinge
+    ? tiltPt(x - b.hinge.x, y - b.hinge.y, z - b.hinge.z, b.hinge.x, b.hinge.y, b.hinge.z, tiltAngleRad(b, CRUISE))
+    : [x, y, z]);
+
+  /* A STRAIGHT MEMBER RUNS FROM ITS FIRST END TO ITS SECOND (CHG-027):
+     (x0, y0, z0) to (x1, y, z), as mesh.js draws it, with the body's radius.
+     It used to take its length and its angle from x and y alone and give the
+     angle to Y_Rotation, which turns a body up or down. A multicopter's side
+     arms stood straight up and straight down, the gear legs of one side
+     pointed into the air, and every hub, spacer and motor, being vertical,
+     had no length in plan and was written as a 0.5 m pipe lying along x. The
+     section was 1.4 radii across instead of two.
+
+     OpenVSP turns a geom about z, then y, then x, so a body along +x ends
+     up along (cos z cos y, sin z, -cos z sin y). A leg with a chord is an
+     ellipse, chord/2 along the flight direction, as mesh.js draws it. */
+  const straightMember = (b) => {
+    const a = inCruise(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]), e = inCruise(b, [b.x1, b.y, b.z]);
+    const d = e.map((v, i) => v - a[i]), len = Math.hypot(...d);
+    if (!(len > 1e-6)) return null;
+    const zr = Math.asin(Math.max(-1, Math.min(1, d[1] / len))), yr = Math.atan2(-d[2], d[0]);
+    const R2 = b.radius || 0.1, half = (Number(b.chord) || 0) / 2;
+    const semi = (alongX) => (half > 0 ? R2 + (half - R2) * Math.abs(alongX) : R2);
+    const deg = (v) => +(v * 180 / Math.PI).toFixed(12);  // 1e-15 deg of rounding is no turn
+    return { a, len, yRot: deg(yr), zRot: deg(zr) || 0,
+      W: 2 * semi(Math.sin(zr) * Math.cos(yr)), H: 2 * semi(Math.sin(yr)) };
+  };
 
   function geomsFromSharedGeometry() {
     const out = [];
@@ -483,9 +522,8 @@ void Scale(double curr_scale )
            mirrors both the surface and its controls. Emitting both sides would
            duplicate every flap. */
         out.push(wingGeom('MainWing', 0,0,255, b.x, b.z, 0,
-                          b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, -1.5,
-                          33, 2, b.span, b.span*(b.rootChord+b.tipChord)/2,
-                          (b.rootChord+b.tipChord)/2,
+                          b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, 0,
+                          33, 2,
                           GEO.bodies.filter(c => c.kind === "control"
                               && c.surface === "wing" && c.side > 0)
                             .map(c => ssControl(String(c.label).replace(/ R$/, '')
@@ -508,8 +546,7 @@ void Scale(double curr_scale )
            the wing's: see tailSec. */
         out.push(wingGeom('VTail', 255,215,0, b.x, b.z, 0,
                           b.rootChord, b.tipChord, b.span, b.sweepDeg ?? 0, b.dihedralDeg ?? 45, 0,
-                          17, 2, b.span*2, b.span*(b.rootChord+b.tipChord)/2,
-                          (b.rootChord+b.tipChord)/2,
+                          17, 2,
                           /* THE RUDDER COMES FROM THE MEASURED TABLE, NOT FROM A
                              DRAWN BODY. The viewer stopped drawing a separate
                              rudder panel — a control surface is a SUB-SURFACE on
@@ -539,8 +576,7 @@ void Scale(double curr_scale )
         out.push(wingGeom(upper ? 'VerticalFin' : 'VentralFin', 255,215,0,
                           b.x, b.z, up ? 90 : -90,
                           b.rootChord, b.tipChord, h, b.sweepDeg ?? 0, 0, 0,
-                          17, 0, h, h*(b.rootChord+b.tipChord)/2,
-                          (b.rootChord+b.tipChord)/2,
+                          17, 0,
                           upper ? RAVEN_CONTROLS.vtail
                             .map(c => ssControl(String(c.name).replace(/\s+/g, '_'),
                                        c.eta0, c.eta1, c.chord)).join('') : '',
@@ -552,8 +588,7 @@ void Scale(double curr_scale )
         out.push(wingGeom(b.allMoving ? 'Stabilator' : 'HorizontalTail', 255,215,0,
                           b.x, b.z, 0,
                           b.rootChord, b.tipChord, b.span/2, b.sweepDeg ?? 0, b.dihedralDeg ?? 0, 0,
-                          17, 2, b.span, b.span*(b.rootChord+b.tipChord)/2,
-                          (b.rootChord+b.tipChord)/2, '', tailSec(b)));
+                          17, 2, '', tailSec(b)));
       else if (b.kind === "boom" && b.stations)
         /* A BOOM THAT CARRIES STATIONS IS LOFTED, as the 3-D view lofts it
            (mesh.js draws it with loftFaces). It was written as the straight
@@ -563,20 +598,16 @@ void Scale(double curr_scale )
         out.push(fusGeom(b.label || 'Boom', 90,96,104, b.x0, b.y, b.z, 0,
                          b.x1 - b.x0, 0, toFusStations(b), 12, 13));
       else if (b.kind === "boom") {
-        /* A radial arm on a rotor-borne layout: a slim pod along its own axis. */
-        const len = Math.hypot(b.x1-(b.x0), b.y-(b.y0 ?? b.y)) || 0.5;
-        const R2 = b.radius || 0.1;
-        out.push(fusGeom(b.label || 'Arm', 90,96,104, b.x0, b.y0 ?? b.y, b.z,
-          Math.atan2(b.y - (b.y0 ?? b.y), b.x1 - b.x0) * 180/Math.PI, len, 0,
-          [{p:0,W:R2*1.4,H:R2*1.4,tA:0,bA:0,tS:1,bS:1,ell:true,refLen:len},
-           {p:1,W:R2*1.4,H:R2*1.4,tA:0,bA:0,tS:1,bS:1,ell:true,refLen:len}], 6, 9));
+        const m = straightMember(b);
+        if (m) out.push(fusGeom(b.label || 'Arm', 90,96,104, ...m.a, m.yRot, m.len, 0,
+          [0, 1].map(p => ({p,W:m.W,H:m.H,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
       }
       else if (b.kind === "rotor")
         /* yRot 90 = disk horizontal (lift); 0 = disk vertical (cruise thrust).
-           A tilting rotor is exported in its CRUISE attitude, matching how the
-           3D view draws it, so the two never disagree. */
+           A tilting rotor is written in airplane mode at the point its hinge
+           carries it to (inCruise), with its stack and its nacelle. */
         out.push(diskGeom(b.label || 'Rotor', b.tilting?64:206, b.tilting?144:150,
-                          b.tilting?216:70, b.x, b.y, b.z, b.tilting?0:90,
+                          b.tilting?216:70, ...inCruise(b, [b.x, b.y, b.z]), b.tilting?0:90,
                           b.radius*2, 0));
       else if (b.kind === "pusher")
         out.push(diskGeom('CruisePusher', 90,196,140, b.x, b.y, b.z, 0, b.radius*2, 0));
@@ -610,7 +641,7 @@ void Scale(double curr_scale )
       const name = b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
         : b.kind === "htail" && !b.allMoving ? "HorizontalTail" : surfName[b.kind];
       const sec = b.kind === "wing"
-        ? (SR.selAF?.name ? `section ${SR.selAF.name}` : `symmetric, t/c ${f(b.thickRatio, 3)}`)
+        ? (SR.selAF?.name ? `section ${SR.selAF.name}${wingSec?.exact === false ? `. ${wingSec.note.replace(/\.$/, "")}` : ""}` : `symmetric, t/c ${f(b.thickRatio, 3)}`)
         : `symmetric, t/c ${f(tailTC > 0 ? tailTC : b.thickRatio, 3)}`;
       const span = b.kind === "vtail" ? `panel span ${f(b.span, 3)} m, dihedral ${f(b.dihedralDeg ?? 45, 1)} deg`
         : b.kind === "vfin" ? `height ${f(Math.abs(b.span), 3)} m` : `span ${f(b.span, 3)} m`;
@@ -630,7 +661,7 @@ void Scale(double curr_scale )
           + "rotor values; a Disk geom carries the diameter only).");
     }
     const wheels = GEO.bodies.filter(b => b.kind === "wheel").length;
-    if (wheels) lines.push(`Not exported: landing gear (${wheels} wheels).`);
+    if (wheels) lines.push(`Not exported: the ${wheels} landing gear wheels (the struts are).`);
     return lines.map(s => "       " + String(s).replace(/-{2,}/g, "-")).join(String.fromCharCode(10)).replace(/^ {7}/, "");
   })();
 

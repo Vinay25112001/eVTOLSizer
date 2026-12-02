@@ -31,12 +31,19 @@
       fin or the V-tail, nowhere else. Every lofted body (fuselage, sponson,
       nacelle, boom with stations) has one section per station, at the
       station's x, vertical offset (dz / length) and width.
+      Every straight member (arm, hub, spacer, motor, pylon, gear leg) runs
+      between the part's own two ends at its own section, every disc is at its
+      rotor, a tilting rotor and its stack are in airplane mode, no surface
+      is twisted, every section is the drawn one, every body is closed at its
+      ends and runs straight between its stations, and a surface's totals are
+      its panels' (CHG-027: the file had none of these). validation/
+      vsp-open.mjs opens the same files in OpenVSP where it is installed.
    3. NOTES: every number equals the sizing result or the exported geom; a
       wingless layout says it has no wing; nothing is a fallback or a
       verdict; no "--" inside the comment (illegal in XML).
    4. WELL-FORMED: every tag closes in order.
 
-   Nine source mutants, each must be caught.
+   Twenty-six source mutants, each must be caught.
 
    Run:  node validation/vsp-export.mjs
    ===================================================================== */
@@ -49,6 +56,7 @@ import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
 import { runSizing } from "../src/engine.js";
 import { aircraftGeometry, RAVEN_CONTROLS } from "../src/engine/geometry.js";
+import { ring } from "../src/engine/mesh.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const fails = [];
@@ -194,10 +202,71 @@ function findings(xml, p, SR) {
       if (!near(xl[k], st.t)) out.push(`${name} section ${k} XLocPercent: file ${xl[k]} against ${st.t}`);
       if (!near(zl[k], (st.dz || 0) / L)) out.push(`${name} section ${k} ZLocPercent: file ${zl[k]} against dz/L ${(st.dz || 0) / L}`);
     });
-    const ell = b.stations.filter((st) => st.w > 0.02 && st.h > 0.02), wW = all("Ellipse_Width");
-    if (wW.length !== ell.length || ell.some((st, k) => !near(wW[k], st.w)))
-      out.push(`${name}: section widths ${wW.map((v) => v.toFixed(3)).join(",")} against ${ell.map((st) => st.w.toFixed(3)).join(",")}`);
+    /* the section's own curve: every vertex of the drawn ring lies on it */
+    const curves = seg.split("<GroupName>XSec</GroupName>").slice(1).map((q) => {
+      const v = (k) => { const m = q.match(new RegExp(`<${k} Value="([^"]*)"`)); return m ? +m[1] : null; };
+      return { type: +q.match(/<XSecCurve><Type>(\d+)<\/Type>/)?.[1], W: v("Ellipse_Width") ?? v("Super_Width"), H: v("Ellipse_Height") ?? v("Super_Height"),
+        M: v("Super_M"), N: v("Super_N"), Mb: v("Super_M_bot"), Nb: v("Super_N_bot") };
+    });
+    b.stations.forEach((st, k) => {
+      const c = curves[k];
+      if (Math.max(st.w, st.h) <= 0.02) { if (c.type !== 0) out.push(`${name} section ${k}: type ${c.type} for a point`); return; }
+      const M = c.type === 2 ? 2 : c.M, N = c.type === 2 ? 2 : c.N;
+      const off = ring(0, 0, 0, st.w / 2, st.h / 2, 48, st.r || 0).map(([, y, z]) => Math.abs(Math.abs(y / (c.W / 2)) ** M + Math.abs(z / (c.H / 2)) ** N - 1));
+      if (![2, 3].includes(c.type) || !(Math.max(...off) < 1e-6) || (c.type === 3 && (c.Mb !== M || c.Nb !== N)))
+        out.push(`${name} section ${k}: type ${c.type}, ${c.W} x ${c.H}, exponents ${M}, ${N} is not the drawn section (${st.w.toFixed(3)} x ${st.h.toFixed(3)}, r ${st.r})`);
+    });
   }
+
+  /* 2c. straight members and discs: both ends, the section and the attitude.
+     A tilting part is turned about its own hinge into airplane mode, as the
+     3-D view turns it at tilt 0; here by the plane rotation written out. */
+  const turned = (b, [x, y, z]) => (b.tilting && b.hinge ? [b.hinge.x - (z - b.hinge.z), y, b.hinge.z + (x - b.hinge.x)] : [x, y, z]);
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const of = (name) => {
+    const i = xml.indexOf(`<Name>${name}</Name>`), j = xml.indexOf("</Geom>\n    <Geom>", i);
+    const seg = xml.slice(i, j < 0 ? undefined : j);
+    const v = (k) => { const m = seg.match(new RegExp(`<${k} Value="([^"]*)"`)); return m ? +m[1] : NaN; };
+    return i < 0 ? null : { at: [v("X_Location"), v("Y_Location"), v("Z_Location")], ry: v("Y_Rotation"), rz: v("Z_Rotation"), rx: v("X_Rotation"),
+      L: v("Length"), W: v("Ellipse_Width"), H: v("Ellipse_Height"), D: v("Diameter") };
+  };
+  for (const b of bodies.filter((o) => o.kind === "boom" && !o.stations)) {
+    const a = turned(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]), e = turned(b, [b.x1, b.y, b.z]), m = of(b.label);
+    if (!m) { out.push(`${b.label}: not in the file`); continue; }
+    const y = (m.ry * Math.PI) / 180, z = (m.rz * Math.PI) / 180;
+    const tip = m.at.map((c, k) => c + m.L * [Math.cos(z) * Math.cos(y), Math.sin(z), -Math.cos(z) * Math.sin(y)][k]);
+    if (gap(m.at, a) > 1e-9) out.push(`${b.label}: starts ${gap(m.at, a).toFixed(3)} m from the part's first end`);
+    if (gap(tip, e) > 1e-9) out.push(`${b.label}: ends ${gap(tip, e).toFixed(3)} m from the part's second end`);
+    const dx = Math.abs(e[0] - a[0]) / gap(a, e), want = [2 * b.radius, b.chord && dx < 1e-9 ? b.chord : 2 * b.radius];
+    if (!near(m.W, want[0]) || !near(m.H, want[1])) out.push(`${b.label}: section ${m.W.toFixed(3)} x ${m.H.toFixed(3)} m against ${want.map((v) => v.toFixed(3)).join(" x ")}`);
+  }
+  for (const b of bodies.filter((o) => o.kind === "rotor" || o.kind === "pusher")) {
+    const m = of(b.kind === "pusher" ? "CruisePusher" : b.label), at = turned(b, [b.x, b.y, b.z]);
+    if (!m) { out.push(`${b.label}: not in the file`); continue; }
+    if (gap(m.at, at) > 1e-9) out.push(`${b.label}: the disc is ${gap(m.at, at).toFixed(3)} m from the rotor`);
+    if (m.ry !== (b.kind === "pusher" || b.tilting ? 0 : 90) || m.rx !== 0 || m.rz !== 0) out.push(`${b.label}: the disc is turned ${m.rx}, ${m.ry}, ${m.rz}`);
+    if (!near(m.D, 2 * b.radius)) out.push(`${b.label}: diameter ${m.D} against ${2 * b.radius}`);
+  }
+  /* 2e. every lofted body is closed at both ends and its skin runs straight
+     from station to station, as the 3-D view draws it: no angle, strength,
+     slew or curvature is set at a section. */
+  for (const q of xml.split(/<Geom>\s*(?=<ParmContainer>|<CustomGeom>)/).slice(1).filter((s) => /<TypeName>Fuselage</.test(s))) {
+    const name = q.match(/<Name>([^<]*)</)[1], v = (k) => +(q.match(new RegExp(`<${k} Value="([^"]*)"`))?.[1] ?? NaN);
+    if (v("CapUMinOption") !== 1 || v("CapUMaxOption") !== 1) { out.push(`${name}: open at an end`); break; }
+    const set = q.match(/<(?:Top|Bottom|Left|Right)[LR](?:Angle|Slew|Strength|Curve)Set Value="([^"]*)"/g) || [];
+    if (set.length < 32 * 2 || set.some((s) => +s.match(/"([^"]*)"/)[1] !== 0)) { out.push(`${name}: the skin is given an angle at a section`); break; }
+  }
+  /* 2f. a surface's totals are its own panels', or OpenVSP rescales it to them */
+  for (const b of surfaces) {
+    const name = surfaceName(b), i = xml.indexOf(`<Name>${name}</Name>`), w = wingParms(xml, name);
+    if (i < 0 || !w) continue;
+    const v = (k) => +(xml.slice(i).match(new RegExp(`<${k} Value="([^"]*)"`))?.[1] ?? NaN), n = w.sym === 2 ? 2 : 1;
+    for (const [k, want] of [["TotalSpan", n * w.span], ["TotalProjectedSpan", n * w.span * Math.cos((w.dihedral * Math.PI) / 180)],
+      ["TotalArea", (n * w.span * (w.cr + w.ct)) / 2], ["TotalChord", (w.cr + w.ct) / 2]])
+      if (!near(v(k), want)) out.push(`${name}: ${k} ${v(k)} against the panels' ${want}`);
+  }
+  /* 2d. nothing in the geometry or the sizing is twisted */
+  for (const m of xml.matchAll(/<Twist Value="([^"]*)"/g)) if (+m[1] !== 0) { out.push(`a surface is written with ${+m[1]} deg of twist`); break; }
 
   /* 3. the notes comment */
   const notes = (xml.match(/<!--([\s\S]*?)-->/g) || []).at(-1) || "";
@@ -224,8 +293,16 @@ function findings(xml, p, SR) {
     const line = body.split("\n").find((l) => l.trim().startsWith(`${name}:`));
     if (!line) { out.push(`notes have no line for ${name}`); continue; }
     if (w && !line.includes(`LE sweep ${w.sweep.toFixed(2)} deg`)) out.push(`notes ${name} sweep is not the exported ${w.sweep.toFixed(2)}`);
+    if (b.kind === "wing") {
+      /* the sizing's section; a substitute for it must say that it is one */
+      const own = /^NACA (6[3-7]A?(\(\d\))?-\d{3}|\d{4,5})$/.test(SR.selAF.name);
+      if (!line.includes(`section ${SR.selAF.name}.`)) out.push(`notes MainWing do not name the sizing's section ${SR.selAF.name}`);
+      if (own === /EQUIVALENT SECTION/.test(line)) out.push(`notes MainWing: ${SR.selAF.name} is ${own ? "in the file itself, and the note calls it an equivalent" : "not a section OpenVSP can build, and the note does not say that the file holds an equivalent"}`);
+    }
     if (w && b.kind !== "wing" && !line.includes(`t/c ${w.tc.toFixed(3)}`)) out.push(`notes ${name} t/c is not the exported ${w.tc.toFixed(3)}`);
   }
+  const wheels = G.bodies.filter((b) => b.kind === "wheel").length;
+  if (wheels && !body.includes(`Not exported: the ${wheels} landing gear wheels`)) out.push(`the notes do not say that the ${wheels} wheels are not in the file`);
   const nDisk = (xml.match(/<TypeName>Disk<\/TypeName>/g) || []).length;
   const mr = body.match(/Rotors: (\d+) Disk geoms/);
   if (nDisk && (!mr || +mr[1] !== nDisk)) out.push(`notes rotor count ${mr?.[1]} against ${nDisk} Disk geoms`);
@@ -243,12 +320,18 @@ const CASES = [
   ["payload 600 kg", { ...DEFAULT_PARAMS, payload: 600 }],
   /* RAVEN v01_003's ventral-to-fin area ratio (engine.js:2037) */
   ["with a ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
+  /* a section OpenVSP has no parametric form for */
+  ["a wing with an own section", { ...DEFAULT_PARAMS, customAirfoil: { name: "Own section 15", tc: 0.15, CLmax: 1.7, CLd: 0.55, CDmin: 0.0036, CM: -0.05 } }],
   ...Object.keys(CFG.CONFIGURATIONS).map((k) => [k, appSwitch(k, SR0)]),
+  /* every rotor of these layouts tilts, or the rotor stack has a linkage */
+  ["tiltrotor, none stopped", { ...appSwitch("tiltrotor", SR0), nRotorsStopped: 0 }],
 ].map(([name, p]) => ({ name, p, SR: runSizing(engineInputs(p)) }));
 
 const ventral = CASES.find((c) => c.name === "with a ventral fin");
 check(aircraftGeometry(ventral.p, ventral.SR).bodies.some((b) => b.kind === "vfin" && b.span < 0),
   "the ventral case really carries a ventral fin", `ventral area ${ventral.SR.ventralArea} m^2`);
+
+check(CASES.find((c) => c.name === "a wing with an own section").SR.selAF.name === "Own section 15", "the case with an own section is sized on it");
 
 const runAll = (gen) => CASES.map((c) => [c.name, findings(gen(c.p, c.SR), c.p, c.SR)]);
 
@@ -277,6 +360,32 @@ const MUTANTS = [
     { from: "${V('ZLocPercent',st.zp || 0)}", to: "${V('ZLocPercent',0)}" }] },
   { name: "a lofted boom written as a straight tube (the old arm)", m: [
     { from: 'else if (b.kind === "boom" && b.stations)', to: "else if (false)" }] },
+  { name: "a member's plan angle given to Y_Rotation (the old arms)", m: [
+    { from: "const zr = Math.asin(Math.max(-1, Math.min(1, d[1] / len))), yr = Math.atan2(-d[2], d[0]);", to: "const zr = 0, yr = Math.atan2(d[1], d[0]);" }] },
+  { name: "a vertical part written as a 0.5 m pipe (the old hubs)", m: [
+    { from: "const d = e.map((v, i) => v - a[i]), len = Math.hypot(...d);", to: "const d = e.map((v, i) => (i === 2 ? 0 : v - a[i])), len = Math.hypot(...d) || 0.5;" }] },
+  { name: "the old section of 1.4 radii", m: [
+    { from: "W: 2 * semi(Math.sin(zr) * Math.cos(yr)), H: 2 * semi(Math.sin(yr)) };", to: "W: 1.4 * R2, H: 1.4 * R2 };" }] },
+  { name: "a leg's chord across the flight direction", m: [
+    { from: "W: 2 * semi(Math.sin(zr) * Math.cos(yr)), H: 2 * semi(Math.sin(yr)) };", to: "W: 2 * semi(Math.sin(yr)), H: 2 * semi(Math.sin(zr) * Math.cos(yr)) };" }] },
+  { name: "a member that starts at its second end's height", m: [
+    { from: "const a = inCruise(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z])", to: "const a = inCruise(b, [b.x0, b.y0 ?? b.y, b.z])" }] },
+  { name: "a tilting disc at its hover hub (the old disc)", m: [
+    { from: "b.tilting?216:70, ...inCruise(b, [b.x, b.y, b.z]), b.tilting?0:90,", to: "b.tilting?216:70, b.x, b.y, b.z, b.tilting?0:90," }] },
+  { name: "a tilting stack left in hover attitude", m: [
+    { from: "const a = inCruise(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]), e = inCruise(b, [b.x1, b.y, b.z]);", to: "const a = [b.x0, b.y0 ?? b.y, b.z0 ?? b.z], e = [b.x1, b.y, b.z];" }] },
+  { name: "tilted the wrong way", m: [
+    { from: "const CRUISE = 90; ", to: "const CRUISE = -90; " }] },
+  { name: "every section an ellipse (the old sections)", m: [{ from: "n: sectionExponent(st.r),", to: "n: 2," }] },
+  { name: "a thin section closed to a point (the old nacelle end)", m: [{ from: "ell: Math.max(st.w, st.h) > 0.02", to: "ell: st.w > 0.02 && st.h > 0.02" }] },
+  { name: "open ends (the old bodies)", m: [{ from: "${V('CapUMaxOption',1)}${V('CapUMinOption',1)}", to: "" }] },
+  { name: "an angle set at every section (the old skin)", m: [{ from: "${V(`${s}L${k}Set`,0)}", to: "${V(`${s}L${k}Set`,1)}" }] },
+  { name: "one panel's area as the total (the old V-tail)", m: [{ from: "totArea = totSpan * totChord;", to: "totArea = halfSpan * totChord;" }] },
+  { name: "the projected span not foreshortened (the old V-tail)", m: [{ from: "totSpan * Math.cos(dihed * Math.PI / 180)", to: "totSpan" }] },
+  { name: "the sized section named over an equivalent one (N-83)", m: [{ from: "wingSec?.exact === false", to: "false" }] },
+  { name: "the wheels left out without a word", m: [{ from: "if (wheels) lines.push(", to: "if (false) lines.push(" }] },
+  { name: "the wing written with the old 1.5 deg of washout", m: [
+    { from: "b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, 0,", to: "b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, -1.5," }] },
 ];
 for (const mu of MUTANTS) {
   let caught, why;

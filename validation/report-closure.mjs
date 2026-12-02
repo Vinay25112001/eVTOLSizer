@@ -181,12 +181,14 @@ const designs = [
   ["three hops", { ...DEFAULT_PARAMS, missionHops: 3 }],
   ["pack-usable SED", { ...DEFAULT_PARAMS, sedBasis: "packUsable" }],
   ["turboelectric", { ...DEFAULT_PARAMS, powertrain: "turboelectric" }],
+  ["ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
 ];
 for (const key of Object.keys(CFG.CONFIG_DEFAULTS)) {
   const d = CFG.CONFIG_DEFAULTS[key];
   const p0 = { ...DEFAULT_PARAMS, configType: key, nPropHover: d.nRotors, vCruise: d.vCruise_ms ?? DEFAULT_PARAMS.vCruise,
     tipSpeed: d.tipSpeed_ms ?? DEFAULT_PARAMS.tipSpeed, LD: d.LD_target ?? DEFAULT_PARAMS.LD, etaHov: d.etaHov ?? DEFAULT_PARAMS.etaHov };
   designs.push([`layout ${key}`, { ...p0, propDiam: CFG.solveRotorDiameter(key, p0, runSizing)?.propDiam ?? p0.propDiam }]);
+  if (key === "liftcruise") designs.push(["V-tail at the entered 45 deg", { ...designs.at(-1)[1], autoVtGamma: false, vtGamma: 45 }]);
 }
 
 console.log(`\n-- 2. the report generates for each of ${designs.length + 1} designs, with nothing undefined in it --`);
@@ -271,6 +273,55 @@ check("the hot day and the standard day print different densities (the sizing da
   `${ans(isa, "Density at cruise")} vs ${ans(def, "Density at cruise")} kg/m³`);
 
 /* ── mutants: the old report's defects must fail here ────────────────── */
+/* ── section 9 describes the tail the aircraft has ───────────────────── */
+console.log("\n-- 4b. section 9 works the tail the aircraft carries, at the angle the sizing used --");
+const TAIL = {
+  wingless: [], conventional: ["Fin span", "Fin root and tip chord", "Fin leading edge sweep",
+    "Stabilator span", "Stabilator root and tip chord", "Stabilator leading edge sweep"],
+  vee: ["Dihedral of least panel area", "Area of one V-tail panel", "V-tail panel span", "V-tail panel root and tip chord", "V-tail panel leading edge sweep"],
+};
+const tailKind = (SR) => (SR.drv?.hasWing === false ? "wingless" : SR.tailType === "conventional" ? "conventional" : "vee");
+const section = (html, id) => strip(html.slice(html.indexOf(`<section id="${id}">`)).split("</section>")[0].replace(/data-latex="([^"]*)"/g, ">$1<"));
+function tailProblems(html, SR, cl) {
+  const bad = [], kind = tailKind(SR), s9 = section(html, "tail"), s1 = section(html, "inputs");
+  for (const [k, keys] of Object.entries(TAIL)) for (const key of keys) {
+    const n = cl.filter((c) => c.note.startsWith(key)).length;
+    if (k === kind && n === 0) bad.push(`"${key}" missing`);
+    if (k !== kind && n > 0) bad.push(`"${key}" on a ${kind} tail`);
+  }
+  const req = cl.filter((c) => /^Required (horizontal|vertical) tail area/.test(c.note)).length;
+  if (req !== (kind === "wingless" ? 0 : 2)) bad.push(`${req} required tail areas`);
+  if (!s9.startsWith("9. Tail Sizing")) bad.push(`section 9 is "${s9.slice(0, 30)}"`);
+  if (kind !== "vee" && /V-tail panel|Γ =|Γ used/.test(s9)) bad.push(`V-tail text on a ${kind} tail`);
+  if (kind !== "vee" && /V-Tail/.test(s1)) bad.push(`V-tail inputs on a ${kind} tail`);
+  if (kind === "wingless" && /Wing AR|Taper|Tail Vol|Fin AR/.test(s1)) bad.push("wing or tail inputs on a layout with neither");
+  if (kind !== "wingless" && !/Wing AR/.test(s1)) bad.push("no wing inputs");
+  if (kind === "conventional" && /Ventral/.test(s9) !== SR.ventralArea > 0) bad.push("ventral fin rows");
+  if (kind === "vee") {
+    const want = SR.drv.inp.autoVtGamma === false ? String(SR.drv.inp.vtGamma) : SR.vtGamma_opt.toFixed(1);
+    const said = /stands at Γ = ([\d.]+)°/.exec(s9)?.[1], used = /Γ usedΓ([\d.]+)°/.exec(s9)?.[1];
+    if (said !== want || used !== want) bad.push(`dihedral ${said} / ${used}, the sizing used ${want}`);
+    if (/not the .* entered/.test(s9) !== (SR.drv.inp.autoVtGamma !== false && SR.drv.inp.vtGamma !== SR.vtGamma_opt)) bad.push("the entered angle is not set apart");
+  }
+  return bad;
+}
+const tailBad = runs.flatMap((r) => tailProblems(r.html, r.SR, r.cl).map((b) => `${r.tag}: ${b}`));
+const kinds = [...new Set(runs.map((r) => tailKind(r.SR)))].sort();
+check("section 9 and the tail rows of section 1 fit the tail on every design", tailBad.length === 0 && kinds.length === 3,
+  tailBad.length ? tailBad.slice(0, 5).join("; ") : runs.length + " designs: " + kinds.join(", "));
+/* the section as it was: a V-tail at the entered dihedral on every winged layout */
+const lc = runs.find((r) => r.tag === "layout liftcruise"), mc = runs.find((r) => r.tag === "layout multicopter");
+for (const [tag, base, mutate] of [
+  ["a V-tail section on an aircraft with a fin and a stabilator", isa, (S) => { S.tailType = "vee"; }],
+  ["a fin and a stabilator on an aircraft with a V-tail", lc, (S) => { S.tailType = "conventional"; }],
+  ["the entered dihedral where the sizing used the least-area one", lc, (S) => { S.drv.inp = { ...S.drv.inp, autoVtGamma: false }; }],
+  ["a tail on a rotor-borne layout", mc, (S) => { S.drv.hasWing = true; S.Swing = 17; }],
+]) {
+  const SR = structuredClone(base.SR); mutate(SR);
+  const html = String(generateReport(base.p, SR, {}, false)), bad = tailProblems(html, base.SR, closures(html, base.SR));
+  check(`mutant: ${tag}`, bad.length > 0, bad.length ? bad.slice(0, 2).join("; ") : "not caught");
+}
+
 console.log("\n-- 5. results doctored the way the old report was wrong must fail --");
 function mutantFails(tag, base, mutate, where) {
   const SR = structuredClone(base.SR);
@@ -289,6 +340,12 @@ mutantFails("cruise power at the target L/D instead of the computed one", isa,
   (S) => { S.drv.LDcr = S.drv.inp.LD; }, "Cruise power —");
 mutantFails("Round-1 fraction on the mission range without the reserve", isa,
   (S) => { S.drv.inp = { ...S.drv.inp, range: S.missionRange }; }, "Fixed point of the Round-1 iteration");
+
+mutantFails("a panel area without the factor 2 (the old section 9's formula)", lc,
+  (S) => { S.Svt_panel *= 2; }, "Area of one V-tail panel");
+mutantFails("a fin sized on the whole vertical area beside a ventral fin", runs.find((r) => r.tag === "ventral fin"),
+  (S) => { S.finArea = S.Sv_req; }, "Fin area");
+mutantFails("a stabilator at the fin's aspect ratio", isa, (S) => { S.stabAR = S.finAR; }, "Stabilator span");
 
 /* ── power: the bound is tight enough to fail ────────────────────────── */
 console.log("\n-- 6. the bound is tight: a 0.5 % error in a printed answer is caught --");

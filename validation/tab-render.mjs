@@ -139,7 +139,7 @@ const ctxFor = (params, SR) => ({
    which rendered the four characters null° on every rotor-borne layout. The
    scan looked for NaN and undefined and walked straight past it. */
 const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\bnull\b/;
-const nanHits = [], crashes = [], verdicts = [], tailWording = [], falseCross = [], phantom = [];
+const nanHits = [], crashes = [], verdicts = [], tailWording = [], falseCross = [], phantom = [], unread = [];
 /* V-tail quantities PRESENTED AS THIS AIRCRAFT'S. Matching any mention of
    the word was the first attempt and it was wrong: the conventional panel
    explains, correctly and usefully, that this layout has no ruddervators,
@@ -181,30 +181,35 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
     /* A verdict about static margin on an aircraft that has none. */
     if (!cap.hasWing && /Too large|Too small/.test(html))
       verdicts.push(`${tag}/${t.file}: renders a static-margin verdict on a wingless layout`);
-    /* A red cross on a CLEARANCE item, on a layout whose drawn geometry has no
-       collision, is the panel contradicting the engine. That is exactly what
-       the CFD checklist did: it placed the rotors with its own fD/2 + 0.2
-       formula and failed "Rotor disc clears V-tail laterally" on every tab. */
+    /* The CFD checklist. It used to place the rotors with its own fD/2 + 0.2
+       formula and fail "Rotor disc clears V-tail laterally" on every tab, and
+       later it read a collision list that cannot hold the entries it asked
+       for, so its clearance checks could not fail. This gate's own check had
+       become unable to fail too: it looked for an emoji that marks.jsx no
+       longer uses. The rows are now counted, so a change of markup is a
+       failure; validation/vsp-tab.mjs checks what each row says. */
     if (t.idx === TAB.OPENVSP) {
-      const g = aircraftGeometry(params, SR);
-      const clean = (g.collisions || []).length === 0;
+      const rows = [...html.matchAll(/<span[^>]*>([✓✗–])<\/span><\/span><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)</g)].map((r) => r.slice(1));
+      if (rows.length !== 17) unread.push(`${tag}: ${rows.length} rows`);
       /* A check named after a part the layout does not have must say so. The
          panel used to substitute one aircraft's dimensions -- a 12.67 m wing,
          9.57 deg of sweep, a 3.77 m V-tail -- whenever the real value was 0 or
          NaN, and then PASS wing checks against them on a quadrotor. A green
          tick for a part that does not exist is the same lie as a red cross for
          one that does; it is just quieter. */
-      if (!cap.hasWing || Number(cap.nTail ?? 0) <= 0) {
-        for (const m of html.matchAll(/<span[^>]*>((?:Wing|V-tail)[^<]*)<\/span><span[^>]*>([^<]*)</g)) {
-          const isWing = m[1].startsWith("Wing"), absent = isWing ? !cap.hasWing : Number(cap.nTail ?? 0) <= 0;
-          if (absent && !/n\/a/.test(m[2]))
-            phantom.push(`${tag}: "${m[1]}" reports "${m[2].slice(0, 44)}" on a layout with no `
-              + `${isWing ? "wing" : "tail"}`);
-        }
+      const noWing = !cap.hasWing, noTail = Number(cap.nTail ?? 0) <= 0;
+      for (const [m, label, detail] of rows) {
+        const absent = /^Wing and tail/.test(label) ? noWing && noTail : /^Wing/.test(label) ? noWing : /^V-tail|the tail$/.test(label) && noTail;
+        if (absent && (m !== "–" || !/n\/a/.test(detail)))
+          phantom.push(`${tag}: "${label}" reads ${m} "${detail.slice(0, 44)}"`);
       }
-      const redClearance = [...html.matchAll(/❌<\/span><span[^>]*>(Rotor discs? clears?[^<]*)</g)].map(m => m[1]);
-      if (clean && redClearance.length)
-        falseCross.push(`${tag}: ${redClearance.join(", ")} — but engine/geometry.js reports no collision`);
+      const clear = rows.filter(([, label]) => /^Rotor discs clear/.test(label));
+      if (clear.length !== 2) unread.push(`${tag}: ${clear.length} clearance rows`);
+      for (const [m, label, detail] of clear)
+        if ((m === "✗") !== / cuts the /.test(detail)) falseCross.push(`${tag}: ${m} ${label}: "${detail}"`);
+      for (const c of aircraftGeometry(params, SR).collisions || [])
+        if (c.kind === "pusher-vtail" && !clear.some(([m, label]) => m === "✗" && /tail$/.test(label)))
+          falseCross.push(`${tag}: the geometry reports the pusher in the V-tail and no row does`);
     }
     /* V-tail vocabulary on a conventional tail. */
     if (t.idx === TAB.TAIL && cap.tailType === "conventional" && VTAIL_ONLY.test(html))
@@ -284,18 +289,18 @@ check(verdicts.length === 0, "no verdict is issued about a quantity the layout d
   verdicts.length ? verdicts.join("; ")
     : "a wingless layout is never told its static margin is 'Too large' — with SM NaN both "
     + "comparisons are false and the else-branch fires, which is a false statement, not a gap");
+check(unread.length === 0, "the CFD checklist's rows are read on every layout, 17 of them",
+  unread.length ? unread.slice(0, 6).join("; ") : "two of them clearance rows");
 check(phantom.length === 0,
   "no check reports a wing or tail dimension on a layout that has neither",
   phantom.length ? phantom.slice(0, 6).join("; ")
-    : "every Wing- and V-tail-named item on the multicopter and side-by-side reads n/a — the panel "
+    : "every wing and tail row on the multicopter and side-by-side reads n/a — the panel "
     + "used to fall back to a 12.67 m span, 9.57 deg sweep and 3.77 m V-tail and pass its wing "
     + "checks against them");
 check(falseCross.length === 0,
-  "no clearance check is red on a layout the engine draws without collision",
+  "a clearance row is red exactly when it names a disc and the surface it cuts",
   falseCross.length ? falseCross.join("; ")
-    : "the CFD checklist now reads engine/geometry.js — the same module the exporter and the 3D "
-    + "view draw from — instead of placing the rotors with a private fD/2 + 0.2 m formula that "
-    + "failed the V-tail clearance on every configuration, including the two with no V-tail");
+    : "measured on the drawn bodies, and red wherever the geometry's own list has the pusher in the V-tail");
 check(tailWording.length === 0, "tail content matches the tail the layout actually carries",
   tailWording.length ? tailWording.join("; ")
     : "no dihedral or ruddervator wording on a fin-and-stabilator aircraft — the tab LABEL "

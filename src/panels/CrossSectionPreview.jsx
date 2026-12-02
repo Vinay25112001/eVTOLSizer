@@ -90,10 +90,10 @@ export function CrossSectionPreview({ params, SR, SC, U }) {
           <line x1={FX(0)} y1="0" x2={FX(0)} y2="200" stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3" />
           <path d={secPath} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth="2" data-part="section" />
           <text x={FX(0)} y={top - 5} textAnchor="middle" fontSize="8" fill={SC.muted} fontFamily={MONO}>
-            {uc.len(cs.h)}{uc.lenU}
+            {uc.len(cs.w)}{uc.lenU}
           </text>
           <text x={right + 5} y={FY(cs.dz) + 3} textAnchor="start" fontSize="8" fill={SC.muted} fontFamily={MONO}>
-            {uc.len(cs.w)}{uc.lenU}
+            {uc.len(cs.h)}{uc.lenU}
           </text>
           <line x1="8" y1="192" x2={8 + barF * kF} y2="192" stroke={SC.muted} strokeWidth="1.2" data-part="scalebar" />
           <text x="8" y="187" fontSize="7" fill={SC.muted} fontFamily={MONO}>{uc.len(barF)}{uc.lenU}</text>

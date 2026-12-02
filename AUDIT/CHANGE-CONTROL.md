@@ -3601,3 +3601,144 @@ pilot-training, pavement, economics, the drone and aircraft gates, and import-re
 - **N-78** (A3, model). Inside the sizing loop the tail weight includes a ventral fin of 0.3018 of the fin
   (`engine.js` l.1246) that the aircraft does not have by default (l.2037 is 0).
 - **N-31** stands (A6).
+
+---
+
+## CHG-027 — The .vsp3 opens as the drawn aircraft, and the OpenVSP tab and the report's tail section describe it
+
+**Findings:** N-39 (= N-73), N-40, N-69, N-72, N-76, N-79, N-80, N-81, N-83, N-84, N-85, N-88. Raised and
+left: N-82 (A2), N-86 and N-87 (A3), N-89, N-90 and N-91 (the next records).
+**Files:** `src/export/vsp3.js`, `src/export/vsp-geoms.js` (new), `src/lib/disc-clearance.js` (new),
+`src/lib/cfd-checks.js` (new), `src/panels/CFDChecklist.jsx`, `src/tabs/OpenVSPTab.jsx`,
+`src/panels/CrossSectionPreview.jsx`, `src/export/report.js`, `src/export/report-derivations.js`; gates `vsp-export`, `vsp-open` (new), `vsp-tab`
+(new), `vsp-run`, `tab-render`, `report-closure`, `wing-borne-display`, `geometry-export`, `geometry-preview`, `lib/openvsp.mjs` (new); their
+entries in `harness-manifest.mjs`; the two new gates in `package.json`'s `test`. No registered file is
+touched.
+
+### BEFORE
+
+The file, opened in OpenVSP 3.51.3:
+
+- **N-72.** Every straight member (arm, hub, spacer, motor, gear leg) lay along the wrong axis. A
+  multicopter's side arms stood straight up and straight down, the hubs and motors were pipes lying along
+  the fuselage, the two main gear legs were not mirror images. A tilting rotor's disc, hub and motor were
+  in hover places with a cruise attitude.
+- **N-73 (N-39).** The wing had 1.5° of washout. Neither the sizing nor the 3-D view has any.
+- **N-40.** Every section was an ellipse. The geometry's are RAVEN's rounded rectangles.
+- **N-79.** Every body was an open tube: no end cap in any of the files (default: 52 bodies).
+- **N-80.** Between its sections a body's skin was up to 160 mm from the drawn one, because every section
+  was given an angle.
+- **N-81.** The V-tail opened at half its area. `TotalArea` was one panel's (lift+cruise 3.019 m² against
+  Svt 6.037; hybrid+pusher 2.460 against 4.921; tiltrotor 2.068 against 4.137) and `TotalProjectedSpan`
+  was not foreshortened by the dihedral. OpenVSP takes a wing's totals as given and rescales the panels.
+- **N-83.** A section OpenVSP has no form for was replaced by an equivalent one, and the notes named the
+  sized one.
+
+The tab, the checklist and the report:
+
+- **N-69.** The tab and the report's section 9 described a V-tail whatever the tail, at Γ = 45°, also
+  where the sizing used 38.0° and where the aircraft has a fin and a stabilator. The report's panel area
+  omitted the factor 2 of two panels and credited "Ruscheweyh / Raymer". On the default the tab listed a
+  V-Tail of 4.98 m² at 45°; the aircraft has none.
+- **N-84.** The placement table printed metres under a heading in feet. The tab listed CG and neutral
+  point markers, a MassProperties block, `PROP_GEOM` rotors, a parent-child tree and a cruise propeller
+  that are not in the file, and rotor stations (y ±0.53 to ±5.79 m on the hybrid) the geometry does not
+  use (±1.20, ±3.61, ±6.01 m). The download was named `Trail1_eVTOL.vsp3` for every design.
+- **N-76.** The checklist's two clearance checks searched `geometry.js`'s collision list for entries it
+  never holds, so neither could fail. The symmetry check was the word `true`. Wing checks passed on a
+  layout without a wing. Values missing from the result were replaced by one aircraft's.
+- **N-85.** `tab-render`'s check of those rows looked for an emoji that `marks.jsx` no longer uses, so it
+  could not fail either.
+- **N-88.** The wing and fuselage section preview printed the section's height above it and its width beside
+  it: the two dimensions were in each other's place.
+
+### AFTER
+
+- `vsp3.js` places every straight member between its own two ends, writes a tilting rotor with its stack
+  in airplane mode (the attitude the cruise analysis is for, and the notes say so), writes no twist, writes
+  each section as the drawn super-ellipse, closes every body, runs the skin straight between stations, and
+  takes a surface's totals from its panels. A substituted section is called an equivalent in the notes,
+  and the notes name what is not exported (the wheels).
+- `vsp-geoms.js` reads a written .vsp3 back. The tab shows what it reads: one row per geom, in the
+  display unit, the cards against the sized surfaces, the file's own notes, the file name with the layout.
+- `disc-clearance.js` measures the gap from every disc, at every tilt from hover to airplane mode, to the
+  fuselage and to the tail, on the drawn bodies. `cfd-checks.js` holds the 17 checks; each reads the file,
+  the bodies or the result. One that does not apply says so and is left out of the score.
+- The report's section 9 is written for the tail the aircraft has: a fin and a stabilator (with the
+  ventral fin when there is one), a V-tail at the sizing's own Γ, or none. Section 1 names the layout and
+  lists wing and tail inputs only where they are used.
+- The section preview prints the width above the section and the height beside it.
+
+### FORMULA / SOURCE
+
+No sizing formula. The section exponent is the one `mesh.js` `ring` draws with. OpenVSP's parameter names,
+section types and cap options were read from files OpenVSP 3.51.3 wrote itself, and the result from its
+scripting interface (`vsp-open`). The report's tail equations are the engine's, printed from its trace.
+The bands of the checklist carry no source (N-82); each is labelled as this tool's own.
+
+### EXPECTED EFFECT
+
+The exported geometry and the texts about it. No engine result moves.
+
+### ACTUAL EFFECT
+
+Golden master: 277 cases, bit-identical; not re-recorded. Register 2429 rows and ledger 7,685
+determinations, as before. In the file: the same number of geoms on all six layouts (67, 28, 67, 38, 36, 24,
+14 with the default); V-tail `TotalArea` ×2; wing areas unchanged; washout −1.5° → 0°; 0 → 52 closed bodies
+on the default. In OpenVSP: sections within 0.23 mm of the drawn ones, skin within 24.9 mm between them.
+Checklist: hybrid 16 of 16 (1 not applicable), lift+cruise 16 of 17 and multicopter 7 of 8 (9 not
+applicable), where each showed every clearance as passed. The row that is red on lift+cruise, hybrid+pusher
+and the tiltrotor is real: N-77 on the first two, and on the tiltrotor the tail rotors cut the V-tail
+between 75° of tilt and airplane mode (see below).
+
+### REGRESSION RESULT
+
+- `vsp-export`: 26 source mutants (was 9): members, sections, caps, skin, totals, notes.
+- `vsp-open` (new, needs OpenVSP; SKIPPED where it is not installed, and in CI): the files opened and
+  every section, member, surface, disc and cap read back. 6 mutants.
+- `vsp-tab` (new): the disc distances against known answers and a second measurement on the 3-D view's own
+  faces and the file's panels; every check turned red by a file, a body list or a result doctored in that
+  one respect; the tab, in SI and in feet on nine designs, against the file read by the gate's own XML
+  reader. 24 mutants. The first version of the gate failed on its own reading of two texts (areas in ft²
+  have one decimal; a cut tail can be cut by two discs), corrected in the gate.
+- `report-closure`: section 9 on 21 designs, with 4 further mutants. `tab-render` reads the rows from the
+  new markup, counts 17, and fails on a row that says the wrong thing. `wing-borne-display` follows the
+  moved code.
+- `geometry-export` failed when the exporter began to write a tilting rotor in airplane mode: it expected the
+  hover place. It now expects the hub turned about its own hinge, worked out in the gate from the hinge the
+  geometry states. `geometry-preview` reads both dimension labels from the drawn section, with a mutant that
+  swaps them.
+- The first screenshots showed a nose strut turned by "z -0.0°" (a rounding of 1e-15°); a member's angles
+  are now rounded to 12 decimals.
+
+- Gates run on this tree, all exit 0 (32): `cabin-geometry`, `chart-axes`, `chart-markers`, `citations`,
+  `constants`, `formula-register`, `fuselage-outline`, `general-arrangement`, `geometry-export`,
+  `geometry-preview`, `golden-master`, `harness-manifest`, `landing-gear`, `phase2-ledger`,
+  `provenance-drift`, `reg-applicability`, `render-freeze`, `report-closure`, `report-manifest`,
+  `scope-check`, `studio-render`, `tab-render`, `tail-views`, `unit-system`, `units`, `vsp-export`,
+  `vsp-open`, `vsp-run`, `vsp-tab`, `wing-borne-display`, `wing-planform`, `wing-station`.
+
+`evtol-build-lab` and `mission-flight-3d` fail only their three.js allowlist, as at HEAD (N-31, A6).
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-82** (A2). The checklist's bands (aspect ratio 5 to 20, dihedral 20° to 60°, t/c 6 % to 20 %, sweep
+  below 45°, boom below 20 % of D, tip chord above 0.1 m, static margin above 2 %) carry no source.
+- **N-86** (A3, with N-37). `geometry.js` l.2579-2582 prints a tilting count that is the rotors less the
+  stopped ones, not the rotors drawn: "4 tilting, 0 stopped" on a multicopter and "2 tilting" on a
+  side-by-side, where nothing tilts, and on a hybrid+pusher with three stopped "3 tilting, 3 stopped" beside
+  a drawing of 4 and 2. The two 3-D views print it.
+- **N-87** (A3, with N-77). On the tiltrotor with no rotor stopped the two tail rotors cut the V-tail when
+  tilted: measured at 75° of tilt and in airplane mode. By hand, in airplane mode the panel crosses the
+  disc's plane x = 8.44 m at y = 1.409 m, z = 1.747 m, 0.77 m from the hub of a disc of radius 1.447 m.
+  `geometry.js` l.2102 places these rotors without a check against the tail, and nothing read that until
+  this change. With two rotors stopped it does not happen.
+- **N-89.** The mission animation's phase names are printed over each other where a phase is short, the last
+  ones are cut at the right edge, and the readout is cut at the left one.
+- **N-90.** The four-up view's legend says "cruise propulsor / V-tail" whatever the tail, and on layouts
+  with neither.
+- **N-91.** The design gallery publishes the author's e-mail address as the author's name, and as the row's
+  owner token, to everyone who opens it. What is stored is a backend matter and is the holder's decision.
+- `disc-clearance` finds a cut by an edge of the surface passing through the disc, so a disc wholly inside
+  a body would show as a gap of 0 to its skin only. No layout has one.
+- `src/export/vspscript.js` writes an OpenVSP script and is used by `vsp-run` only; the app does not offer it.

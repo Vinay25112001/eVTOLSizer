@@ -13,15 +13,61 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
+import { useEffect, useRef, useState } from "react";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { runSizing } from "../engine.js";
+import { engineInputs } from "../lib/designfile.js";
+import { sweepJobs, sweepRow, sweepKey, TOL_EXPS, TW_POINTS } from "../lib/convergence-sweeps.js";
 
 /* Tab 8 — Convergence.
    Extracted from App.jsx. Receives the App context as a single `ctx`
    prop; everything it reads is destructured explicitly below, so the tab's
    dependency on App state is visible in one place. */
 export function ConvergenceTab(ctx) {
-  const { SR, TTP, U, params, set, tab } = ctx;
+  const { SR, TTP, U, params, set, tab, customAFData } = ctx;
+  /* The tolerance and T/W sweeps are FULL sizing runs of this engine, one per
+     point (src/lib/convergence-sweeps.js), so they run on demand, one point
+     per tick so the page stays responsive. */
+  const [sw, setSw] = useState(null);
+  const [busy, setBusy] = useState(0);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const key = sweepKey(params);
+  const fresh = sw && sw.key === key ? sw : null;
+  const nJobs = TOL_EXPS.length + TW_POINTS.length;
+  const runSweep = () => {
+    const jobs = sweepJobs(params);
+    const rows = [];
+    setBusy(1);
+    const step = (i) => {
+      if (!alive.current) return;
+      if (i >= jobs.length) {
+        setSw({ key, tol: rows.filter((r) => r.kind === "tol"), tw: rows.filter((r) => r.kind === "tw") });
+        setBusy(0);
+        return;
+      }
+      let R = null;
+      try { R = runSizing(engineInputs(jobs[i].params, customAFData ?? null)); } catch { R = null; }
+      rows.push(sweepRow(jobs[i], R));
+      setBusy(i + 2);
+      setTimeout(() => step(i + 1), 0);
+    };
+    setTimeout(() => step(0), 0);
+  };
+  const tolRef = fresh ? fresh.tol.find((r) => r.exp === -10 && !r.failed) : null;
+  const sweepButton = (
+    <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",margin:"4px 0 10px"}}>
+      <button type="button" onClick={runSweep} disabled={busy>0}
+        style={{background:busy?SC.dim:SC.advisory,color:SC.bg,border:"none",borderRadius:6,padding:"8px 16px",
+          fontWeight:600,cursor:busy?"wait":"pointer",fontSize:12}}>
+        {busy?`Sizing ${Math.min(busy,nJobs)} of ${nJobs}…`:fresh?"Run the sweeps again":"Run the sweeps"}
+      </button>
+      <span style={{color:SC.muted,fontSize:11}}>
+        {nJobs} full sizing runs of this engine, one per point{sw&&!fresh?" · the inputs changed since the last run":""}
+      </span>
+    </div>
+  );
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -125,6 +171,11 @@ export function ConvergenceTab(ctx) {
 
                 {/* Tolerance sweep table */}
                 <Panel title="Tolerance Sensitivity Sweep — All 10 Levels">
+                  <div style={{fontSize:10,color:SC.muted,marginBottom:4,paddingLeft:4,lineHeight:1.6}}>
+                    Each row is a full sizing run at that tolerance, everything else as on screen, so the row at the current ε is this design.
+                  </div>
+                  {sweepButton}
+                  {fresh&&(
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}}>
                     <thead>
                       <tr style={{borderBottom:`1px solid ${SC.border}`}}>
@@ -134,33 +185,41 @@ export function ConvergenceTab(ctx) {
                       </tr>
                     </thead>
                     <tbody>
-                      {SR.tolSweepData.map((d,i)=>{
+                      {fresh.tol.map((d,i)=>{
                         const isActive=d.exp===params.convTolExp;
-                        const ref=SR.tolSweepData[SR.tolSweepData.length-1].R2MTOW;
-                        const delta=Math.abs((d.R2MTOW-ref)*1000);
+                        if(d.failed) return(
+                          <tr key={i} style={{borderBottom:`1px solid ${SC.border}22`}}>
+                            <td style={{padding:"5px 8px",color:SC.text,textAlign:"right"}}>1e{d.value}</td>
+                            <td colSpan={5} style={{padding:"5px 8px",color:SC.red,textAlign:"right"}}>no converged design</td>
+                          </tr>);
+                        const delta=tolRef?Math.abs((d.MTOW-tolRef.MTOW)*1000):NaN;
                         return(
                           <tr key={i} style={{borderBottom:`1px solid ${SC.border}22`,background:isActive?`${"#22d3ee"}18`:"transparent"}}>
                             <td style={{padding:"5px 8px",color:isActive?"#22d3ee":SC.text,fontWeight:isActive?700:400,textAlign:"right"}}>{d.tol}{isActive?" ◄":""}</td>
                             <td style={{padding:"5px 8px",color:"#22d3ee",textAlign:"right"}}>{d.R1iters}</td>
                             <td style={{padding:"5px 8px",color:SC.amber,textAlign:"right"}}>{d.R2iters}</td>
                             <td style={{padding:"5px 8px",color:isActive?SC.green:SC.text,fontWeight:isActive?700:400,textAlign:"right"}}>{d.totalIters}</td>
-                            <td style={{padding:"5px 8px",color:isActive?"#22d3ee":SC.green,fontWeight:isActive?700:400,textAlign:"right"}}>{U.mass(d.R2MTOW)}</td>
-                            <td style={{padding:"5px 8px",color:delta<1?SC.green:delta<100?SC.amber:SC.red,textAlign:"right"}}>{delta<0.01?"< 0.01":delta.toFixed(2)} g</td>
+                            <td style={{padding:"5px 8px",color:isActive?"#22d3ee":SC.green,fontWeight:isActive?700:400,textAlign:"right"}}>{U.mass(d.MTOW)}{d.converged?"":" (cap hit)"}</td>
+                            <td style={{padding:"5px 8px",color:!Number.isFinite(delta)?SC.muted:delta<1?SC.green:delta<100?SC.amber:SC.red,textAlign:"right"}}>{!Number.isFinite(delta)?"—":delta<0.01?"< 0.01":delta.toFixed(2)} g</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
+                  )}
                 </Panel>
 
                 {/* T/W vs MTOW Trade Chart */}
-                <Panel title={`T/W Ratio vs MTOW — Round 1 vs Round 2 at T/W = ${params.twRatio.toFixed(2)}`} ht={320} onSave={true}>
-                  <div style={{fontSize:10,color:SC.muted,marginBottom:6,paddingLeft:4}}>
-                    Round 1 is flat (T/W doesn't affect energy-only sizing). Round 2 scales as T/W^1.5 — higher thrust margin → higher hover power → heavier battery → higher MTOW.
-                    Current T/W = <span style={{color:SC.amber,fontWeight:700}}>{params.twRatio.toFixed(2)}</span> highlighted.
+                <Panel title={`T/W Ratio vs MTOW — Round 1 vs Round 2 at T/W = ${params.twRatio.toFixed(2)}`} ht={fresh?360:150} onSave={true}>
+                  <div style={{fontSize:10,color:SC.muted,marginBottom:6,paddingLeft:4,lineHeight:1.6}}>
+                    Each point is a full sizing run at that installed T/W. T/W reaches the mass through the lift motors' rating: hovering at T/W times the weight needs (T/W)<sup>1.5</sup> of hover power (momentum theory), and that is a rating the motors must carry.
+                    Where another sizing condition already demands more, the rating, and so the MTOW, does not move with T/W; the table names the condition that sets it.
+                    Round 1 sizes on energy only and does not see T/W. Current T/W = <span style={{color:SC.amber,fontWeight:700}}>{params.twRatio.toFixed(2)}</span>.
                   </div>
+                  {sweepButton}
+                  {fresh&&(
                   <ResponsiveContainer width="100%" height={255}>
-                    <ComposedChart data={SR.twSweepData} margin={{top:5,right:20,left:-10,bottom:20}}>
+                    <ComposedChart data={fresh.tw.filter(d=>!d.failed)} margin={{top:5,right:20,left:-10,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="tw" tick={{fontSize:11,fill:SC.muted}}
                         label={{value:"Installed T/W Ratio",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
@@ -182,39 +241,46 @@ export function ConvergenceTab(ctx) {
                         name="Round 2 – Dual-Constraint"/>
                     </ComposedChart>
                   </ResponsiveContainer>
+                  )}
                 </Panel>
 
                 {/* T/W detailed table */}
                 <Panel title="T/W Sensitivity Table — Round 1 vs Round 2 MTOW">
+                  {!fresh&&<div style={{fontSize:10,color:SC.muted,paddingLeft:4}}>Run the sweeps above to fill this table.</div>}
+                  {fresh&&(
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}}>
                     <thead>
                       <tr style={{borderBottom:`1px solid ${SC.border}`}}>
-                        {["T/W",`R1 MTOW (${U.massU})`,`R2 MTOW (${U.massU})`,`ΔM (${U.massU})`,"Δ% vs R1",`Phov at R2 (${U.powerU})`].map(hdr=>(
+                        {["T/W",`R1 MTOW (${U.massU})`,`R2 MTOW (${U.massU})`,`ΔM (${U.massU})`,"Δ% vs R1",`Hover power, 1 g (${U.powerU})`,"Motor rating set by"].map(hdr=>(
                           <th key={hdr} style={{padding:"5px 8px",color:SC.muted,fontWeight:600,textAlign:"right",fontSize:10}}>{hdr}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {SR.twSweepData.map((d,i)=>{
-                        const isActive=Math.abs(d.tw-params.twRatio)<0.01;
+                      {fresh.tw.map((d,i)=>{
+                        const isActive=Math.abs(d.value-params.twRatio)<0.01;
+                        if(d.failed) return(
+                          <tr key={i} style={{borderBottom:`1px solid ${SC.border}22`}}>
+                            <td style={{padding:"5px 8px",color:SC.text,textAlign:"right"}}>{d.value.toFixed(2)}</td>
+                            <td colSpan={6} style={{padding:"5px 8px",color:SC.red,textAlign:"right"}}>no converged design</td>
+                          </tr>);
                         const delta=d.R2-d.R1;
                         const pct=((d.R2/d.R1-1)*100);
-                        const W2=d.R2*9.80665;
-                        const DL2=(W2*d.tw)/(Math.PI*Math.pow(params.propDiam/2,2)*params.nPropHover);
-                        const phov2=+(W2*d.tw/params.etaHov*Math.sqrt(DL2/(2*1.225))/1000).toFixed(1);
                         return(
                           <tr key={i} style={{borderBottom:`1px solid ${SC.border}22`,background:isActive?`${SC.amber}18`:"transparent"}}>
                             <td style={{padding:"5px 8px",color:isActive?SC.amber:SC.text,fontWeight:isActive?700:400,textAlign:"right"}}>{d.tw.toFixed(2)}{isActive?" ◄ current":""}</td>
                             <td style={{padding:"5px 8px",color:SC.muted,textAlign:"right"}}>{U.mass(d.R1)}</td>
                             <td style={{padding:"5px 8px",color:isActive?SC.amber:SC.green,fontWeight:isActive?700:400,textAlign:"right"}}>{U.mass(d.R2)}</td>
-                            <td style={{padding:"5px 8px",color:SC.amber,textAlign:"right"}}>+{U.mass(delta)}</td>
-                            <td style={{padding:"5px 8px",color:pct>20?SC.red:pct>10?SC.amber:SC.green,textAlign:"right"}}>+{pct.toFixed(1)}%</td>
-                            <td style={{padding:"5px 8px",color:SC.blue,textAlign:"right"}}>{U.power(phov2)}</td>
+                            <td style={{padding:"5px 8px",color:SC.amber,textAlign:"right"}}>{delta>=0?"+":""}{U.mass(delta)}</td>
+                            <td style={{padding:"5px 8px",color:pct>20?SC.red:pct>10?SC.amber:SC.green,textAlign:"right"}}>{pct>=0?"+":""}{Number.isFinite(pct)?pct.toFixed(1):"—"}%</td>
+                            <td style={{padding:"5px 8px",color:SC.blue,textAlign:"right"}}>{U.power(d.Phov)}</td>
+                            <td style={{padding:"5px 8px",color:SC.muted,textAlign:"right",fontSize:10}}>{d.motorSizedBy??"—"}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
+                  )}
                 </Panel>
 
                 <Panel title="Final Converged Design Summary — All Sections">

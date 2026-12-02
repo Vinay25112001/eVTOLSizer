@@ -1697,3 +1697,81 @@ New gate `validation/weather-effects.mjs`, in `npm test`: 13 checks. Mutants: th
 fails the identity on all 24 designs where it differs (and coincides, correctly, on the 12 where
 the omitted terms are zero); replacing `sqrt` by the bare ratio passes the identity, as it must,
 and fails the exponent check, which is why that check exists.
+
+---
+
+## CHG-012 — The Convergence tab's sweeps run the solver they describe
+
+**Closes:** F-G02 (HIGH), F-G03 (HIGH)
+**Files:** `src/engine.js` (6 lines edited in place, no line added or removed),
+`src/lib/convergence-sweeps.js` (new), `src/tabs/ConvergenceTab.jsx`,
+`validation/convergence-sweeps.mjs` (new), `validation/golden-master.snapshot.json` (re-recorded),
+`validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-011
+**Register / ledger rows changed:** none — see "Why the retired code stays".
+
+### BEFORE
+
+`runSizing` built two sweeps with its own simplified re-solves:
+
+- `twSweepData` (`src/engine.js:2483-2505`): the loop body never used `tw`; every point was sized at
+  T/W = 1.0 under `// T/W=1.0` comments. One flat series under a caption *"Round 2 scales as
+  T/W^1.5"*, 27.25 % under the converged MTOW at PASS A.
+- `tolSweepData` (`:2445-2480`): a second solver seeded at a literal `m1 = 2177` with fixed L/D and
+  `ewf·m` empty weight, converging 26.65 % under the KPI at PASS A.
+- `ConvergenceTab.jsx`: the T/W table's hover power `W·tw/etaHov·sqrt(DL(tw)/(2·1.225))` applied
+  T/W twice and used sea-level density: −18.0 % against `SR.Phov` at PASS A.
+
+### AFTER
+
+`src/lib/convergence-sweeps.js` runs `runSizing(engineInputs(params))` once per point (10
+tolerances, 9 T/W values) with only the swept input changed. The tab runs it on a button, one point
+per tick with progress, because a point is a full sizing run; the result is keyed on every input
+except the two swept ones, so moving either slider keeps it and any other change marks it stale.
+The T/W table shows each run's own hover power and the sizing condition that sets the motor
+rating (`SR.motorSizedBy`). In the engine both sweeps are retired: `tolSweepData` and
+`twSweepData` are `null`.
+
+On the app default the real T/W sweep is not flat and not T/W^1.5 either: 2323.46 kg at T/W 1.0
+and 1.1 (another condition sets the motor rating), then 2378.62, 2469.91, 2569.55, 2665.39 kg at
+1.2, 1.3, 1.4, 1.5 as hover at installed T/W takes over. The caption now says exactly that.
+
+### WHY THE RETIRED CODE STAYS
+
+Deleting the two bodies would remove 24 registered formula sites (FORMULA-SIZING-416..439) and
+the 23 of them that carry Phase-2 ledger rows, and shift every later engine line the register pins. That is a register
+rebuild, not a row update, and it was not authorised. So the two bodies are wrapped, in place, in
+uncalled functions (`retiredTolSweep`, `retiredTwSweep`) with a comment saying why; the register
+still matches 2,429 of 2,429 and the ledger is unchanged. **The 24 rows now describe unreachable
+code.** They should be retired at the next register rebuild; until then they are dead, not wrong.
+
+### FORMULA
+
+None new. Each sweep point is the engine's own result.
+
+### SOURCE
+
+The engine's own sizing loop; the T/W mechanism is `engine/sizing-conditions.js` condition 2
+(hover at installed T/W, `P ∝ (T/W)^1.5`, momentum theory, already sourced there).
+
+### EXPECTED EFFECT
+
+The sweep row at the current tolerance and T/W equals the design on screen. No sizing output moves;
+the golden master loses the two retired fields and nothing else.
+
+### ACTUAL EFFECT
+
+Identity exact (to the last digit the engine reports) on the app default (2469.91 kg, 501.94 kW,
+50 + 40 iterations) and on a tiltrotor (2765.19 kg, 769.36 kW, 54 + 55). Golden master: 324
+differences across exactly 2 fields (`twSweepData`, `tolSweepData`, 162 cases each); after the
+re-record every other value is bit-identical, and the snapshot diff is 0 lines added, 324 removed,
+all of them those two fields.
+
+### REGRESSION RESULT
+
+New gate `validation/convergence-sweeps.mjs`, in `npm test`: 6 checks. Mutant: a sweep that ignores
+T/W (the F-G02 defect) gives 2323.46 kg at T/W 1.3 against the design's 2469.91 kg (−5.93 %) and
+fails the identity. Mechanism: 12 steps where hover at installed T/W sets the rating, all rising;
+4 steps where another condition sets it, identical designs; Round 1 never moves. Tolerance: a
+tighter tolerance never takes fewer iterations, and from 1e-6 down MTOW moves by under 1 kg.
+`validation/formula-register.mjs`: 2,429 of 2,429 matched.

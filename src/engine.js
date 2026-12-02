@@ -2439,10 +2439,10 @@ function runSizingCore(p0) {
     logResidual: (residualH[i]!=null && residualH[i]>0) ? +Math.log10(residualH[i]).toFixed(4) : null,
   }));
 
-  /* Tolerance sweep — how many R1 and R2 iterations does each tol need?
-     Uses the same weight-scaled criterion as the solver it is describing;
-     testing an absolute threshold here would plot a different solver. */
-  const tolSweepData=[-1,-2,-3,-4,-5,-6,-7,-8,-9,-10].map(exp=>{
+  /* Tolerance sweep: RETIRED from the engine 2026-11-30 (CHG-012, audit F-G03).
+     It was a separate simplified solver seeded at 2177 kg and converged ~27 % under
+     the KPI. src/lib/convergence-sweeps.js now runs the real solver per point. */
+  const tolSweepData=null, retiredTolSweep=()=>[-1,-2,-3,-4,-5,-6,-7,-8,-9,-10].map(exp=>{
     const epsS=Math.pow(10,exp);
     const tolAt=(W)=>0.01*Math.max(1,Math.abs(W))*epsS;
     let m1=2177,n1=0;
@@ -2479,8 +2479,8 @@ function runSizingCore(p0) {
     return{exp,tol:`1e${exp}`,tolVal:tolAt(m2),R1iters:n1,R2iters:n2,totalIters:n1+n2,R2MTOW:+m2.toFixed(2)};
   });
 
-  /* T/W trade sweep */
-  const twSweepData=[1.0,1.05,1.1,1.15,1.2,1.25,1.3,1.4,1.5].map(tw=>{
+  /* T/W sweep: RETIRED 2026-11-30 (CHG-012, F-G02): its loop never used the T/W it swept. Both retired bodies stay, uncalled, only so the formula register's line pins hold until the register is rebuilt. */
+  const twSweepData=null, retiredTwSweep=()=>[1.0,1.05,1.1,1.15,1.2,1.25,1.3,1.4,1.5].map(tw=>{
     let m=MTOW1;
     for(let i=0;i<60;i++){
       const W=m*g0;

@@ -2436,3 +2436,82 @@ report's Figure 4 is generated and read back the same way.
 tab-render, report-manifest (runner 131, report 86), release, result-warnings (41),
 provenance-report, geometry-preview (33), transport-aero (34), golden-master (direct and via the
 registry).
+
+---
+
+## CHG-018 — The Wing & Aero planform labels each sweep line with its own angle
+
+**Closes:** F-G09 (MEDIUM), on the corrected reading recorded in CHG-015
+**Files:** `src/tabs/WingAeroTab.jsx` (planform labels and the sweep KPI), `src/App.jsx` (one export
+row label, in place), `validation/wing-planform.mjs` (new), `validation/harness-manifest.mjs`,
+`package.json`
+**Baseline:** CHG-017
+**Register / ledger rows changed:** none (neither file carries a register row).
+
+### BEFORE
+
+`SR.sweep` is the leading-edge sweep: `atan((Cr − Ct)/(b/2))`, with the trailing edge unswept
+(`engine.js:1697`). The 3-D wing (`aircraftGeometry`, `sweepDeg`), the report (`Λ_LE`), the
+OpenVSP export and the OpenVSP tab ("Wing sweep (LE)") all read it that way. The planform draws
+its leading edge at that angle, which is correct.
+
+On the default wing (Λ_LE 9.57°, λ 0.45, AR 9), the dashed quarter-chord line runs from the root
+c/4 to the tip c/4 at **7.21°**, and its label read **"Λ¼ = 9.57°"**: the LE value, 2.36° (33 %)
+above the line it annotates. The KPI tile ("Sweep") and the CSV export row ("Sweep (°)") did not
+say which sweep they show.
+
+The audit's version of this finding read `SR.sweep` as Λ_c/4 and concluded that the LE was drawn
+19.6 % short. That reading is wrong (CHG-015): the LE is right and the label is wrong.
+
+### AFTER
+
+- The c/4 label is the c/4 angle, from the trapezoid identity
+  `tan Λ_c/4 = tan Λ_LE − (1 − λ)/(A(1 + λ)) = tan Λ_LE − (Cr − Ct)/(2b)`.
+  Default: "Λ¼ = 7.21°".
+- The LE carries its own label, "Λ_LE = 9.57°".
+- The KPI reads "LE Sweep" and the export row reads "LE sweep (°)".
+
+### WHY
+
+A dimension label must give the value of the line it points at.
+
+### FORMULA / SOURCE
+
+DERIVED, geometry only. For a straight-tapered surface, the line at chord fraction x lies x·Cr aft
+of the root LE at the root and x·Ct aft of the tip LE at the tip, so over the semi-span b/2 it
+turns by x(Cr − Ct) less than the LE:
+`tan Λ_x = tan Λ_LE − x(Cr − Ct)/(b/2) = tan Λ_LE − 4x(1 − λ)/(A(1 + λ))` with A = 2b/(Cr + Ct).
+At x = 1/4 this is the same identity as `leSweepRad` (`src/classes/aircraft/geometry.js:66`),
+which runs it from c/4 to the LE for the aircraft classes.
+
+### EXPECTED EFFECT
+
+Two labels and two captions change. No engine number moves.
+
+### ACTUAL EFFECT
+
+| Case | Λ_LE | c/4 before | c/4 after |
+|---|---|---|---|
+| default | 9.57° | 9.57° | 7.21° |
+| AR 12 | 7.21° | 7.21° | 5.42° |
+| λ 0.30 | 13.46° | 13.46° | 10.18° |
+| λ 0.80 | 2.83° | 2.83° | 2.12° |
+
+The four winged configurations show the same as the default (7.21°).
+
+### REGRESSION RESULT
+
+New gate `validation/wing-planform.mjs` (11 checks), in `npm test`. The tab is rendered for the
+default, AR 12, λ 0.30, λ 0.80 and the four winged configurations, and the planform is read back.
+The LE and c/4 lines are measured from their SVG coordinates (one scale on both axes) and must
+agree with their labels to 0.06° (coordinates are written to 0.1 px). The c/4 label must also
+agree to 0.006° with the identity computed in the gate from the wing's area and span
+(A = b²/S, independent of the tab's chord form), and the LE label with the 3-D wing's `sweepDeg`.
+
+Three mutants, each caught:
+- the old label (9.57° against a 7.207° line);
+- the taper term with the wrong sign (11.9°);
+- the LE drawn at the c/4 angle, which is the audit's proposed reading (LE label 9.57° against a
+  drawn 7.207°).
+
+Also passing: tab-render, report-manifest (runner 132, report 87), scope-check.

@@ -27,7 +27,7 @@ export function WingAeroTab(ctx) {
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                   <KPI label="Wing Area" value={U.area(SR.Swing)} unit={U.areaU}/><KPI label="Wing Span" value={U.len(SR.bWing)} unit={U.lenU}/>
-                  <KPI label="MAC" value={U.len(SR.MAC)} unit={U.lenU}/><KPI label="Sweep" value={SR.sweep} unit="°"/>
+                  <KPI label="MAC" value={U.len(SR.MAC)} unit={U.lenU}/><KPI label="LE Sweep" value={SR.sweep} unit="°"/>
                   <KPI label="Root Chord" value={U.len(SR.Cr_)} unit={U.lenU}/><KPI label="Tip Chord" value={U.len(SR.Ct_)} unit={U.lenU}/>
                   <KPI label="Wing Loading" value={U.wl(SR.WL)} unit={U.wlU}/><KPI label="Reynolds ×10⁶" value={(SR.Re_/1e6).toFixed(2)} unit=""/>
                 </div>
@@ -252,7 +252,8 @@ export function WingAeroTab(ctx) {
                     const xMac=ymac*sc, yMacLE=yRoot+ymac*Math.tan(sw)*sc;
                     const yMacTE=yMacLE+mac*sc;
                     // QC line
-                    const yRootQC=yRoot+0.25*Cr*sc, yTipQC=yTip+0.25*Ct*sc;
+                    const yRootQC=yRoot+0.25*Cr*sc, yTipQC=yTip+0.25*Ct*sc;  // SR.sweep is the LE sweep (engine.js:1697); the c/4 line runs at its own angle (F-G09, CHG-018):
+                    const qcDeg=Math.atan(Math.tan(sw)-(Cr-Ct)/(2*b))*180/Math.PI;  // tan L_c/4 = tan L_LE - (1 - lambda)/(A (1 + lambda)) = tan L_LE - (Cr - Ct)/(2 b)
                     // Center offset so both halves fit
                     const cx=W/2;
                     const pt=(x,y)=>`${(cx+x).toFixed(1)},${y.toFixed(1)}`;
@@ -292,9 +293,9 @@ export function WingAeroTab(ctx) {
                       {/* MAC label */}
                       <text x={cx+xMac+6} y={yMacLE+mac*sc/2+3} fill={SC.nominal} fontSize={8}>MAC={U.len(mac)}{U.lenU}</text>
                       {/* Sweep annotation */}
-                      <text x={cx+12} y={yRootQC-4} fill={SC.caution} fontSize={8}>Λ¼={SR.sweep}°</text>
+                      <text x={cx+12} y={yRootQC-4} fill={SC.caution} fontSize={8} data-label="sweep-qc">Λ¼={qcDeg.toFixed(2)}°</text>
                       {/* LE label */}
-                      <text x={cx-xTip-4} y={yTip-4} textAnchor="end" fill={SC.advisory} fontSize={8}>LE</text>
+                      <text x={cx-xTip-4} y={yTip-4} textAnchor="end" fill={SC.advisory} fontSize={8} data-label="sweep-le">LE  Λ_LE={SR.sweep}°</text>
                       <text x={cx-xTipTe-4} y={yTipTe+4} textAnchor="end" fill={SC.advisory} fontSize={8}>TE</text>
                       {/* Span fraction ticks */}
                       {[0.25,0.5,0.75].map(frac=>(

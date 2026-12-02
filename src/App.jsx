@@ -535,7 +535,7 @@ export default function App(){
       ["","",""],
       ["=== AERODYNAMICS ===","",""],
       ["Wing Area (m²)",SR.Swing,""],["Wing Span (m)",SR.bWing,""],
-      ["MAC (m)",SR.MAC,""],["Sweep (°)",SR.sweep,""],
+      ["MAC (m)",SR.MAC,""],["LE sweep (°)",SR.sweep,""],
       ["Actual L/D",SR.LDact,""],["CD0 total",SR.CD0tot,""],
       ["Mach",SR.Mach,""],["Reynolds ×10⁶",(SR.Re_/1e6).toFixed(2),""],
       ["Selected Airfoil",SR.selAF.name,""],

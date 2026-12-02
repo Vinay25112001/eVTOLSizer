@@ -15,6 +15,8 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { aircraftGeometry } from "../engine/geometry.js";
+import { noiseMapModel } from "../panels/noise-map.js";
 
 /* Tab 11 — Noise.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -54,7 +56,7 @@ export function NoiseTab(ctx) {
                     sub="EASA UAM limit: 65 dBA"/>
                   <KPI label="65 dBA Contour Radius" value={U.len(SR.dist_65dBA)} unit={U.lenU}
                     color={SR.dist_65dBA<200?SC.green:SR.dist_65dBA<500?SC.amber:SC.red}
-                    sub="community noise footprint"/>
+                    sub="from the source (on the ground: map below)"/>
                 </div>
 
                 {/* SPL vs Distance table + chart */}
@@ -165,62 +167,62 @@ export function NoiseTab(ctx) {
                   </ResponsiveContainer>
                 </Panel>
 
-                {/* SVG dB Contour Map */}
+                {/* SVG dB Contour Map. What is drawn where is stated once, in
+                    src/panels/noise-map.js, and held by validation/noise-map.mjs:
+                    rotors at their stations, rings on the ground, one scale.
+                    It drew every rotor on a ring of radius bWing/4 and each
+                    contour at its distance from the source (CHG-021). */}
                 <Panel title="dB Noise Contour Map — Top View (hover condition, all rotors)">
-                  <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>
-                    Concentric contours show A-weighted noise level at ground level below hovering aircraft.
-                    Aircraft positioned at center. Distances to scale.
-                  </div>
                   {(()=>{
-                    const W=540,H=400,cx=W/2,cy=H/2;
-                    const scale=0.38; // px per meter
-                    const contours=[
-                      {dBA:85,col:SC.warning,label:"85 dBA", dist:SR.dist_75dBA&&(SR.dBA_1m-85)>0?Math.pow(10,(SR.dBA_1m-85)/20):0},
-                      {dBA:75,col:SC.caution,label:"75 dBA", dist:SR.dist_75dBA},
-                      {dBA:65,col:SC.nominal,label:"65 dBA", dist:SR.dist_65dBA},
-                      {dBA:55,col:"#14b8a6",label:"55 dBA", dist:SR.dist_55dBA},
-                    ];
-                    return(
-                      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{maxHeight:380,background:darkMode?"#06090e":"#f0f4f8",borderRadius:8}}>
-                        {/* Grid */}
-                        {[-400,-300,-200,-100,0,100,200,300,400].map(d=>(
+                    let M=null;
+                    try { M=noiseMapModel(SR,params,aircraftGeometry(params,SR)); } catch { M=null; }
+                    if(!M) return <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>No rotor geometry for this design, so no map is drawn.</div>;
+                    const col={75:SC.warning,70:SC.caution,65:SC.nominal,55:"#14b8a6"};
+                    const off=M.rings.filter(q=>q.g==null);
+                    return(<>
+                      <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8,lineHeight:1.6}}>
+                        The ground below the hovering aircraft, nose up, everything to one scale; rotors at their stations.
+                        The model treats the rotors as one source, placed here at their centroid, {(+U.len(M.hHover)).toFixed(1)} {U.lenU} above
+                        the pad (the transition height plus the height of the hubs above the wheels). A ring is where the level falls to its value
+                        on the ground: radius √(r² − H²), where r is the distance from the source in the model.
+                      </div>
+                      <svg viewBox={`0 0 ${M.W} ${M.H}`} width="100%" style={{maxHeight:380,background:darkMode?"#06090e":"#f0f4f8",borderRadius:8}}>
+                        {/* Grid, one step apart from the source */}
+                        {M.grid.map(d=>(
                           <g key={d}>
-                            <line x1={cx+d*scale} y1={0} x2={cx+d*scale} y2={H} stroke={SC.dim} strokeWidth={0.5}/>
-                            <line x1={0} y1={cy+d*scale} x2={W} y2={cy+d*scale} stroke={SC.dim} strokeWidth={0.5}/>
+                            <line x1={M.cx+d} y1={0} x2={M.cx+d} y2={M.H} stroke={SC.dim} strokeWidth={0.5}/>
+                            <line x1={0} y1={M.cy+d} x2={M.W} y2={M.cy+d} stroke={SC.dim} strokeWidth={0.5}/>
                           </g>
                         ))}
-                        {/* Noise contour rings — use SR.dist_*dBA (full propagation model) */}
-                        {contours.map(({dBA,col,label,dist})=>{
-                          const distM = dist || 0;
-                          const r = distM * scale;
-                          if(r<=0||r>W) return null;
-                          return(
-                            <g key={dBA}>
-                              <circle cx={cx} cy={cy} r={r} fill={col+"18"} stroke={col} strokeWidth={1.5} strokeDasharray="6 3"/>
-                              <text x={cx+r+4} y={cy-4} fontSize={9} fill={col} fontFamily="IBM Plex Mono,monospace" fontWeight={700}>{label}</text>
-                              <text x={cx+r+4} y={cy+10} fontSize={8} fill={col} fontFamily="IBM Plex Mono,monospace">{Math.round(distM)}m</text>
-                            </g>
-                          );
-                        })}
-                        {/* Aircraft icon at center */}
-                        <circle cx={cx} cy={cy} r={6} fill={SC.amber} opacity={0.9}/>
-                        <text x={cx} y={cy+22} textAnchor="middle" fontSize={9} fill={SC.amber} fontFamily="IBM Plex Mono,monospace">Aircraft</text>
-                        {/* Rotor positions */}
-                        {Array.from({length:params.nPropHover}).map((_,i)=>{
-                          const ang=i*2*Math.PI/params.nPropHover-Math.PI/2;
-                          const rr=SR.bWing/4*scale;
-                          return <circle key={i} cx={cx+rr*Math.cos(ang)} cy={cy+rr*Math.sin(ang)}
-                            r={SR.Drotor/2*scale} fill={SC.advisory} fillOpacity={0.067} stroke={SC.advisory} strokeWidth={1}/>;
-                        })}
-                        {/* Scale bar */}
-                        <line x1={W-90} y1={H-20} x2={W-90+100*scale} y2={H-20} stroke={SC.muted} strokeWidth={2}/>
-                        <text x={W-90} y={H-8} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">0</text>
-                        <text x={W-90+100*scale} y={H-8} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">100m</text>
+                        {/* Contours on the ground, from SR.dist_*dBA */}
+                        {M.rings.filter(q=>q.px!=null).map(q=>(
+                          <g key={q.dBA}>
+                            <circle data-ring={q.dBA} cx={M.cx} cy={M.cy} r={q.px} fill={col[q.dBA]+"18"} stroke={col[q.dBA]} strokeWidth={1.5} strokeDasharray="6 3"/>
+                            {/* One line at the top of its ring: rings 5 dB apart are at least
+                                ~19 px apart there, where labels beside them overlapped. */}
+                            <text x={M.cx} y={M.cy-q.px-3} textAnchor="middle" fontSize={9} fill={col[q.dBA]} fontFamily="IBM Plex Mono,monospace" fontWeight={700}>{`${q.dBA} dBA · ${Math.round(U.len(q.g))} ${U.lenU}`}</text>
+                          </g>
+                        ))}
+                        {/* Rotors at their stations, at their disc radius */}
+                        {M.rotors.map((r,i)=>(
+                          <circle key={i} data-rotor={i} cx={r.sx} cy={r.sy} r={r.sr}
+                            fill={SC.advisory} fillOpacity={0.067} stroke={SC.advisory} strokeWidth={1}/>
+                        ))}
+                        {/* The source: the rotors' centroid */}
+                        <line x1={M.cx-5} y1={M.cy} x2={M.cx+5} y2={M.cy} stroke={SC.amber} strokeWidth={1.5}/>
+                        <line x1={M.cx} y1={M.cy-5} x2={M.cx} y2={M.cy+5} stroke={SC.amber} strokeWidth={1.5}/>
+                        {/* Scale bar: one grid step */}
+                        <line data-scalebar={M.step} x1={M.W-90} y1={M.H-20} x2={M.W-90+M.step*M.scale} y2={M.H-20} stroke={SC.muted} strokeWidth={2}/>
+                        <text x={M.W-90} y={M.H-8} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">0</text>
+                        <text x={M.W-90+M.step*M.scale} y={M.H-8} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">{U.len(M.step)}{U.lenU}</text>
                         {/* Legend */}
-                        <text x={10} y={20} fontSize={10} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">Hover noise contours</text>
-                        <text x={10} y={34} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">BPF={SR.BPF.toFixed(0)}Hz · Vtip={U.speed(SR.TipSpd)}{U.speedU} · {params.nPropHover} rotors</text>
+                        <text x={10} y={20} fontSize={10} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">Hover noise contours on the ground</text>
+                        <text x={10} y={34} fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">BPF={SR.BPF.toFixed(0)}Hz · Vtip={U.speed(SR.TipSpd)}{U.speedU} · {M.rotors.length} rotors</text>
                       </svg>
-                    );
+                      {off.length>0&&<div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginTop:6,lineHeight:1.6}}>
+                        {`Not reached on the ground: ${off.map(q=>`${q.dBA} dBA (${Math.round(U.len(q.r))} ${U.lenU} from the source)`).join(", ")}${off.length>1?", all":","} inside the ${Math.round(U.len(M.hHover))} ${U.lenU} height.`}
+                      </div>}
+                    </>);
                   })()}
                 </Panel>
 

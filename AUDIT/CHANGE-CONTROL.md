@@ -2894,3 +2894,130 @@ it fails at HEAD and is outside `npm test`.
 10 control surfaces and 3 wheels give no polygon; the 3-D view draws them all. A tilting nacelle also
 needs the rotation `mesh.js` applies about its rotor's hub. Not changed here: drawing them adds
 content to the view rather than correcting what it shows.
+
+---
+
+## CHG-021 — The noise contour map shows the ground below the aircraft, to scale
+
+**Closes:** F-G05b (MEDIUM), N-43 (MEDIUM, raised and closed here)
+**Files:** `src/panels/noise-map.js` (new), `src/tabs/NoiseTab.jsx` (366 → 368 lines),
+`validation/noise-map.mjs` (new), `validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-020
+**Register / ledger rows changed:** none. No engine file is touched: `NoiseTab.jsx` and the new
+module have no register rows, and the noise model (`src/engine/noise.js`) is unchanged.
+
+### BEFORE
+
+`NoiseTab.jsx:208-213` drew every rotor on a ring of radius `SR.bWing/4` at `i·2π/N − π/2`, under
+a caption ending "Aircraft positioned at center. Distances to scale." Measured on the
+configurations as the app builds them, against the rotor stations in `aircraftGeometry`:
+
+| Design | Rotors | Ring radius | Worst rotor, drawn against its station |
+|---|---|---|---|
+| default (hybrid) | 12 | 3.152 m | 3.836 m |
+| tiltrotor | 6 | 2.970 m | 3.097 m |
+| hybrid pusher | 6 | 3.125 m | 3.361 m |
+| multicopter | 4 | 0 (no wing) | 6.667 m: all four on one point |
+| side-by-side | 2 | 0 (no wing) | 3.109 m: both on one point |
+
+### N-43 — The contours were drawn at their distance from the source, not on the ground — MEDIUM — VERIFIED
+
+The caption says the rings show the level "at ground level below hovering aircraft". Each ring was
+drawn at `SR.dist_NNdBA`, the distance from the source at which the model's level falls to NN dBA
+(`noise.js` `contourDist`: spherical spreading, absorption, ground reflection). In hover the source
+is above the pad, so a listener on the ground at radius g is √(g² + H²) from it.
+- The default's 75 dBA ring was drawn 7 m out. The model reaches 75 dBA 7 m from a source about
+  18.4 m up, so the ground never hears it. On the lift+cruise design 75, 70 and 65 dBA are all
+  unreached on the ground, and the 65 dBA ring was drawn at 14 m.
+- The default's 65 dBA ring was drawn at 30 m; on the ground it is 23.7 m (−21 %).
+- An 85 dBA ring was computed in the tab as 10^((dBA₁ₘ − 85)/20). This omits the model's
+  +2.5 dB ground term beyond 10 m, and the model publishes no 85 dBA contour. On the app-built
+  designs that ring is 1.7 to 2.8 m from the source, so this made no visible difference there.
+- The map was fixed at 0.38 px/m and dropped a ring only when its radius exceeded the full 540 px
+  width. A design with rotors not re-solved after a layout change (side-by-side on the default
+  2.37 m rotors, dBA at 1 m 126.6) gave a 65 dBA ring of 475 px on a 540 × 400 canvas, which showed
+  only as its fill. The 55 dBA ring, 2,858 m, was dropped with nothing said.
+- The 70 dBA contour, which the model does publish, was never drawn.
+
+### AFTER
+
+- New `src/panels/noise-map.js`, `noiseMapModel(SR, params, geo)`: states once what the map draws.
+  The tab and the gate both read it.
+  - **Rotors** at their geometry stations and disc radius. Plan view: nose up, starboard to the right.
+  - **The source** at the rotors' centroid. ASSUMED: the model sums the rotors incoherently as one
+    source (+10 log₁₀ N) and gives no position.
+  - **H** = `hoverHeight` + (centroid hub z − ground z). ASSUMED: the Vertical Transition Height input
+    (m AGL) is taken as the wheels' height above the pad (the lowest point's, for a design without
+    gear); the input does not say which point it measures. Default: 15.24 + 3.18 = 18.42 m.
+  - **Rings:** the four published contours (75, 70, 65, 55 dBA), each at ground radius
+    g = √(r² − H²). When r ≤ H the contour is not drawn, and it is named below the map: "Not
+    reached on the ground: …". This is Pythagoras on the model's own distance; no new model.
+  - **Scale:** one scale, fitted so that the widest ring and the aircraft fit. The grid and the scale
+    bar use the same 1-2-5 step.
+- `NoiseTab.jsx`:
+  - draws the model, with one ring label at the top of each ring ("65 dBA · 24 m");
+  - the caption says what is drawn and how;
+  - the source is a cross, no longer a 6 px "Aircraft" disc;
+  - the 65 dBA KPI's subtitle is now "from the source (on the ground: map below)".
+- The KPI value and every other number in the tab are unchanged.
+
+### WHY
+
+The map is the one picture of the noise footprint. It placed the rotors where they are not and
+drew levels on the ground that the ground does not hear, under a caption saying it was to scale.
+
+### FORMULA / SOURCE
+
+- No new acoustic formula. Every ring is the model's own `dist_*dBA`.
+- Assumed: the source position and the point the transition height measures, both stated above
+  and on the page.
+- Derived: g = √(r² − H²).
+
+### EXPECTED EFFECT
+
+No engine number moves. The map changes on every design. The KPI subtitle changes.
+
+### ACTUAL EFFECT
+
+AFTER, configurations as the app builds them. Ground radius, with "—" for a contour not reached
+on the ground:
+
+| Design | H (m) | 75 dBA | 70 dBA | 65 dBA | 55 dBA |
+|---|---|---|---|---|---|
+| default | 18.42 | — (7) | — (17) | 23.7 (30) | 92.2 (94) |
+| hybrid (app) | 18.37 | — (12) | 10.2 (21) | 32.1 (37) | 115.5 (117) |
+| lift+cruise | 19.01 | — (3) | — (6) | — (14) | 39.7 (44) |
+| tiltrotor | 18.98 | — (7) | — (17) | 24.5 (31) | 94.1 (96) |
+| hybrid pusher | 18.81 | — (7) | — (17) | 23.4 (30) | 91.1 (93) |
+| multicopter | 18.90 | — (6) | — (14) | 14.8 (24) | 73.6 (76) |
+| side-by-side | 18.76 | — (6) | — (13) | 11.5 (22) | 67.4 (70) |
+
+The model's distance from the source, the old ring, is in brackets. The old and new maps were
+drawn side by side and looked at (default, a 4 × 3.2 m multicopter, the loud side-by-side). Rotors
+now sit at their stations, and every ring and label is on the canvas without overprinting.
+
+### REGRESSION RESULT
+
+New gate `validation/noise-map.mjs` (13 checks), in `npm test` and the harness manifest
+(report-manifest: runner 135, report 90).
+
+It renders the real tab with react-dom/server for the default, every configuration as the app builds
+it, and the loud design. It reads the SVG back and converts screen distances with the map's own
+scale bar, so a map that is self-consistent but wrong in metres fails. Per case:
+- every geometry rotor is drawn once, at its station relative to the drawn source and at its disc
+  radius (relative 1e-6);
+- every published contour is either at √(r² − H²), centred, labelled with its rounded ground
+  radius at the top of its ring, or named in the not-reached note;
+- no other ring is drawn;
+- nothing runs off the canvas;
+- no two labels overprint.
+
+Five mutants, each caught:
+- rotors on the bWing/4 ring (a rotor 3.853 m from its station);
+- contours at their distance from the source (75 dBA drawn at 7 m from a source 18.42 m up);
+- H without the hub height (70 dBA drawn at 7.53 m);
+- the fixed 0.38 px/m scale (the hybrid's labels 8.3 px apart overprint);
+- nose to the left.
+
+Also passing: tab-render, scope-check, report-manifest, and import-resolution on the snapshot. No
+engine file changed, so golden-master, formula-register and phase2-ledger are not affected.

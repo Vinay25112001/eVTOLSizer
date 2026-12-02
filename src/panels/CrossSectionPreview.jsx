@@ -1,150 +1,149 @@
-import { useState } from "react";
-import { SC } from "../lib/theme.js";
+import { useMemo, useState } from "react";
+import { bodySectionAt, geometryPreviewModel } from "./geometry-preview.js";
+
+/* GEOMETRY PREVIEW — THE SIZED AIRCRAFT, TO SCALE (audit F-G04, F-G12).
+   Every shape and every number here comes from geometryPreviewModel(), which
+   reads aircraftGeometry(p, SR): the description the 3-D view lofts and the
+   OpenVSP export writes. Each panel is drawn at ONE scale on both axes.
+   There are no fallback dimensions: without a sizing result the panel says
+   so instead of drawing a plausible aircraft that was never sized. */
+
+const MONO = "'IBM Plex Mono',monospace";
+
+/* A scale bar of a round length that fits in `maxPx` at `k` px per metre. */
+function scaleBar(k, maxPx) {
+  const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20];
+  let L = steps[0];
+  for (const s of steps) if (s * k <= maxPx) L = s;
+  return L;
+}
+
+const pathOf = (pts) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ") + " Z";
 
 export function CrossSectionPreview({ params, SR, SC, U }) {
-  const fD   = Number(params.fusDiam) || 1.65;
-  const fL   = Number(params.fusLen)  || 6.5;
-  const tc   = Number(params.tc)      || 0.12;
-  const Cr   = Number(SR?.Cr_)        || 1.94;
-  const Ct   = Number(SR?.Ct_)        || 0.87;
-  const bW   = Number(SR?.bWing)      || 12.67;
-  const sw   = Number(SR?.sweep)      || 9.57;
-  const [station, setStation] = useState(0.38); // fraction along fuselage
+  const uc = U || { len: (v) => +v.toFixed(2), lenU: "m" };
+  const M = useMemo(() => geometryPreviewModel(params, SR), [params, SR]);
+  const [station, setStation] = useState(null);
+  const panel = { background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 8, padding: 12 };
+  const head = { fontSize: 9, color: SC.muted, fontFamily: MONO, marginBottom: 6, letterSpacing: "0.1em" };
+  const sub = { fontSize: 8, color: SC.subtle, fontFamily: MONO, marginBottom: 8 };
 
-  // Fuselage cross-section: 5-station superellipse
-  const fusSt = [
-    {p:0.00, w:fD*0.01, h:fD*0.01},
-    {p:0.15, w:fD*0.60, h:fD*0.55*0.88},
-    {p:0.38, w:fD,      h:fD*0.88},
-    {p:0.70, w:fD*0.72, h:fD*0.60*0.88},
-    {p:1.00, w:fD*0.01, h:fD*0.01},
-  ];
-  // Interpolate width/height at current station
-  const interp = (st) => {
-    for (let i = 0; i < fusSt.length - 1; i++) {
-      const a = fusSt[i], b = fusSt[i+1];
-      if (st >= a.p && st <= b.p) {
-        const t = (st - a.p) / (b.p - a.p);
-        return { w: a.w + t*(b.w-a.w), h: a.h + t*(b.h-a.h) };
-      }
-    }
-    return fusSt[fusSt.length-1];
-  };
-  const cs = interp(station);
+  if (!M.ok) {
+    return (
+      <div style={{ ...panel, fontSize: 10, color: SC.muted, fontFamily: MONO }} data-preview="empty">
+        Nothing to draw: {M.why}. The preview shows only the aircraft that was sized.
+      </div>
+    );
+  }
 
-  const uc = U || {len:v=>+v.toFixed(2), lenU:"m", area:v=>+v.toFixed(2), areaU:"m²"};
-  // SVG viewport 200×200, centred
-  const CX = 100, CY = 100, SCALE = 55 / (fD * 0.5 + 0.1);
-  const rx = cs.w * 0.5 * SCALE, ry = cs.h * 0.5 * SCALE;
+  /* ── FUSELAGE SECTION ─────────────────────────────────────────────── */
+  const t = station ?? M.openAt;
+  const cs = bodySectionAt(M.body, t);
+  const env = M.envelope;
+  const kF = 160 / Math.max(env.wMax, env.zMax - env.zMin, 1e-6);   // px per metre, both axes
+  const zMid = (env.zMax + env.zMin) / 2;
+  const FX = (y) => 100 + y * kF, FY = (z) => 100 - (z - zMid) * kF;
+  const secPath = pathOf(cs.pts.map(([y, z]) => [FX(y), FY(z)]));
+  const top = FY(cs.dz + cs.h / 2), right = FX(cs.w / 2);
+  const barF = scaleBar(kF, 60);
 
-  // NACA 4-digit airfoil points for wing profile
-  const nacaPoints = (tc, nPts=60) => {
-    const pts = [];
-    for (let i = 0; i <= nPts; i++) {
-      const x = 0.5 * (1 - Math.cos(Math.PI * i / nPts));
-      const yt = 5*tc*(0.2969*Math.sqrt(x) - 0.1260*x - 0.3516*x*x + 0.2843*x*x*x - 0.1015*x*x*x*x);
-      pts.push({x, yt});
-    }
-    // upper then lower surface
-    const upper = pts.map(p => ({x: p.x, y: -p.yt}));
-    const lower = pts.slice().reverse().map(p => ({x: p.x, y: p.yt}));
-    return [...upper, ...lower];
-  };
-  const airfoilPts = nacaPoints(tc);
-  const W2 = 180, H2 = 80, PAD = 10;
-  const toSVG = (x, y) => ({ sx: PAD + x*W2, sy: H2/2 + y*H2*3.5 });
-  const airfoilPath = airfoilPts.map((p,i) => {
-    const {sx,sy} = toSVG(p.x, p.y);
-    return `${i===0?'M':'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
-  }).join(' ') + ' Z';
+  /* ── AEROFOIL ─────────────────────────────────────────────────────── */
+  const af = M.airfoil;
+  const CH = 180, PADX = 10;                                         // px per chord, both axes
+  let afView = null;
+  if (af) {
+    const ys = af.pts.map((p) => p[1]);
+    const yMax = Math.max(...ys), yMin = Math.min(...ys);
+    const H = Math.ceil((yMax - yMin) * CH + 28);
+    const y0 = 14 + yMax * CH;
+    afView = { H, path: pathOf(af.pts.map(([x, y]) => [PADX + x * CH, y0 - y * CH])), y0 };
+  }
 
-  // Wing planform (top-down, simplified trapezoid)
-  const halfSpan = 90, rootC = 34, tipC = rootC*(Ct/Cr), swPx = halfSpan*Math.tan(sw*Math.PI/180);
-  const planformPath = [
-    `M100,10`, `L${100+halfSpan},${10+swPx}`,
-    `L${100+halfSpan},${10+swPx+tipC}`, `L100,${10+rootC}`, `Z`,
-    `M100,10`, `L${100-halfSpan},${10+swPx}`,
-    `L${100-halfSpan},${10+swPx+tipC}`, `L100,${10+rootC}`, `Z`
-  ].join(' ');
+  /* ── PLANFORM ─────────────────────────────────────────────────────── */
+  const w = M.wing;
+  let pfView = null;
+  if (w) {
+    const half = w.span / 2, tanLE = Math.tan((w.sweepDeg * Math.PI) / 180);
+    const xEnd = Math.max(w.rootChord, half * tanLE + w.tipChord);
+    const k = Math.min(180 / w.span, 70 / Math.max(xEnd, 1e-6));     // px per metre, both axes
+    const X = (y) => 100 + y * k, Y = (x) => 8 + x * k;
+    const side = (s) => [[X(0), Y(0)], [X(s * half), Y(half * tanLE)], [X(s * half), Y(half * tanLE + w.tipChord)], [X(0), Y(w.rootChord)]];
+    const H = Math.ceil(8 + xEnd * k + 26);
+    pfView = { H, k, path: pathOf(side(1)) + " " + pathOf(side(-1)), yArrow: H - 14, X };
+  }
 
   return (
-    <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10}}>
-      {/* Fuselage Cross-Section */}
-      <div style={{background:SC.panel, border:`1px solid ${SC.border}`, borderRadius:8, padding:12}}>
-        <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6,letterSpacing:'0.1em'}}>
-          FUSELAGE X-SECTION @ {(station*100).toFixed(0)}% L
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+      {/* Fuselage cross-section */}
+      <div style={panel}>
+        <div style={head}>FUSELAGE SECTION @ {(cs.t * 100).toFixed(1)} % L</div>
+        <input type="range" min="0" max="1" step="0.005" value={cs.t}
+          onChange={(e) => setStation(Number(e.target.value))}
+          style={{ width: "100%", marginBottom: 4, accentColor: SC.amber }} aria-label="Station along the fuselage" />
+        <div style={sub}>
+          x = {uc.len(cs.x)}{uc.lenU} of {uc.len(cs.length)}{uc.lenU} · width {uc.len(cs.w)}{uc.lenU} · height {uc.len(cs.h)}{uc.lenU}
         </div>
-        <input type="range" min="0" max="1" step="0.01" value={station}
-          onChange={e=>setStation(Number(e.target.value))}
-          style={{width:'100%',marginBottom:8,accentColor:SC.amber}}/>
-        <svg width="100%" viewBox="0 0 200 200" style={{display:'block'}}>
-          <rect width="200" height="200" fill="transparent"/>
-          {/* Grid */}
-          {[-1,0,1].map(i=>(
-            <line key={'hg'+i} x1="0" y1={CY+i*40} x2="200" y2={CY+i*40} stroke={SC.border} strokeWidth="0.5"/>
-          ))}
-          {[-1,0,1].map(i=>(
-            <line key={'vg'+i} x1={CX+i*40} y1="0" x2={CX+i*40} y2="200" stroke={SC.border} strokeWidth="0.5"/>
-          ))}
-          {/* Dimension labels */}
-          <text x={CX} y={CY-ry-6} textAnchor="middle" fontSize="8" fill={SC.muted} fontFamily="IBM Plex Mono,monospace">
+        <svg width="100%" viewBox="0 0 200 200" style={{ display: "block" }} data-preview="section"
+          data-k={kF} data-w={cs.w} data-h={cs.h}>
+          {/* body datum (z = 0) and centreline */}
+          <line x1="0" y1={FY(0)} x2="200" y2={FY(0)} stroke={SC.border} strokeWidth="0.5" strokeDasharray="4,3" />
+          <line x1={FX(0)} y1="0" x2={FX(0)} y2="200" stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3" />
+          <path d={secPath} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth="2" data-part="section" />
+          <text x={FX(0)} y={top - 5} textAnchor="middle" fontSize="8" fill={SC.muted} fontFamily={MONO}>
             {uc.len(cs.h)}{uc.lenU}
           </text>
-          <text x={CX+rx+6} y={CY+4} textAnchor="start" fontSize="8" fill={SC.muted} fontFamily="IBM Plex Mono,monospace">
+          <text x={right + 5} y={FY(cs.dz) + 3} textAnchor="start" fontSize="8" fill={SC.muted} fontFamily={MONO}>
             {uc.len(cs.w)}{uc.lenU}
           </text>
-          {/* Ellipse cross-section */}
-          <ellipse cx={CX} cy={CY} rx={rx} ry={ry}
-            fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth="2"/>
-          {/* Centreline crosshairs */}
-          <line x1={CX-rx-10} y1={CY} x2={CX+rx+10} y2={CY} stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3"/>
-          <line x1={CX} y1={CY-ry-10} x2={CX} y2={CY+ry+10} stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3"/>
+          <line x1="8" y1="192" x2={8 + barF * kF} y2="192" stroke={SC.muted} strokeWidth="1.2" data-part="scalebar" />
+          <text x="8" y="187" fontSize="7" fill={SC.muted} fontFamily={MONO}>{uc.len(barF)}{uc.lenU}</text>
+          <text x="192" y="196" textAnchor="end" fontSize="7" fill={SC.subtle} fontFamily={MONO}>to scale</text>
         </svg>
       </div>
 
-      {/* Wing Airfoil */}
-      <div style={{background:SC.panel, border:`1px solid ${SC.border}`, borderRadius:8, padding:12}}>
-        <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6,letterSpacing:'0.1em'}}>
-          WING AIRFOIL — NACA {Math.round(tc*100).toString().padStart(2,'0')} (t/c={tc})
-        </div>
-        <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>
-          Root chord: {uc.len(Cr)}{uc.lenU}  |  Tip chord: {uc.len(Ct)}{uc.lenU}
-        </div>
-        <svg width="100%" viewBox={`0 0 ${W2+PAD*2} ${H2}`} style={{display:'block'}}>
-          <rect width={W2+PAD*2} height={H2} fill="transparent"/>
-          {/* Chord line */}
-          <line x1={PAD} y1={H2/2} x2={PAD+W2} y2={H2/2} stroke={SC.border} strokeWidth="0.5" strokeDasharray="4,3"/>
-          {/* Airfoil */}
-          <path d={airfoilPath} fill={`${SC.teal}22`} stroke={SC.teal} strokeWidth="1.5"/>
-          {/* Quarter chord mark */}
-          <line x1={PAD+W2*0.25} y1={H2*0.1} x2={PAD+W2*0.25} y2={H2*0.9} stroke={SC.amber} strokeWidth="1" strokeDasharray="3,2"/>
-          <text x={PAD+W2*0.25} y={8} textAnchor="middle" fontSize="7" fill={SC.amber} fontFamily="IBM Plex Mono,monospace">c/4</text>
-        </svg>
+      {/* Wing aerofoil */}
+      <div style={panel}>
+        <div style={head}>WING AEROFOIL{M.airfoilName ? ` — ${M.airfoilName}` : ""}</div>
+        {af ? (
+          <>
+            <div style={sub}>
+              t/c {af.tc.toFixed(3)}
+              {M.wingTc != null && Math.abs(M.wingTc - af.tc) > 1e-9 ? ` · the wing and drag model use t/c ${M.wingTc.toFixed(3)}` : ""}
+              {` · root chord ${uc.len(w.rootChord)}${uc.lenU} · tip ${uc.len(w.tipChord)}${uc.lenU}`}
+            </div>
+            <svg width="100%" viewBox={`0 0 ${CH + 2 * PADX} ${afView.H}`} style={{ display: "block" }} data-preview="airfoil" data-ch={CH}>
+              <line x1={PADX} y1={afView.y0} x2={PADX + CH} y2={afView.y0} stroke={SC.border} strokeWidth="0.5" strokeDasharray="4,3" />
+              <path d={afView.path} fill={`${SC.teal}22`} stroke={SC.teal} strokeWidth="1.5" data-part="airfoil" />
+              <line x1={PADX + CH * 0.25} y1="4" x2={PADX + CH * 0.25} y2={afView.H - 4} stroke={SC.amber} strokeWidth="1" strokeDasharray="3,2" />
+              <text x={PADX + CH * 0.25 + 3} y="10" fontSize="7" fill={SC.amber} fontFamily={MONO}>c/4</text>
+            </svg>
+            <div style={{ ...sub, marginTop: 6, marginBottom: 0 }} data-part="airfoil-note">{af.note}. Drawn to scale.</div>
+          </>
+        ) : (
+          <div style={sub}>{w ? "No aerofoil selected by the sizing." : "This configuration has no wing."}</div>
+        )}
       </div>
 
-      {/* Wing Planform */}
-      <div style={{background:SC.panel, border:`1px solid ${SC.border}`, borderRadius:8, padding:12}}>
-        <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6,letterSpacing:'0.1em'}}>
-          WING PLANFORM (TOP VIEW)
-        </div>
-        <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>
-          b={uc.len(bW)}{uc.lenU}  |  Λ={sw.toFixed(1)}°  |  λ={( Ct/Cr).toFixed(2)}
-        </div>
-        <svg width="100%" viewBox="0 0 200 80" style={{display:'block'}}>
-          <rect width="200" height="80" fill="transparent"/>
-          <path d={planformPath} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth="1.5"/>
-          {/* Fuselage centreline */}
-          <line x1="100" y1="0" x2="100" y2="80" stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3"/>
-          {/* Span arrow */}
-          <line x1="10" y1="72" x2="190" y2="72" stroke={SC.muted} strokeWidth="0.8"/>
-          <text x="100" y="79" textAnchor="middle" fontSize="7" fill={SC.muted} fontFamily="IBM Plex Mono,monospace">b={uc.len(bW)}{uc.lenU}</text>
-        </svg>
+      {/* Wing planform */}
+      <div style={panel}>
+        <div style={head}>WING PLANFORM (TOP VIEW)</div>
+        {w ? (
+          <>
+            <div style={sub}>
+              b = {uc.len(w.span)}{uc.lenU} · Λ_LE = {w.sweepDeg.toFixed(2)}° · λ = {(w.tipChord / w.rootChord).toFixed(3)}
+            </div>
+            <svg width="100%" viewBox={`0 0 200 ${pfView.H}`} style={{ display: "block" }} data-preview="planform"
+              data-k={pfView.k} data-span={w.span} data-root={w.rootChord}>
+              <path d={pfView.path} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth="1.5" data-part="planform" />
+              <line x1="100" y1="0" x2="100" y2={pfView.H - 20} stroke={SC.amber} strokeWidth="0.8" strokeDasharray="4,3" />
+              <line x1={pfView.X(-w.span / 2)} y1={pfView.yArrow} x2={pfView.X(w.span / 2)} y2={pfView.yArrow} stroke={SC.muted} strokeWidth="0.8" />
+              <text x="100" y={pfView.yArrow + 9} textAnchor="middle" fontSize="7" fill={SC.muted} fontFamily={MONO}>b = {uc.len(w.span)}{uc.lenU} · to scale</text>
+            </svg>
+          </>
+        ) : (
+          <div style={sub}>This configuration has no wing.</div>
+        )}
       </div>
     </div>
   );
 }
-
-/* ════════════════════════════════════════════════════════════════════════
-   FEATURE 10 — CFD-READY EXPORT CHECKLIST
-   Validates geometry for VSPAERO before download.
-   ════════════════════════════════════════════════════════════════════════ */

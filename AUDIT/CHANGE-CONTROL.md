@@ -2043,3 +2043,143 @@ files allowed to import three.js. The pilot-training merge (66b1b75) added
 `classes/aircraft/build-fly/scene.js` and `classes/aircraft/pilot-training/flight-sheet/scene.js`,
 and the lists were not updated, so all three fail on an unchanged tree. None is in the `npm test`
 chain or the harness manifest, which is why CI stayed green. Not caused by this change.
+
+---
+
+## CHG-015 — The Geometry Preview draws the sized aircraft, to scale
+
+**Closes:** F-G04 (HIGH), F-G12 (LOW)
+**Files:** `src/panels/geometry-preview.js` (new), `src/panels/CrossSectionPreview.jsx` (rewritten),
+`src/engine/mesh.js` (line 22: `function ring` exported, in place, no line added or removed),
+`validation/geometry-preview.mjs` (new), `validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-014
+**Register / ledger rows changed:** none. `mesh.js:22` carries no register row; FORMULA-GEOM-336
+(`mesh.js:26`) is unchanged and still matched. Register 2,429 of 2,429.
+
+### BEFORE
+
+`CrossSectionPreview.jsx:15-21` drew the fuselage from a five-station table of its own (an ellipse
+scaled on `fusDiam`) and printed its width and height as dimensions. Against the body the engine
+lofts (`aircraftGeometry`, RAVEN `swft_fuselage` scaled to the sized length and diameter), which the
+3-D view draws and the OpenVSP export writes, on the default lift+cruise design:
+
+| t | preview w × h (m) | engine w × h (m) | Δw | Δh | w/h preview | w/h engine |
+|---|---|---|---|---|---|---|
+| 0.15 | 0.990 × 0.799 | 1.115 × 1.244 | −11.2 % | −35.8 % | 1.240 | 0.897 |
+| 0.30 | 1.420 × 1.225 | 1.124 × 1.900 | +26.3 % | −35.5 % | 1.160 | 0.592 |
+| 0.38 | 1.650 × 1.452 | 1.124 × 1.867 | +46.8 % | −22.2 % | 1.136 | 0.602 |
+| 0.70 | 1.188 × 0.871 | 0.681 × 1.067 | +74.4 % | −18.3 % | 1.364 | 0.639 |
+
+The section was drawn wider than deep where the model's cabin is deeper than wide. The audit's
+table (F-G04) is reproduced to the digit; its "0.591" is the engine's aspect at the 0.294 station.
+The aerofoil was drawn with a vertical scale 1.556 times the chord scale (an apparent t/c of 0.2333
+under a "t/c = 0.15" label) and titled `NACA ${round(tc·100)}` = "NACA 15", for an engine selection of
+NACA 65-415. The planform was drawn at fixed pixels (180 px span, 34 px root chord), so a new span
+changed only its label. With no sizing result, all three panels drew an aircraft from literals
+(`1.94 / 0.87 / 12.67 / 9.57`, `|| 1.65`, `|| 6.5`).
+
+### AFTER
+
+`geometry-preview.js` reads `aircraftGeometry(p, SR)` and nothing else:
+
+- `bodySectionAt(body, t)` is the lofted body's section: at a station it is `mesh.js`'s own
+  `ring()` for that station; between stations it is the vertex-wise blend of the two rings, which is
+  exactly where a plane of constant x cuts `loftFaces()`'s straight edges. Its extents are the width
+  and height printed. The panel opens at the largest section (the cabin) and draws the whole body
+  at one scale on both axes, with a scale bar.
+- `airfoilOutline(name, t/c)` draws the selected section from its defining equations where they
+  exist (Abbott & von Doenhoff 1959: 4-digit thickness and mean line, 230 mean line, 6-series a = 1.0
+  mean line), and says so; where they do not (6-series thickness ordinates, the A-sections'
+  modified mean line) it draws the 4-digit thickness form at the section's own t/c and says that,
+  and that OpenVSP generates the exact section from the export. Where the input t/c the 3-D wing
+  and drag model use differs from the selected section's, both are printed.
+- The planform is the engine's wing body (span, root and tip chord, Λ_LE) at one scale.
+- With no sizing result the preview says there is nothing to draw.
+
+### WHY
+
+A preview panel's whole job is to show the aircraft that was sized. It showed another one, and
+its dimension labels gave that other aircraft numbers.
+
+### FORMULA
+
+No new model formula. Drawing equations, cited in the module: NACA 4-digit thickness and mean line,
+NACA 230 mean line (r = 0.2025, k₁ = 15.957), NACA 6-series a = 1.0 mean line
+y_c = −(c_li/4π)[(1−x)ln(1−x) + x ln x].
+
+### SOURCE
+
+Abbott, I. H. & von Doenhoff, A. E., *Theory of Wing Sections*, Dover, 1959: the a = 1.0, 4-digit
+and 230 mean lines, the 4-digit thickness distribution, App. II (mean-line data). Section numbers
+are not cited: they were not checked against the book here. The fuselage is the
+engine's existing RAVEN profile; nothing about it is new.
+
+### EXPECTED EFFECT
+
+Drawing and labels only. No sizing output can move: the preview reads the engine and writes
+nothing.
+
+### ACTUAL EFFECT
+
+- Default design, opening section: 1.650 × 1.452 m at 38 % L → **1.124 × 1.902 m at 29.4 % L**
+  (aspect w/h 1.136 → 0.591). At 38 % L the section now reads 1.124 × 1.867 m.
+- Multicopter: the pod, 1.650 × 2.090 m (its declared section).
+- Aerofoil title "NACA 15" → "NACA 65-415"; drawn t/c 0.2333 → 0.150 (vertical scale = chord scale).
+  Tiltrotor: "NACA 64A-212", labelled thickness form only.
+- Planform: fixed pixels → to scale (default 14.27 px/m); span, root and tip now move the drawing.
+- Golden master: bit-identical. No engine number moves.
+
+### REGRESSION RESULT
+
+New gate `validation/geometry-preview.mjs` (33 checks), in `npm test`. DATA: at every lofted station
+of every configuration the section equals `mesh.js`'s `ring()` (worst 1.1e-16 m) and its extents
+equal the printed width and height over 41 cuts (2.2e-16 m); the lift+cruise cabin opens deeper than
+wide; the aerofoil equations reproduce tabulated values (NACA 0012 t 0.1200; 4415 camber 0.0400 at
+0.40; 23012 camber 0.0184 at 0.15; a = 1.0 mean line 0.05516 per unit c_li at 0.50 against Abbott &
+von Doenhoff's 0.05515). DRAWING: rendered with `react-dom/server` for all seven configurations; the
+drawn section, aerofoil and planform divided by the drawing's own scale equal the model's dimensions
+on both axes (section 0.5 mm, aerofoil t/c 1 %, planform 2 mm); wingless layouts draw no wing and
+say so; no-SR draws nothing; neither file has a literal dimension fallback. MUTANTS, each caught: the
+old ellipse under the model's labels (1.650 × 1.452 vs 1.124 × 1.902), the 1.556 exaggeration
+(t/c 0.2333 vs 0.15), the fixed-pixel planform (root 2.382 vs 1.933 m).
+Also passing: formula-register 2,429, report-manifest (runner 129, report 84), geometry-export,
+tab-render, test-flight 19, import-resolution.
+
+## NEW FINDINGS RAISED BY THIS CHANGE
+
+### N-32 — The weight-and-balance panel draws an invented fuselage and rotor layout under the engine's CG markers — HIGH — VERIFIED
+
+`WBEnvelopePanel` (`src/Components.jsx`) draws the plan view the CG envelope is read against from
+its own tables, not from `aircraftGeometry`. Default design:
+
+- Fuselage half-width, a nine-station table on `fusDiam` (`:322-336`): against the lofted body,
+  −49.5 % at 6 % L, +46.8 % at 35 % L, +62.4 % at 55 % L, **+98.6 % at 70 % L** (1.353 m drawn,
+  0.681 m modelled).
+- Rotors (`:281`, `:364-371`): one boom a side at y = 2.210 m carrying five rotors spread from 18 %
+  to 68 % L, plus one at each wing tip. The engine's geometry has three booms a side at
+  y = ±1.26, ±3.78, ±6.30 m, each with one rotor at x = 0.86 m and one at x = 6.89 m.
+
+### N-33 — The battery is drawn 0.43 L while its mass sits at 0.38 L, and the loading table ignores the battery station input — MEDIUM — VERIFIED
+
+`Components.jsx:288-289` keeps two battery stations, `xBatVis = 0.43 L` ("visual centre") and
+`xBatPhys = 0.38 L` ("physics CG"). The drawn pack is 0.43 m aft of the mass the envelope uses on
+the default design. Both are literals: `cg.js:148` places the battery at `fL·(p.batStationFrac ?? 0.38)`
+and `StabilityTab.jsx:161` reads the input, so the table's "OEW + Battery" row and the drawing stay
+at 0.38 L / 0.43 L whatever the battery station is set to.
+
+### N-34 — The loading table's first three rows and its last row put the same occupants at different stations — MEDIUM — VERIFIED
+
+Rows 2–3 load the pilot at 0.24 L and Row 1 at 0.36 L (`Components.jsx:285-287`, literals). Row 4
+prints the engine's `xCGtotal`, which carries the whole payload at `payStationFrac ?? 0.40` L. Walking
+the same loading with the same stations to full payload ends at 3.4778 m; the table prints 3.554 m:
+**0.076 m, 5.2 % MAC**, on the default design. The engine has one payload station; the seats are
+the panel's. Closing it needs a sourced cabin layout (seat stations) used by both, which is model
+work.
+
+### Correction to F-G09 (recorded here because it was found here)
+
+F-G09 says `SR.sweep` is Λ_c/4. It is not: `engine.js:1697` defines it as
+`atan((Cr − Ct)/(b/2))`, the leading-edge sweep of a planform with an unswept trailing edge, and the
+3-D mesh (`mesh.js:72-82`) and the OpenVSP export (`Sweep_Location 0`) both draw it as Λ_LE. The
+WingAeroTab's LE at 9.57° is therefore right; its "Λ¼ = 9.57°" label is what is wrong. To be
+re-verified and closed under its own CHG.

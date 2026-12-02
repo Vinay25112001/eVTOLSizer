@@ -19,7 +19,7 @@
    ellipses through even perfectly measured stations produces a torpedo, which
    is what every body in this tool looked like. The section shape, not the
    station table, was the thing that was wrong. */
-function ring(x, y, z, w, h, n, r = 0) {
+export function ring(x, y, z, w, h, n, r = 0) {
   const pts = [];
   if (!(r > 0.001)) {
     for (let i = 0; i < n; i++) {

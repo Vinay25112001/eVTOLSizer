@@ -2432,11 +2432,11 @@ function runSizingCore(p0) {
     energySteps.push({t:+t.toFixed(0),E:+Ec.toFixed(3),P:+phPow[ph].toFixed(1),ph:["TO","Climb","Cruise","Desc","Land","Res"][ph]});
   }
 
-  /* Convergence chart data — includes per-iteration residual for log plot */
+  /* Row 0 is Round 1's mass; row i is pass i: the mass it gave, its energy, |given - taken| (F-G11) */
   const convData=mtowH.map((m,i)=>({
-    iter:i, MTOW:+m.toFixed(1), Energy:energyH[i]||null,
-    residual: residualH[i]!=null ? residualH[i] : null,
-    logResidual: (residualH[i]!=null && residualH[i]>0) ? +Math.log10(residualH[i]).toFixed(4) : null,
+    iter:i, MTOW:+m.toFixed(1), Energy:energyH[i-1]||null,
+    residual: residualH[i-1]!=null ? residualH[i-1] : null,
+    logResidual: (residualH[i-1]!=null && residualH[i-1]>0) ? +Math.log10(residualH[i-1]).toFixed(4) : null,
   }));
 
   /* Tolerance sweep: RETIRED from the engine 2026-11-30 (CHG-012, audit F-G03).

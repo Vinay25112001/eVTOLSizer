@@ -4117,3 +4117,75 @@ sizing result or the balance model moves, and no verdict or text of the gear mod
   0.62 (turboprop, bizjet), 0.25 and 0.65 (trainer, no source) and 0.10 and 0.60 (transport, sourced).
 - **F-G15**, the shape itself (A3): the crown's and keel's control points are shared by the four classes and
   have no source. The tail cone's length has one (Torenbeek), contrary to the audit's text.
+
+---
+
+## CHG-032 — The convergence history is one pass per row, and the tab says what the loop did
+
+**Findings:** F-G11; N-105, N-106, N-107, N-111, N-112, N-113 (found here, fixed here).
+**Files:** `src/engine.js` (five lines of `convData`, in place; no Register row, no ledger row);
+`src/tabs/ConvergenceTab.jsx`, `src/tabs/OverviewTab.jsx`, `src/tabs/MissionBuilderTab.jsx`; gates
+`convergence-history` (new) and `chart-markers`; the new gate's entry in `harness-manifest.mjs` and its place in `package.json`'s `test`; the golden master (re-recorded, `convData` only).
+
+### BEFORE
+
+- **F-G11.** A pass of the sizing loop takes a mass and gives a mass, an energy and the difference of the two
+  masses. Each row of the history had the mass one pass gave with the next pass's energy and difference: the
+  bars stood one iteration early, and the pass that met the tolerance had none. The next pass is not given the
+  mass this one gave (the solver takes a secant or a relaxed step), so the bar was not the step beside it either.
+- **N-105.** The residual chart was in kilograms. In imperial its tooltip put "lb" on the same exponent.
+- **N-106.** On a design that does not close, the tab said "Converged MTOW", drew the last mass in green as
+  "Converged", and headed the values "Final Converged Design Summary"; the overview headed its timeline the same.
+  It said the loop had hit the 600-iteration cap. The default with 900 kg of payload stops after 30 passes, and
+  with 150 Wh/kg cells and 150 km after 4, at the mass ceiling.
+- **N-111.** In imperial the mission builder drew kilowatts on an axis that names horsepower; its tooltip and its
+  table were right. **N-112.** The overview's power axis named no unit and its imperial ticks were converted round
+  kilowatts (101, 201, 268). Neither was seen by `chart-markers`, which compares every axis with its data in both
+  unit systems: a bar series has an empty list of its own by default, and the gate took that list for the data, so
+  no bar chart was compared.
+- **N-113.** The mission builder's bars took the phase's colour, energy and power the same, where the legend and
+  the axes name amber and teal; the legend's entry for power was black.
+- **N-107.** The increase from Round 1 to Round 2 was said to be "driven by peak hover power sizing". Nothing
+  computes that. With the fraction weight model the increase is 9 %, with the build-up 55 %.
+
+### AFTER
+
+- Row 0 is Round 1's mass, before any pass. Row k is pass k: the mass it gave, the energy it computed, and the
+  difference between the mass it gave and the mass it was given. The last row is the pass that met the tolerance.
+- The residual chart, its axis, threshold, title and tooltip are in the display unit.
+- A run that did not close is not called converged anywhere on the two tabs, and the tab names what stopped it.
+- The difference between the rounds is stated without a cause.
+- On a run that does not close, the names on the two last-value lines stand at the left, clear of the bars.
+- The two power axes have round ticks of the display unit and name it; the mission builder's bars have the colours
+  of its legend and axes.
+
+### MOVED NUMBERS
+
+No sized number. In `convData`, `Energy`, `residual` and `logResidual` move down one row and the last row has its
+own; `MTOW` does not move. Golden master: `convData` in 162 of 277 cases, nothing else. On the default:
+40 bars at iterations 1 to 40, the last 10^−4.62 kg against a tolerance of 10^−4.61 (before: 40 bars at 0 to 39).
+The report's Figure 8 plots the mass only and does not move.
+
+### FORMULA / SOURCE
+
+None: the same stored values, on their own rows.
+
+### VALIDATION
+
+- `convergence-history` (43 checks, 14 mutants): pass k is known independently, because the same design sized to
+  a looser tolerance stops at some pass and its mass and energy are that pass's; with the fixed-point solver the
+  bar is the step drawn; the last bar of a run that closed is the first below the tolerance as applied; the tab's
+  charts and texts in SI and imperial on five designs that close and two that do not.
+- `chart-markers` (180 checks): an axis of logarithms moves by the logarithm of the unit's factor and its ticks
+  read what stands there; a bar series without data of its own is compared on the chart's (3,456 ticks read, 3,014
+  before); 217 legends show the colour drawn. Six new mutants.
+
+- Gates run on this tree, all exit 0 (47): `analysis-layers`, `api`, `battery-binding`,
+  `certification-climb`, `chart-axes`, `chart-markers`, `citations`, `constants`, `convergence-history`,
+  `convergence-sweeps`, `deploy-env`, `design-file`, `formula-register`, `gallery`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `nasa-configs`, `paper-claims`,
+  `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `round1-seed`, `sampled-uncertainty`,
+  `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`,
+  `total-range`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validation-domain`,
+  `volocity`, `wb-plan`, `wing-borne-display`.

@@ -8,9 +8,9 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
-  Cell,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
+import { numberAxis, niceSpan } from "../ui/axis-ticks.js";
 import { SC } from "../lib/theme.js";
 
 /* Tab 13 — MissionBuilder.
@@ -172,20 +172,17 @@ export function MissionBuilderTab(ctx) {
                     <Panel title="Phase Power & Energy Breakdown" ht={280} onSave={true}>
                       <ResponsiveContainer width="100%" height={235}>
                         <BarChart data={mbResults.phases.map(ph=>({
-                            name:ph.label,power:ph.power,energy:ph.energy,
-                            fill:PHASE_TYPES[ph.type]?.col||SC.muted}))}
+                            name:ph.label,power:ph.power,energy:ph.energy}))}
                           margin={{top:5,right:20,left:5,bottom:20}}>
                           <CartesianGrid {...chartGrid()}/>
                           <XAxis dataKey="name" tick={{fontSize:9,fill:SC.muted}} angle={-20} textAnchor="end" {...chartAxis()}/>
-                          <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.amber}}
+                          <YAxis yAxisId="left" {...numberAxis(...niceSpan([0,1,...mbResults.phases.map(ph=>ph.power)],U.powerK,5),U.powerK,5)} tick={{fontSize:10,fill:SC.amber}}
                             label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.amber}} {...chartAxis()}/>
                           <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.teal}}
                             label={{value:"Energy (kWh)",angle:90,position:"insideRight",style:{textAnchor:"middle"},fontSize:10,fill:SC.teal}} {...chartAxis()}/>
                           <Tooltip {...TTP} formatter={(v,n)=>n===`Power (${U.powerU})`||n==="Power (kW)"?[`${U.power(v)} ${U.powerU}`,`Power (${U.powerU})`]:[`${v} kWh`,n]}/>
                           <Legend iconSize={9} wrapperStyle={{fontSize:11}} {...chartLegend()}/>
-                          <Bar isAnimationActive={false} yAxisId="left" dataKey="power" name={`Power (${U.powerU})`} radius={[3,3,0,0]} maxBarSize={30}>
-                            {mbResults.phases.map((ph,i)=><Cell key={i} fill={PHASE_TYPES[ph.type]?.col||SC.muted}/>)}
-                          </Bar>
+                          <Bar isAnimationActive={false} yAxisId="left" dataKey="power" name={`Power (${U.powerU})`} fill={SC.amber} radius={[3,3,0,0]} maxBarSize={30}/>
                           <Bar isAnimationActive={false} yAxisId="right" dataKey="energy" name="Energy (kWh)" fill={SC.teal} radius={[3,3,0,0]} maxBarSize={30} opacity={0.7}/>
                         </BarChart>
                       </ResponsiveContainer>

@@ -163,7 +163,7 @@ const wrap = (name) => ({ __site, ...props }) => {
   const rec = { id: G.length, site: __site ?? "?", name, data: props.data, layout: props.layout,
     x: kids.filter((e) => nm(e) === "XAxis").map((e) => e.props), y: kids.filter((e) => nm(e) === "YAxis").map((e) => e.props),
     refs: kids.filter((e) => /^Reference/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })),
-    tip: kids.find((e) => nm(e) === "Tooltip")?.props,
+    tip: kids.find((e) => nm(e) === "Tooltip")?.props, legend: kids.some((e) => nm(e) === "Legend"),
     series: kids.filter((e) => /^(Line|Area|Bar|Scatter)$/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })) };
   G.push(rec);
   return <Real {...props} className={"cx-" + rec.id + "-"}>{props.children}<R.Customized key="probe" component={(p) => { rec.X = p.xAxisMap; rec.Y = p.yAxisMap; return null; }} /></Real>;
@@ -314,6 +314,17 @@ function markerFindings(c) {
 }
 
 /* 3: uneven numeric x on a category axis */
+/* a legend shows a series' own colour: a row that carries another, or a series without one, is drawn in a colour the legend does not name */
+function legendFindings(c) {
+  if (!c.legend) return [];
+  const out = [], W = `${c.site} (${c.where})`;
+  for (const s of c.series.filter((q) => q.legendType !== "none" && !q.hide)) {
+    const own = s.kind === "Line" ? s.stroke : s.fill;
+    if (s.kind === "Bar" && (s.data?.length ? s.data : c.data ?? []).some((r) => r?.fill !== undefined && r.fill !== own)) out.push(`${W}: the bars of "${s.name ?? s.dataKey}" take another colour than its legend entry`);
+    if (!own) out.push(`${W}: "${s.name ?? s.dataKey}" has no colour of its own and its legend entry none`);
+  }
+  return out;
+}
 function slotFindings(c) {
   const X = c.x[0];
   if (!X || X.type === "number" || c.name === "ScatterChart" || c.layout === "vertical") return [];
@@ -326,6 +337,7 @@ function slotFindings(c) {
 /* 4: tick labels in the unit the axis names. Factors: the gate's own. */
 const IMP = { kg: ["lb", 2.20462], km: ["nm", 0.539957], "m/s": ["kts", 1.94384], kW: ["hp", 1.34102], "m²": ["ft²", 10.7639], m: ["ft", 3.28084], "N/m²": ["lbf/ft²", 0.020885], "kg/kW": ["lb/hp", 2.20462 / 1.34102], "Wh/kg": ["Wh/lb", 0.453592] };
 const unitOf = (a) => { const t = typeof a?.label === "string" ? a.label : a?.label?.value ?? ""; const m = String(t).match(/\(([^()]+)\)\s*$/); return m ? m[1] : String(t).trim(); };
+const logUnit = (a) => String(typeof a?.label === "string" ? a.label : a?.label?.value ?? "").match(/^log₁₀\(.* (\S+)\)$/)?.[1] ?? null;
 function tickTexts(svg, dir) {
   return [...svg.matchAll(new RegExp(`<g class="recharts-layer recharts-cartesian-axis recharts-${dir}Axis[^"]*">`, "g"))].map((m, i, all) => {
     const part = svg.slice(m.index, all[i + 1]?.index ?? svg.length);
@@ -339,17 +351,30 @@ function rowsOf(c, ax, dir) {
   const own = dir === "x" ? (c.layout === "vertical" ? null : ax.dataKey) : c.layout === "vertical" ? ax.dataKey : null;
   if (own != null) return (c.data ?? c.series.flatMap((s) => s.data ?? [])).map((r) => val(r, own));
   const id = (dir === "x" ? ax.xAxisId : ax.yAxisId) ?? 0;
-  return c.series.filter((s) => ((dir === "x" ? s.xAxisId : s.yAxisId) ?? 0) === id).flatMap((s) => (s.data ?? c.data ?? []).map((r) => val(r, c.name === "ScatterChart" ? ax.dataKey : s.dataKey)));
+  return c.series.filter((s) => ((dir === "x" ? s.xAxisId : s.yAxisId) ?? 0) === id).flatMap((s) => (s.data?.length ? s.data : c.data ?? []).map((r) => val(r, c.name === "ScatterChart" ? ax.dataKey : s.dataKey)));
 }
 function unitFindings(si, im) {
   const out = [], W = `${im.site} (${im.where})`;
   for (const dir of ["x", "y"]) {
     const axes = im[dir].filter((a) => !a.hide), T = tickTexts(im.svg, dir);
     axes.forEach((ax, i) => {
-      const sAx = si[dir].filter((a) => !a.hide)[i], u0 = unitOf(sAx), u1 = unitOf(ax);
+      const sAx = si[dir].filter((a) => !a.hide)[i], lg = [sAx, ax].map(logUnit), [u0, u1] = lg[0] && lg[1] ? lg : [unitOf(sAx), unitOf(ax)];
       const K = IMP[u0] && IMP[u0][0] === u1 ? IMP[u0][1] : u0 === u1 ? 1 : null;
       if (K === null) { out.push(`${W}: ${dir} axis unit "${u0}" became "${u1}"`); return; }
       const a = rowsOf(si, sAx, dir), b = rowsOf(im, ax, dir);
+      /* the logarithm of a quantity: another unit moves every value by one offset, and a tick reads what stands there */
+      if (lg[0] && lg[1]) {
+        const off = a.map((v, j) => (num(v) && num(b[j]) ? +b[j] - +v : NaN)).filter(Number.isFinite).sort((p, q) => p - q);
+        if (!off.length || Math.abs(off[0] - Math.log10(K)) > 2e-3 || Math.abs(off.at(-1) - Math.log10(K)) > 2e-3) { out.push(`${W}: ${dir} axis of logarithms moved by ${off[0]} to ${off.at(-1)} between the unit systems, its label by ${Math.log10(K)}`); return; }
+        const scale = axisOf(dir === "x" ? im.X : im.Y, dir === "x" ? ax.xAxisId : ax.yAxisId).scale;
+        for (const t of T[i] ?? []) {
+          const clean = t.text.replace("−", "-").trim(), dec = (clean.split(".")[1] || "").length;
+          if (!/^-?\d*\.?\d+$/.test(clean)) continue;
+          ticksRead++;
+          if (Math.abs(+clean - scale.invert(t.px)) > 0.5000001 * 10 ** -dec + 1e-9) { out.push(`${W}: ${dir} axis tick "${t.text}" stands at ${scale.invert(t.px)}`); return; }
+        }
+        return;
+      }
       const ratios = a.map((v, j) => (num(v) && num(b[j]) && Math.abs(+v) > 1e-9 ? +b[j] / +v : NaN)).filter(Number.isFinite).sort((p, q) => p - q);
       if (!ratios.length) return;
       const r = ratios[Math.floor(ratios.length / 2)], rr = Math.abs(r - 1) < 2e-3 ? 1 : Math.abs(r / K - 1) < 1e-2 ? K : null;
@@ -488,7 +513,7 @@ async function droneCharts(M, onlyTab = null) {
   all.push(...tr.charts); out.push(...tr.out);
   return { charts: all, out };
 }
-const generic = ({ charts, out }) => [...out, ...charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c)])];
+const generic = ({ charts, out }) => [...out, ...charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c), ...legendFindings(c)])];
 
 /* ── 5: the constraint diagram ──────────────────────────────────────── */
 const G0 = 9.80665;
@@ -893,6 +918,7 @@ report(`${nRef} marks on ${ALL.length} drawn charts`, M2);
 
 console.log("\n3. numeric x values at uneven steps are on a number axis");
 report("on every chart", ALL.flatMap(slotFindings));
+report(`${ALL.filter((c) => c.legend).length} legends show the colours drawn`, ALL.flatMap(legendFindings));
 
 console.log("\n4. numeric ticks are the value at their position, in the unit the axis names");
 report(`${ticksRead} ticks of the eVTOL charts read in SI and imperial`, E0.out.filter((f) => !/ threw /.test(f)));
@@ -936,7 +962,7 @@ if (process.argv.includes("--no-mutants")) { rmSync(TMP, { recursive: true, forc
 /* ── Source mutants ─────────────────────────────────────────────────── */
 console.log("\nSource mutants (each must be caught):");
 const TWO = DESIGNS.filter((d) => ["tiltrotor", "multicopter"].includes(d.key));
-const ev = (t, designs = DESIGNS) => async (M) => { const r = await evtolCharts(M, [t], designs); return [...r.out, ...r.charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c)])]; };
+const ev = (t, designs = DESIGNS) => async (M) => { const r = await evtolCharts(M, [t], designs); return [...r.out, ...r.charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c), ...legendFindings(c)])]; };
 const air = (t) => (M) => generic(aircraftCharts(M, t));
 const dr = (t) => async (M) => generic(await droneCharts(M, t));
 const calls = (M, m) => callFindings([m]);
@@ -956,6 +982,12 @@ const MUT = [
   ["no Oswald efficiency from the result", CD, "CD0: SR.CD0tot, e: SR.eOsw,", "CD0: SR.CD0tot,", constraintFindings],
   ["the installed disk loading", CD, "SR.DL_hover_Nm2 ?? 0, ", "SR.DL_installed_lbft2 / 0.0208854, ", constraintFindings],
   ["wing loading on a category axis", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "", constraintFindings],
+  ["residuals in kilograms under pounds", "src/tabs/ConvergenceTab.jsx", "d.logResidual + Math.log10(U.massK)", "d.logResidual", ev("ConvergenceTab")],
+  ["residual ticks of another power of ten", "src/tabs/ConvergenceTab.jsx", 'label={{value:`log₁₀(|ΔW₀| ${U.massU})`', 'tickFormatter={(v)=>String(v-1)} label={{value:`log₁₀(|ΔW₀| ${U.massU})`', ev("ConvergenceTab")],
+  ["mission builder: kilowatts under horsepower", "src/tabs/MissionBuilderTab.jsx", "{...numberAxis(...niceSpan([0,1,...mbResults.phases.map(ph=>ph.power)],U.powerK,5),U.powerK,5)}", "", ev("MissionBuilderTab")],
+  ["mission builder: bars in colours the legend does not show", "src/tabs/MissionBuilderTab.jsx", "power:ph.power,energy:ph.energy}))", 'power:ph.power,energy:ph.energy,fill:"#22c55e"}))', ev("MissionBuilderTab")],
+  ["mission builder: a series without a colour", "src/tabs/MissionBuilderTab.jsx", ' fill={SC.amber} radius', ' radius', ev("MissionBuilderTab")],
+  ["overview: kilowatts under horsepower", "src/tabs/OverviewTab.jsx", "U.powerK,5),U.powerK,5)}", "U.powerK,5),1,5)}", ev("OverviewTab")],
   ["wing loading ticks in SI under the imperial label", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "{...numberAxis(xLo, xHi, 1, 7)}", ev("ConstraintDiagramTab")],
   ["the corner drawn as the design", CD, "{ WS: SR.WL, WP: SR.MTOW / SR.Phov }", "{ WS: D.stallWS, WP: D.designPoint.WP_kgPerKW }", constraintFindings],
   ["the wing limit's label in SI", CD, "`wing limit ${U.wl(D.stallWS)}`", "`wing limit ${D.stallWS.toFixed(0)}`", constraintFindings],
@@ -1105,7 +1137,7 @@ const TEXT = [
   ["performance: load factor ticks at uneven steps", "src/tabs/PerformanceTab.jsx", "{...numberAxis(Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1),1,8)}", "domain={[Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1)]}", "src/tabs/PerformanceTab.jsx#1", /uneven/],
   ["performance: range ticks at uneven steps", "src/tabs/PerformanceTab.jsx", "{...numberAxis(0,Math.ceil(SR.ferryRange*1.1/50)*50,U.distK,6)}", "domain={[0, Math.ceil(SR.ferryRange*1.1/50)*50]} tickFormatter={v=>U.dist(v)}", "src/tabs/PerformanceTab.jsx#2", /uneven/],
   ["performance: the limit's name on its line", "src/tabs/PerformanceTab.jsx", 'fontWeight:600,position:"insideBottomLeft"', "fontWeight:600", "src/tabs/PerformanceTab.jsx#1", /struck/],
-  ["convergence: the converged mass's name on its line", CV, ',position:"insideTopRight",offset:8', "", `${CV}#1`, /struck/, false, 2],
+  ["convergence: the converged mass's name on its line", CV, ',position:closed?"insideTopRight":"insideTopLeft",offset:8', "", `${CV}#1`, /struck/, false, 2],
   ["drone: flight time ticks at uneven steps", FP, "{...numberAxis(trace[0]?.t ?? 0, trace[trace.length - 1]?.t ?? 1, 1, 6)}", 'type="number" domain={["dataMin", "dataMax"]}', `${FP}#1`, /uneven/],
   ["aircraft: the loading chart's masses rounded to one number", BV, "{...numberAxis(data[0].mass, data[data.length - 1].mass, 1 / 1000, 5)}", 'type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => (v / 1000).toFixed(0) + "t"}', `${BV}#1`, /prints one number twice/],
   ["aircraft: CG ticks at uneven steps", BV, "{...numberAxis(Math.floor(lo), Math.ceil(hi), 1, 6)}", "domain={[Math.floor(lo), Math.ceil(hi)]}", `${BV}#1`, /left axis has uneven/],

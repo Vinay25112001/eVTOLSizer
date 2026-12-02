@@ -12,6 +12,7 @@ import {
   Cell,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
+import { numberAxis, niceSpan } from "../ui/axis-ticks.js";
 import { SensPanel } from "../panels/SensPanel.jsx";
 import { mtowErrorSummary } from "../lib/warnings.js";
 import { PHC, SC } from "../lib/theme.js";
@@ -80,10 +81,10 @@ export function OverviewTab(ctx) {
                   <Panel title={`Power per Phase (${U.powerU})`} ht={255} onSave={true}>
                     <ResponsiveContainer width="100%" height={205}>
                       <BarChart data={[{ph:"T/O",v:SR.Phov},{ph:"Climb",v:SR.Pcl},{ph:"Cruise",v:SR.Pcr},{ph:"Descent",v:SR.Pdc},{ph:"Land",v:SR.Phov},{ph:"Reserve",v:SR.Pres}]}
-                        margin={{top:5,right:8,left:-15,bottom:0}}>
+                        margin={{top:5,right:8,left:5,bottom:0}}>
                         <CartesianGrid {...chartGrid()}/>
                         <XAxis dataKey="ph" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.power(v)} {...chartAxis()}/>
+                        <YAxis {...numberAxis(...niceSpan([0,1,SR.Phov,SR.Pcl,SR.Pcr,SR.Pdc,SR.Pres],U.powerK,5),U.powerK,5)} tick={{fontSize:11,fill:SC.muted}} label={{value:`Power (${U.powerU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[`${U.power(v)} ${U.powerU}`,n]}/>
                         <Bar isAnimationActive={false} dataKey="v" radius={[3,3,0,0]} name={`Power (${U.powerU})`}>{(()=>{const f=seriesBar([SR.Phov,SR.Pcl,SR.Pcr,SR.Pdc,SR.Phov,SR.Pres]);return [0,1,2,3,4,5].map(i=><Cell key={i} {...f(i)}/>);})()}</Bar>
                       </BarChart>
@@ -92,17 +93,17 @@ export function OverviewTab(ctx) {
                   <Panel title="Energy per Phase (kWh)" ht={255} onSave={true}>
                     <ResponsiveContainer width="100%" height={205}>
                       <BarChart data={[{ph:"T/O",v:SR.Eto},{ph:"Climb",v:SR.Ecl},{ph:"Cruise",v:SR.Ecr},{ph:"Descent",v:SR.Edc},{ph:"Land",v:SR.Eld},{ph:"Reserve",v:SR.Eres}]}
-                        margin={{top:5,right:8,left:-15,bottom:0}}>
+                        margin={{top:5,right:8,left:5,bottom:0}}>
                         <CartesianGrid {...chartGrid()}/>
                         <XAxis dataKey="ph" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                        <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:"Energy (kWh)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} {...chartTooltip()}/>
                         <Bar isAnimationActive={false} dataKey="v" radius={[3,3,0,0]} name="kWh">{(()=>{const f=seriesBar([SR.Eto,SR.Ecl,SR.Ecr,SR.Edc,SR.Eld,SR.Eres]);return [0,1,2,3,4,5].map(i=><Cell key={i} {...f(i)}/>);})()}</Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </Panel>
                 </div>
-                <Panel title="Mission Timeline — Final Converged Values">
+                <Panel title={SR.r2Converged!==false&&!SR.r2Diverged?"Mission Timeline — Final Converged Values":"Mission Timeline — Not Converged, Not a Result"}>
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:10}}>
                       <thead><tr style={{background:SC.panel}}>

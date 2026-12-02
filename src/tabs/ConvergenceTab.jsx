@@ -57,6 +57,16 @@ export function ConvergenceTab(ctx) {
     };
     setTimeout(() => step(0), 0);
   };
+  /* What the solver did, in the words of what it did. A run that left at the
+     mass ceiling after 4 passes used to be told it had hit the 600-pass cap,
+     and its last mass was drawn in green as "Converged". */
+  const closed = SR.r2Converged !== false && !SR.r2Diverged;
+  const stopped = closed ? "" : SR.mtowCeilingHit
+    ? `stopped at the ${U.mass(SR.mtowCeilingKg)} ${U.massU} mass ceiling` : "hit the 600-iteration cap";
+  const endStroke = closed ? SC.green : SC.red;
+  const tolText = `${(SR.tol * U.massK).toExponential(1)} ${U.massU}`;
+  const residuals = SR.convData.filter((d) => d.logResidual != null)
+    .map((d) => ({ ...d, logResidual: +(d.logResidual + Math.log10(U.massK)).toFixed(4) }));
   const tolRef = fresh ? fresh.tol.find((r) => r.exp === -10 && !r.failed) : null;
   const sweepButton = (
     <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",margin:"4px 0 10px"}}>
@@ -75,14 +85,14 @@ export function ConvergenceTab(ctx) {
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                   <KPI label="Round 1 MTOW" value={U.mass(SR.MTOW1)} unit={U.massU} color={SC.muted}/>
-                  <KPI label="Converged MTOW" value={U.mass(SR.MTOW)} unit={U.massU} color={SC.green}/>
-                  <KPI label={`R2 Iters @ ε=10^${params.convTolExp}`} value={SR.itersR2} unit="" color={SR.r2Converged?SC.green:SC.red} sub={SR.r2Converged?"✓ converged":"✗ hit 600-iter cap"}/>
+                  <KPI label={closed?"Converged MTOW":"Last MTOW, not converged"} value={U.mass(SR.MTOW)} unit={U.massU} color={endStroke}/>
+                  <KPI label={`R2 Iters @ ε=10^${params.convTolExp}`} value={SR.itersR2} unit="" color={endStroke} sub={closed?"✓ converged":`✗ ${stopped}`}/>
                   <KPI label="Installed T/W" value={params.twRatio.toFixed(2)} unit="" color={params.twRatio>=1.0&&params.twRatio<=1.4?SC.green:SC.amber} sub={`Phov = ${U.power(SR.Phov)} ${U.powerU}`}/>
                 </div>
 
-                {!SR.r2Converged&&(
+                {!closed&&(
                   <div style={{background:`${SC.red}18`,border:`1px solid ${SC.red}55`,borderRadius:6,padding:"10px 14px",fontSize:11,color:SC.red}}>
-                    ⚠ R2 loop hit the 600-iteration cap without reaching 0.01·W·ε = {SR.tol.toExponential(1)} kg. A design whose residual is still falling is close to a solution the loop ran out of room to reach; one whose residual is rising has no solution to reach.
+                    ⚠ The R2 loop {stopped} after {SR.itersR2} iterations without reaching 0.01·W·ε = {tolText}. {SR.mtowCeilingHit?"The mass kept growing, so this design has no solution below the ceiling that the loop could find.":"A design whose residual is still falling is close to a solution the loop ran out of room to reach; one whose residual is rising has no solution to reach."}
                   </div>
                 )}
 
@@ -92,7 +102,7 @@ export function ConvergenceTab(ctx) {
                     <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.12em",marginBottom:3}}>THRUST-TO-WEIGHT ANALYSIS</div>
                     <div style={{fontSize:11,color:SC.text,lineHeight:1.6}}>
                       At T/W = <span style={{color:SC.amber,fontWeight:700}}>{params.twRatio.toFixed(2)}</span>, installed hover thrust = <span style={{color:SC.blue,fontWeight:700}}>{(params.twRatio*SR.MTOW*9.80665/1000).toFixed(1)} kN</span> → hover power = <span style={{color:SC.blue,fontWeight:700}}>{U.power(SR.Phov)} {U.powerU}</span>.
-                      Round 1 gives <span style={{color:SC.muted,fontWeight:700}}>{U.mass(SR.MTOW1)} {U.massU}</span>. Dual-constraint converges to <span style={{color:SC.green,fontWeight:700}}>{U.mass(SR.MTOW)} {U.massU}</span> — a <span style={{color:SC.amber,fontWeight:700}}>{((SR.MTOW/SR.MTOW1-1)*100).toFixed(1)}%</span> increase driven by peak hover power sizing.
+                      Round 1 gives <span style={{color:SC.muted,fontWeight:700}}>{U.mass(SR.MTOW1)} {U.massU}</span>. {closed?<>Round 2 converges to <span style={{color:SC.green,fontWeight:700}}>{U.mass(SR.MTOW)} {U.massU}</span>, <span style={{color:SC.amber,fontWeight:700}}>{((SR.MTOW/SR.MTOW1-1)*100).toFixed(1)}%</span> from it.</>:<>Round 2 did not converge: it {stopped}.</>}
                     </div>
                   </div>
                 </div>
@@ -103,7 +113,7 @@ export function ConvergenceTab(ctx) {
                   <div style={{display:"flex",alignItems:"center",gap:20,flexWrap:"wrap"}}>
                     <div style={{flex:1,minWidth:220}}>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
-                        <span style={{fontSize:11,color:SC.text}}>ε = 10<sup>{params.convTolExp}</sup> → threshold 0.01·W·ε = <span style={{color:"#22d3ee",fontWeight:700,fontFamily:"'IBM Plex Mono',monospace"}}>{SR.tol.toExponential(1)} kg</span></span>
+                        <span style={{fontSize:11,color:SC.text}}>ε = 10<sup>{params.convTolExp}</sup> → threshold 0.01·W·ε = <span style={{color:"#22d3ee",fontWeight:700,fontFamily:"'IBM Plex Mono',monospace"}}>{tolText}</span></span>
                         <span style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>Range: 10⁻¹ → 10⁻¹⁰</span>
                       </div>
                       <input type="range" min={-10} max={-1} step={1} value={params.convTolExp}
@@ -114,7 +124,7 @@ export function ConvergenceTab(ctx) {
                       </div>
                     </div>
                     <div style={{display:"flex",gap:12}}>
-                      {[["R1 Iters",SR.itersR1,"#22d3ee"],["R2 Iters",SR.itersR2,SR.r2Converged?SC.amber:SC.red],["Total",SR.itersR1+SR.itersR2,SR.r2Converged?SC.green:SC.red]].map(([l,v,c])=>(
+                      {[["R1 Iters",SR.itersR1,"#22d3ee"],["R2 Iters",SR.itersR2,closed?SC.amber:SC.red],["Total",SR.itersR1+SR.itersR2,endStroke]].map(([l,v,c])=>(
                         <div key={l} style={{textAlign:"center",minWidth:60}}>
                           <div style={{fontSize:22,fontWeight:800,color:c,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1}}>{v}</div>
                           <div style={{fontSize:9,color:SC.muted,marginTop:2}}>{l}</div>
@@ -124,7 +134,7 @@ export function ConvergenceTab(ctx) {
                   </div>
                 </div>
 
-                <Panel title={`MTOW Convergence History — Actual Run at ε = 10^${params.convTolExp} (${SR.itersR2} R2 iters${SR.r2Converged?"":", cap hit"})`} ht={280} onSave={true}>
+                <Panel title={`MTOW Convergence History — Actual Run at ε = 10^${params.convTolExp} (${SR.itersR2} R2 iters${closed?"":`, ${stopped}`})`} ht={280} onSave={true}>
                   <ResponsiveContainer width="100%" height={230}>
                     <LineChart data={SR.convData} margin={{top:8,right:20,left:0,bottom:16}}>
                       <CartesianGrid {...chartGrid()}/>
@@ -133,7 +143,7 @@ export function ConvergenceTab(ctx) {
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.mass(v)} ${U.massU}`,n]}/>
                       <ReferenceLine y={SR.MTOW1} stroke={SC.muted} strokeDasharray="4 3" label={{value:`R1: ${U.mass(SR.MTOW1)} ${U.massU}`,fill:SC.muted,fontSize:10,position:"insideTopLeft"}}/>
                       <Line isAnimationActive={false} type="monotone" dataKey="MTOW" stroke={SC.amber} strokeWidth={2} dot={{r:3,fill:SC.amber}} name={`MTOW (${U.massU})`}/>
-                      <ReferenceLine y={SR.MTOW} stroke={SC.green} strokeDasharray="4 3" label={{value:`Converged: ${U.mass(SR.MTOW)} ${U.massU}`,fill:SC.green,fontSize:11,position:"insideTopRight",offset:8}}/>
+                      <ReferenceLine y={SR.MTOW} stroke={endStroke} strokeDasharray="4 3" label={{value:`${closed?"Converged":"Not converged, last mass"}: ${U.mass(SR.MTOW)} ${U.massU}`,fill:endStroke,fontSize:11,position:closed?"insideTopRight":"insideTopLeft",offset:8}}/>
                     </LineChart>
                   </ResponsiveContainer>
                 </Panel>
@@ -146,25 +156,25 @@ export function ConvergenceTab(ctx) {
                       <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:"Total Energy (kWh)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} {...chartTooltip()}/>
                       <Line isAnimationActive={false} type="monotone" dataKey="Energy" stroke={SC.teal} strokeWidth={2} dot={{r:3,fill:SC.teal}} name="Energy (kWh)"/>
-                      <ReferenceLine y={SR.Etot} stroke={SC.green} strokeDasharray="4 3" label={{value:"Converged",fill:SC.green,fontSize:11,position:"insideTopRight",offset:8}}/>
+                      <ReferenceLine y={SR.Etot} stroke={endStroke} strokeDasharray="4 3" label={{value:closed?"Converged":"Not converged, last pass",fill:endStroke,fontSize:11,position:closed?"insideTopRight":"insideTopLeft",offset:8}}/>
                     </LineChart>
                   </ResponsiveContainer>
                 </Panel>
 
                 {/* Residual log plot */}
-                <Panel title={`Residual Convergence — log₁₀(|ΔW₀|) per Iteration  [threshold 0.01·W·ε = ${SR.tol.toExponential(1)} kg]`} ht={270} onSave={true}>
+                <Panel title={`Residual Convergence — log₁₀(|ΔW₀|) per Iteration  [threshold 0.01·W·ε = ${tolText}]`} ht={270} onSave={true}>
                   <div style={{fontSize:10,color:SC.muted,marginBottom:4,paddingLeft:4}}>
-                    Each bar shows log₁₀ of the MTOW change per iteration. Convergence when bar drops below the <span style={{color:"#22d3ee"}}>ε threshold line</span>.
+                    Each bar is log₁₀ of the difference between the mass an iteration gives and the mass it was given. Round 2 has converged when a bar is below the <span style={{color:"#22d3ee"}}>ε threshold line</span>; that bar is the last one.
                   </div>
                   <ResponsiveContainer width="100%" height={205}>
-                    <ComposedChart data={SR.convData.filter(d=>d.logResidual!=null)} margin={{top:8,right:20,left:5,bottom:16}}>
+                    <ComposedChart data={residuals} margin={{top:8,right:20,left:5,bottom:16}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="iter" tick={{fontSize:11,fill:SC.muted}} label={{value:"Iteration",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:`log₁₀(|ΔW₀| kg)`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:`log₁₀(|ΔW₀| ${U.massU})`,angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`10^${v.toFixed(2)} ${U.massU}`,n]}/>
                       {/* the line sits at the threshold as APPLIED. It used to sit at the raw
                           exponent, which was the same number only while tol was absolute. */}
-                      <ReferenceLine y={+Math.log10(SR.tol).toFixed(4)} stroke={SC.advisory} strokeDasharray="4 3"
+                      <ReferenceLine y={+Math.log10(SR.tol*U.massK).toFixed(4)} stroke={SC.advisory} strokeDasharray="4 3"
                         label={{value:`0.01·W·ε`,fill:SC.advisory,fontSize:10,position:"insideBottomLeft"}}/>
                       <Bar isAnimationActive={false} dataKey="logResidual" fill={SC.amber} opacity={0.8} name="log₁₀(|ΔW|)" radius={[2,2,0,0]}/>
                     </ComposedChart>
@@ -285,7 +295,7 @@ export function ConvergenceTab(ctx) {
                   )}
                 </Panel>
 
-                <Panel title="Final Converged Design Summary — All Sections">
+                <Panel title={closed?"Final Converged Design Summary — All Sections":"Design Summary — Not Converged, Not a Result"}>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6}}>
                     {[["MTOW",`${U.mass(SR.MTOW)} ${U.massU}`,SC.amber],["Empty Wt",`${U.mass(SR.Wempty)} ${U.massU}`,SC.amber],
                       ["Battery",`${U.mass(SR.Wbat)} ${U.massU}`,SC.amber],["Payload",`${U.mass(params.payload)} ${U.massU}`,SC.amber],

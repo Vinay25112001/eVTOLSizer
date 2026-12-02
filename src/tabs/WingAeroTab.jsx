@@ -9,11 +9,12 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  ReferenceLine,
+  ReferenceDot,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { DragPie } from "../panels/charts.jsx";
+import { zeroLiftAngleRad } from "../engine/naca.js";
 
 /* Tab 2 — WingAero.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -158,46 +159,77 @@ export function WingAeroTab(ctx) {
                   )}
                 </Panel>
 
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
-                  <Panel title="Drag Polar" ht={235} onSave={true}>
-                    <ResponsiveContainer width="100%" height={185}>
-                      <LineChart data={SR.polarData} margin={{top:5,right:8,left:-20,bottom:0}}>
-                        <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="CD" tick={{fontSize:11,fill:SC.muted}} label={{value:"CD",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} label={{value:"CL",angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} {...chartTooltip()}/>
-                        <Line isAnimationActive={false} type="monotone" dataKey="CL" stroke={SC.blue} strokeWidth={2} dot={false}/>
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Panel>
-                  <Panel title="Lift Curve" ht={235} onSave={true}>
-                    <ResponsiveContainer width="100%" height={185}>
-                      <LineChart data={SR.polarData} margin={{top:5,right:8,left:-20,bottom:0}}>
-                        <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="alpha" tick={{fontSize:11,fill:SC.muted}} label={{value:"α (°)",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} {...chartTooltip()}/>
-                        <Line isAnimationActive={false} type="monotone" dataKey="CL" stroke={SC.green} strokeWidth={2} dot={false}/>
-                        <ReferenceLine y={params.clDesign} stroke={SC.amber} strokeDasharray="3 3" label={{value:"CL_des",fill:SC.amber,fontSize:11}}/>
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Panel>
-                  <Panel title="L/D Ratio" ht={235} onSave={true}>
-                    <ResponsiveContainer width="100%" height={185}>
-                      <AreaChart data={SR.polarData} margin={{top:5,right:8,left:-20,bottom:0}}>
-                        <defs><linearGradient id="ldg" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor={SC.amber} stopOpacity={0.3}/><stop offset="95%" stopColor={SC.amber} stopOpacity={0}/>
-                        </linearGradient></defs>
-                        <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="alpha" tick={{fontSize:11,fill:SC.muted}} label={{value:"α (°)",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} {...chartTooltip()}/>
-                        <Area isAnimationActive={false} type="monotone" dataKey="LD" stroke={SC.amber} strokeWidth={2} fill="url(#ldg)" dot={false}/>
-                        <ReferenceLine y={SR.LDact} stroke={SC.green} strokeDasharray="3 3" label={{value:`${SR.LDact}`,fill:SC.green,fontSize:11}}/>
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </Panel>
-                </div>
+                {(()=>{
+                  /* The AIRCRAFT polar the sizing flies (CHG-017, audit F-G06): CD = CD0 + CL^2/(pi AR e),
+                     alpha from the engine's wing lift slope and the section's zero-lift angle (engine/polar.js).
+                     Every axis is numeric, so a point sits at its value, not in a category slot, and the
+                     cruise point is the sizing's own L/D, on the curve. */
+                  const P=SR.polarData||[], cr=P.find(d=>d.cruise)||null;
+                  if(!P.length||!cr) return (
+                    <Panel title="Aircraft Polar"><div data-polar="none" style={{fontSize:11,color:SC.muted,padding:8}}>No wing in this configuration, so there is no wing polar.</div></Panel>
+                  );
+                  const best=P.reduce((a,d)=>d.LD>a.LD?d:a);
+                  const hasAlpha=P.every(d=>Number.isFinite(d.alpha));
+                  const aL0=zeroLiftAngleRad(SR.selAF?.name);
+                  const tk={fontSize:11,fill:SC.muted};
+                  const dot=(x,y,c,lab)=><ReferenceDot x={x} y={y} r={4} fill={c} stroke={SC.panel||"#0f172a"} strokeWidth={1} isFront={true} label={{value:lab,position:"right",fill:c,fontSize:10}}/>;
+                  return (<>
+                  <div data-polar="aircraft" data-cd0={SR.CD0tot} data-ldact={SR.LDact} style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+                    <Panel title="Drag Polar — aircraft" ht={235} onSave={true}>
+                      <ResponsiveContainer width="100%" height={185}>
+                        <LineChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                          <CartesianGrid {...chartGrid()}/>
+                          <XAxis type="number" dataKey="CD" domain={[0,"auto"]} tickFormatter={v=>(+v).toFixed(2)} tick={tk} label={{value:"CD",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <YAxis type="number" domain={["auto","auto"]} tick={tk} label={{value:"CL",angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <Tooltip {...TTP} {...chartTooltip()}/>
+                          <Line isAnimationActive={false} type="linear" dataKey="CL" stroke={SC.blue} strokeWidth={2} dot={false} data-series="drag-polar"/>
+                          {dot(cr.CD,cr.CL,SC.amber,"cruise")}
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </Panel>
+                    <Panel title="Lift Curve — wing" ht={235} onSave={true}>
+                      {hasAlpha?(
+                      <ResponsiveContainer width="100%" height={185}>
+                        <LineChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                          <CartesianGrid {...chartGrid()}/>
+                          <XAxis type="number" dataKey="alpha" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(0)} tick={tk} label={{value:"α (°)",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <YAxis type="number" domain={["auto","auto"]} tick={tk} {...chartAxis()}/>
+                          <Tooltip {...TTP} {...chartTooltip()}/>
+                          <Line isAnimationActive={false} type="linear" dataKey="CL" stroke={SC.green} strokeWidth={2} dot={false}/>
+                          {dot(cr.alpha,cr.CL,SC.amber,"cruise")}
+                        </LineChart>
+                      </ResponsiveContainer>
+                      ):(
+                      <div data-polar="no-alpha" style={{fontSize:11,color:SC.muted,padding:8,lineHeight:1.5}}>
+                        Not drawn: the zero-lift angle of {SR.selAF?.name||"this section"} needs its mean line, which this tool does not have. The drag polar and L/D do not depend on it.
+                      </div>
+                      )}
+                    </Panel>
+                    <Panel title="L/D — aircraft" ht={235} onSave={true}>
+                      <ResponsiveContainer width="100%" height={185}>
+                        <AreaChart data={P} margin={{top:5,right:8,left:-20,bottom:0}}>
+                          <defs><linearGradient id="ldg" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor={SC.amber} stopOpacity={0.3}/><stop offset="95%" stopColor={SC.amber} stopOpacity={0}/>
+                          </linearGradient></defs>
+                          <CartesianGrid {...chartGrid()}/>
+                          <XAxis type="number" dataKey="CL" domain={["auto","auto"]} tickFormatter={v=>(+v).toFixed(1)} tick={tk} label={{value:"CL",position:"insideBottom",fontSize:12,fill:SC.muted}} {...chartAxis()}/>
+                          <YAxis type="number" domain={["auto","auto"]} tick={tk} {...chartAxis()}/>
+                          <Tooltip {...TTP} {...chartTooltip()}/>
+                          <Area isAnimationActive={false} type="linear" dataKey="LD" stroke={SC.amber} strokeWidth={2} fill="url(#ldg)" dot={false}/>
+                          {dot(cr.CL,cr.LD,SC.green,`cruise ${SR.LDact}`)}
+                          {dot(best.CL,best.LD,SC.amber,`max ${(+best.LD).toFixed(1)}`)}
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </Panel>
+                  </div>
+                  <div data-polar="caption" style={{fontSize:10,color:SC.muted,lineHeight:1.5,marginTop:-4}}>
+                    The aircraft polar the sizing flies: C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub>²/(π·AR·e), with C<sub>D0</sub> = {(+SR.CD0tot).toFixed(4)} (component build-up) and e = {(+SR.eOsw).toFixed(3)},
+                    so the cruise point (C<sub>L</sub> {(+cr.CL).toFixed(3)}) carries the sizing's L/D of {SR.LDact}.
+                    {hasAlpha?<> α = α<sub>L0</sub> + C<sub>L</sub>/C<sub>Lα</sub>, with C<sub>Lα</sub> = {(+SR.CLaW).toFixed(3)} /rad, the wing slope the stability model uses (Raymer eq. 12.6), and α<sub>L0</sub> = {(aL0*180/Math.PI).toFixed(2)}° for {SR.selAF?.name} (thin-aerofoil theory).</>:null}
+                    {" "}Parabolic polar: stall is not modelled, so the curve ends at C<sub>L,max</sub> {SR.selAF?.CLmax}, the value the stall speed uses.
+                  </div>
+                  </>);
+                })()}
                 {/* ──── Wing Planform SVG ──── */}
                 <Panel title="Wing Planform — Top View">
                   {(()=>{

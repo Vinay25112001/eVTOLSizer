@@ -2270,3 +2270,169 @@ at 0.43 L, the table's literal 0.38 L (caught only with the input moved, as it s
 stations drawn as lines (5 lines vs 1 on the multicopter).
 Also passing: tab-render, scope-check, acoustics, constants 23, transport-aero 34, citations,
 report-manifest (runner 130, report 85).
+
+---
+
+## CHG-017 — The Wing & Aero polar is the aircraft polar the sizing flies
+
+**Closes:** F-G06 (HIGH)
+**Files:** `src/engine.js` (lines 22, 2406, 2408, 2412, in place; line count unchanged),
+`src/engine/polar.js` (new), `src/engine/naca.js` (new; the NACA mean-line and thickness
+equations moved here from `src/panels/geometry-preview.js`, which now imports them),
+`src/tabs/WingAeroTab.jsx` (the three polar charts), `src/export/report.js` (Figure 4 and its
+captions), `src/lib/provenance.js` (two classifications), `validation/aircraft-polar.mjs` (new),
+`validation/harness-manifest.mjs`, `package.json`, `validation/golden-master.snapshot.json`
+(re-recorded)
+**Baseline:** CHG-016
+**Register / ledger rows changed:** none. See "Retired code" below.
+
+### BEFORE
+
+Measured on the HEAD engine, default design (payload 455 kg) unless stated.
+
+- `polarData` was a 2-D SECTION polar, `CL = 0.40 + 2π(1 + 0.77 t/c)·α`,
+  `CD = selAF.CDmin + k(CL − CLcruise)²`, drawn on the axes of the aircraft.
+- Its L/D peaked at **147.9** (α = 1.75°, CL 0.614); the sized aircraft's L/D is **11.86**,
+  12.5 times lower. The tab drew both on one axis, the aircraft's as a reference line. Payload
+  600 kg: 157.67 against 12.63. (The audit measured 158.34 against 9.77 at its baseline.)
+- It did not follow the design. Payload 455 → 600 kg moves the aircraft's CD0 by −8.4 %
+  (0.033421 → 0.030615); the drawn curve moved only through the section's Reynolds-dependent
+  CDmin (CD at α = 6°: 0.01857 → 0.01831, −1.4 %).
+- Lift slope drawn **7.010 /rad**, the section's. The wing slope the engine's stability model
+  uses, `CLaW`, is **5.040 /rad**: the chart was 1.39 times too steep.
+- CL at zero incidence: the literal 0.40, for every section.
+- The charts' x axes were Recharts CATEGORY axes (`dataKey` without `type="number"`), so points
+  were spaced by index, not value. On the drag polar, where CD is not monotonic in the data
+  order, this misplaced points by up to 86 px (measured with the new data and the old axis).
+- The Lift Curve carried a line at `params.clDesign`, labelled "CL_des": a legacy input that
+  sizes nothing unless `wingSizedBy` is "cl".
+- **The report's Figure 4** drew the same section polar and placed its "Design point" at
+  (`SR.CDtot`, `p.clDesign`). The curve sat at CD = CDmin = 0.00397 at that CL; the point was
+  at 0.04632, 11.7 times further out and nowhere near the line. The caption said "computed from
+  Raymer component buildup". The x-axis label used `&#x209F;`, an unassigned code point, as a
+  "subscript D", so it rendered as a missing glyph. The y label used `&#x2097;` (subscript
+  lower-case l).
+
+### AFTER
+
+- `polarData` (`engine/polar.js`) is the aircraft polar the sizing uses:
+  `CD = CD0tot + CL²/(π·AR·e)`, with the engine's component build-up CD0 and the engine's induced
+  drag factor (`engine.js:1765–1775`). 81 points from CL −0.2 to the CLmax the stall speed uses
+  (`selAF.CLmax`), plus the cruise point itself, flagged.
+- Cruise point (default): CL 0.5495, CD 0.04632, L/D **11.862** = `SR.LDact` 11.86. Maximum
+  L/D on the curve 13.23 at CL 0.875. Payload 600 kg: cruise CD 0.04351, L/D 12.63; maximum
+  13.82.
+- α = α_L0 + CL/CLaW. The slope is the engine's `CLaW` (5.040 /rad; 5.323 at AR 12). α_L0 is the
+  section's thin-aerofoil zero-lift angle (`engine/naca.js`, thin-aerofoil theory, integrated on
+  the section's own mean line): −3.647° for NACA 65-415, which is exactly −c_li/2π for the
+  a = 1.0 mean line. Where the mean line is not known (the A-series), α is null and the lift
+  curve is not drawn; the tab says why.
+- The tab's three charts use numeric axes. The drag polar is CL against CD. The lift curve is
+  CL against α. L/D is now plotted against CL rather than α, so it is defined for every
+  section. A marker on each curve shows the cruise point, and the L/D chart labels it with the
+  sizing's L/D. The CL_des line is removed. A caption prints CD0, e, the L/D, CLaW, α_L0 and
+  CLmax, and states that stall is not modelled.
+- Report Figure 4 draws the same polar up to CLmax. Its filter used to stop at CD 0.12, which
+  would cut the new curve at CL ≈ 1.42; the limit is now 0.3 and the tick step adapts. The point
+  is now the cruise point (`SR.CDtot`, `SR.CLcruise`) and lies on the curve. The point's label
+  and the caption say what is plotted. The axis labels use SVG subscripts, and the
+  list-of-figures entry reads "Aircraft drag polar — C<sub>L</sub> vs C<sub>D</sub> with the
+  cruise point".
+
+### WHY
+
+A polar chart sitting beside the sizing results is read as describing that aircraft. A
+section L/D of 148, a slope the wing does not have, and a design point off its own curve tell
+the reader something about the aircraft that is false.
+
+### FORMULA / SOURCE
+
+- Drag polar: CD = CD0 + CL²/(π·AR·e). This is the engine's own equation, `engine.js:1769`,
+  Raymer sec. 12.6, AERO-AUDIT A15 PASS.
+- Lift slope: `CLaW = 2π·AR/(2 + √(AR² + 4))`. This is the engine's own value, `engine.js:833`,
+  Raymer eq. 12.6 with no compressibility or sweep term. AERO-AUDIT A23 rated it PASS and noted
+  that the missing correction is about 2 % at M 0.2. The polar inherits that value, so the chart
+  and the stability model use the same slope.
+- Zero-lift angle: α_L0 = −(1/π)∫₀^π (dy_c/dx)(cos θ − 1) dθ (Anderson, *Fundamentals of
+  Aerodynamics*, thin-aerofoil theory). Mean lines from Abbott & von Doenhoff, *Theory of Wing
+  Sections* (1959): the 4-digit, 230 and a = 1.0 lines. No equation or section numbers are cited:
+  they were not checked against the books here.
+  Checks: NACA 2412 gives −2.0772°, which is Anderson's worked value of −2.077°; the a = 1.0 line
+  matches the closed form −c_li/2π to within 0.0007°.
+
+### EXPECTED EFFECT
+
+`polarData` changes in every winged case. No other engine output moves.
+
+### ACTUAL EFFECT
+
+- Engine: only `polarData` moved (array length 81 → 82). Every other key of the sizing result is
+  identical to before this change, compared on the default and payload-600 designs.
+- Golden master: the field `polarData` differs in 162 of 277 cases (the winged ones), and no other
+  field differs. Re-recorded under the PASS B authorisation. Example, `app-default`: was
+  `arr:81:20277.11238`, now `arr:82:3840.08268`. After re-recording, both the direct run and the
+  `--via-registry` run are bit-identical.
+
+### RETIRED CODE
+
+`engine.js` line 2408 now opens an uncalled function, `sectionPolarRetired`, which holds the old
+body (lines 2409–2411). The new `polarData` is built on line 2412. This keeps the line numbers
+the register pins and follows the CHG-013 precedent ("Why the retired code stays").
+
+- FORMULA-SIZING-409 and -410 (ledger rows `PHASE-2-LEDGER.md:386–387`) still match their lines,
+  but now describe unreachable code.
+- FORMULA-SIZING-408 (`k_polar`, line 2407) is still computed, but only the retired body reads it.
+
+All three should be retired at the next register rebuild. The new formulas are in
+`engine/polar.js` and `engine/naca.js`, which the Phase-1 inventory does not cover. They are
+recorded here and held by the gate.
+
+### ALSO
+
+- `drv`, the report derivation trace added in CHG-013, was an engine output with no provenance
+  classification. The provenance gate (`npm run provenance`, outside `npm test`; see N-31)
+  failed on it, and `npm test` did not catch it. It is now classified as derived, a trace of
+  quantities already classified under their own keys. The note on `polarData` now says what
+  the polar is. CHG-013 is not committed, so this never reached a commit.
+- Left for A3 under F-A11: the wing form factor takes the maximum-thickness position as 0.30
+  (the 4-digit value, `engine.js:1749`), but the default section is a 6-series. Its position
+  needs a sourced value before anything changes.
+
+### REGRESSION RESULT
+
+New gate `validation/aircraft-polar.mjs`, 34 checks, added to `npm test` and the harness manifest.
+It runs on the default design, payload 600 kg, AR 12 and all seven configurations.
+
+**Data checks:**
+- every point satisfies CD0tot + k·CL², with k read from the engine's own CDi/CLcruise² (bound =
+  the stored rounding, 1.15e-5);
+- the cruise point equals CLcruise, CDtot and LDact;
+- the slope equals CLaW to 0.2 %;
+- α at CL = 0 equals α_L0 to 0.01°;
+- the curve ends at CLmax;
+- wingless layouts carry no polar;
+- the polar moves with payload and with aspect ratio.
+
+**Zero-lift angles:**
+- NACA 2412 gives −2.077° (Anderson);
+- the a = 1.0 mean line matches its closed form;
+- NACA 0012 gives zero;
+- the A-series returns "unknown", not a guess.
+
+**Rendered checks:** the tab is bundled and rendered with every chart at a fixed size, and the
+drawn SVG is read back. Each axis must place points linearly by value (worst 0.6 px). Each
+cruise marker must sit on its curve (0.75 px). The caption must carry the engine's numbers. The
+report's Figure 4 is generated and read back the same way.
+
+**Mutants:** six source mutants, each caught in its own layer:
+- section CDmin in place of CD0tot (a point off the law by 2.95e-2);
+- the section slope (7.009 against 5.040);
+- α_L0 dropped;
+- the drag polar on a category axis (86 px off linear);
+- L/D against α slots (2.29 px);
+- the report's point at a non-engine CL (7.6 px off the curve).
+
+**Also passing:** formula-register (2,429 of 2,429), constants (23), citations, scope-check,
+tab-render, report-manifest (runner 131, report 86), release, result-warnings (41),
+provenance-report, geometry-preview (33), transport-aero (34), golden-master (direct and via the
+registry).

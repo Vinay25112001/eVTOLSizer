@@ -532,16 +532,16 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const svg_fig3=`<svg viewBox="0 0 480 66" width="480" height="66" xmlns="http://www.w3.org/2000/svg">${eBars_f.join('')}<rect x="10" y="14" width="460" height="30" fill="none" stroke="#374151" stroke-width="0.75"/></svg>`;
 
   // ── SVG Figure 4: Drag Polar ──────────────────────────────────────────
-  const pPts_f=(SR.polarData||[]).filter(d=>d.CL>=0&&d.CL<=1.6&&d.CD>0&&d.CD<0.12);
+  const pPts_f=(SR.polarData||[]).filter(d=>d.CL>=0&&d.CL<=1.6&&d.CD>0&&d.CD<0.3);  // the aircraft polar (CHG-017): CD reaches ~0.13 at CLmax
   const maxCD_f=pPts_f.length?Math.max(...pPts_f.map(d=>d.CD)):0.08;
   const cW_p=400,cH_p=140,pL_p=45,pT_p=15,pB_p=32,pR_p=15;
   const px_f=(cd)=>pL_p+cW_p*(cd/Math.max(maxCD_f,0.001));
   const py_f=(cl)=>pT_p+cH_p*(1-cl/1.6);
   const polLine=pPts_f.map(d=>`${px_f(d.CD).toFixed(1)},${py_f(d.CL).toFixed(1)}`).join(' ');
-  const dp_x_f=px_f(SR.CDtot||0.036), dp_y_f=py_f(p.clDesign);
-  const xT_p=[0,0.02,0.04,0.06,0.08].filter(v=>v<=maxCD_f).map(v=>{const x=px_f(v);return `<line x1="${x.toFixed(1)}" y1="${pT_p}" x2="${x.toFixed(1)}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_p+cH_p+11).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v.toFixed(2)}</text>`;});
+  const hasDP_f=Number.isFinite(SR.CDtot)&&Number.isFinite(SR.CLcruise), dp_x_f=px_f(SR.CDtot||0), dp_y_f=py_f(SR.CLcruise||0);  // the sizing's cruise point, on the curve (was the legacy clDesign input)
+  const xT_p=Array.from({length:16},(_,i)=>i*(maxCD_f>0.1?0.04:0.02)).filter(v=>v<=maxCD_f+1e-9).map(v=>{const x=px_f(v);return `<line x1="${x.toFixed(1)}" y1="${pT_p}" x2="${x.toFixed(1)}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_p+cH_p+11).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v.toFixed(2)}</text>`;});
   const yT_p=[0,0.4,0.8,1.2,1.6].map(v=>{const y=py_f(v);return `<line x1="${pL_p}" y1="${y.toFixed(1)}" x2="${(pL_p+cW_p).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${(pL_p-4).toFixed(1)}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v.toFixed(1)}</text>`;});
-  const svg_fig4=`<svg viewBox="0 0 460 187" width="460" height="187" xmlns="http://www.w3.org/2000/svg">${xT_p.join('')}${yT_p.join('')}${polLine?`<polyline points="${polLine}" fill="none" stroke="#1e40af" stroke-width="1.5"/>`:''}<circle cx="${dp_x_f.toFixed(1)}" cy="${dp_y_f.toFixed(1)}" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1"/><text x="${(dp_x_f+7).toFixed(1)}" y="${(dp_y_f+4).toFixed(1)}" font-size="7.5" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold">Design point (CL=${p.clDesign}, L/D=${fmt(SR.LDact,1)})</text><line x1="${pL_p}" y1="${pT_p}" x2="${pL_p}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_p}" y1="${(pT_p+cH_p).toFixed(1)}" x2="${(pL_p+cW_p).toFixed(1)}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_p+cW_p/2).toFixed(0)}" y="${(pT_p+cH_p+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Drag Coefficient C&#x209F;</text><text x="12" y="${(pT_p+cH_p/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_p+cH_p/2).toFixed(0)})">Lift Coefficient C&#x2097;</text></svg>`;
+  const svg_fig4=`<svg viewBox="0 0 460 187" width="460" height="187" xmlns="http://www.w3.org/2000/svg">${xT_p.join('')}${yT_p.join('')}${polLine?`<polyline points="${polLine}" fill="none" stroke="#1e40af" stroke-width="1.5"/>`:''}${hasDP_f?`<circle cx="${dp_x_f.toFixed(1)}" cy="${dp_y_f.toFixed(1)}" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1"/><text x="${(dp_x_f+7).toFixed(1)}" y="${(dp_y_f+4).toFixed(1)}" font-size="7.5" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold">Cruise (CL=${fmt(SR.CLcruise,3)}, L/D=${fmt(SR.LDact,1)})</text>`:''}<line x1="${pL_p}" y1="${pT_p}" x2="${pL_p}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_p}" y1="${(pT_p+cH_p).toFixed(1)}" x2="${(pL_p+cW_p).toFixed(1)}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_p+cW_p/2).toFixed(0)}" y="${(pT_p+cH_p+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Drag Coefficient C<tspan baseline-shift="sub" font-size="6">D</tspan></text><text x="12" y="${(pT_p+cH_p/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_p+cH_p/2).toFixed(0)})">Lift Coefficient C<tspan baseline-shift="sub" font-size="6">L</tspan></text></svg>`;
 
   // ── SVG Figure 5: V-n Envelope ────────────────────────────────────────
   const Vstall_f=SR.Vstall||20, VA_f=SR.VA, VD_f=SR.VD||(p.vCruise*1.25);
@@ -623,7 +623,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["2","Weight breakdown — Payload / Empty Weight / Battery","§3"],
     ["3","Mission power profile by phase — bar chart (kW)","§4"],
     ["4","Mission energy breakdown by phase (kWh)","§4"],
-    ["5","Wing drag polar — C&#x2097; vs C&#x209F; with design point","§5"],
+    ["5","Aircraft drag polar — C<sub>L</sub> vs C<sub>D</sub> with the cruise point","§5"],
     ["6","Battery state-of-health degradation — NREL power-law","D8"],
     ["7","V-n envelope — CS-23 Amendment 5 / FAR Part 23","§11"],
     ["8","Noise propagation vs distance — ISO 9613-1 + EASA limit","D10"],
@@ -892,7 +892,7 @@ ${warnings_sec}
 ${s1}${s2}${sd1}${sd2}${fig(1,`MTOW convergence history — Round 2 iterative loop. Each point is one full energy-weight evaluation. Convergence to \u03b5=10<sup>`+_convExp+`</sup> ${R.massU}.`,svg_fig8)}
 ${s3}${fig(2,`Weight breakdown showing Payload, Empty Weight and Battery mass fractions at converged MTOW = `+_mtowFmt+` ${R.massU}.`,svg_fig2)}
 ${sd3}${sd4}${s4}${fig(3,`Mission power profile for each flight phase. Bar width proportional to phase duration; label shows power in ${R.powerU}.`,svg_fig1)}${fig(4,`Mission energy breakdown by phase (kWh). Reserve constitutes `+_resPct+`% of total mission energy.`,svg_fig3)}
-${sd5}${s5}${fig(5,"Wing drag polar (C<sub>L</sub> vs C<sub>D</sub>) computed from Raymer component buildup. Amber circle = cruise design point.",svg_fig4)}
+${sd5}${s5}${fig(5,"Aircraft drag polar the sizing flies, C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub><sup>2</sup>/(&pi;&middot;AR&middot;e), with C<sub>D0</sub> from the Raymer component build-up. Amber circle = the cruise point, at the sizing's L/D.",svg_fig4)}
 ${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state-of-health degradation model (NREL 2023 power-law). Red dashed line = 80% SoH end-of-life replacement threshold.",svg_fig7)}
 ${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope diagram per CS-23 Amendment 5 / FAR Part 23. Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
 ${sd10}${fig(8,"Noise propagation vs distance — ISO 9613-1 spherical spreading + atmospheric absorption + ground reflection. Red dashed = EASA 65 dBA UAM target.",svg_fig6)}

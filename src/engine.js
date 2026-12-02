@@ -19,7 +19,7 @@ import { G0 as g0, RHO_MSL as rhoMSL, T0, LAPSE as L, R_GAS as Rgas,
 import { cabinAdequacy, OCCUPANT_MASS_KG, CABIN_FLOOR_PER_OCCUPANT_M2,
          equivalentDiameter } from "./engine/cabin.js";
 import { atmosphereSet, viscosity, applySizingDay, SIZING_DAYS } from "./engine/atmosphere.js";
-import { selectAirfoil } from "./engine/airfoils.js";
+import { selectAirfoil } from "./engine/airfoils.js"; import { aircraftPolar } from "./engine/polar.js";
 import { tauEffectiveness, tailThickness, requiredChordFraction, tailParasiteAreas,
          RUDDERVATOR_CHORD_FRAC_MIN, RUDDERVATOR_CHORD_FRAC_MAX,
          ELEVATOR_DEFLECTION_MAX_DEG }
@@ -2403,13 +2403,13 @@ function runSizingCore(p0) {
   }); // low(0kg)→high(maxKg), matches x-axis left→right
   const rpFerryPoint={payload:0,range:ferryRange,segment:"ferry"};
 
-  /* Aerodynamic polar — uses fitted kPolar for custom airfoils, Oswald for library */
+  /* Aerodynamic polar: the AIRCRAFT polar the sizing flies, CD0tot + CL^2/(pi AR e), alpha from the wing lift curve (CHG-017, audit F-G06; engine/polar.js). */
   const k_polar=selAF.kPolar || 1/(Math.PI*p.AR*eOswUsed);
-  const polarData=Array.from({length:81},(_,i)=>{
+  const sectionPolarRetired=()=>Array.from({length:81},(_,i)=>{  // RETIRED 2026-11-30 (CHG-017, F-G06): a 2-D section polar on aircraft axes. Kept, uncalled, so the register line pins hold.
     const alpha=-4+i*0.25,CL=0.40+2*Math.PI*(1+0.77*selAF.tc)*alpha*Math.PI/180;
     const CD=selAF.CDmin+k_polar*(CL-CLcruise)**2;
     return{alpha:+alpha.toFixed(2),CL:+CL.toFixed(4),CD:+CD.toFixed(5),LD:+(CL/CD).toFixed(2)};
-  });
+  }); const polarData=hasWing?aircraftPolar({CD0:CD0tot,k:1/(Math.PI*p.AR*eOswUsed),CLcruise,CLalpha:CLaW,CLmax:selAF.CLmax,section:selAF}):[];
 
   /* Time-power-velocity-SoC profiles */
   const tPhases=[0,tto,tto+tcl,tto+tcl+tcr,tto+tcl+tcr+tdc,tto+tcl+tcr+tdc+tld,tto+tcl+tcr+tdc+tld+tres];

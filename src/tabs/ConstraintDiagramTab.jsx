@@ -189,7 +189,7 @@ export function ConstraintDiagramTab(ctx) {
           derivation.</b>{" "}
           The wing constraint is <b>transition, not runway stall</b> — a VTOL never has to
           fly slowly, which is why eVTOL wing loadings are high. But CL<sub>max</sub> 1.5 and
-          the ~41 m/s transition speed were <b>recovered by inverting</b> this tool's wing
+          the {`~${(41 * U.speedK).toFixed(0)} ${U.speedU}`} transition speed were <b>recovered by inverting</b> this tool's wing
           loadings for Archer ({U.wl(CONFIG_DEFAULTS.hybrid.wingLoadingNm2)} {U.wlU}) and Joby ({U.wl(CONFIG_DEFAULTS.tiltrotor.wingLoadingNm2)} {U.wlU}), so feeding them back returns
           a value between those two <i>by construction</i>. Neither is a published figure: each
           is a reported gross mass ({U.mass(CONFIG_REFERENCE.hybrid.MTOW_kg)} and {U.mass(CONFIG_REFERENCE.tiltrotor.MTOW_kg)} {U.massU}) over the wing
@@ -198,17 +198,16 @@ export function ConstraintDiagramTab(ctx) {
           JAS4-1 (89 FR 17230, 2024). No published eVTOL transition
           speed or CL<sub>max</sub> was found to break that circularity, so wing loading
           <b> remains an input</b>.
-          <div style={{ marginTop: 8 }}>
+          {D.impliedTransition && <div style={{ marginTop: 8 }}>
             What <i>is</i> non-circular is the inverse: at your wing loading of{" "}
             <b>{U.wl(own.WS)} {U.wlU}</b> the wing alone can carry the
             aircraft at{" "}
             <b style={{ color: SC.primary }}>
-              {D.impliedTransition?.slowMS.toFixed(0)}–{D.impliedTransition?.fastMS.toFixed(0)} m/s
+              {`${(D.impliedTransition.slowMS * U.speedK).toFixed(0)}–${(D.impliedTransition.fastMS * U.speedK).toFixed(0)} ${U.speedU}`}
             </b>{" "}
-            ({((D.impliedTransition?.slowMS ?? 0) * 1.94384).toFixed(0)}–
-            {((D.impliedTransition?.fastMS ?? 0) * 1.94384).toFixed(0)} kt) — that is the
+            — that is the
             earliest the lift rotors may stop. Choosing a wing loading is choosing that speed.
-          </div>
+          </div>}
           <div style={{ marginTop: 8, color: SC.muted }}>
             The <b>power-loading</b> curves are unaffected by any of this: cruise, climb and
             turn come from the converged drag polar, hover from momentum theory.

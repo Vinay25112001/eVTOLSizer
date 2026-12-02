@@ -5551,3 +5551,79 @@ None.
   `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-045 — The constraint diagram's speeds are in the page's units
+
+**Findings:** N-158 (found here, fixed here). N-161 and N-162 found here, not fixed here.
+**Files:** `src/tabs/ConstraintDiagramTab.jsx` (two speeds); `src/engine/constraints.js` (one word in the
+`wingLimitBasis` string, in place); `validation/chart-markers.mjs` (three checks in `constraintFindings`, three
+mutants).
+
+**Register rows:** none. `constraints.js` l.260 is a string, not a formula, and keeps its line.
+
+### BEFORE
+
+- **N-158.** The box under the constraint diagram, "The wing limit on this chart is a fit, not a derivation", printed two
+  speeds in metres per second on both pages:
+  - "the ~41 m/s transition speed", a literal;
+  - the speeds the wing alone carries the design at, "37–45 m/s (72–88 kt)" on the default design. The knots were a
+    second, hand-made conversion (`× 1.94384`) beside the toggle's own.
+
+  On the US page every other speed on the tab is in knots.
+- `wingLimitBasis` (`constraints.js` l.260, not displayed) called the two wing loadings it was fitted to "published".
+  The tab has said since N-143 that neither is a published figure: each is a reported mass over an estimated wing area.
+
+### AFTER
+
+- Both speeds go through the toggle, `U.speedK` and `U.speedU`. US page, default design: "the ~80 kts transition speed"
+  and "72–88 kts". SI page: "~41 m/s" and "37–45 m/s", without the second pair in knots.
+- The paragraph with the speeds is drawn only when the engine gives them (`D.impliedTransition`, set for every winged
+  design with a positive wing loading); the tab used to read them through optional chaining and print nothing.
+- `wingLimitBasis`: "estimated wing loadings of Joby (1524) and Archer (1371)".
+
+### MOVED NUMBERS
+
+None computed. Displayed: the US page shows the two speeds in knots where it showed metres per second; the SI page
+drops the parenthetical knots.
+
+### FORMULA / SOURCE
+
+None. The 41 m/s is `constraints.js` l.181's default (`p.vStall ?? p.vTransition ?? 41.0`), as the box describes it.
+
+### VALIDATION
+
+- `chart-markers`: PASSED, 184 checks, against 181 before. `constraintFindings` now checks three things on every layout
+  in both unit systems:
+  - the speeds the wing carries the aircraft at, in the page's units;
+  - the fitted transition speed, "the ~80 kts transition speed" on the US page;
+  - no "m/s" anywhere in the tab's text on the US page.
+- Three new mutants are caught:
+  - the wing's speeds in m/s whatever the units;
+  - the wing's speeds not converted;
+  - the fitted transition speed in m/s.
+- Can fail. A stray "(41 m/s)" was planted in the box's last sentence. It FAILed the m/s check on all six imperial cases,
+  and the speed checks did not fire.
+- Looked at: the Constraint tab rendered on this tree, default design, 1300 px wide, US and SI pages.
+  - US: the box reads "the ~80 kts transition speed" and "at your wing loading of 28.63 lbf/ft² the wing alone can carry
+    the aircraft at 72–88 kts";
+  - SI: "~41 m/s" and "37–45 m/s", with no knots after them;
+  - the speed box above it reads "72–88.1 kts" and "37–45.3 m/s", through `U.speed`, which this change does not touch.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `analysis-layers`, `api`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `constants`, `convergence-history`, `cost-model`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-161.** In the look above, on both pages, the chart's legend ("Cruise at …, Climb at …, Sustained turn n=1.3, Hover
+  OGE") is drawn over the x-axis title "wing loading W/S". Layout batch.
+- **N-162.** The climb line's legend gives the rate of climb as a speed in the page's speed unit: "Climb at 9.9 kts" on the
+  US page for the default 5.08 m/s, which `provenance.js` calls "exactly 1000 ft/min". The conversion is right; a vertical
+  rate in knots reads as an airspeed. Unit texts.

@@ -560,6 +560,13 @@ function constraintFindings(M) {
     if (Math.abs(aero(SR.WL) / (SR.MTOW / SR.Pcr) - 1) > 0.01) out.push(`${w}: cruise power loading at the design's wing loading ${aero(SR.WL).toFixed(3)}, the loop's ${(SR.MTOW / SR.Pcr).toFixed(3)} kg/kW`);
     if (!c.refs.some((k) => k.kind === "ReferenceDot" && Math.abs(k.x / SR.WL - 1) < 1e-9 && Math.abs(k.y / own - 1) < 1e-9)) out.push(`${w}: no dot at this design, ${SR.WL} N/m², ${own.toFixed(3)} kg/kW`);
     const D = M.constraintDiagram(p, { hasWing: true, CD0: SR.CD0tot, e: SR.eOsw, diskLoadingNm2: SR.DL_hover_Nm2, downloadFrac: SR.downloadFraction, hoverKappa: SR.coaxKappa * SR.twinKappa });
+    /* the speeds in the page's own units (CHG-045): the US page printed m/s and a second, hand-converted pair in knots */
+    const kV = imp ? 3600 / 1852 : 1, uV = imp ? "kts" : "m/s", it = D.impliedTransition;
+    const band = `${(it.slowMS * kV).toFixed(0)}–${(it.fastMS * kV).toFixed(0)} ${uV}`, trans = `the ~${(41 * kV).toFixed(0)} ${uV} transition speed`;
+    if (!t.includes(`¦${band}¦`)) out.push(`${w}: the speeds the wing carries the aircraft at are not stated as ${band}`);
+    if (!t.includes(trans)) out.push(`${w}: the fitted transition speed is not stated as "${trans}"`);
+    const ms = t.search(/\bm\/s\b/);
+    if (imp && ms >= 0) out.push(`${w}: m/s on the US page: "…${t.slice(Math.max(0, ms - 40), ms + 3)}"`);
     const lines = layer(c.svg, "recharts-reference-line").map((s) => ({ x: at((s.match(/<line[^>]*>/) || [""])[0], "x1"), label: unesc([...s.matchAll(/<tspan[^>]*>([^<]*)/g)].map((k) => k[1]).join(" ")) }));
     for (const [tag, x] of [["wing limit", D.stallWS], ["this design", SR.WL]]) {
       const l = lines.find((k) => k.label.startsWith(tag));
@@ -990,6 +997,9 @@ const MUT = [
   ["overview: kilowatts under horsepower", "src/tabs/OverviewTab.jsx", "U.powerK,5),U.powerK,5)}", "U.powerK,5),1,5)}", ev("OverviewTab")],
   ["wing loading ticks in SI under the imperial label", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "{...numberAxis(xLo, xHi, 1, 7)}", ev("ConstraintDiagramTab")],
   ["the corner drawn as the design", CD, "{ WS: SR.WL, WP: SR.MTOW / SR.Phov }", "{ WS: D.stallWS, WP: D.designPoint.WP_kgPerKW }", constraintFindings],
+  ["the wing's speeds in m/s whatever the units", CD, "(D.impliedTransition.fastMS * U.speedK).toFixed(0)} ${U.speedU}`}", "(D.impliedTransition.fastMS * U.speedK).toFixed(0)} m/s`}", constraintFindings],
+  ["the wing's speeds not converted", CD, "(D.impliedTransition.slowMS * U.speedK)", "(D.impliedTransition.slowMS)", constraintFindings],
+  ["the fitted transition speed in m/s", CD, "`~${(41 * U.speedK).toFixed(0)} ${U.speedU}`", "`~41 m/s`", constraintFindings],
   ["the wing limit's label in SI", CD, "`wing limit ${U.wl(D.stallWS)}`", "`wing limit ${D.stallWS.toFixed(0)}`", constraintFindings],
   ["power loading in kg/kW under the imperial label", CD, "const kPL = U.massK / U.powerK,", "const kPL = 1,", constraintFindings],
   ["no power loading stated for a layout with no wing", CD, "hover line alone: <b>{pl(dp?.WP_kgPerKW)} {plU}</b>", "hover line alone: <b>{pl(null)} {plU}</b>", constraintFindings],

@@ -258,7 +258,7 @@ export function constraintDiagram(p, opts = {}) {
     hasWing, curves, stallWS: WSmax,
     wingLimitIsAFit: true,
     wingLimitBasis: "CLmax 1.5 and ~41 m/s were RECOVERED by inverting the "
-      + "published wing loadings of Joby (1524) and Archer (1371), so this line "
+      + "estimated wing loadings of Joby (1524) and Archer (1371), so this line "
       + "reproduces them by construction. It is a two-aircraft fit, not a "
       + "derivation. The power-loading curves are unaffected — they come from "
       + "the converged drag polar and momentum theory.",

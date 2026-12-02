@@ -1775,3 +1775,141 @@ fails the identity. Mechanism: 12 steps where hover at installed T/W sets the ra
 4 steps where another condition sets it, identical designs; Round 1 never moves. Tolerance: a
 tighter tolerance never takes fewer iterations, and from 1e-6 down MTOW moves by under 1 kg.
 `validation/formula-register.mjs`: 2,429 of 2,429 matched.
+
+---
+
+## CHG-013 — Every worked equation in the exported report adds up, and its numbers are the engine's
+
+**Closes:** F-06 (HIGH), F-07 (HIGH), F-R15 (HIGH); also the report's own display defects listed
+under BEFORE (no finding numbers had been raised for them)
+**Files:** `src/engine.js` (3 lines edited in place, no line added or removed),
+`src/export/report-derivations.js` (new), `src/export/report.js`,
+`validation/lib/latex-arith.mjs` (new), `validation/report-closure.mjs` (new),
+`validation/golden-master.snapshot.json` (re-recorded), `validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-012
+**Register / ledger rows changed:** none. The three engine lines edited (562, 943, 3916) carry no
+register rows; `report.js` and the two new modules carry none. Register 2,429 of 2,429 matched.
+
+### BEFORE
+
+`generateReport(p, SR)` received the RAW inputs and re-derived its intermediate values with its
+own constants and its own simplified formulas, then printed the engine's answer beside them. So the
+printed working did not produce the printed answer. Measured with the gate below against the
+committed `report.js` at `2fdd013`, on 19 designs, 324 equation steps did not close:
+
+| equation (old report) | designs | printed numbers vs printed answer |
+|---|---|---|
+| Round-1 weight closure (mission range, no reserve) | 19 | −29.71 % .. −19.14 % |
+| Hover power (sea-level density, no download, no κ) | 17 | −21.26 % .. −1.96 % |
+| Climb power (flat 13 % penalty the engine no longer applies) | 19 | +9.19 % .. +46.28 % |
+| Cruise power (target L/D instead of the computed one) | 19 | +5.62 % .. +46.34 % |
+| Climb / cruise / descent duration (air speed, no reserve split, no hops) | 19 | −101 % .. +66 % |
+| Take-off hover time (`h/0.5` instead of the hover-time input) | 1 | −66.13 % |
+| Wing area (fixed C<sub>L</sub>; the engine sizes by wing loading) | 18 | −43.89 % .. +35.17 % |
+| Disk area (solved diameter ignored) | 19 | −38.01 % .. −0.14 % |
+| Total CG / neutral point (fixed fractions, 0.2589 L<sub>f</sub> wing AC — F-R15) | 19 / 17 | −9.03 % .. −3.57 % / −9.32 % .. −5.50 % |
+| Static margin (the ×100 missing) | 17 | −99 % |
+| Ideal hover power, D12 (W printed as kW) | 19 | ≈ +99 900 % |
+| Cruise Mach / Reynolds / stall speed (standard-day a, μ, ρ — F-06, F-07) | 5 / 3 / 3 | +2.9..+4.6 % / +3.7..+17.7 % / −5.9..+1.5 % |
+
+Also: "Oswald Efficiency e = undefined" on every report (the row printed the input, which is
+null when the engine computes e); on rotor-borne layouts 21 equations per report printed "—" in place of
+numbers (wing, tail, neutral point and static margin of an aircraft with no wing); the power
+loading was labelled N/W for a value in N/kW; the peak motor rating was labelled 1.5× for the
+engine's `motorTransientFactor`; `N_s = \text{round}(…)` rendered the word "round" as a unit;
+the V-n figure used sea-level density and C<sub>L,max</sub> = 1.6 where the engine uses cruise
+density and `clMaxWing ?? 1.5`; the noise section used a standard-day speed of sound.
+
+### AFTER
+
+`src/export/report-derivations.js` writes sections 2 and D1–D9 and D12, the wing-area rule, the
+battery equations shared by section 7 and D2, and the inputs to the noise and V-n sections. Every
+number inside a worked equation is one of: an input the engine actually used (`SR.drv.inp`, the
+engine's own resolved input object after the mission basis and sizing day); a value the engine
+computed (`SR`, or the trace `SR.drv`); or arithmetic printed in the equation. The answer is
+always the engine's. `report.js` keeps its layout and section ids; its re-derivations are gone.
+Rotor-borne layouts get a sentence in place of the wing, stability and tail sections. A result
+without the trace stops the export with a message rather than printing guesses.
+
+The trace: `runSizing` returns `drv`, an object of REFERENCES to values the engine already holds
+(79 entries plus `inp`); it does no arithmetic. One variable escapes the sizing loop for it,
+`LDcrOut`, the cruise L/D the converged loop used; everything else was already in scope. Three
+lines, edited in place: the declaration (562), the assignment (943), the return (3916).
+
+### WHY
+
+A worked equation whose own numbers do not give its answer tells a reader checking the working
+by hand that the tool is wrong where only its explanation was — or hides that the explanation is
+of a different aircraft (standard day vs the sizing day, target vs computed L/D). The report is
+the document a reviewer reads.
+
+### FORMULA
+
+None new. Each printed equation is the engine's own, at the engine's values; where the engine's
+formula has terms the old report dropped (download, κ<sub>coax</sub>, κ<sub>twin</sub>, ρ<sub>hov</sub>,
+η<sub>cr</sub>, the mid-climb polar, headwind, hops, the reserve split), they are now printed.
+
+### SOURCE
+
+The engine (`src/engine.js`, `src/engine/atmosphere.js`, `wing.js`, `cg.js`, `noise.js`), whose
+formulas are already sourced in the register. The closure check is arithmetic only.
+
+### EXPECTED EFFECT
+
+Every worked equation closes; no sizing number moves. The golden master gains one key, `drv`.
+
+### ACTUAL EFFECT
+
+- 2,616 equation steps checked over 19 designs, 0 open (was 324 open of 1,308 checkable: 70
+  checkable steps per report, 59 on rotor-borne layouts; now 98–144).
+- Hot day (ISA+20): the printed density, Mach, hover density, MTOW, total energy and neutral
+  point equal the engine's outputs; standard and hot day print 1.11164 and 1.03794 kg/m³.
+- Golden master: 162 differences in exactly 1 field (`drv`, added on the 162 eVTOL cases of 277);
+  after the re-record every value in all 277 cases is bit-identical, in both comparison modes.
+- No sizing output moves.
+- KaTeX 0.16.9, the version the report loads, parses all 2,103 display equations of 14 designs
+  (8 options, 6 layouts) with no error. Checked out of band: KaTeX is not a dependency of this
+  repository, so the gate cannot load it.
+
+### REGRESSION RESULT
+
+New gate `validation/report-closure.mjs`, in `npm test`: 16 checks. The bound is first-order
+rounding of the ROUNDED numbers only; defined constants, counts and the design's inputs are exact,
+because treating a rotor count of 12 as rounded is a 4 % allowance on every per-rotor equation.
+Power: a 0.5 % error in a printed answer is caught in 135 of 140 (96.4 %) of the default report's
+non-integer equations; the five that tolerate it are bounded by the engine's stored precision
+(hover times at 0.1 s, C-rates at 0.01 C, static margin from CG and NP at 1 mm). Mutants, each must
+fail in the equation that carries it, and does: standard-day density on a hot day (4 steps open);
+hover thrust without download (6); cruise power at the target L/D (3); Round-1 on the mission
+range without the reserve (2). A static scan requires that the old private formulas
+(`1.225*Math.pow`, `0.2589`, `rho_vf = 1.225`, a standard-day `aMSL`) are gone from `report.js`.
+`validation/lib/latex-arith.mjs` is checked on 17 known-answer expressions and refuses 5
+symbolic ones. `formula-register.mjs` 2,429 of 2,429; `load-factor-source.mjs` (which exports
+the report on every layout) passes.
+
+## NEW FINDINGS RAISED BY THIS CHANGE
+
+Each is an ENGINE behaviour that the report now prints faithfully, with its own note, rather than
+hides. None is fixed here: they change sizing numbers and belong to the model-fix batch.
+
+### N-27 — Two C<sub>L,max</sub> for one wing — MEDIUM — VERIFIED
+
+The V-n envelope (`engine.js`, `vnData`) uses `p.clMaxWing ?? 1.5`; the stall speed uses the
+selected airfoil's `selAF.CLmax`. On the default design these differ, so the stall speed printed
+in section 5 and the 1-g stall point of the V-n diagram are two different speeds for one wing.
+
+### N-28 — The pack's cell layout and its mass describe different packs — MEDIUM — VERIFIED
+
+Mass is sized by `max(W_E, W_P)` with the SoC floor and discharge efficiency in `W_E`; the
+series/parallel layout (`Nseries`, `Npar`, `PackV`, `PackAh`) is sized to the mission energy
+`EpackArch` alone, at 800 V and 5 Ah cells. On the app default (energy-governed) the layout's
+nameplate is 222 × 3.6 V × 155 Ah = 123.85 kWh against `PackkWh` = 150.92 kWh from the mass
+(layout −17.9 %, `EpackArch` = 122.24 kWh). The C-rates and ohmic heat are computed on the layout,
+so they describe a pack about 18 % smaller than the one the aircraft carries (C-rates about 22 %
+high). The report now prints both energies and a note saying which one sizes the aircraft.
+
+### N-29 — Turboelectric pack heat at full hover power while its C-rate is zero — LOW — VERIFIED
+
+`CrateHov = isTE ? 0 : …` (zero net battery flow, as NASA reports), but
+`Pheat = (Phov·1000/PackV)²·Rint` has no turboelectric branch, so a turboelectric pack is given the
+ohmic heat of carrying the whole hover power. The report labels it as the engine-out upper bound.

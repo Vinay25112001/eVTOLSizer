@@ -559,7 +559,7 @@ function runSizingCore(p0) {
   let Phov,Pcl,Pcr,Pdc,Pres,tto,tcl,tcr,tdc,tld,tres;
   let Eto,Ecl,Ecr,Edc,Eld,Eres,Etot,Wempty,Wbat;
   let weightGroups=null;   // populated when weightModel==='buildup'
-  let DL_hover_out=0, T_hov_out=0;   // hover-equilibrium values escaping the loop
+  let DL_hover_out=0, T_hov_out=0; let LDcrOut=NaN;   // hover-equilibrium values escaping the loop
   let kDLout=0;                      // effective hover download actually applied
   /* ── ROTOR DIAMETER IS A CONSEQUENCE OF DISK LOADING, NOT A CONSTANT ──
      Disk loading is what CONFIG_DEFAULTS actually publishes per layout (NASA
@@ -940,7 +940,7 @@ function runSizingCore(p0) {
        (2133->3842 kg) across the slider range while LDact moved the other way.
        p.LD is now a TARGET shown for comparison; the physics drives the sizing.
        Set p.useTargetLD = true to restore the legacy behaviour. */
-    const LDcruise_i = (p.useTargetLD===true) ? p.LD : LDact_i;
+    const LDcruise_i = (p.useTargetLD===true) ? p.LD : LDact_i; LDcrOut=LDcruise_i;
     // ── HOVER POWER at T/W=1.0 (steady hover equilibrium) ─────────────────
     // T/W ratio is a structural margin for climb/OEI — NOT applied to steady hover.
     // In hover: each rotor supports W/N (not W*TW/N). Motors sized for TW but fly at W.
@@ -3913,7 +3913,7 @@ function runSizingCore(p0) {
     indeterminates:checksScoped.filter(chk=>chk.kind==="indeterminate"),
     checksNotApplicable:checksNA,
     missionRange:+(p.range-reserveDistM/1000).toFixed(1), reserveDistKm:+(reserveDistM/1000).toFixed(1), totalRange:+p.range.toFixed(1),
-    Trotor:+Trotor.toFixed(1),TW_hover:+TW_hover.toFixed(3),TW_cruise:+TW_cruise.toFixed(3),
+    Trotor:+Trotor.toFixed(1),TW_hover:+TW_hover.toFixed(3),TW_cruise:+TW_cruise.toFixed(3), drv:{inp:p,LDcr:LDcrOut,Wfuel:WfuelOut,ewf,T_hov:T_hov_out,DL_hov:DL_hover_out,kCoax,kTwin,Deff:propDiamEff,rhoHov,rhoCr,aCr,Tcr,muCr,Vcl,clAng,RoC,LDcl,LDdc,desAng,Vdc,RoD,Vres,hops:missionHops,climbH:climbHeight,ClimbR,DescR,CruiseRange,reserveDistM,tres_s,hasWing,etaRotorborne,PdcRaw:PdcRawOut,Lreq,qCr,S_ws:wingSize.S_ws,S_cl:wingSize.S_cl,Sww,Swf,Swhs,Swvs,Swn,Refus,Cfw,Cff,FFw,FFf,FFtail:tailD.FF,CD0w,CD0f,CD0h,CD0v,CD0n,CD0g,CD0hub,CD0blade,CD0m,fL,fD,Ttot,Protor_W,PhovPerRotorKW,Mtip_design,aMSL:aMSL_,EpackArch,Vcell,Ahcell,Vpack,PackAhReq,sedEffPack,etaBPack,xCGwing,xCGbat,xCGpay,lh,Sh,dw,etaH,CmaFus,dxNPfus},   // drv: report derivation trace, references only (CHG-013)
     vnBasis,
     itersR1,itersR2,r2Converged,r2Diverged,
     /* Round 1's own outcome. itersR1 alone cannot distinguish "converged in 39"

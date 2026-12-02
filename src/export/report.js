@@ -7,6 +7,7 @@ import { SC } from "../lib/theme.js";
 import { Panel } from "../ui/primitives.jsx";
 import { resultWarnings, uncertaintyStatement, CATEGORIES } from "../lib/warnings.js";
 import { appVersionLabel, reserveMinutesOf } from "../lib/designfile.js";
+import { reportDerivations } from "./report-derivations.js";
 
 export function generateReport(p, SR, branding={}, useImperial=false) {
   const fmt = (v, d=3) => (typeof v==="number" && isFinite(v)) ? v.toFixed(d) : "—";
@@ -38,14 +39,6 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ? `<span class="badge green">✓ FEASIBLE</span>`
     : `<span class="badge amber">⚠ CHECK DESIGN</span>`;
 
-  // ── Battery dual-constraint vars — must be at top, used in multiple sections ──
-  // The C-rate derate is computed by the engine (Peukert, NDARC ch.26), so the
-  // report states the value that ACTUALLY sized the pack, not a constant.
-  const cDer    = SR.cRateDerate ?? 0;
-  const sedEffd = p.sedCell*(1-cDer);
-  const WEd = SR.Etot*1000/((1-p.socMin)*sedEffd*p.etaBat);
-  const WPd = SR.Phov/(p.spBattery||1.0);
-
   // ── Section builder helpers ──────────────────────────────────────────
   const sec = (id, title, content) =>
     `<section id="${id}"><h2>${title}</h2>${content}</section>`;
@@ -64,6 +57,9 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
 
   const check = (ok, label, val) =>
     `<tr class="${ok?"ok":"fail"}"><td>${ok?"✓":"✗"}</td><td>${label}</td><td>${val}</td></tr>`;
+
+  /* Worked equations from the engine's own trace — see report-derivations.js (CHG-013). */
+  const DV = reportDerivations(SR, { eq, sec, row, table, R });
 
   // ── COVER PAGE ───────────────────────────────────────────────────────
   const bAuthor = branding.authorName || "Vinay Kumar Reddy Sirigireddy";
@@ -133,17 +129,17 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Payload","m<sub>pay</sub>",R.mass(p.payload),R.massU),
     row("Design Range","SR",R.dist(p.range),R.distU),
     row("Cruise Speed","V<sub>cr</sub>",R.speed(p.vCruise),R.speedU),
-    row("Cruise Altitude","h<sub>cr</sub>",R.len(p.cruiseAlt),R.lenU),
+    row("Cruise Altitude"+(DV.B.pe.cruiseAlt!==p.cruiseAlt?" (sizing day)":""),"h<sub>cr</sub>",R.len(DV.B.pe.cruiseAlt??p.cruiseAlt),R.lenU),
     row("Reserve Time","t<sub>res,min</sub>",reserveMinutesOf(p),"min"),
     row("Hover Height","h<sub>hov</sub>",R.len(p.hoverHeight),R.lenU),
     row("L/D (design)","(L/D)<sub>des</sub>",p.LD,""),
     row("Wing AR","AR",p.AR,""),
-    row("Oswald Efficiency","e",p.eOsw,""),
-    row("Design C<sub>L</sub>","C<sub>L,des</sub>",p.clDesign,""),
+    row("Oswald Efficiency"+(p.eOsw==null?" (computed)":""),"e",p.eOsw??fmt(SR.eOsw,4),""),
+    row("Design C<sub>L</sub>"+((p.wingSizedBy??"ws")!=="cl"?" (unused: wing sized by wing loading)":""),"C<sub>L,des</sub>",p.clDesign,""),
     row("Taper Ratio","λ",p.taper,""),
     row("t/c Ratio","(t/c)",p.tc,""),
     row("No. of Rotors","N<sub>rot</sub>",p.nPropHover,""),
-    row("Rotor Diameter","D<sub>rot</sub>",R.len(p.propDiam),R.lenU),
+    row("Rotor Diameter"+(Math.abs(SR.Drotor-p.propDiam)>5e-4?" (solved)":""),"D<sub>rot</sub>",R.len(SR.Drotor),R.lenU),
     row("Hover FOM","η<sub>hov</sub>",p.etaHov,""),
     row("System Efficiency","η<sub>sys</sub>",p.etaSys,""),
     row("Rate of Climb","RoC",R.speed(p.rateOfClimb),R.speedU),
@@ -162,22 +158,12 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   `);
 
   // ── 2. ATMOSPHERE MODEL ──────────────────────────────────────────────
-  const s2 = sec("atmo","2. Atmosphere Model (ISA)",`
-  <p>All aerodynamic calculations use the International Standard Atmosphere (ISA) model evaluated at the cruise altitude h = ${p.cruiseAlt} m.</p>
-  ${eq("T_{cr} = T_0 - L_{lapse} \\cdot h_{cr} = 288.15 - 0.0065 \\times "+p.cruiseAlt+" = "+fmt(288.15-0.0065*p.cruiseAlt,2)+"\\text{ K}",
-    "Temperature at cruise altitude")}
-  ${eq("\\rho_{cr} = \\rho_{SL}\\left(\\frac{T_{cr}}{T_0}\\right)^{\\left(\\frac{g_0}{L_{lapse}\\,R_{air}}\\right)-1} = "+fmt(SR.MTOW ? 1.225*Math.pow((288.15-0.0065*p.cruiseAlt)/288.15, (-9.80665/(-0.0065*287.05287))-1) : 1.112,4)+"\\text{ kg/m}^3",
-    "Density at cruise altitude (ISA troposphere)")}
-  ${eq("a_{cr} = \\sqrt{\\gamma R_{air} T_{cr}} = \\sqrt{1.4 \\times 287.05287 \\times "+(288.15-0.0065*p.cruiseAlt).toFixed(2)+"} = "+fmt(Math.sqrt(1.4*287.05287*(288.15-0.0065*p.cruiseAlt)),2)+"\\text{ m/s}",
-    "Speed of sound at cruise altitude")}
-  ${eq("M = \\frac{V_{cr}}{a_{cr}} = \\frac{"+p.vCruise+"}{"+fmt(Math.sqrt(1.4*287.05287*(288.15-0.0065*p.cruiseAlt)),2)+"} = "+fmt(SR.Mach,4),
-    "Cruise Mach number")}
-  `);
+  const s2 = sec("atmo","2. Atmosphere Model (ISA, sizing day)",`${DV.atmo}`);
 
   // ── 3. WEIGHT SIZING ─────────────────────────────────────────────────
   const s3 = sec("weight","3. Weight & Energy Sizing (Iterative)",`
   <p>The MTOW is found by simultaneously converging the weight and energy fractions using a nested iterative scheme. The battery mass fraction is:</p>
-  ${eq("f_{bat} = \\frac{g_0 \\cdot SR}{(L/D)\\,\\eta_{sys}\\,\\text{SED}_{cell}\\times 3600}","Battery mass fraction (range-energy method)")}
+  ${eq("f_{bat} = \\frac{g_0 \\cdot R_{total}}{(L/D)\\,\\eta_{sys}\\,\\text{SED}_{cell}\\times 3600}","Battery mass fraction (range-energy method)")}
   ${eq("W_E = \\frac{E_{total}\\times 1000}{(1-\\text{SoC}_{min})\\,\\text{SED}_{eff}\\,\\eta_{bat}},\\quad W_P = \\frac{P_{hov}}{SP_{bat}},\\quad W_{bat}=\\max(W_E,\\,W_P)","Dual-constraint battery: energy limit + power limit (actual sizing method)")}
   ${eq("\\text{MTOW} = m_{pay} + f_{EW}\\cdot\\text{MTOW} + W_{bat}","Weight closure equation (solved iteratively)")}
   ${table(["Quantity","Symbol","Value","Unit"],[
@@ -194,8 +180,8 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const s4 = sec("energy","4. Mission Energy Breakdown",`
   <p>The mission is divided into six phases: Takeoff (hover), Climb, Cruise, Descent, Landing (hover), and Reserve.</p>
   ${eq("E_{total} = E_{TO}+E_{cl}+E_{cr}+E_{dc}+E_{ld}+E_{res} = "+fmt(SR.Etot,3)+"\\text{ kWh}","Total mission energy")}
-  ${eq("P_{hov} = \\frac{W\\,g_0}{\\eta_{hov}}\\sqrt{\\frac{W\\,g_0}{2\\,\\rho_{SL}\\,N_{rot}\\,A_{disk}}} = "+fmt(SR.Phov,2)+"\\text{ kW}","Hover power (actuator disk theory)")}
-  ${eq("P_{cr} = \\frac{W\\,g_0\\,V_{cr}}{\\eta_{sys}\\,(L/D)} = "+fmt(SR.Pcr,2)+"\\text{ kW}","Cruise power")}
+  ${eq("P_{hov} = \\kappa_{coax}\\,\\kappa_{twin}\\,\\frac{T_{hov}}{\\eta_{hov}}\\sqrt{\\frac{T_{hov}}{2\\,\\rho_{hov}\\,N_{rot}\\,A_{disk}}} = "+fmt(SR.Phov,2)+"\\text{ kW}","Hover power (actuator disk): T<sub>hov</sub> = W/(1−k<sub>DL</sub>) includes download; ρ<sub>hov</sub> at the hover condition — worked in D2")}
+  ${eq("P_{cr} = \\frac{W\\,g_0\\,V_{cr}}{\\eta_{cr}\\,(L/D)_{cr}} = "+fmt(SR.Pcr,2)+"\\text{ kW}","Cruise power at the computed L/D (not the target input); η<sub>cr</sub> = η<sub>sys</sub> with a wing, the rotor-borne efficiency without")}
   ${table(["Phase",`Power (${R.powerU})`,"Time (s)","Energy (kWh)"],[
     row("Takeoff (Hover)","P<sub>hov</sub> = "+R.power(SR.Phov),fmt(SR.tto,0),fmt(SR.Eto,3)),
     row("Climb","P<sub>cl</sub> = "+R.power(SR.Pcl),fmt(SR.tcl,0),fmt(SR.Ecl,3)),
@@ -208,15 +194,15 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   `);
 
   // ── 5. WING AERODYNAMICS ─────────────────────────────────────────────
-  const s5 = sec("wing","5. Wing Design & Aerodynamics",`
-  <p>Wing area is sized to provide the required lift at cruise using the design lift coefficient C<sub>L,des</sub> = ${p.clDesign}.</p>
-  ${eq("S_w = \\frac{2\\,L_{req}}{\\rho_{cr}\\,V_{cr}^2\\,C_{L,des}} = \\frac{2\\times"+fmt(SR.MTOW*9.80665,1)+"}{"+fmt(1.225*Math.pow((288.15-0.0065*p.cruiseAlt)/288.15,(-9.80665/(-0.0065*287.05287))-1),4)+"\\times"+p.vCruise+"^2\\times"+p.clDesign+"} = "+fmt(SR.Swing,2)+"\\text{ m}^2","Wing reference area")}
-  ${eq("b_w = \\sqrt{AR\\cdot S_w} = \\sqrt{"+p.AR+"\\times"+fmt(SR.Swing,2)+"} = "+fmt(SR.bWing,2)+"\\text{ m}","Wing span")}
-  ${eq("C_r = \\frac{2S_w}{b_w(1+\\lambda)} = "+fmt(SR.Cr_,3)+"\\text{ m}, \\quad C_t = \\lambda\\,C_r = "+fmt(SR.Ct_,3)+"\\text{ m}","Root and tip chord (taper λ = "+p.taper+")")}
+  const s5 = sec("wing","5. Wing Design & Aerodynamics",!DV.B.hasWing ? `<p>Rotor-borne layout: no wing is sized. Cruise uses the rotor-borne L/D = ${fmt(SR.LDact,2)} (engine/configuration.js).</p>` : `
+  <p>Wing area follows the engine's sizing rule (below); planform from the aspect ratio and taper the engine used.</p>
+  ${DV.wingArea}
+  ${eq("b_w = \\sqrt{AR\\cdot S_w} = \\sqrt{"+DV.B.pe.AR+"\\times"+fmt(SR.Swing,2)+"} = "+fmt(SR.bWing,2)+"\\text{ m}","Wing span")}
+  ${eq("C_r = \\frac{2S_w}{b_w(1+\\lambda)} = "+fmt(SR.Cr_,3)+"\\text{ m}, \\quad C_t = \\lambda\\,C_r = "+fmt(SR.Ct_,3)+"\\text{ m}","Root and tip chord (taper λ = "+DV.B.pe.taper+")")}
   ${eq("\\bar{c} = \\frac{2}{3}C_r\\frac{1+\\lambda+\\lambda^2}{1+\\lambda} = "+fmt(SR.MAC,3)+"\\text{ m}","Mean aerodynamic chord (MAC)")}
   ${eq("\\Lambda_{LE} = \\arctan\\!\\left(\\frac{C_r - C_t}{b_w/2}\\right) = \\arctan\\!\\left(\\frac{"+fmt(SR.Cr_,3)+"-"+fmt(SR.Ct_,3)+"}{"+fmt(SR.bWing/2,3)+"}\\right) = "+fmt(SR.sweep,2)+"^\\circ","Leading edge sweep (semi-span denominator)")}
-  ${eq("C_{D_0,total} = "+fmt(SR.CD0tot,5)+", \\quad C_{D_i} = \\frac{C_{L,des}^2}{\\pi\\,AR\\,e} = "+fmt(SR.CDi,5),"Parasitic and induced drag coefficients")}
-  ${eq("(L/D)_{actual} = \\frac{C_{L,des}}{C_{D_0}+C_{D_i}} = "+fmt(SR.LDact,2),"Actual cruise lift-to-drag ratio")}
+  ${eq("C_{D_0,total} = "+fmt(SR.CD0tot,5)+", \\quad C_{D_i} = \\frac{C_{L,cr}^2}{\\pi\\,AR\\,e} = "+fmt(SR.CDi,5),"Parasitic and induced drag coefficients")}
+  ${eq("(L/D)_{actual} = \\frac{C_{L,cr}}{C_{D_0}+C_{D_i}} = "+fmt(SR.LDact,2),"Actual cruise lift-to-drag ratio")}
   ${table(["Parameter","Symbol","Value","Unit"],[
     row("Wing Area","S<sub>w</sub>",R.area(SR.Swing),R.areaU),
     row("Wing Span","b<sub>w</sub>",R.len(SR.bWing),R.lenU),
@@ -236,18 +222,18 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
 
   // ── 6. PROPULSION ────────────────────────────────────────────────────
   const s6 = sec("prop","6. Hover Propulsion Sizing",`
-  <p>Rotor disk area is sized from actuator disk theory to satisfy the hover power budget with the given figure of merit η<sub>hov</sub> = ${p.etaHov}.</p>
-  ${eq("T_{rotor} = \\frac{W\\,g_0}{N_{rot}} = \\frac{"+fmt(SR.MTOW,1)+"\\times 9.80665}{"+p.nPropHover+"} = "+fmt(SR.MTOW*9.80665/p.nPropHover,1)+"\\text{ N}","Thrust per rotor")}
-  ${eq("A_{disk} = \\frac{T_{rotor}^3}{2\\,\\rho_{SL}\\,(P_{rotor}\\,\\eta_{hov})^2}","Disk area from actuator disk momentum theory")}
-  ${eq("D_{rotor} = 2\\sqrt{A_{disk}/\\pi} = "+fmt(SR.Drotor,3)+"\\text{ m}","Rotor diameter")}
-  ${eq("\\Omega_{tip} = \\sqrt{\\frac{2P_{rotor}\\eta_{hov}}{\\rho_{SL}\\,A_{disk}}}, \\quad \\text{RPM} = \\frac{60\\,\\Omega_{tip}}{2\\pi SR} = "+fmt(SR.RPM,0),"Tip speed and rotational speed")}
+  <p>Rotor diameter and tip speed are design inputs (a solved diameter where the layout asks for one); hover power follows from actuator-disk theory with η<sub>hov</sub> = ${fmt(DV.B.pe.etaHov,3)}, the hover thrust including download, and the hover density (D2, D7).</p>
+  ${eq("T_{hov,rotor} = \\frac{T_{hov}}{N_{rot}} = \\frac{"+fmt(DV.B.d.T_hov,1)+"}{"+DV.B.N+"} = "+fmt(DV.B.d.T_hov/DV.B.N,1)+"\\text{ N}","Hover thrust per rotor, including download")}
+  ${eq("A_{disk} = \\pi\\left(\\frac{D}{2}\\right)^2 = \\pi\\left(\\frac{"+fmt(DV.B.d.Deff,4)+"}{2}\\right)^2 = "+fmt(Math.PI*(DV.B.d.Deff/2)**2,4)+"\\text{ m}^2","Disk area per rotor")}
+  ${eq("n = \\frac{60\\,V_{tip}}{2\\pi R} = \\frac{60\\times "+fmt(DV.noise.Vt,2)+"}{2\\pi\\times "+fmt(DV.B.d.Deff/2,4)+"} = "+fmt(SR.RPM,0)+"\\text{ rpm}","Rotational speed from the tip speed")}
   ${table(["Parameter","Symbol","Value","Unit"],[
     row("Hover Power (total)","P<sub>hov</sub>",R.power(SR.Phov),R.powerU),
     row("Power per Rotor","P<sub>rotor</sub>",R.power(SR.Phov/p.nPropHover),R.powerU),
     row("Rotor Diameter","D<sub>rot</sub>",R.len(SR.Drotor),R.lenU),
-    row("Disk Loading","DL",R.wl(SR.DLrotor),R.wlU),
-    row("Power Loading","PL",fmt(SR.PLrotor,1),"N/W"),
-    row("Tip Speed","Ω<sub>tip</sub>",R.speed(SR.TipSpd),R.speedU),
+    row("Disk Loading (installed T/W)","DL<sub>inst</sub>",R.wl(SR.DLrotor),R.wlU),
+    row("Disk Loading (hover)","DL<sub>hov</sub>",R.wl(SR.DL_hover_Nm2),R.wlU),
+    row("Power Loading","PL",fmt(SR.PLrotor,1),"N/kW"),
+    row("Tip Speed","V<sub>tip</sub>",R.speed(SR.TipSpd),R.speedU),
     row("Tip Mach","M<sub>tip</sub>",fmt(SR.TipMach,4),""),
     row("RPM","n",fmt(SR.RPM,0),"rpm"),
     row("No. of Blades","N<sub>bl</sub>",SR.Nbld,""),
@@ -259,11 +245,9 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
 
   // ── 7. BATTERY ───────────────────────────────────────────────────────
   const s7 = sec("battery","7. Battery System Sizing",`
-  ${eq("\\text{SED}_{eff} = \\text{SED}_{cell}\\times(1-\\delta_{C}) = "+p.sedCell+"\\times(1-"+fmt(cDer,4)+") = "+fmt(sedEffd,1)+"\\text{ Wh/kg}","Effective SED after C-rate derating — Peukert \\delta_C = 1-x^{-(k-1)} at x = "+fmt(SR.cRateSizing??0,2)+"C, k = "+(SR.peukertK??1.05)+" [SRC NDARC TP-2015-218751 ch.26]")}
-  ${eq("W_E = \\frac{E_{total}\\times 1000}{(1-\\text{SoC}_{min})\\,\\text{SED}_{eff}\\,\\eta_{bat}} = \\frac{"+fmt(SR.Etot,3)+"\\times 1000}{(1-"+p.socMin+")\\times "+fmt(sedEffd,1)+"\\times "+p.etaBat+"} = "+fmt(WEd,1)+"\\text{ kg}","Energy-limited battery mass")}
-  ${eq("W_P = \\frac{P_{hov}}{SP_{bat}} = \\frac{"+fmt(SR.Phov,1)+"}{"+((p.spBattery)||1.0)+"} = "+fmt(WPd,1)+"\\text{ kg},\\quad W_{bat} = \\max(W_E,W_P) = "+fmt(SR.Wbat,1)+"\\text{ kg}","Power-limited mass and dual-constraint result")}
-  ${eq("\\text{SED}_{pack} = \\frac{E_{total}}{W_{bat}} = "+fmt(SR.SEDpack,1)+"\\text{ Wh/kg}","Pack-level specific energy density")}
-  ${eq("N_{series} = \\text{round}\\!\\left(\\frac{V_{pack}}{V_{cell}}\\right) = \\text{round}\\!\\left(\\frac{800}{3.6}\\right) = "+SR.Nseries,"Series cell count for 800V pack")}
+  ${DV.battEqs}
+  ${eq("\\text{SED}_{pack} = \\frac{1000\\,E_{arch}}{W_{bat}} = "+fmt(SR.SEDpack,1)+"\\text{ Wh/kg}","Pack-level specific energy density")}
+  ${eq("N_{series} = \\operatorname{round}\\!\\left(\\frac{V_{pack}}{V_{cell}}\\right) = \\operatorname{round}\\!\\left(\\frac{800}{3.6}\\right) = "+SR.Nseries,"Series cell count for 800V pack")}
   ${table(["Parameter","Symbol","Value","Unit"],[
     row("Battery Mass","W<sub>bat</sub>",R.mass(SR.Wbat),R.massU),
     row("Total Energy","E<sub>total</sub>",fmt(SR.Etot,3),"kWh"),
@@ -279,14 +263,14 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   `);
 
   // ── 8. STABILITY ─────────────────────────────────────────────────────
-  const xACwing = fmt(+(p.fusLen*0.2589 + (SR.Cr_-(SR.MAC-0.25*SR.MAC))),3);
-  const s8 = sec("stability","8. Longitudinal Stability",`
+  const xACwing = fmt(SR.xACwing,3);   // engine value: solved wing station on the effective fuselage (F-R15, CHG-013)
+  const s8 = sec("stability","8. Longitudinal Stability",!DV.B.hasWing ? `<p>Rotor-borne layout: there is no wing neutral point or static margin. Hover trim needs the loaded CG (x<sub>CG</sub> = ${fmt(SR.xCGtotal,3)} m) inside the rotor array; that check ("Hover trim: CG inside rotor array") is in section 10.</p>` : `
   <p>The static margin (SM) measures stability: positive SM indicates the neutral point (NP) is aft of the centre of gravity (CG).</p>
   ${eq("x_{CG,total} = \\frac{W_e\\,x_{CG,e}+W_{bat}\\,x_{CG,bat}+m_{pay}\\,x_{CG,pay}}{\\text{MTOW}} = "+fmt(SR.xCGtotal,3)+"\\text{ m from nose}","Total centre of gravity")}
-  ${eq("x_{NP} = x_{AC,wing} + \\frac{S_h}{S_w}\\,\\eta_h\\,(1-\\varepsilon_\\alpha)\\,l_h = "+fmt(SR.SM_vt !== undefined ? SR.xNP : SR.xNP,3)+"\\text{ m from nose}","Neutral point (stick-fixed)")}
-  ${eq("SM = \\frac{x_{NP}-x_{CG}}{\\bar{c}} = \\frac{"+fmt(SR.xNP,3)+"-"+fmt(SR.xCGtotal,3)+"}{"+fmt(SR.MAC,3)+"} = "+fmt(SR.SM*100,1)+"\\%\\;\\text{MAC}","Static margin")}
+  ${eq("x_{NP} = x_{AC,w} + \\frac{S_h}{S_w}\\,\\frac{a_h}{a_w}\\,\\eta_h\\left(1-\\frac{d\\varepsilon}{d\\alpha}\\right)l_h + \\Delta x_{NP,f} = "+fmt(SR.xNP,3)+"\\text{ m from nose}","Neutral point (stick-fixed), with the tail lift-curve slope ratio and the fuselage shift — worked in D9")}
+  ${eq("SM = 100\\,\\frac{x_{NP}-x_{CG}}{\\bar{c}} = 100\\times\\frac{"+fmt(SR.xNP,3)+"-"+fmt(SR.xCGtotal,3)+"}{"+fmt(SR.MAC,3)+"} = "+fmt(SR.SM*100,2)+"\\%\\;\\text{MAC}","Static margin")}
   ${table(["Quantity","Symbol","Value","Unit"],[
-    row("Wing AC from nose","x<sub>AC,w</sub>",R.len(+(p.fusLen*0.2589+(SR.Cr_-(SR.MAC-0.25*SR.MAC)))),R.lenU),
+    row("Wing AC from nose","x<sub>AC,w</sub>",R.len(SR.xACwing),R.lenU),
     row("Total CG from nose","x<sub>CG</sub>",R.len(SR.xCGtotal),R.lenU),
     row("Neutral Point from nose","x<sub>NP</sub>",R.len(SR.xNP),R.lenU),
     row("Static Margin","SM",fmt(SR.SM*100,2),"%  MAC"),
@@ -295,10 +279,10 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   `);
 
   // ── 9. V-TAIL ────────────────────────────────────────────────────────
-  const s9 = sec("vtail","9. V-Tail Sizing (Ruscheweyh / Raymer)",`
-  <p>The V-tail replaces both the horizontal and vertical stabilisers. Each panel is inclined at dihedral angle Γ = ${p.vtGamma}° from horizontal.</p>
-  ${eq("S_{h,req} = \\frac{C_h\\,S_w\\,\\bar{c}}{l_v} = \\frac{"+p.vtCh+"\\times"+fmt(SR.Swing,2)+"\\times"+fmt(SR.MAC,3)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sh_req,3)+"\\text{ m}^2","Required horizontal tail area")}
-  ${eq("S_{v,req} = \\frac{C_v\\,S_w\\,b_w}{l_v} = \\frac{"+p.vtCv+"\\times"+fmt(SR.Swing,2)+"\\times"+fmt(SR.bWing,2)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sv_req,3)+"\\text{ m}^2","Required vertical tail area")}
+  const s9 = sec("vtail","9. V-Tail Sizing (Ruscheweyh / Raymer)",!DV.B.hasWing ? `<p>Rotor-borne layout: no tail is sized from wing area and span.</p>` : `
+  <p>The V-tail replaces both the horizontal and vertical stabilisers. Each panel is inclined at dihedral angle Γ = ${DV.B.pe.vtGamma}° from horizontal.</p>
+  ${eq("S_{h,req} = \\frac{C_h\\,S_w\\,\\bar{c}}{l_v} = \\frac{"+DV.B.pe.vtCh+"\\times"+fmt(DV.B.Sref,4)+"\\times"+fmt(SR.MAC,3)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sh_req,3)+"\\text{ m}^2","Required horizontal tail area")}
+  ${eq("S_{v,req} = \\frac{C_v\\,S_w\\,b_w}{l_v} = \\frac{"+DV.B.pe.vtCv+"\\times"+fmt(DV.B.Sref,4)+"\\times"+fmt(SR.bWing,2)+"}{"+fmt(SR.lv,3)+"} = "+fmt(SR.Sv_req,3)+"\\text{ m}^2","Required vertical tail area")}
   ${eq("S_{panel} = \\max\\!\\left(\\frac{S_{h,req}}{\\cos^2\\Gamma},\\,\\frac{S_{v,req}}{\\sin^2\\Gamma}\\right) = "+fmt(SR.Svt_panel,3)+"\\text{ m}^2","V-tail panel area (governing constraint)")}
   ${eq("\\Gamma_{opt} = \\arctan\\!\\sqrt{\\frac{S_{v,req}}{S_{h,req}}} = "+fmt(SR.vtGamma_opt,1)+"^\\circ","Optimal dihedral angle for minimum panel area")}
   ${eq("b_{vt} = \\sqrt{AR_{vt}\\cdot S_{panel}} = "+fmt(SR.bvt_panel,3)+"\\text{ m}, \\quad C_{r,vt} = "+fmt(SR.Cr_vt,3)+"\\text{ m}, \\quad C_{t,vt} = "+fmt(SR.Ct_vt,3)+"\\text{ m}","V-tail panel geometry")}
@@ -309,7 +293,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Panel area","S<sub>panel</sub>",R.area(SR.Svt_panel),R.areaU),
     row("Total V-tail area","S<sub>vt,total</sub>",R.area(SR.Svt_total),R.areaU),
     row("Optimal Γ","Γ<sub>opt</sub>",fmt(SR.vtGamma_opt,1),"°"),
-    row("Chosen Γ","Γ",p.vtGamma,"°"),
+    row("Chosen Γ","Γ",DV.B.pe.vtGamma,"°"),
     row("Panel span","b<sub>vt</sub>",R.len(SR.bvt_panel),R.lenU),
     row("Root chord","C<sub>r,vt</sub>",R.len(SR.Cr_vt),R.lenU),
     row("Tip chord","C<sub>t,vt</sub>",R.len(SR.Ct_vt),R.lenU),
@@ -387,242 +371,15 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   //  DETAILED CALCULATION SECTIONS  (D1–D9)
   // ══════════════════════════════════════════════════════════════════════
 
-  // ── Intermediate values recomputed for display ─────────────────────
-  const g0d=9.80665,T0d=288.15,L_d=0.0065,Rgasd=287.05287,rhoSLd=1.225;
-  const deltaISAd=p.deltaISA||0;
-  const T0effd=T0d+deltaISAd;
-  const Tcrd=T0effd-L_d*p.cruiseAlt;
-  const rhoCrd=rhoSLd*Math.pow(Tcrd/T0effd,(-g0d/(-L_d*Rgasd))-1);
-  const muSLd=1.789e-5;
-  const muCrd=muSLd*Math.pow(Tcrd/T0effd,0.75);
-  const RoCd=p.rateOfClimb, clAngd=p.climbAngle;
-  const Vcld=RoCd/Math.sin(clAngd*Math.PI/180);
-  const LDcld=p.LD*(1-(p.climbLDPenalty||0.13));
-  const desAngd=Math.atan(1/p.LD)*180/Math.PI;    // L/D-derived — matches actual sizing
-  const Vdcd=RoCd/Math.sin(desAngd*Math.PI/180);   // no cap — matches actual sizing
-  const Vresd=0.76*p.vCruise;                       // 0.76×Vcruise best-endurance (time-based)
-  const hvtold=p.hoverHeight;
-  const ClimbRd=(p.cruiseAlt-hvtold)/Math.tan(clAngd*Math.PI/180);
-  const DescRd=(p.cruiseAlt-hvtold)/Math.tan(desAngd*Math.PI/180);
-  const reserveMinutesd=reserveMinutesOf(p);
-  const tres_sd=reserveMinutesd*60;
-  const reserveDistMd=Vresd*tres_sd;
-  const CruiseRanged=p.range*1000-ClimbRd-DescRd-reserveDistMd;
-  const bfd=(g0d*p.range*1000)/(p.LD*p.etaSys*p.sedCell*3600);
-  const lambdaFd=p.fusLen/p.fusDiam;
-  const Swwd=2*SR.Swing*(1+0.25*p.tc*(1+p.taper*0.25));
-  const SwfWetd=Math.PI*p.fusDiam*p.fusLen*Math.pow(1-2/lambdaFd,2/3)*(1+1/lambdaFd**2);
-  const Swhs_d=2*SR.Swing*0.18, Swvs_d=2*SR.Swing*0.12;
-  const Swn_d=p.nPropHover*Math.PI*0.2*0.35;
-  const Refusd=rhoCrd*p.vCruise*p.fusLen/muCrd;
-  const Cfwd=0.455/Math.log10(SR.Re_)**2.58/(1+0.144*SR.Mach**2)**0.65;
-  const Cffd=0.455/Math.log10(Refusd)**2.58/(1+0.144*SR.Mach**2)**0.65;
-  const FFwd=(1+0.6/0.3*p.tc+100*p.tc**4)*1.05;
-  const FFfd=1+60/lambdaFd**3+lambdaFd/400;
-  const Ttotd=SR.MTOW*g0d, Trotord=Ttotd/p.nPropHover;
-  const PrWd=SR.Phov*1000/p.nPropHover;
-  const Rrotord=p.propDiam/2;
-  const Adiskd=Math.PI*Rrotord**2;
-  const TipSpdd=SR.TipSpd;  // use value from sizing engine
-  const PmotKWd=PrWd/1000*1.15, PpeakKWd=PmotKWd*1.50;
-  const Torqued=PmotKWd*1000/(SR.RPM*Math.PI/30);
-  const Vcelld=3.6,Ahcelld=5.0,Vpackd=800;
-  const Nseriesd=Math.round(Vpackd/Vcelld);
-  const PackAhReqd=SR.Etot*1000/Vpackd;
-  const Npard=Math.ceil(PackAhReqd/Ahcelld);
-  const PackVd=Nseriesd*Vcelld, PackAhd=Npard*Ahcelld;
-  const Rintd=0.030*Nseriesd/Npard;
-  const Pheatd=(SR.Phov*1000/PackVd)**2*Rintd;
-  const xCGfusd=p.fusLen*0.42;
-  const Xacd=SR.Cr_-(SR.MAC-0.25*SR.MAC);
-  const xCGwingd=p.fusLen*0.2589+Xacd;
-  const xCGbatd=p.fusLen*0.38, xCGpayd=p.fusLen*0.40;
-  const Wfuscd=SR.Wempty*0.35,Wwingcd=SR.Wempty*0.18;
-  const Wmotcd=SR.Wempty*0.22,Wavcd=SR.Wempty*0.04,Wothcd=SR.Wempty*0.21;
-  // FIX 1.3: wing structural CG at 40% MAC; FIX 1.4: avionics CG scales with fusLen
-  const xCGavcD = p.fusLen*0.18;                              // avionics: 18% fusLen (forward bay)
-  const xCGwingd_corr = p.fusLen*0.2589 + 0.40*SR.MAC;       // FIX 1.3: structural CG at 40% MAC
-  const xCGemptyd=(Wfuscd*xCGfusd+Wwingcd*xCGwingd_corr+Wmotcd*xCGfusd+Wavcd*xCGavcD+Wothcd*xCGfusd)/SR.Wempty;
-  const xACwingd=p.fusLen*0.2589+Xacd;
-  const lhd=p.fusLen*0.88-xACwingd;                          // FIX 1.5: tail arm = 88%·L - xAC_wing
-  const CLaWd=2*Math.PI*p.AR/(2+Math.sqrt(p.AR**2+4));       // FIX 1.1: Raymer Eq.12.6 finite-wing
-  const dwd=2*CLaWd/(Math.PI*p.AR);                          // FIX 1.2: consistent with corrected CLaWd
-  const Shd=SR.Swing*0.18;
-  const DLd=SR.MTOW*g0d/(Math.PI*Math.pow(p.propDiam/2,2)*p.nPropHover);
-
-  // ── D1. ROUND 1 — INITIAL MTOW ──────────────────────────────────────
-  const sd1 = sec("iter1","D1. Round 1 — Initial MTOW Estimate (Simplified Range-Energy Method)",`
-  <p>Round 1 computes a first-pass MTOW using a simplified battery mass fraction derived purely from range. Starting guess MTOW<sub>0</sub> = 2177 kg, iterated to convergence (&lt; 10<sup>−6</sup> kg).</p>
-  ${eq("f_{bat} = \\frac{g_0 \\cdot SR}{(L/D)\\,\\eta_{sys}\\,\\text{SED}_{cell}\\times 3600} = \\frac{9.80665 \\times "+p.range+" \\times 1000}{"+p.LD+" \\times "+p.etaSys+" \\times "+p.sedCell+" \\times 3600} = "+fmt(bfd,5),"Simplified battery mass fraction (range-energy method)")}
-  ${eq("W_{empty} = f_{EW} \\cdot \\text{MTOW} = "+p.ewf+" \\cdot \\text{MTOW}","Empty weight from structural mass fraction EWF = "+p.ewf)}
-  ${eq("W_{bat,1} = f_{bat} \\cdot \\text{MTOW} = "+fmt(bfd,5)+" \\cdot \\text{MTOW}","Battery mass (Round 1 approximation)")}
-  ${eq("\\text{MTOW}_{1} = \\frac{m_{pay}}{1 - f_{EW} - f_{bat}} = \\frac{"+p.payload+"}{1 - "+p.ewf+" - "+fmt(bfd,5)+"} = "+fmt(SR.MTOW1,2)+"\\text{ kg}","Analytical solution of weight closure")}
-  ${table(["Quantity","Formula / Value","Result","Unit"],[
-    row("Battery fraction","g₀·SR / [(L/D)·η_sys·SED·3600]",fmt(bfd,5),""),
-    row("Empty weight (R1)","f_EW × MTOW₁",R.mass(p.ewf*SR.MTOW1),R.massU),
-    row("Battery mass (R1)","f_bat × MTOW₁",R.mass(bfd*SR.MTOW1),R.massU),
-    row("Payload","given",R.mass(p.payload),R.massU),
-    row("MTOW Round 1","m_pay + W_e + W_bat",R.mass(SR.MTOW1),R.massU),
-  ])}
-  `);
-
-  // ── D2. ROUND 2 — COUPLED MTOW + ENERGY CONVERGENCE ─────────────────
-  const sd2 = sec("iter2","D2. Round 2 — Coupled MTOW + Energy Convergence",`
-  <p>Round 2 couples weight closure to full mission energy. For each MTOW trial, all phase powers, times, and energies are computed; W<sub>bat</sub> is re-derived from E<sub>total</sub>; MTOW is updated until |MTOW<sub>new</sub> − MTOW<sub>old</sub>| &lt; 10<sup>−6</sup> kg. Starts from MTOW<sub>1</sub> = ${fmt(SR.MTOW1,2)} kg.</p>
-  <p><strong>Phase geometry (fixed, computed once):</strong></p>
-  ${eq("V_{cl} = \\frac{\\dot{h}}{\\sin\\gamma_{cl}} = \\frac{"+RoCd+"}{\\sin("+clAngd+"^\\circ)} = "+fmt(Vcld,2)+"\\text{ m/s}","Climb speed from RoC and climb angle")}
-  ${eq("(L/D)_{cl} = (L/D)_{cr}\\times 0.87 = "+p.LD+"\\times 0.87 = "+fmt(LDcld,3),"Climb L/D — 13% reduction for induced drag increase")}
-  ${eq("\\gamma_{dc} = \\arctan\\!\\left(\\frac{1}{(L/D)}\\right) = "+fmt(desAngd,3)+"^\\circ, \\quad V_{dc} = \\frac{\\dot{h}}{\\sin\\gamma_{dc}} = "+fmt(Vdcd,2)+"\\text{ m/s}","Descent angle and speed")}
-  ${eq("V_{res} = 0.76\\,V_{cr} = 0.76\\times "+p.vCruise+" = "+fmt(Vresd,2)+"\\text{ m/s}","Reserve loiter speed (best-endurance, 0.76×cruise)")}
-  ${eq("d_{cl} = \\frac{h_{cr}-h_{hov}}{\\tan\\gamma_{cl}} = "+fmt(ClimbRd,1)+"\\text{ m}, \\quad d_{dc} = \\frac{h_{cr}-h_{hov}}{\\tan\\gamma_{dc}} = "+fmt(DescRd,1)+"\\text{ m}","Climb and descent ground tracks")}
-  ${eq("d_{cr} = SR - d_{cl} - d_{dc} - d_{res} = "+p.range*1000+" - "+fmt(ClimbRd,1)+" - "+fmt(DescRd,1)+" - "+fmt(reserveDistMd,1)+" = "+fmt(CruiseRanged,1)+"\\text{ m}","Net cruise distance")}
-  <p><strong>Final converged iteration (MTOW = ${fmt(SR.MTOW,2)} kg):</strong></p>
-  ${eq("DL = \\frac{\\text{MTOW}\\cdot g_0}{N_{rot}\\cdot A_{disk}} = \\frac{"+fmt(SR.MTOW,2)+"\\times 9.80665}{"+p.nPropHover+"\\times\\pi("+fmt(p.propDiam/2,3)+")^2} = "+fmt(DLd,2)+"\\text{ N/m}^2","Disk loading")}
-  ${eq("P_{hov} = \\frac{W}{\\eta_{hov}}\\sqrt{\\frac{DL}{2\\rho_{SL}}} \\div 1000 = \\frac{"+fmt(SR.MTOW*g0d,1)+"}{"+p.etaHov+"}\\sqrt{\\frac{"+fmt(DLd,2)+"}{2.45}} \\div 1000 = "+fmt(SR.Phov,2)+"\\text{ kW}","Hover power")}
-  ${eq("P_{cl} = \\frac{W}{\\eta_{sys}}\\!\\left(\\dot{h}+\\frac{V_{cl}}{(L/D)_{cl}}\\right)\\!\\div 1000 = \\frac{"+fmt(SR.MTOW*g0d,1)+"}{"+p.etaSys+"}\\!\\left("+RoCd+"+\\frac{"+fmt(Vcld,2)+"}{"+fmt(LDcld,3)+"}\\right)\\!\\div 1000 = "+fmt(SR.Pcl,2)+"\\text{ kW}","Climb power")}
-  ${eq("P_{cr} = \\frac{W\\,V_{cr}}{\\eta_{sys}\\,(L/D)} = \\frac{"+fmt(SR.MTOW*g0d,1)+"\\times "+p.vCruise+"}{"+p.etaSys+"\\times "+p.LD+"} \\div 1000 = "+fmt(SR.Pcr,2)+"\\text{ kW}","Cruise power")}
-  ${eq("P_{dc} = \\frac{W}{\\eta_{sys}}\\!\\left(-\\dot{h}+\\frac{V_{dc}}{(L/D)_{cl}}\\right)\\!\\div 1000 = "+fmt(SR.Pdc,2)+"\\text{ kW}","Descent power")}
-  ${eq("P_{res} = \\frac{W\\,V_{res}}{\\eta_{sys}\\,(L/D)} \\div 1000 = "+fmt(SR.Pres,2)+"\\text{ kW}","Reserve power")}
-  ${eq("W_E = \\frac{E_{total}\\times 1000}{(1-\\text{SoC}_{min})\\,\\text{SED}_{eff}\\,\\eta_{bat}} = \\frac{"+fmt(SR.Etot,3)+"\\times 1000}{(1-"+p.socMin+")\\times "+fmt(sedEffd,1)+"\\times "+p.etaBat+"} = "+fmt(WEd,2)+"\\text{ kg},\\quad W_P = \\frac{"+fmt(SR.Phov,1)+"}{"+((p.spBattery)||1.0)+"} = "+fmt(WPd,2)+"\\text{ kg},\\quad W_{bat}=\\max(W_E,W_P)="+fmt(SR.Wbat,2)+"\\text{ kg}","Dual-constraint battery — energy limit + power limit")}
-  ${eq("\\text{MTOW} = "+p.payload+" + "+fmt(SR.Wempty,2)+" + "+fmt(SR.Wbat,2)+" = "+fmt(SR.MTOW,2)+"\\text{ kg} \\quad \\checkmark\\text{ Converged}","Final weight closure")}
-  `);
-
-  // ── D3. MISSION PHASE TIMING ─────────────────────────────────────────
-  const sd3 = sec("timing","D3. Mission Phase Timing & Distance Analysis",`
-  <p style="font-size:8.5pt;color:#64748b;font-style:italic;margin-bottom:8px">Note: Physics equations use SI units throughout. Summary table values are shown in ${R.note.replace(/[()]/g,"")}.</p>
-  ${eq("t_{TO} = \\frac{h_{hov}}{0.5} = \\frac{"+hvtold+"}{0.5} = "+fmt(SR.tto,0)+"\\text{ s}","Takeoff hover time — average vertical speed = 0.5 m/s")}
-  ${eq("t_{cl} = \\frac{d_{cl}}{V_{cl}} = \\frac{"+fmt(ClimbRd,1)+"}{"+fmt(Vcld,2)+"} = "+fmt(SR.tcl,0)+"\\text{ s}","Climb duration")}
-  ${eq("t_{cr} = \\frac{d_{cr}}{V_{cr}} = \\frac{"+fmt(CruiseRanged,1)+"}{"+p.vCruise+"} = "+fmt(SR.tcr,0)+"\\text{ s}","Cruise duration")}
-  ${eq("t_{dc} = \\frac{d_{dc}}{V_{dc}} = \\frac{"+fmt(DescRd,1)+"}{"+fmt(Vdcd,2)+"} = "+fmt(SR.tdc,0)+"\\text{ s}","Descent duration")}
-  ${eq("t_{ld} = \\frac{h_{hov}}{0.5} = "+fmt(SR.tld,0)+"\\text{ s}","Landing hover time")}
-  ${eq("t_{res} = t_{res,min} = "+reserveMinutesd+"\\text{ min} = "+tres_sd+"\\text{ s} \\quad (\\text{regulatory minimum, FAA powered-lift SFAR})","Reserve duration — time-based, not distance-based")}
-  ${eq("T_{mission} = "+fmt(SR.tto,0)+"+"+fmt(SR.tcl,0)+"+"+fmt(SR.tcr,0)+"+"+fmt(SR.tdc,0)+"+"+fmt(SR.tld,0)+"+"+fmt(SR.tres,0)+" = "+fmt(SR.Tend,0)+"\\text{ s} = "+fmt(SR.Tend/60,1)+"\\text{ min}","Total mission time")}
-  ${table(["Phase",`Distance (${R.distU})`,`Speed (${R.speedU})`,"Duration (s)","Duration (min)"],[
-    row("Takeoff (hover)","Vertical "+R.len(p.hoverHeight)+" "+R.lenU,R.speed(0.5),fmt(SR.tto,0),fmt(SR.tto/60,1)),
-    row("Climb",R.dist(ClimbRd/1000),R.speed(Vcld),fmt(SR.tcl,0),fmt(SR.tcl/60,1)),
-    row("Cruise",R.dist(CruiseRanged/1000),R.speed(p.vCruise),fmt(SR.tcr,0),fmt(SR.tcr/60,1)),
-    row("Descent",R.dist(DescRd/1000),R.speed(Vdcd),fmt(SR.tdc,0),fmt(SR.tdc/60,1)),
-    row("Landing (hover)","Vertical "+R.len(p.hoverHeight)+" "+R.lenU,R.speed(0.5),fmt(SR.tld,0),fmt(SR.tld/60,1)),
-    row("Reserve",R.dist(reserveDistMd/1000)+" ("+reserveMinutesd+" min)",R.speed(Vresd),fmt(SR.tres,0),fmt(SR.tres/60,1)),
-    row("<b>Total</b>","<b>"+R.dist(p.range)+" "+R.distU+"</b>","—","<b>"+fmt(SR.Tend,0)+"</b>","<b>"+fmt(SR.Tend/60,1)+"</b>"),
-  ])}
-  `);
-
-  // ── D4. PHASE POWER & ENERGY ─────────────────────────────────────────
-  const sd4 = sec("phasecalc","D4. Phase Power & Energy — Detailed Calculations",`
-  <p>Energy per phase: E<sub>phase</sub> = P<sub>phase</sub> × t<sub>phase</sub> / 3600. Cumulative column tracks battery draw throughout the mission.</p>
-  ${eq("E_{TO} = P_{hov}\\times\\frac{t_{TO}}{3600} = "+fmt(SR.Phov,2)+"\\times\\frac{"+fmt(SR.tto,0)+"}{3600} = "+fmt(SR.Eto,4)+"\\text{ kWh}","Takeoff energy")}
-  ${eq("E_{cl} = P_{cl}\\times\\frac{t_{cl}}{3600} = "+fmt(SR.Pcl,2)+"\\times\\frac{"+fmt(SR.tcl,0)+"}{3600} = "+fmt(SR.Ecl,4)+"\\text{ kWh}","Climb energy")}
-  ${eq("E_{cr} = P_{cr}\\times\\frac{t_{cr}}{3600} = "+fmt(SR.Pcr,2)+"\\times\\frac{"+fmt(SR.tcr,0)+"}{3600} = "+fmt(SR.Ecr,4)+"\\text{ kWh}","Cruise energy")}
-  ${eq("E_{dc} = |P_{dc}|\\times\\frac{t_{dc}}{3600} = "+fmt(SR.Pdc,2)+"\\times\\frac{"+fmt(SR.tdc,0)+"}{3600} = "+fmt(SR.Edc,4)+"\\text{ kWh}","Descent energy")}
-  ${eq("E_{ld} = P_{hov}\\times\\frac{t_{ld}}{3600} = "+fmt(SR.Phov,2)+"\\times\\frac{"+fmt(SR.tld,0)+"}{3600} = "+fmt(SR.Eld,4)+"\\text{ kWh}","Landing energy")}
-  ${eq("E_{res} = P_{res}\\times\\frac{t_{res}}{3600} = "+fmt(SR.Pres,2)+"\\times\\frac{"+fmt(SR.tres,0)+"}{3600} = "+fmt(SR.Eres,4)+"\\text{ kWh}","Reserve energy")}
-  ${eq("E_{total} = "+fmt(SR.Eto,4)+"+"+fmt(SR.Ecl,4)+"+"+fmt(SR.Ecr,4)+"+"+fmt(SR.Edc,4)+"+"+fmt(SR.Eld,4)+"+"+fmt(SR.Eres,4)+" = "+fmt(SR.Etot,3)+"\\text{ kWh}","Total mission energy")}
-  ${table(["Phase",`Power (${R.powerU})`,"Time (s)","Energy (kWh)","Cumulative (kWh)","% Total"],[
-    `<tr><td>Takeoff</td><td>${R.power(SR.Phov)}</td><td>${fmt(SR.tto,0)}</td><td>${fmt(SR.Eto,4)}</td><td>${fmt(SR.Eto,4)}</td><td>${fmt(SR.Eto/SR.Etot*100,1)}%</td></tr>`,
-    `<tr><td>Climb</td><td>${R.power(SR.Pcl)}</td><td>${fmt(SR.tcl,0)}</td><td>${fmt(SR.Ecl,4)}</td><td>${fmt(SR.Eto+SR.Ecl,4)}</td><td>${fmt(SR.Ecl/SR.Etot*100,1)}%</td></tr>`,
-    `<tr><td>Cruise</td><td>${R.power(SR.Pcr)}</td><td>${fmt(SR.tcr,0)}</td><td>${fmt(SR.Ecr,4)}</td><td>${fmt(SR.Eto+SR.Ecl+SR.Ecr,4)}</td><td>${fmt(SR.Ecr/SR.Etot*100,1)}%</td></tr>`,
-    `<tr><td>Descent</td><td>${R.power(SR.Pdc)}</td><td>${fmt(SR.tdc,0)}</td><td>${fmt(SR.Edc,4)}</td><td>${fmt(SR.Eto+SR.Ecl+SR.Ecr+SR.Edc,4)}</td><td>${fmt(SR.Edc/SR.Etot*100,1)}%</td></tr>`,
-    `<tr><td>Landing</td><td>${R.power(SR.Phov)}</td><td>${fmt(SR.tld,0)}</td><td>${fmt(SR.Eld,4)}</td><td>${fmt(SR.Eto+SR.Ecl+SR.Ecr+SR.Edc+SR.Eld,4)}</td><td>${fmt(SR.Eld/SR.Etot*100,1)}%</td></tr>`,
-    `<tr><td>Reserve</td><td>${R.power(SR.Pres)}</td><td>${fmt(SR.tres,0)}</td><td>${fmt(SR.Eres,4)}</td><td>${fmt(SR.Etot,3)}</td><td>${fmt(SR.Eres/SR.Etot*100,1)}%</td></tr>`,
-    `<tr style="font-weight:700"><td>Total</td><td>—</td><td>${fmt(SR.Tend,0)}</td><td>${fmt(SR.Etot,3)}</td><td>${fmt(SR.Etot,3)}</td><td>100%</td></tr>`,
-  ])}
-  `);
-
-  // ── D5. WING SIZING DETAILED ──────────────────────────────────────────
-  const sd5 = sec("wingdetail","D5. Wing Sizing — Detailed Calculations",`
-  ${eq("S_w = \\frac{2\\,L_{req}}{\\rho_{cr}\\,V_{cr}^2\\,C_{L,des}} = \\frac{2\\times "+fmt(SR.MTOW*g0d,1)+"}{"+fmt(rhoCrd,4)+"\\times "+p.vCruise+"^2\\times "+p.clDesign+"} = "+fmt(SR.Swing,2)+"\\text{ m}^2","Wing area from lift balance at cruise")}
-  ${eq("W/S = "+fmt(SR.WL,1)+"\\text{ N/m}^2","Wing loading")}
-  ${eq("b_w = \\sqrt{AR\\cdot S_w} = \\sqrt{"+p.AR+"\\times "+fmt(SR.Swing,2)+"} = "+fmt(SR.bWing,2)+"\\text{ m}","Wing span")}
-  ${eq("C_r = \\frac{2S_w}{b_w(1+\\lambda)} = \\frac{2\\times "+fmt(SR.Swing,2)+"}{"+fmt(SR.bWing,2)+"\\times(1+"+p.taper+")} = "+fmt(SR.Cr_,3)+"\\text{ m}","Root chord")}
-  ${eq("C_t = \\lambda\\,C_r = "+p.taper+"\\times "+fmt(SR.Cr_,3)+" = "+fmt(SR.Ct_,3)+"\\text{ m}","Tip chord")}
-  ${eq("\\bar{c} = \\frac{2}{3}\\,C_r\\,\\frac{1+\\lambda+\\lambda^2}{1+\\lambda} = "+fmt(SR.MAC,3)+"\\text{ m}","Mean aerodynamic chord")}
-  ${eq("\\bar{y}_{MAC} = \\frac{b_w}{6}\\,\\frac{1+2\\lambda}{1+\\lambda} = "+fmt(SR.Ymac,3)+"\\text{ m}","Spanwise MAC position")}
-  ${eq("\\Lambda_{LE} = \\arctan\\!\\left(\\frac{C_r-C_t}{b_w/2}\\right) = \\arctan\\!\\left(\\frac{"+fmt(SR.Cr_,3)+"-"+fmt(SR.Ct_,3)+"}{"+fmt(SR.bWing/2,3)+"}\\right) = "+fmt(SR.sweep,2)+"^\\circ","Leading edge sweep")}
-  ${eq("Re_w = \\frac{\\rho_{cr}\\,V_{cr}\\,\\bar{c}}{\\mu_{cr}} = \\frac{"+fmt(rhoCrd,4)+"\\times "+p.vCruise+"\\times "+fmt(SR.MAC,3)+"}{"+fmt(muCrd,7)+"} = "+fmt(SR.Re_,0),"Wing chord Reynolds number")}
-  ${eq("M = \\frac{V_{cr}}{a_{cr}} = \\frac{"+p.vCruise+"}{"+fmt(Math.sqrt(1.4*287.05287*Tcrd),2)+"} = "+fmt(SR.Mach,4),"Cruise Mach number")}
-  ${eq("V_{stall} = \\sqrt{\\frac{2(W/S)}{\\rho_{cr}\\,C_{L,max}}} = \\sqrt{\\frac{2\\times "+fmt(SR.WL,1)+"}{"+fmt(rhoCrd,4)+"\\times "+(SR.selAF&&SR.selAF.CLmax?fmt(SR.selAF.CLmax,2):"1.60")+"}} = "+fmt(SR.Vstall,2)+"\\text{ m/s}","Stall speed")}
-  `);
-
-  // ── D6. FUSELAGE SIZING & DRAG BUILDUP ───────────────────────────────
-  const sd6 = sec("dragbuildup","D6. Fuselage Sizing & Drag Component Buildup (Raymer)",`
-  <p>Zero-lift drag uses Raymer component buildup: C<sub>D0,k</sub> = C<sub>f,k</sub> · FF<sub>k</sub> · S<sub>wet,k</sub> / S<sub>ref</sub>.</p>
-  ${eq("\\lambda_f = \\frac{L_{fus}}{D_{fus}} = \\frac{"+p.fusLen+"}{"+p.fusDiam+"} = "+fmt(lambdaFd,2),"Fuselage fineness ratio")}
-  ${eq("S_{wet,f} = \\pi D_f L_f\\left(1-\\frac{2}{\\lambda_f}\\right)^{2/3}\\!\\left(1+\\frac{1}{\\lambda_f^2}\\right) = "+fmt(SwfWetd,3)+"\\text{ m}^2","Fuselage wetted area (Raymer Eq. 12.31)")}
-  ${eq("S_{wet,w} = 2S_w\\left(1+0.25\\,\\frac{t}{c}(1+\\lambda\\cdot 0.25)\\right) = "+fmt(Swwd,3)+"\\text{ m}^2","Wing wetted area")}
-  ${eq("Re_{fus} = \\frac{\\rho_{cr}\\,V_{cr}\\,L_{fus}}{\\mu_{cr}} = \\frac{"+fmt(rhoCrd,4)+"\\times "+p.vCruise+"\\times "+p.fusLen+"}{"+fmt(muCrd,7)+"} = "+fmt(Refusd,0),"Fuselage Reynolds number")}
-  ${eq("C_{f,w} = \\frac{0.455}{(\\log_{10}"+fmt(SR.Re_,0)+")^{2.58}(1+0.144\\times "+fmt(SR.Mach,4)+"^2)^{0.65}} = "+fmt(Cfwd,6),"Wing skin friction coefficient")}
-  ${eq("C_{f,f} = \\frac{0.455}{(\\log_{10}"+fmt(Refusd,0)+")^{2.58}(1+0.144\\times "+fmt(SR.Mach,4)+"^2)^{0.65}} = "+fmt(Cffd,6),"Fuselage skin friction coefficient")}
-  ${eq("FF_w = \\left(1+2\\times "+p.tc+"+100\\times "+fmt(p.tc**4,6)+"\\right)\\times 1.05 = "+fmt(FFwd,4),"Wing form factor")}
-  ${eq("FF_f = 1+\\frac{60}{"+fmt(lambdaFd,2)+"^3}+\\frac{"+fmt(lambdaFd,2)+"}{400} = "+fmt(FFfd,4),"Fuselage form factor")}
-  ${table(["Component","C<sub>f</sub>","FF","S<sub>wet</sub> (m²)","S<sub>wet</sub>/S<sub>w</sub>","C<sub>D0</sub>"],[
-    `<tr><td>Wing</td><td>${fmt(Cfwd,6)}</td><td>${fmt(FFwd,4)}</td><td>${fmt(Swwd,3)}</td><td>${fmt(Swwd/SR.Swing,4)}</td><td>${fmt(SR.dragComp&&SR.dragComp.find(d=>d.name==="Wing")?SR.dragComp.find(d=>d.name==="Wing").val:0,5)}</td></tr>`,
-    `<tr><td>Fuselage</td><td>${fmt(Cffd,6)}</td><td>${fmt(FFfd,4)}</td><td>${fmt(SwfWetd,3)}</td><td>${fmt(SwfWetd/SR.Swing,4)}</td><td>${fmt(SR.dragComp&&SR.dragComp.find(d=>d.name==="Fuselage")?SR.dragComp.find(d=>d.name==="Fuselage").val:0,5)}</td></tr>`,
-    `<tr><td>H-Stab equiv.</td><td>${fmt(Cfwd,6)}</td><td>1.05</td><td>${fmt(Swhs_d,3)}</td><td>${fmt(Swhs_d/SR.Swing,4)}</td><td>${fmt(SR.dragComp&&SR.dragComp.find(d=>d.name==="H-Stab")?SR.dragComp.find(d=>d.name==="H-Stab").val:0,5)}</td></tr>`,
-    `<tr><td>V-Stab equiv.</td><td>${fmt(Cfwd,6)}</td><td>1.05</td><td>${fmt(Swvs_d,3)}</td><td>${fmt(Swvs_d/SR.Swing,4)}</td><td>${fmt(SR.dragComp&&SR.dragComp.find(d=>d.name==="V-Stab")?SR.dragComp.find(d=>d.name==="V-Stab").val:0,5)}</td></tr>`,
-    `<tr><td>Nacelles (×${p.nPropHover})</td><td>${fmt(Cfwd,6)}</td><td>1.30</td><td>${fmt(Swn_d,3)}</td><td>${fmt(Swn_d/SR.Swing,4)}</td><td>${fmt(SR.dragComp&&SR.dragComp.find(d=>d.name==="Nacelles")?SR.dragComp.find(d=>d.name==="Nacelles").val:0,5)}</td></tr>`,
-    `<tr><td>Landing Gear</td><td colspan="4">Fixed interference estimate</td><td>0.01500</td></tr>`,
-    `<tr><td>Miscellaneous</td><td colspan="4">Gaps, protuberances</td><td>0.00200</td></tr>`,
-    `<tr style="font-weight:700"><td>Total C<sub>D0</sub></td><td colspan="4"></td><td>${fmt(SR.CD0tot,5)}</td></tr>`,
-  ])}
-  ${eq("C_{D_i} = \\frac{C_{L,des}^2}{\\pi\\,AR\\,e} = \\frac{"+p.clDesign+"^2}{\\pi\\times "+p.AR+"\\times "+p.eOsw+"} = "+fmt(SR.CDi,5),"Induced drag")}
-  ${eq("C_{D,total} = "+fmt(SR.CD0tot,5)+"+"+fmt(SR.CDi,5)+" = "+fmt(SR.CDtot,5)+", \\quad (L/D)_{act} = "+fmt(SR.LDact,2),"Total drag and actual L/D")}
-  `);
-
-  // ── D7. ROTOR & MOTOR SIZING ──────────────────────────────────────────
-  const sd7 = sec("rotcalc","D7. Rotor & Motor Sizing — Actuator Disk Theory",`
-  ${eq("T_{total} = \\text{MTOW}\\times g_0 = "+fmt(SR.MTOW,2)+"\\times 9.80665 = "+fmt(Ttotd,1)+"\\text{ N}","Total hover thrust")}
-  ${eq("T_{rotor} = T_{total}/N_{rot} = "+fmt(Trotord,1)+"\\text{ N}, \\quad P_{rotor} = P_{hov}\\times 1000/N_{rot} = "+fmt(PrWd,1)+"\\text{ W}","Thrust and power per rotor")}
-  ${eq("A_{disk} = \\frac{T_{rotor}^3}{2\\,\\rho_{SL}\\,(P_{rotor}\\,\\eta_{hov})^2} = \\frac{"+fmt(Trotord,1)+"^3}{2\\times 1.225\\times("+fmt(PrWd,1)+"\\times "+p.etaHov+")^2} = "+fmt(Adiskd,4)+"\\text{ m}^2","Disk area from actuator disk theory")}
-  ${eq("D_{rot} = 2\\sqrt{A_{disk}/\\pi} = 2\\sqrt{"+fmt(Adiskd,4)+"/\\pi} = "+fmt(SR.Drotor,3)+"\\text{ m}","Rotor diameter")}
-  ${eq("DL = T_{rotor}/A_{disk} = "+fmt(SR.DLrotor,1)+"\\text{ N/m}^2, \\quad PL = T_{rotor}/(P_{rotor}/1000) = "+fmt(SR.PLrotor,1)+"\\text{ N/W}","Disk loading and power loading")}
-  ${eq("V_{tip} = \\sqrt{2P_{rotor}\\,\\eta_{hov}/(\\rho_{SL}\\,A_{disk})} = "+fmt(TipSpdd,2)+"\\text{ m/s}, \\quad M_{tip} = "+fmt(SR.TipMach,4)+"\\;(<0.70\\;\\checkmark)","Tip speed and tip Mach number")}
-  ${eq("N = \\frac{V_{tip}}{R_{rot}}\\times\\frac{60}{2\\pi} = \\frac{"+fmt(TipSpdd,2)+"}{"+fmt(Rrotord,4)+"}\\times\\frac{60}{2\\pi} = "+fmt(SR.RPM,0)+"\\text{ rpm}","Rotational speed")}
-  ${eq("c_{blade} = \\sigma\\pi R_{rot}/N_{bl} = 0.10\\times\\pi\\times "+fmt(Rrotord,4)+"/3 = "+fmt(SR.ChordBl,4)+"\\text{ m}\\;(\\sigma=0.10,\\;N_{bl}=3)","Blade chord")}
-  ${eq("P_{motor,cont} = 1.15\\times P_{rotor} = "+fmt(PmotKWd,2)+"\\text{ kW}, \\quad P_{peak} = 1.50\\times P_{motor} = "+fmt(PpeakKWd,2)+"\\text{ kW}","Motor ratings with margins")}
-  ${eq("Q = P_{motor}\\times 1000/\\Omega = "+fmt(Torqued,1)+"\\text{ N}\\cdot\\text{m}","Motor shaft torque")}
-  `);
-
-  // ── D8. BATTERY PACK ARCHITECTURE ────────────────────────────────────
-  const sd8 = sec("battcalc","D8. Battery Pack Architecture & Sizing",`
-  <p>Cell specs: NMC Li-ion, V<sub>cell</sub> = 3.6 V, Q<sub>cell</sub> = 5.0 Ah. Bus voltage = 800 V DC.</p>
-  ${eq("W_E = \\frac{E_{total}\\times 1000}{(1-\\text{SoC}_{min})\\,\\text{SED}_{eff}\\,\\eta_{bat}} = \\frac{"+fmt(SR.Etot,3)+"\\times 1000}{(1-"+p.socMin+")\\times "+fmt(sedEffd,1)+"\\times "+p.etaBat+"} = "+fmt(WEd,2)+"\\text{ kg},\\;W_P="+fmt(WPd,2)+"\\text{ kg},\\;W_{bat}=\\max(W_E,W_P)="+fmt(SR.Wbat,2)+"\\text{ kg}","Dual-constraint battery mass (energy + power limits)")}
-  ${eq("\\text{SED}_{pack} = E_{total}\\times 1000/W_{bat} = "+fmt(SR.SEDpack,1)+"\\text{ Wh/kg}","Pack energy density")}
-  ${eq("N_s = \\text{round}(800/3.6) = "+Nseriesd+", \\quad Q_{req} = E_{total}\\times 1000/800 = "+fmt(PackAhReqd,2)+"\\text{ Ah}","Series cells and required capacity")}
-  ${eq("N_p = \\lceil "+fmt(PackAhReqd,2)+"/5.0 \\rceil = "+Npard+", \\quad N_{cells} = "+Nseriesd+"\\times "+Npard+" = "+Nseriesd*Npard,"Parallel strings and total cells")}
-  ${eq("E_{pack} = V_{pack}\\times Q_{pack}/1000 = "+fmt(PackVd,0)+"\\times "+fmt(PackAhd,1)+"/1000 = "+fmt(SR.PackkWh,3)+"\\text{ kWh} \\geq "+fmt(SR.Etot,3)+"\\text{ kWh}\\;\\checkmark","Pack energy must exceed mission energy")}
-  ${eq("C_{hov} = \\frac{P_{hov}\\times 1000/V_{pack}}{Q_{pack}} = \\frac{"+fmt(SR.Phov*1000/PackVd,1)+"}{"+fmt(PackAhd,1)+"} = "+fmt(SR.CrateHov,3)+"\\text{ C}, \\quad C_{cr} = "+fmt(SR.CrateCr,3)+"\\text{ C}","Hover and cruise C-rates")}
-  ${eq("R_{int} = 0.030\\times N_s/N_p = "+fmt(Rintd,4)+"\\,\\Omega, \\quad P_{heat} = I_{hov}^2\\times R_{int} = "+fmt(Pheatd,1)+"\\text{ W}","Pack resistance and ohmic heating at hover")}
-  `);
-
-  // ── D9. CG BREAKDOWN & STABILITY ─────────────────────────────────────
-  const sd9 = sec("stabcalc","D9. Centre of Gravity, Neutral Point & Static Margin — Detailed",`
-  <p>All positions from nose. Component CGs are fractions of L<sub>fus</sub> = ${p.fusLen} m.</p>
-  ${table(["Component","Mass (kg)","x<sub>CG</sub> (m)","Moment (kg·m)"],[
-    `<tr><td>Fuselage struct. (35% W<sub>e</sub>)</td><td>${fmt(Wfuscd,2)}</td><td>${fmt(xCGfusd,3)}  = 0.42 × L<sub>fus</sub></td><td>${fmt(Wfuscd*xCGfusd,2)}</td></tr>`,
-    `<tr><td>Wing + attach. (18% W<sub>e</sub>)</td><td>${fmt(Wwingcd,2)}</td><td>${fmt(xCGwingd,3)}</td><td>${fmt(Wwingcd*xCGwingd,2)}</td></tr>`,
-    `<tr><td>Motors (22% W<sub>e</sub>)</td><td>${fmt(Wmotcd,2)}</td><td>${fmt(xCGfusd,3)}</td><td>${fmt(Wmotcd*xCGfusd,2)}</td></tr>`,
-    `<tr><td>Avionics (4% W<sub>e</sub>)</td><td>${fmt(Wavcd,2)}</td><td>${fmt(xCGavcD,3)} = 0.18 × L<sub>fus</sub></td><td>${fmt(Wavcd*xCGavcD,2)}</td></tr>`,
-    `<tr><td>Other (21% W<sub>e</sub>)</td><td>${fmt(Wothcd,2)}</td><td>${fmt(xCGfusd,3)}</td><td>${fmt(Wothcd*xCGfusd,2)}</td></tr>`,
-    `<tr style="font-weight:700"><td>Empty W<sub>e</sub></td><td>${fmt(SR.Wempty,2)}</td><td>${fmt(xCGemptyd,3)}</td><td>${fmt(SR.Wempty*xCGemptyd,2)}</td></tr>`,
-    `<tr><td>Battery</td><td>${fmt(SR.Wbat,2)}</td><td>${fmt(xCGbatd,3)}  = 0.38 × L<sub>fus</sub></td><td>${fmt(SR.Wbat*xCGbatd,2)}</td></tr>`,
-    `<tr><td>Payload</td><td>${p.payload}</td><td>${fmt(xCGpayd,3)}  = 0.40 × L<sub>fus</sub></td><td>${fmt(p.payload*xCGpayd,2)}</td></tr>`,
-    `<tr style="font-weight:700;background:#dbeafe"><td>Total (MTOW)</td><td>${fmt(SR.MTOW,2)}</td><td><b>${fmt(SR.xCGtotal,3)}</b></td><td>${fmt(SR.MTOW*SR.xCGtotal,2)}</td></tr>`,
-  ])}
-  ${eq("x_{CG} = \\frac{W_e\\,x_{CG,e}+W_{bat}\\,x_{CG,bat}+m_{pay}\\,x_{CG,pay}}{\\text{MTOW}} = \\frac{"+fmt(SR.Wempty*xCGemptyd,1)+"+"+fmt(SR.Wbat*xCGbatd,1)+"+"+fmt(p.payload*xCGpayd,1)+"}{"+fmt(SR.MTOW,2)+"} = "+fmt(SR.xCGtotal,3)+"\\text{ m}","Total CG from nose")}
-  ${eq("x_{AC,wing} = L_{fus}\\times 0.2589+X_{ac} = "+fmt(p.fusLen*0.2589,3)+"+"+fmt(Xacd,3)+" = "+fmt(xACwingd,3)+"\\text{ m}","Wing aerodynamic centre")}
-  ${eq("C_{L_{\\alpha,w}} = \\frac{2\\pi AR}{2+\\sqrt{AR^2+4}} = "+fmt(CLaWd,4)+"\\text{ rad}^{-1},\\; \\frac{d\\varepsilon}{d\\alpha} = \\frac{2C_{L_{\\alpha,w}}}{\\pi AR} = "+fmt(dwd,4),"Lift-curve slope (Raymer Eq.12.6 finite-wing) and downwash gradient (Anderson Eq.5.39)")}
-  ${eq("l_h = 0.88 L_{fus}-x_{AC,wing} = "+fmt(p.fusLen*0.88,3)+"-"+fmt(xACwingd,3)+" = "+fmt(lhd,3)+"\\text{ m}","Tail moment arm — FIX: tail AC at 88% fusLen (not fuselage tip)")}
-  ${eq("x_{NP} = x_{AC,wing}+\\frac{S_h}{S_w}\\eta_h(1-\\frac{d\\varepsilon}{d\\alpha})l_h = "+fmt(xACwingd,3)+"+\\frac{"+fmt(Shd,3)+"}{"+fmt(SR.Swing,2)+"}\\times 0.9\\times(1-"+fmt(dwd,4)+")\\times "+fmt(lhd,3)+" = "+fmt(SR.xNP,3)+"\\text{ m}","Neutral point")}
-  ${eq("SM = \\frac{x_{NP}-x_{CG}}{\\bar{c}} = \\frac{"+fmt(SR.xNP,3)+"-"+fmt(SR.xCGtotal,3)+"}{"+fmt(SR.MAC,3)+"} = "+fmt(SR.SM*100,2)+"\\%\\;\\text{MAC}","Static margin (target 5–25% MAC)")}
-  `);
+  // ── D1–D9: written by report-derivations.js from the engine's own trace (CHG-013) ──
+  const {sd1,sd2,sd3,sd4,sd5,sd6,sd7,sd8,sd9} = DV;
 
   // ── D10. NOISE MODEL ─────────────────────────────────────────────────
   const g0d_n=9.80665,T0d_n=288.15,Rgas_n=287.05287,GAM_n=1.4,rhoMSL_n=1.225;
-  const aMSL_n=Math.sqrt(GAM_n*Rgas_n*T0d_n);
-  const Mtip_h_n=Math.min(SR.TipSpd/aMSL_n,0.699);
-  const DL_hover_n=(SR.MTOW*g0d_n/p.nPropHover)/(Math.PI*(p.propDiam/2)**2);
-  const Kcal_n=(12+5*Math.log10(Math.max(DL_hover_n/500,0.1))+8*(Mtip_h_n/0.58-1)-1.5*(SR.Nbld-6)).toFixed(2);
+  const aMSL_n=DV.noise.c0;                 // engine/noise.js c0 = sqrt(gamma R (T0 + dISA)); was 288.15 (CHG-013)
+  const Mtip_h_n=DV.noise.Mtip;             // engine/noise.js Mtip_h, from the exact tip-speed input
+  const DL_hover_n=DV.noise.DL;             // engine/noise.js DL_hover = MTOW g0 / N / (pi R^2), effective radius
+  const Kcal_n=((DV.B.pe.noiseKcalBase??12)+5*Math.log10(Math.max(DL_hover_n/500,0.1))+8*(Mtip_h_n/0.58-1)-1.5*(SR.Nbld-6)).toFixed(2);
   const Ccomp_n=(-5*Math.log10(Math.max(1-Mtip_h_n**2,0.01))).toFixed(3);
   const Kdecay_n=Math.max(2,Math.min(7,4-5*(Mtip_h_n-0.58)-1.5*Math.log10(Math.max(DL_hover_n/500,0.1)))).toFixed(2);
   const delta_int_n=(-1.0-0.15*Math.max(0,p.nPropHover-6)).toFixed(2);
@@ -630,13 +387,13 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   <p>Physics-informed aeroacoustic model v2 (Gutin 1948 / Lowson 1965 / BPM 1989 / ISO 9613-1 1993). All quantities at hover equilibrium (T/W = 1.0).</p>
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 1 — Directivity &amp; Compressibility</h3>
   ${eq("D(\\theta) = |\\sin\\theta| = 1.0 \\quad \\text{(in-plane, worst case, }\\theta=90^\\circ\\text{)}","Dipole directivity — Lowson 1965")}
-  ${eq("M_{tip,h} = \\frac{V_{tip}}{a_{MSL}} = \\frac{"+fmt(SR.TipSpd,1)+"}{"+aMSL_n.toFixed(1)+"} = "+Mtip_h_n.toFixed(4),"Hover tip Mach (MSL sound speed)")}
+  ${eq("M_{tip,h} = \\min\\left(\\frac{V_{tip}}{a_{SL}},\\,0.699\\right) = \\min\\left(\\frac{"+DV.noise.Vt.toFixed(2)+"}{"+aMSL_n.toFixed(3)+"},\\,0.699\\right) = "+Mtip_h_n.toFixed(4),"Hover tip Mach; a<sub>SL</sub> = √(γR(T<sub>0</sub>+ΔT<sub>ISA</sub>)) = "+aMSL_n.toFixed(2)+" m/s (noise model)")}
   ${eq("C_{comp} = -5\\log_{10}(1-M_{tip}^2) = "+Ccomp_n+"\\text{ dB}","Prandtl–Glauert compressibility correction")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 2 — Multi-Parameter Calibration K<sub>cal</sub></h3>
   ${eq("K_{cal} = 12 + 5\\log_{10}\\!\\left(\\frac{DL}{500}\\right) + 8\\!\\left(\\frac{M_{tip}}{0.58}-1\\right) - 1.5(B-6) = "+Kcal_n+"\\text{ dB}","Replaces fixed 15 dB; fitted to Fleming 2022 + Joby/Volocopter data")}
   ${table(["Parameter","Value","Unit","Note"],[
     row("Hover DL",R.wl(DL_hover_n),R.wlU,"T/W=1.0 equilibrium"),
-    row("Tip speed",R.speed(SR.TipSpd),R.speedU,"Mtip=0.58 × a_MSL"),
+    row("Tip speed",R.speed(SR.TipSpd),R.speedU,"input"),
     row("Blade count B",String(SR.Nbld),"—","Fixed 3-blade design"),
     row("K<sub>cal</sub>",Kcal_n,"dB","Multi-param (DL,Mtip,B)"),
     row("C<sub>comp</sub>",Ccomp_n,"dB","Prandtl–Glauert"),
@@ -730,51 +487,8 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   ])}
   `);
 
-  // ── D12. BEM ROTOR ANALYSIS ──────────────────────────────────────────
-  const Rrotor_b=p.propDiam/2;
-  const Adisk_b=Math.PI*Rrotor_b**2;
-  const N_b=SR.Nbld||3;
-  const Omega_b=SR.RPM*Math.PI/30;
-  const T_b=SR.MTOW*g0d_c/p.nPropHover;
-  const DL_b=T_b/Adisk_b;
-  const vi_b=Math.sqrt(T_b/(2*1.225*Adisk_b));
-  const sigma_b=N_b*(0.10*Math.PI*Rrotor_b/N_b)/(Math.PI*Rrotor_b);
-  const CT_b=T_b/(1.225*Adisk_b*(SR.RPM*Math.PI/30*Rrotor_b)**2);
-  const FM_ideal=Math.sqrt(2/Math.PI); // ideal FM for reference
-  const CPideal=CT_b**(3/2)/Math.sqrt(2);
-  const CP_act=(SR.Phov*1000/p.nPropHover)/(1.225*Adisk_b*(SR.TipSpd)**3);
-  const FM_act=CPideal/Math.max(CP_act,1e-9);
-  const sd12 = sec("bemcalc","D12. BEM Rotor Analysis — Actuator Disk + Blade Element",`
-  <p>Hover rotor analysis using Actuator Disk Theory (momentum theory) and blade element principles. One rotor at T/W = 1.0 hover equilibrium.</p>
-  ${table(["Parameter","Symbol","Value","Unit"],[
-    row("Rotor radius","R",fmt(Rrotor_b,3),"m"),
-    row("Disk area","A",fmt(Adisk_b,3),"m²"),
-    row("No. blades","B",String(N_b),"—"),
-    row("Blade solidity","σ",sigma_b.toFixed(4),"—"),
-    row("Rotor RPM","Ω",fmt(SR.RPM,0),"rpm"),
-    row("Tip speed","V<sub>tip</sub>",R.speed(SR.TipSpd),R.speedU),
-    row("Tip Mach","M<sub>tip</sub>",fmt(SR.TipMach,4),"—"),
-    row("Thrust per rotor","T",fmt(T_b,1),"N"),
-    row("Disk loading","DL",R.wl(DL_b),R.wlU),
-    row("Power loading","PL",fmt(SR.PLrotor,2),"N/W"),
-  ])}
-  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Momentum Theory</h3>
-  ${eq("v_i = \\sqrt{\\frac{T}{2\\rho A}} = \\sqrt{\\frac{"+fmt(T_b,1)+"}{2\\times1.225\\times"+fmt(Adisk_b,3)+"}} = "+vi_b.toFixed(2)+"\\text{ m/s}","Induced velocity (actuator disk)")}
-  ${eq("P_{ideal} = T\\cdot v_i = "+fmt(T_b,1)+"\\times"+vi_b.toFixed(2)+" = "+fmt(T_b*vi_b/1000,2)+"\\text{ kW}","Ideal hover power (no losses)")}
-  ${eq("P_{actual} = P_{hov}/N_{rot} = "+fmt(SR.Phov*1000/p.nPropHover,1)+"\\text{ W per rotor} = "+fmt(SR.Phov/p.nPropHover,2)+"\\text{ kW}","Actual rotor shaft power")}
-  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Figure of Merit</h3>
-  ${eq("C_T = \\frac{T}{\\rho A V_{tip}^2} = \\frac{"+fmt(T_b,1)+"}{1.225\\times"+fmt(Adisk_b,3)+"\\times"+fmt(SR.TipSpd,1)+"^2} = "+CT_b.toFixed(5),"Thrust coefficient")}
-  ${eq("FM = \\frac{C_T^{3/2}/\\sqrt{2}}{C_P} = "+FM_act.toFixed(3)+" \\quad (\\text{design }\\eta_{hov}="+p.etaHov+"\\Rightarrow FM\\approx"+p.etaHov+")","Figure of Merit — matches η_hov input")}
-  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Motor Sizing</h3>
-  ${table(["Parameter","Value","Unit"],[
-    row("Continuous power/rotor",R.power(SR.PmotKW),R.powerU),
-    row("Peak power/rotor (1.5×)",R.power(SR.PpeakKW),R.powerU),
-    row("Shaft torque",fmt(SR.Torque,1),"N·m"),
-    row("Motor mass/rotor",R.mass(SR.MotMass),R.massU),
-    row("Total motor mass",R.mass(SR.MotMass*p.nPropHover),R.massU),
-    row("Specific power (cont.)",fmt(SR.PmotKW*1000/Math.max(1,SR.MotMass),0),"W/kg"),
-  ])}
-  `);
+  // ── D12. ROTOR MOMENTUM-THEORY CHECK — written by report-derivations.js (CHG-013) ──
+  const sd12 = DV.sd12;
 
   // ── FULL HTML PAGE — A4 Professional Report ─────────────────────────
 
@@ -838,13 +552,13 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   /* The MANOEUVRE envelope is capped at the manoeuvre limits; the gust lines
      are drawn separately, and the axis spans both. */
   const vnF=SR.vnBasis||{}, gustF=vnF.gustLines||[];
-  const WL_f=SR.WL||500, nPos_f=vnF.capPos??SR.nLimit, nNeg_f=vnF.capNeg??SR.nLimitNeg, CLmax_f=1.6, CLmax_n2=0.8;
+  const WL_f=SR.WL||500, nPos_f=vnF.capPos??SR.nLimit, nNeg_f=vnF.capNeg??SR.nLimitNeg, CLmax_f=DV.vn.CLmaxPos, CLmax_n2=0.8*DV.vn.CLmaxPos;   // engine.js vnData: clMaxWing ?? 1.5, negative 0.8x
   const nTop_f=Math.max(nPos_f,...gustF.map(g=>g.nPos)), nBot_f=Math.min(nNeg_f,...gustF.map(g=>g.nNeg));
   const Vmx_f=VD_f*1.08;
   const cW_v=420,cH_v=150,pL_v=45,pT_v=15,pB_v=32;
   const vx_f=(v)=>pL_v+cW_v*(v/Vmx_f);
   const ny_f=(n)=>pT_v+cH_v*(1-(n-nBot_f)/(nTop_f-nBot_f));
-  const rho_vf=1.225;
+  const rho_vf=DV.vn.rho;   // engine.js vnData uses the cruise density (CHG-013)
   const mPts_f=Array.from({length:40},(_,i)=>{const v=i/39*VA_f;const n=Math.min(nPos_f,0.5*rho_vf*v*v*CLmax_f/WL_f);return `${vx_f(v).toFixed(1)},${ny_f(n).toFixed(1)}`;}).join(' ');
   const mNeg_f=Array.from({length:25},(_,i)=>{const v=i/24*(VD_f*0.9);const n=Math.max(nNeg_f,-0.5*rho_vf*v*v*CLmax_n2/WL_f);return `${vx_f(v).toFixed(1)},${ny_f(n).toFixed(1)}`;}).join(' ');
   const vTck_f=[0,20,40,60,80,Math.round(VD_f)].filter((v,i,a)=>v<=Vmx_f&&a.indexOf(v)===i).map(v=>{const x=vx_f(v);return `<line x1="${x.toFixed(1)}" y1="${pT_v}" x2="${x.toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_v+cH_v+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v}</text>`;});
@@ -943,7 +657,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
   The baseline mission specifies a range of <strong>${R.dist(p.range)} ${R.distU}</strong> carrying a payload of <strong>${R.mass(p.payload)} ${R.massU}</strong>
-  at a cruise speed of <strong>${R.speed(p.vCruise)} ${R.speedU}</strong> at <strong>${R.len(p.cruiseAlt)} ${R.lenU}</strong> altitude with a <strong>${p.reserveMinutes}-minute</strong> regulatory reserve.
+  at a cruise speed of <strong>${R.speed(p.vCruise)} ${R.speedU}</strong> at <strong>${R.len(DV.B.pe.cruiseAlt??p.cruiseAlt)} ${R.lenU}</strong> altitude with a <strong>${p.reserveMinutes}-minute</strong> regulatory reserve.
   The converged design yields a Maximum Take-Off Weight (MTOW) of <strong>${R.mass(SR.MTOW)} ${R.massU}</strong>,
   total mission energy of <strong>${fmt(SR.Etot,2)} kWh</strong>, actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>,
   and a V-tail corrected static margin of <strong>${fmt(SR.SM_vt*100,1)}% MAC</strong>.

@@ -678,7 +678,7 @@ function valueFindings(M) {
   for (const imp of [false, true]) {
     const cs = render(React.createElement(M.NoiseTab, ctxFor(M, d.p, quiet, imp)), `40 dB quieter${imp ? ", imperial" : ""}`).charts, line = cs.find((c) => c.x[0]?.dataKey === "r");
     out.push(...cs.flatMap(markerFindings));
-    if (line?.refs.map((r) => r.y).sort().join() !== "65,75,85") out.push("the noise chart does not draw 65, 75 and 85 dBA");
+    if (line?.refs.map((r) => r.y).sort().join() !== "55,65,70,75") out.push("the noise chart does not draw 55, 65, 70 and 75 dBA");
     const bad = (line ? tickTexts(line.svg, "x")[0] : []).filter((t) => !/^[125]0*$|^0\.0*[125]$/.test(t.text.replace(/,/g, "")));
     if (bad.length) out.push(`noise distance axis (${imp ? "imperial" : "SI"}): ticks ${bad.map((t) => t.text).join(", ")}`);
   }
@@ -1006,7 +1006,7 @@ const MUT = [
   ["a margin chart for a layout with no wing", ST, "{hasWing&&(<div>", "{(<div>", stabilityFindings],
   ["mass in kg under the imperial label", ST, "const massX=numberAxis(pts[0].mass,pts.at(-1).mass,U.massK,5);", "const massX={};", ev("StabilityTab", TWO)],
   ["distances in equal slots on the noise chart", "src/tabs/NoiseTab.jsx", "{...logAxis(1,500,U.lenK)}", "", ev("NoiseTab")],
-  ["the 85 dBA line dropped off the noise chart", "src/tabs/NoiseTab.jsx", `y={85}${X}`, "y={85}", valueFindings],
+  ["the level lines dropped off the noise chart", "src/tabs/NoiseTab.jsx", ", ...CONTOUR_LEVELS], 1, 6)", "], 1, 6)", valueFindings],
   ["the pack line dropped off the energy chart", "src/tabs/MissionTab.jsx", `y={SR.PackkWh}${X}`, "y={SR.PackkWh}", ev("MissionTab")],
   ["payload on a category axis", "src/tabs/PerformanceTab.jsx", "{...numberAxis(0,Math.max(...SR.rpData.map(d=>d.payload)),U.massK,7)}", "", ev("PerformanceTab")],
   ["the payload-range mark at the required range", "src/tabs/PerformanceTab.jsx", "<ReferenceDot x={params.payload} y={SR.totalRange}", "<ReferenceDot x={params.payload} y={params.range}", valueFindings],

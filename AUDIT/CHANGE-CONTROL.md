@@ -4290,3 +4290,88 @@ move on screen: every percentage is gone; a multicopter's four critical failures
 - **N-108.** `engine.js:3019`'s comment calls MOC VTOL.2120 a wing-borne gradient; its text does not.
 - **N-110.** The reserve of 20 minutes at 0.76 of the cruise speed is called the "20 min VFR" reserve in
   `App.jsx:1809`, `App.jsx:1844`, `provenance.js` and `defaults.js`.
+
+---
+
+## CHG-034 — The noise pages show the engine's numbers and pass no verdict
+
+**Findings:** N-114, N-115, N-116, N-117 (its display), N-118 (found here, fixed here); the display side of F-87, F-88
+and F-89; the noise rows of F-R05 and F-G03's class. The model is not changed: F-87, F-88 and F-89 stay open.
+**Files:** `src/tabs/NoiseTab.jsx` (rewritten around its map panel, which is unchanged); `src/lib/noise-view.js` (new);
+`src/export/report.js`; `src/lib/provenance.js`; `docs/THEORY.md`; `paper/VFS-Forum-83-abstract.md`; gates `noise-view`
+(new), `chart-markers`, `reference-aircraft.js` (an attribution); `harness-manifest.mjs`; `package.json`.
+
+**Register rows:** none. No line of the engine moves.
+
+### BEFORE
+
+- The audit's holder ruling of 2 October 2026 says that the noise results are not for engineering decisions until
+  F-87 and F-88 are remediated. No page said so. The tab, the report's D10, its figure 8, its abstract and its
+  benchmark table judged the level by 65 dBA ("EASA UAM limit"), 75 dBA ("FAA op.") and 85 dBA. Neither authority
+  publishes a limit in this quantity (CHG-033).
+- The tab claimed an accuracy of ±5 dB and agreement with measurements of Volocopter and Joby aircraft. The harness has
+  one bound and no measured level in hover.
+- **N-114.** The chart of ten harmonics was labelled 150 m. Its values are the engine's, of all rotors at 1 m: 77.9 dBA for
+  the first on the default design, which is 36.6 at 150 m.
+- **N-115.** In imperial units the report printed the level at 25 m beside "25 ft" (and 50, 100, 150, 300, 500), and
+  figure 8 had ticks in metres under an axis in feet.
+- **N-116.** The two levels of the reference aircraft were attributed to NASA's paper (NTRS 20220006729), whose abstract
+  states none. They are from Joby Aviation's own report of 10 May 2022.
+- **N-117.** "−2.75 dBA per extra blade": the engine's own answer to one more blade is +1.3 to +6.8 dBA on the six layouts.
+  "0.14 dB per 1 % of tip speed": it is 0.26 to 0.38. The tab and the report gave them as design advice.
+- **N-118.** The method pages were not the engine's. Both drew the level against distance with 1.8 dB/km where the rate
+  follows the blade-passing frequency (1.60 to 1.75 on the six layouts). Neither listed the ground term and the absorption
+  as coded, or the fixed interaction term; the report's vortex line had the published constant, 0.4259, under a number that
+  the engine computes with 0.0396. The harmonics table printed two columns of dashes.
+- `provenance.js` had the level at 100 m as "validated" at 64 dBA, which the engine does not return, and the other noise outputs
+  as "sourced".
+
+### AFTER
+
+- Both pages read `lib/noise-view.js`, which takes the numbers from the engine's result: the levels at its seven
+  distances, its four contour distances, the ten harmonics at 150 m (its level at 1 m less its own drop to 150 m), the
+  parts of one rotor's level, and the distance law with the engine's rate and the ground step drawn as the step it is.
+- Both say that the levels are not validated (F-87 and F-88) and that no authority states a limit in this
+  quantity, and quote the one measurement held, with its source. No limit, target, colour by verdict, accuracy or advice.
+- The method list is the engine's own expressions, with the audit's finding beside each one it found wrong.
+- The report's "Noise at 150 m" row leaves the benchmark table, where it was the one row with a limit. The key-parameter tile
+  says "not validated".
+- Distances in both units are the same distance.
+- Fifteen noise outputs are "unverified" in `provenance.js`, with the reason. The abstract of the paper counts the validated outputs:
+  sixteen becomes fifteen.
+
+### MOVED NUMBERS
+
+No sized number, and no golden-master value. On the pages: the level curve at 500 m rises by up to 0.10 dB; the
+harmonics fall by the engine's drop to 150 m (41.3 dB on the default); the vortex constant in the report's
+equation is 0.4259 → 0.039566, the one the engine uses. "Validated" outputs: 16 → 15.
+
+### FORMULA / SOURCE
+
+- Distance law, transcribed a second time in the gate from `engine/noise.js`:
+  L(r) = L(1 m) − 20 log10 r − a r + 2.5 beyond 10 m, a = 1.5 + 0.5 log10(max(3.5 BPF / 100, 1)) dB/km.
+- Level of harmonic n at 150 m = its level at 1 m + L(150 m) − L(1 m). The engine's law has one rate for every frequency,
+  so this is exact for the model as coded.
+- The Joby levels: Joby Aviation, news release of 10 May 2022. NASA's abstract: NTRS 20220006729.
+
+### VALIDATION
+
+- `noise-view` (68 checks, 26 mutants): eight designs (six layouts, five blades at 190 m/s, a hot day), the tab and the
+  report in SI and imperial, figure 8 read back off its own ticks to 0.35 dB, the words that make a verdict, the provenance
+  statuses, and the reason why the sensitivities left the page (one more blade, engine against its own closed form).
+- `noise-map` unchanged and passing: the map panel is the same code.
+- `chart-markers`: the level lines are 55, 65, 70 and 75 dBA, the engine's own contour levels.
+
+- Gates run on this tree, all exit 0 (43): `acoustics`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `constants`, `convergence-history`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`,
+  `release`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `round1-seed`,
+  `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-117.** `engine/noise.js` still computes `noise_sensitivity`. No page shows it. It goes with F-87 and F-88 (A3).
+- `defaults.js:198` (a dated note of 26 August 2026 on the choice of tip speed) argues from this model's levels.

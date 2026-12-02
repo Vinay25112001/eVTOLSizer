@@ -1735,11 +1735,16 @@ every layout from `airframeLoadFactors` (`:2247`, `:3465-3466`).
 model. The flag `hover_ok` is fixed true, with the comment "cruise noise not
 implemented" (`:105`). The model combines:
 
-- a Gutin tonal model with directivity and a compressibility correction;
-- a BPM-scaled broadband term;
-- a Schlegel vortex term;
+- a tonal term with directivity and a compressibility correction;
+- a broadband term, an offset from the tonal one;
+- a vortex-shedding term;
 - IEC 61672-1 A-weighting;
-- simplified ISO 9613-1 absorption.
+- one absorption rate for every frequency.
+
+The levels are not validated. The audit (`AUDIT/FINDINGS.md`, F-87 and F-88)
+found that the vortex term is 18.6 to 22 dB below the method it is named after
+and that the tonal term is not Gutin's equation. No authority states a limit in
+this quantity.
 
 The header lists its references (`:1-10`, `:56-77`).
 

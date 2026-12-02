@@ -205,7 +205,7 @@ were read, to the inputs rather than to the equation, which is where it belonged
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
-compared to a published figure and the error recorded. Sixteen outputs meet that
+compared to a published figure and the error recorded. Fifteen outputs meet that
 bar. Publishing that number honestly, rather than the more flattering count of
 outputs that are *traceable*, is what motivated scoring more groups in the first
 place.

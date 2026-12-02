@@ -1,4 +1,4 @@
-import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip, legend as chartLegend } from "../ui/chart.js";
+import { grid as chartGrid, axis as chartAxis } from "../ui/chart.js";
 import {
   LineChart,
   Line,
@@ -8,23 +8,34 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   ReferenceLine,
-  Cell,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
-import { logAxis } from "../ui/axis-ticks.js";
+import { logAxis, niceSpan, numberAxis } from "../ui/axis-ticks.js";
 import { aircraftGeometry } from "../engine/geometry.js";
 import { noiseMapModel } from "../panels/noise-map.js";
+import { SCHLEGEL_K2_SI } from "../engine/noise.js";
+import { absorptionPerKm, contourDistances, harmonicsAt150, levelParts, propagationCurve, reportedLevels,
+  CONTOUR_LEVELS, NOISE_LIMIT_TEXT, NOISE_MEASURED_TEXT, NOISE_RANGE_TEXT, NOISE_STATUS } from "../lib/noise-view.js";
+
+const MONO = "'IBM Plex Mono',monospace";
+const text = (size, color, more) => ({ fontSize: size, color, fontFamily: MONO, lineHeight: 1.7, ...more });
 
 /* Tab 11 — Noise.
    Extracted from App.jsx. Receives the App context as a single `ctx`
    prop; everything it reads is destructured explicitly below, so the tab's
-   dependency on App state is visible in one place. */
+   dependency on App state is visible in one place. The numbers and the
+   sentences come from lib/noise-view.js, which the report reads too. */
 export function NoiseTab(ctx) {
-  const { SR, TTP, U, darkMode, params, tab } = ctx;
+  const { SR, TTP, U, darkMode, params } = ctx;
+  const harmonics = harmonicsAt150(SR);
+  const rate = absorptionPerKm(SR);
+  const curve = propagationCurve(SR);
+  const levelAxis = numberAxis(...niceSpan([...curve.map(q => q.dBA), ...CONTOUR_LEVELS], 1, 6), 1, 6);
+  const K = SR.noiseComponents?.K_cal;
+  const dist = (r) => `${U.len(r)} ${U.lenU}`;
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -32,141 +43,99 @@ export function NoiseTab(ctx) {
                 {/* Header */}
                 <div style={{background:SC.panel,
                   border:`1px solid #8b5cf644`,borderRadius:10,padding:"16px 20px"}}>
-                  <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.18em",marginBottom:6}}>ROTOR ACOUSTICS — BPF TONAL + BROADBAND MODEL</div>
+                  <div style={{fontSize:9,color:SC.muted,fontFamily:MONO,letterSpacing:"0.18em",marginBottom:6}}>ROTOR ACOUSTICS IN HOVER</div>
                   <div style={{fontSize:18,fontWeight:800,color:SC.text,marginBottom:6}}>
-                    <span style={{color:SC.purple}}>Noise</span> Estimation & dB Contour Map
+                    <span style={{color:SC.purple}}>Noise</span> Estimate & Contour Map
                   </div>
-                  <div style={{fontSize:11,color:SC.muted,lineHeight:1.7,maxWidth:760}}>
-                    Semi-empirical model combining <strong style={{color:SC.purple}}>BPF tonal loading noise</strong> (Gutin/Deming),
-                    <strong style={{color:SC.teal}}> thickness noise</strong>, and <strong style={{color:SC.blue}}> broadband self-noise</strong> (BPM-simplified).
-                    Based on Fleming et al. (VFS 2022), Tinney &amp; Valdez (JASA 2020).
-                    A-weighted at BPF. Multi-rotor incoherent summation +10·log₁₀(N).
-                    <strong style={{color:SC.amber}}> Same values used in FAA/EASA compliance checker.</strong>
+                  <div style={{fontSize:11,color:SC.text,lineHeight:1.7,maxWidth:900}}>
+                    A-weighted level of all rotors in hover: tonal, broadband and vortex terms, summed as uncorrelated sources.
                   </div>
+                  <div style={{fontSize:11,color:SC.amber,lineHeight:1.7,maxWidth:900,marginTop:6}}>{NOISE_STATUS}</div>
+                  <div style={{fontSize:11,color:SC.muted,lineHeight:1.7,maxWidth:900,marginTop:6}}>{NOISE_LIMIT_TEXT} {NOISE_MEASURED_TEXT}</div>
                 </div>
 
                 {/* KPI row */}
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                   <KPI label="BPF (Blade Pass Freq)" value={SR.BPF.toFixed(1)} unit="Hz"
-                    color={SR.BPF<150?SC.green:SC.amber}
+                    color={SC.text}
                     sub={`${SR.Nbld} blades × ${SR.RPM.toFixed(0)} RPM / 60`}/>
-                  <KPI label="OASPL at 1m" value={SR.OASPL_total_1m} unit="dB"
-                    color={SC.muted} sub="unweighted, all rotors"/>
-                  <KPI label="A-weighted at 150m" value={SR.dBA_150m} unit="dBA"
-                    color={SR.dBA_150m<=65?SC.green:SR.dBA_150m<=75?SC.amber:SC.red}
-                    sub="EASA UAM limit: 65 dBA"/>
-                  <KPI label="65 dBA Contour Radius" value={U.len(SR.dist_65dBA)} unit={U.lenU}
-                    color={SR.dist_65dBA<200?SC.green:SR.dist_65dBA<500?SC.amber:SC.red}
-                    sub="from the source (on the ground: map below)"/>
+                  <KPI label={`Level at ${dist(1)}`} value={SR.dBA_1m.toFixed(1)} unit="dBA"
+                    color={SC.muted} sub="all rotors; a reference, not a place to stand"/>
+                  <KPI label={`Level at ${dist(150)}`} value={SR.dBA_150m} unit="dBA"
+                    color={SC.text} sub="in hover, from the source"/>
+                  <KPI label="65 dBA contour" value={U.len(SR.dist_65dBA)} unit={U.lenU}
+                    color={SC.text} sub="from the source (on the ground: map below)"/>
                 </div>
 
                 {/* SPL vs Distance table + chart */}
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-                  <Panel title="A-weighted SPL vs Distance from Aircraft" onSave={true}>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <LineChart
-                        data={[
-                          {r:1,   dBA:SR.dBA_1m},
-                          {r:5,   dBA:+(SR.dBA_1m-20*Math.log10(5)-(1.8/1000*5)).toFixed(1)},
-                          {r:10,  dBA:+(SR.dBA_1m-20*Math.log10(10)-(1.8/1000*10)).toFixed(1)},
-                          {r:25,  dBA:SR.dBA_25m},
-                          {r:50,  dBA:SR.dBA_50m},
-                          {r:100, dBA:SR.dBA_100m},
-                          {r:150, dBA:SR.dBA_150m},
-                          {r:200, dBA:+(SR.dBA_1m-20*Math.log10(200)-(1.8/1000*200)+2.5).toFixed(1)},
-                          {r:300, dBA:SR.dBA_300m},
-                          {r:500, dBA:SR.dBA_500m},
-                        ]}
-                        margin={{top:5,right:20,left:5,bottom:20}}>
+                  <Panel title="A-weighted Level vs Distance from Aircraft" onSave={true}>
+                    <ResponsiveContainer width="100%" height={300}>
+                      <LineChart data={curve} margin={{top:5,right:20,left:5,bottom:20}}>
                         <CartesianGrid {...chartGrid()}/>
                         {/* Distance on a log axis: the level falls 20 dB per decade, and the
                             ten distances had equal slots from 1 to 500 m (CHG-024). The
                             plotted r is metres, so the ticks are placed in the display unit. */}
                         <XAxis dataKey="r" {...logAxis(1,500,U.lenK)} interval="preserveStartEnd" tick={{fontSize:9,fill:SC.muted}}
                           label={{value:`Distance (${U.lenU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <YAxis tick={{fontSize:9,fill:SC.muted}}
+                        <YAxis {...levelAxis} tick={{fontSize:9,fill:SC.muted}}
                           label={{value:"dBA",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} labelFormatter={v=>`${U.len(v)} ${U.lenU}`} formatter={(v)=>[`${v} dBA`,"SPL"]}/>
-                        <ReferenceLine y={65} ifOverflow="extendDomain" stroke={SC.green}  strokeDasharray="5 3"
-                          label={{value:"65 dBA (EASA UAM)",fill:SC.green,fontSize:9,position:"insideTopRight"}}/>
-                        <ReferenceLine y={75} ifOverflow="extendDomain" stroke={SC.amber}  strokeDasharray="5 3"
-                          label={{value:"75 dBA (FAA op.)",fill:SC.amber,fontSize:9,position:"insideTopRight"}}/>
-                        <ReferenceLine y={85} ifOverflow="extendDomain" stroke={SC.red}    strokeDasharray="5 3"
-                          label={{value:"85 dBA (hearing)",fill:SC.red,fontSize:9,position:"insideTopRight"}}/>
-                        <Line isAnimationActive={false} type="monotone" dataKey="dBA" stroke={SC.purple} strokeWidth={2.5}
-                          dot={{r:3,fill:SC.purple}} name="A-wtd SPL (dBA)"/>
+                        <Tooltip {...TTP} labelFormatter={v=>dist(v)} formatter={(v)=>[`${v} dBA`,"Level"]}/>
+                        {CONTOUR_LEVELS.map(dBA=>(
+                          <ReferenceLine key={dBA} y={dBA} stroke={SC.muted} strokeDasharray="5 3"
+                            label={{value:`${dBA} dBA contour`,fill:SC.muted,fontSize:9,position:"insideBottomRight"}}/>
+                        ))}
+                        {/* Straight between the points: the level is a straight line on this axis
+                            but for the absorption, and a smoothed line would round off the step. */}
+                        <Line isAnimationActive={false} type="linear" dataKey="dBA" stroke={SC.purple} strokeWidth={2.5}
+                          dot={{r:3,fill:SC.purple}} name="Level (dBA)"/>
                       </LineChart>
                     </ResponsiveContainer>
+                    <div style={text(10,SC.muted,{marginTop:4})}>The step at {dist(10)} is the model's ground term, which it adds beyond that distance.</div>
                   </Panel>
 
                   {/* dB distance table */}
-                  <Panel title="SPL at Key Reference Distances">
+                  <Panel title="Levels and Contours">
                     <div style={{marginBottom:12}}>
-                      {[
-                        {dist:1,   val:SR.dBA_1m,   label:`${U.len(1)} ${U.lenU} (near field)`},
-                        {dist:25,  val:SR.dBA_25m,  label:`${U.len(25)} ${U.lenU} (helipad edge)`},
-                        {dist:50,  val:SR.dBA_50m,  label:`${U.len(50)} ${U.lenU} (building setback)`},
-                        {dist:100, val:SR.dBA_100m, label:`${U.len(100)} ${U.lenU} (residential)`},
-                        {dist:150, val:SR.dBA_150m, label:`${U.len(150)} ${U.lenU} (EASA UAM ref)`},
-                        {dist:300, val:SR.dBA_300m, label:`${U.len(300)} ${U.lenU} (community)`},
-                        {dist:500, val:SR.dBA_500m, label:`${U.len(500)} ${U.lenU} (far field)`},
-                      ].map(({dist,val,label})=>{
-                        const col=val<=55?SC.green:val<=65?SC.teal:val<=75?SC.amber:SC.red;
-                        const pct=Math.min(100,Math.max(0,(val-40)/60*100));
-                        return(
-                          <div key={dist} style={{display:"flex",alignItems:"center",gap:8,
+                      {reportedLevels(SR).map(({r,dBA})=>(
+                          <div key={r} style={{display:"flex",alignItems:"center",gap:8,
                             padding:"5px 0",borderBottom:`1px solid ${SC.border}`}}>
-                            <span style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",minWidth:160}}>{label}</span>
+                            <span style={{fontSize:10,color:SC.muted,fontFamily:MONO,minWidth:80}}>{dist(r)}</span>
                             <div style={{flex:1,height:6,background:SC.border,borderRadius:3}}>
-                              <div style={{width:`${pct}%`,height:"100%",background:col,borderRadius:3,transition:"width 0.4s"}}/>
+                              <div style={{width:`${Math.min(100,Math.max(0,dBA))}%`,height:"100%",background:SC.purple,borderRadius:3,transition:"width 0.4s"}}/>
                             </div>
-                            <span style={{fontSize:11,color:col,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700,minWidth:52,textAlign:"right"}}>{val} dBA</span>
+                            <span style={{fontSize:11,color:SC.text,fontFamily:MONO,fontWeight:700,minWidth:64,textAlign:"right"}}>{dBA.toFixed(1)} dBA</span>
                           </div>
-                        );
-                      })}
+                      ))}
+                      <div style={text(9,SC.muted,{marginTop:4})}>Bars from 0 to 100 dBA.</div>
                     </div>
                     {/* Contour table */}
-                    <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6,textTransform:"uppercase",letterSpacing:"0.1em"}}>Noise Contour Radii</div>
-                    {[
-                      ["55 dBA",SR.dist_55dBA,U.lenU,"near-quiet"],
-                      ["65 dBA",SR.dist_65dBA,U.lenU,"EASA UAM limit"],
-                      ["70 dBA",SR.dist_70dBA,U.lenU,"annoyance threshold"],
-                      ["75 dBA",SR.dist_75dBA,U.lenU,"FAA operational limit"],
-                    ].map(([lbl,val,unit,note])=>(
-                      <div key={lbl} style={{display:"flex",justifyContent:"space-between",
+                    <div style={{fontSize:9,color:SC.muted,fontFamily:MONO,marginBottom:6,textTransform:"uppercase",letterSpacing:"0.1em"}}>Distance from the source at which the level falls to</div>
+                    {contourDistances(SR).map(({dBA,r})=>(
+                      <div key={dBA} style={{display:"flex",justifyContent:"space-between",
                         padding:"4px 0",borderBottom:`1px solid ${SC.border}22`}}>
-                        <span style={{fontSize:10,color:SC.text,fontFamily:"'IBM Plex Mono',monospace"}}>{lbl}</span>
-                        <span style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>{note}</span>
-                        <span style={{fontSize:11,color:val<200?SC.green:val<500?SC.amber:SC.red,
-                          fontFamily:"'IBM Plex Mono',monospace",fontWeight:700}}>{U.len(val)} {unit}</span>
+                        <span style={{fontSize:10,color:SC.text,fontFamily:MONO}}>{dBA} dBA</span>
+                        <span style={{fontSize:11,color:SC.text,fontFamily:MONO,fontWeight:700}}>{dist(r)}</span>
                       </div>
                     ))}
                   </Panel>
                 </div>
 
                 {/* BPF Harmonics spectrum */}
-                <Panel title="BPF Tonal Spectrum — First 4 Harmonics (A-weighted)" ht={270} onSave={true}>
-                  <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>
-                    Tonal noise at integer multiples of BPF = {SR.BPF.toFixed(1)} Hz.
-                    Higher harmonics attenuate at ~6 dB/octave. A-weighting penalises low frequencies.
+                <Panel title={`Tonal Harmonics at ${dist(150)} (A-weighted)`} ht={270} onSave={true}>
+                  <div style={text(10,SC.muted,{marginBottom:8})}>
+                    The model's {harmonics.length} harmonics of the blade-passing frequency, {SR.BPF.toFixed(1)} Hz, all rotors.
                   </div>
                   <ResponsiveContainer width="100%" height={210}>
-                    <BarChart data={SR.bpfHarmonics} margin={{top:5,right:20,left:5,bottom:20}}>
+                    <BarChart data={harmonics} margin={{top:5,right:20,left:5,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="freq" tick={{fontSize:10,fill:SC.muted}}
-                        tickFormatter={fhz=>`${fhz} Hz`}
                         label={{value:"Frequency (Hz)",position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:9,fill:SC.muted}}
-                        label={{value:"SPL (dBA at 150m)",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <Tooltip {...TTP} formatter={(v)=>[`${v} dBA`,"SPL"]}
-                        labelFormatter={fval=>`BPF×${SR.bpfHarmonics.findIndex(harm=>harm.freq===fval)+1} = ${fval} Hz`}/>
-                      <Bar isAnimationActive={false} dataKey="SPL" radius={[4,4,0,0]} name="dBA at 150m">
-                        {SR.bpfHarmonics.map((harm,i)=>(
-                          <Cell key={i} fill={harm.SPL<=65?SC.nominal:harm.SPL<=75?SC.caution:SC.warning}/>
-                        ))}
-                      </Bar>
-                      <ReferenceLine y={65} ifOverflow="extendDomain" stroke={SC.green} strokeDasharray="4 3"
-                        label={{value:"65 dBA",fill:SC.green,fontSize:9,position:"insideTopRight"}}/>
+                      <YAxis {...numberAxis(...niceSpan([0,...harmonics.map(q=>q.dBA)],1,5),1,5)} tick={{fontSize:9,fill:SC.muted}}
+                        label={{value:"dBA",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                      <Tooltip {...TTP} formatter={(v)=>[`${v} dBA`,"Level"]}
+                        labelFormatter={fval=>`${harmonics.find(q=>q.freq===fval)?.harmonic ?? ""} × BPF = ${fval} Hz`}/>
+                      <Bar isAnimationActive={false} dataKey="dBA" radius={[4,4,0,0]} name="Level (dBA)" fill={SC.purple}/>
                     </BarChart>
                   </ResponsiveContainer>
                 </Panel>
@@ -230,143 +199,60 @@ export function NoiseTab(ctx) {
                   })()}
                 </Panel>
 
-                {/* Noise sensitivity / optimization */}
-                <Panel title="Design Sensitivity — How to Reduce Noise">
-                  <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10}}>
-                    {[
-                      {title:"↓ Tip Speed",icon:"",current:`${U.speed(SR.TipSpd)} ${U.speedU}`,
-                        impact:`−${(SR.noise_sensitivity?.tipSpeed_1pct||0.4).toFixed(2)} dBA per 1% reduction`,
-                        action:"Reduce RPM or rotor diameter",
-                        col:SC.green},
-                      {title:"↑ Rotor Diameter",icon:"",current:`${U.len(SR.Drotor)} ${U.lenU}`,
-                        impact:`Larger disk → lower disk loading → quieter`,
-                        action:"Increase propDiam slider",
-                        col:SC.teal},
-                      {title:"↑ Blade Count",icon:"",current:`${SR.Nbld} blades`,
-                        impact:`${(SR.noise_sensitivity?.bladeCount_1more||(-1.76)).toFixed(1)} dBA per extra blade`,
-                        action:"More blades spread tonal energy",
-                        col:SC.blue},
-                    ].map(({title,icon,current,impact,action,col})=>(
-                      <div key={title} style={{background:SC.bg,border:`1px solid ${col}33`,borderRadius:8,padding:"12px 14px",borderLeft:`3px solid ${col}`}}>
-                        <div style={{fontSize:13,marginBottom:4}}>{icon} <span style={{fontSize:11,fontWeight:700,color:col,fontFamily:"'IBM Plex Mono',monospace"}}>{title}</span></div>
-                        <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:3}}>Current: {current}</div>
-                        <div style={{fontSize:10,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:3}}>{impact}</div>
-                        <div style={{fontSize:9,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace"}}>→ {action}</div>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{marginTop:10,padding:"8px 12px",background:`${"#a78bfa"}11`,
-                    border:`1px solid ${"#a78bfa"}33`,borderRadius:6,fontSize:10,
-                    color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
-                    ⓘ Model accuracy: ±5 dB (typical for semi-empirical BPF methods at conceptual design phase).
-                    Broadband noise dominates in forward flight; tonal noise (BPF harmonics) dominates in hover.
-                    For high-fidelity prediction use ANOPP2 or PSU-WOPWOP with CFD inflow data.
+                <Panel title={`What the Level at ${dist(1)} Is Made Of`}>
+                  {levelParts(SR).map(({name,shown})=>(
+                    <div key={name} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"4px 0",borderBottom:`1px solid ${SC.border}22`}}>
+                      <span style={text(10,SC.text)}>{name}</span>
+                      <span style={text(11,SC.text,{fontWeight:700,whiteSpace:"nowrap"})}>{shown}</span>
+                    </div>
+                  ))}
+                  <div style={text(10,SC.muted,{marginTop:8})}>
+                    A-weighted. The terms are summed as energies, so they do not add up as decibels. At {dist(1)} the point is inside
+                    the rotor's own disc: the number is a reference for the distance law, not a level anybody hears.
                   </div>
                 </Panel>
 
                 {/* ── Acoustic Model Methodology ── */}
-                <Panel title="Acoustic Model — Methodology & Limitations">
-                  <div>
-                    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'4px 0 10px 0'}}>
-                      <span style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>
-                        Gutin-inspired far-field approximation · 8 harmonics · per-frequency A-weighting
-                      </span>
-                      <span style={{fontSize:9,color:SC.amber,fontFamily:"'IBM Plex Mono',monospace",padding:'3px 10px',border:`1px solid ${SC.amber}44`,borderRadius:4}}>
-                        Calibrated empirical model — not certification-grade
-                      </span>
-                    </div>
-                    <div style={{display:'flex',flexDirection:'column',gap:10}}>
-
-                            {/* Formula box */}
+                <Panel title="The Model as Coded">
+                  <div style={{display:'flex',flexDirection:'column',gap:10}}>
                             <div style={{background:SC.bg,border:`1px solid ${SC.border}`,borderRadius:8,padding:'14px 16px'}}>
-                              <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10}}>
-                                Exact Formulation
-                              </div>
                               {[
-                                ['Tonal loading (Gutin + Bessel + compressibility):',
-                                 'p_rms = J₁(x)·D(θ)·B·Ω·T / (4π·r₀·ρ·c₀²·√2)   →   SPL₁ = 20·log₁₀(p_rms / 2×10⁻⁵) + K_cal + C_comp',
-                                 'K_cal = f(DL, Mtip, B) — multi-param calibration vs Fleming 2022 + Joby/Volocopter data. J₁ Bessel directivity included (FIX 2.1).'],
-                                ['Harmonic series (adaptive decay, Gutin-consistent):',
-                                 'SPL_n = SPL₁ − α·(n−1),   n = 1…10;   α = f(Mtip, DL) ∈ [2, 7] dB/harm',
-                                 'Physically correct — harmonics decay from SPL₁. Removed unphysical +20·log₁₀(n) growth term (FIX 2.4). Fleming 2022 range: 3–6 dB/harm.'],
-                                ['Broadband self-noise (Tinney & Valdez 2020):',
-                                 'dBA_broadband = dBA_tonal − 8 dB   (midpoint of 5–10 dB experimental range)',
-                                 '⚠ Uncertainty ±5 dB — depends on Re, turbulence, blade design. Empirical only.'],
-                                ['Incoherent component sum (single rotor):',
-                                 'OASPL_single = 10·log₁₀(10^(L_T/10) + 10^(L_thick/10) + 10^(L_BB/10))',
-                                 'Sources assumed acoustically uncorrelated'],
-                                ['Multi-rotor summation:',
-                                 'OASPL_total = OASPL_single + 10·log₁₀(N_rot)',
-                                 'Identical uncorrelated rotors — valid at conceptual design level'],
-                                ['A-weighting — applied per harmonic frequency:',
-                                 'dBA_n = SPL_n + A(f_n),   f_n = B·n·Ω/(2π),   then energy sum',
-                                 'Correct approach — NOT single-frequency. IEC 61672. Harmonics 3–5 dominate A-weighted total.'],
-                                ['Hover thrust:',
-                                 'T = MTOW·g / N_rot   (T/W = 1.0 — hover equilibrium)',
-                                 'Not design T/W — rotor operates at W/N in steady hover'],
-                                ['Distance propagation:',
-                                 'dBA(r) = dBA(1m) − 20·log₁₀(r / 1m)',
-                                 'Free-field spherical spreading — no ground reflection or atmosphere'],
-                              ].map(([title,formula,note],i)=>(
-                                <div key={i} style={{marginBottom:10,paddingBottom:10,borderBottom:i<7?`1px solid ${SC.border}22`:'none'}}>
-                                  <div style={{fontSize:9,color:SC.amber,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700,marginBottom:3}}>{title}</div>
-                                  <div style={{fontSize:10,color:SC.teal,fontFamily:"'IBM Plex Mono',monospace",marginBottom:2}}>{formula}</div>
-                                  <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>{note}</div>
+                                ['Thrust and disc loading',
+                                 'T = MTOW·g / N     DL = T / πR²',
+                                 'Hover equilibrium, not the design thrust-to-weight ratio.'],
+                                ['Tonal level of the first harmonic, one rotor, 1 m',
+                                 'p = J₁(x)·B·Ω·T / (4π·r₀·ρ·c₀²·√2),  x = B·Ω·0.8R / c₀     SPL₁ = 20·log₁₀(p / 20 µPa) + K_cal − 5·log₁₀(1 − M²)',
+                                 'Not Gutin’s equation, and not a pressure in its units (audit F-88).'],
+                                ['Calibration term',
+                                 `K_cal = K_base + 5·log₁₀(DL/500) + 8·(M/0.58 − 1) − 1.5·(B − 6)${K==null?'':` = ${K} dB`}`,
+                                 'This tool’s own constants. The data they were fitted to is not held.'],
+                                ['Harmonics',
+                                 'SPL_n = SPL₁ − α·(n − 1),  n = 1…10,  α = 4 − 5·(M − 0.58) − 1.5·log₁₀(DL/500), kept between 2 and 7 dB',
+                                 'Each is A-weighted at its own frequency (IEC 61672) and the ten are summed as energies.'],
+                                ['Broadband level',
+                                 'dBA = tonal − 8 + 50·log₁₀(M/0.58) − 2·log₁₀(Re_tip / 1.5×10⁶)',
+                                 'Defined off the tonal level, so it inherits every tonal term (audit F-88).'],
+                                ['Vortex-shedding level',
+                                 `SPL = 20·log₁₀[k₂·(0.7·V_tip / 152.4)·√(DL·T/σ)] + 20·log₁₀ 152.4,  k₂ = ${SCHLEGEL_K2_SI.toFixed(6)}`,
+                                 'A-weighted at 0.28·0.7·V_tip / t, t the blade’s projected thickness. The SI value of the published constant is 0.42589 (audit F-87).'],
+                                ['All rotors',
+                                 'L(1 m) = 10·log₁₀ Σ 10^(L/10) over the three terms + 10·log₁₀ N − 1 − 0.15·max(0, N − 6)',
+                                 'The last two terms are a fixed interaction debit of this tool’s own.'],
+                                ['Distance',
+                                 `L(r) = L(1 m) − 20·log₁₀ r − a·r + 2.5 beyond 10 m,  a = 1.5 + 0.5·log₁₀(3.5·BPF/100) = ${rate.toFixed(2)} dB/km`,
+                                 'Spherical spreading, one absorption rate for every frequency and one ground term. Not the formula of ISO 9613-1.'],
+                              ].map(([title,formula,note],i,a)=>(
+                                <div key={i} style={{marginBottom:10,paddingBottom:10,borderBottom:i<a.length-1?`1px solid ${SC.border}22`:'none'}}>
+                                  <div style={{fontSize:9,color:SC.muted,fontFamily:MONO,fontWeight:700,marginBottom:3}}>{title}</div>
+                                  <div style={{fontSize:10,color:SC.text,fontFamily:MONO,marginBottom:2,overflowWrap:'anywhere'}}>{formula}</div>
+                                  <div style={{fontSize:9,color:SC.muted,fontFamily:MONO}}>{note}</div>
                                 </div>
                               ))}
                             </div>
-
-                            {/* Calibration */}
-                            <div style={{background:SC.bg,border:`1px solid ${SC.green}33`,borderRadius:8,padding:'12px 16px'}}>
-                              <div style={{fontSize:10,fontWeight:700,color:SC.green,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Calibration References</div>
-                              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
-                                {[
-                                  ['Volocopter 2X (DLR 2020)','18 rotors, R=0.9m','~65 dBA at 100m','Model gives: '+SR.dBA_100m+' dBA at 100m'],
-                                  ['Joby S4 (Joby Aviation 2021)','6 rotors, R=1.52m (similar to our design)','~65 dBA at 150m, ~45 at 500m','Model gives: '+SR.dBA_500m+' dBA at 500m (K_cal fitted to this class)'],
-                                ].map(([name,config,measured,modelled])=>(
-                                  <div key={name} style={{background:`${SC.panel}`,border:`1px solid ${SC.border}`,borderRadius:6,padding:'10px 12px'}}>
-                                    <div style={{fontSize:10,fontWeight:700,color:SC.text,fontFamily:"'IBM Plex Mono',monospace"}}>{name}</div>
-                                    <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>{config}</div>
-                                    <div style={{fontSize:9,color:SC.green,fontFamily:"'IBM Plex Mono',monospace",marginTop:4}}>Measured: {measured}</div>
-                                    <div style={{fontSize:9,color:SC.teal,fontFamily:"'IBM Plex Mono',monospace"}}>{modelled}</div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Limitations */}
-                            <div style={{background:SC.bg,border:`1px solid ${SC.red}33`,borderRadius:8,padding:'12px 16px'}}>
-                              <div style={{fontSize:10,fontWeight:700,color:SC.red,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Validity Envelope & Limitations</div>
-                              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6,fontSize:9,fontFamily:"'IBM Plex Mono',monospace",color:SC.muted,lineHeight:1.7}}>
-                                {[
-                                  ['Valid for:','Hover and low-speed flight (V∞ ≈ 0)'],
-                                  ['Valid for:','M_tip < 0.70 (subsonic, no shock noise)'],
-                                  ['Valid for:','Urban eVTOL rotor sizes (R = 0.5–3.0m)'],
-                                  ['Valid for:','Conceptual design comparison and trend analysis'],
-                                  ['Modelled:','Atmospheric absorption (ISO 9613-1 simplified, 70% RH, 20°C)'],
-                                  ['Modelled:','Ground reflection (+2.5 dB image-source, r > 10 m)'],
-                                  ['Modelled:','10 harmonics with A-weighting per frequency (IEC 61672)'],
-                                  ['Modelled:','Bessel directivity J₁(x) + compressibility C_comp(Mtip)'],
-                                  ['Not modelled:','Forward flight noise (BVI, thickness noise in cruise)'],
-                                  ['Not modelled:','Directional radiation patterns — in-plane monopole only'],
-                                  ['Not modelled:','Rotor–rotor interaction (phasing, wake ingestion)'],
-                                  ['⚠ Calibration:','K_cal = f(DL, Mtip, B) — curve-fitted vs Fleming 2022 + Joby/Volocopter data (±2 dB)'],
-                                  ['⚠ Harmonic decay:','α ∈ [2–7] dB/harm, adaptive with Mtip and DL. Fleming 2022 range: 3–6 dB/harm'],
-                                  ['⚠ Broadband:','−8 dB below tonal + Mtip⁵ scaling. Uncertainty ±5 dB'],
-                                  ['⚠ Use for:','Trends and comparisons — NOT certification-level assessment'],
-                                ].map(([tag,desc],i)=>(
-                                  <div key={i} style={{display:'flex',gap:6}}>
-                                    <span style={{color:tag.startsWith('✓')?SC.green:tag.startsWith('✗')?SC.red:SC.amber,minWidth:90,fontWeight:600}}>{tag}</span>
-                                    <span>{desc}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                          </div>
-                    </div>
+                            <div style={text(10,SC.muted)}>Formulas in metres, kilograms, seconds and hertz. {NOISE_RANGE_TEXT}</div>
+                  </div>
                 </Panel>
+
               </div>
-            
   );
 }

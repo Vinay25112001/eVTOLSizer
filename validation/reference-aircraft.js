@@ -189,12 +189,13 @@ export const REFERENCE_AIRCRAFT = [
       rotorDiam_m:  { value: 2.9,   confidence: "high",   src: "2.9 m diameter, six props" },
       nBlades:      { value: 5,     confidence: "high",   src: "5-bladed composite variable-pitch" },
       tipSpeed_ms:  { value: 145,   confidence: "high",   src: "955 rpm on 2.9 m, tip Mach 0.4" },
-      // NASA AAM National Campaign acoustic flight test — AIAA 2022-3036,
-      // NTRS 20220006729. 58-channel array, >100 test points.
+      // NASA AAM National Campaign acoustic flight test, 58-channel array, >100 test points
+      // (Pascioni et al., NTRS 20220006729). Its abstract states no level: both figures are
+      // from Joby Aviation's own report of that test, 10 May 2022 (CHG-034).
       noise_dBA_100m_max:  { value: 65,   confidence: "high",
-        src: "below 65 dBA at 100 m from flight path, takeoff and landing" },
+        src: "Joby Aviation, 10 May 2022: NASA measured below 65 dBA at 100 m from the flight path, take-off and landing profiles" },
       noise_dBA_500m_cruise:{ value: 45.2, confidence: "high",
-        src: "45.2 dBA overflight at 500 m altitude, 100 kt — CRUISE, engine models hover only" },
+        src: "Joby Aviation, 10 May 2022: 45.2 dBA from 500 m altitude at 100 kt — CRUISE, engine models hover only" },
     },
     /* TILTROTOR: all six rotors tilt and keep turning as propellers in cruise,
        so no stopped-blade drag, and spinnered nacelles carry no exposed hub

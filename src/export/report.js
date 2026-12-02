@@ -5,6 +5,8 @@ import {
 } from "recharts";
 import { SC } from "../lib/theme.js";
 import { Panel } from "../ui/primitives.jsx";
+import { SCHLEGEL_K2_SI } from "../engine/noise.js";
+import { absorptionPerKm, contourDistances, harmonicsAt150, propagationCurve, reportedLevels, NOISE_LIMIT_TEXT, NOISE_MEASURED_TEXT, NOISE_RANGE_TEXT, NOISE_STATUS } from "../lib/noise-view.js";
 import { resultWarnings, uncertaintyStatement, CATEGORIES } from "../lib/warnings.js";
 import { appVersionLabel, reserveMinutesOf } from "../lib/designfile.js";
 import { reportDerivations } from "./report-derivations.js";
@@ -350,6 +352,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   // ── D1–D9: written by report-derivations.js from the engine's own trace (CHG-013) ──
   const {sd1,sd2,sd3,sd4,sd5,sd6,sd7,sd8,sd9} = DV;
 
+  const at=(m)=>{const v=Number(R.len(m));return `${v<10?+v.toFixed(1):Math.round(v)} ${R.lenU}`;}, part=(v)=>v==null?"not reported":fmt(v,1)+" dBA";
   // ── D10. NOISE MODEL ─────────────────────────────────────────────────
   const g0d_n=9.80665,T0d_n=288.15,Rgas_n=287.05287,GAM_n=1.4,rhoMSL_n=1.225;
   const aMSL_n=DV.noise.c0;                 // engine/noise.js c0 = sqrt(gamma R (T0 + dISA)); was 288.15 (CHG-013)
@@ -359,47 +362,42 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const Ccomp_n=(-5*Math.log10(Math.max(1-Mtip_h_n**2,0.01))).toFixed(3);
   const Kdecay_n=Math.max(2,Math.min(7,4-5*(Mtip_h_n-0.58)-1.5*Math.log10(Math.max(DL_hover_n/500,0.1)))).toFixed(2);
   const delta_int_n=(-1.0-0.15*Math.max(0,p.nPropHover-6)).toFixed(2);
-  const sd10 = sec("noisecalc","D10. Noise Model — Semi-Empirical BPF + Broadband",`
-  <p>Physics-informed aeroacoustic model v2 (Gutin 1948 / Lowson 1965 / BPM 1989 / ISO 9613-1 1993). All quantities at hover equilibrium (T/W = 1.0).</p>
+  const sd10 = sec("noisecalc","D10. Hover Noise Model",`
+  <p><strong>${NOISE_STATUS}</strong> ${NOISE_LIMIT_TEXT} ${NOISE_MEASURED_TEXT}</p>
+  <p>${NOISE_RANGE_TEXT} All quantities are at hover equilibrium (T/W = 1.0). The equations are the ones the engine computes.</p>
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 1 — Directivity &amp; Compressibility</h3>
-  ${eq("D(\\theta) = |\\sin\\theta| = 1.0 \\quad \\text{(in-plane, worst case, }\\theta=90^\\circ\\text{)}","Dipole directivity — Lowson 1965")}
+  ${eq("D(\\theta) = |\\sin\\theta| = 1.0 \\quad \\text{(in the rotor plane, }\\theta=90^\\circ\\text{)}","As coded: in the rotor plane, where the thrust term of the cited theory is zero (audit F-88)")}
   ${eq("M_{tip,h} = \\min\\left(\\frac{V_{tip}}{a_{SL}},\\,0.699\\right) = \\min\\left(\\frac{"+DV.noise.Vt.toFixed(2)+"}{"+aMSL_n.toFixed(3)+"},\\,0.699\\right) = "+Mtip_h_n.toFixed(4),"Hover tip Mach; a<sub>SL</sub> = √(γR(T<sub>0</sub>+ΔT<sub>ISA</sub>)) = "+aMSL_n.toFixed(2)+" m/s (noise model)")}
-  ${eq("C_{comp} = -5\\log_{10}(1-M_{tip}^2) = "+Ccomp_n+"\\text{ dB}","Prandtl–Glauert compressibility correction")}
+  ${eq("C_{comp} = -5\\log_{10}(1-M_{tip}^2) = "+Ccomp_n+"\\text{ dB}","Compressibility term as coded: half of the 1/√(1 − M²) it is derived from (audit F-88)")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 2 — Multi-Parameter Calibration K<sub>cal</sub></h3>
-  ${eq("K_{cal} = 12 + 5\\log_{10}\\!\\left(\\frac{DL}{500}\\right) + 8\\!\\left(\\frac{M_{tip}}{0.58}-1\\right) - 1.5(B-6) = "+Kcal_n+"\\text{ dB}","Replaces fixed 15 dB; fitted to Fleming 2022 + Joby/Volocopter data")}
+  ${eq("K_{cal} = "+(DV.B.pe.noiseKcalBase??12)+" + 5\\log_{10}\\!\\left(\\frac{DL}{500}\\right) + 8\\!\\left(\\frac{M_{tip}}{0.58}-1\\right) - 1.5(B-6) = "+Kcal_n+"\\text{ dB}","This tool’s own constants; the data they were fitted to is not held")}
   ${table(["Parameter","Value","Unit","Note"],[
     row("Hover DL",R.wl(DL_hover_n),R.wlU,"T/W=1.0 equilibrium"),
-    row("Tip speed",R.speed(SR.TipSpd),R.speedU,"input"),
-    row("Blade count B",String(SR.Nbld),"—","Fixed 3-blade design"),
+    row("Tip speed",R.speed(SR.TipSpd),R.speedU,"input, or the layout’s default"),
+    row("Blade count B",String(SR.Nbld),"—","input, or the layout’s default"),
     row("K<sub>cal</sub>",Kcal_n,"dB","Multi-param (DL,Mtip,B)"),
-    row("C<sub>comp</sub>",Ccomp_n,"dB","Prandtl–Glauert"),
+    row("C<sub>comp</sub>",Ccomp_n,"dB","Tip Mach"),
     row("K<sub>decay</sub> α",Kdecay_n,"dB/harm","Adaptive (Mtip,DL)"),
-    row("ΔInt",delta_int_n,"dB","Rotor interaction shielding"),
+    row("ΔInt",delta_int_n,"dB","Fixed rotor-interaction term"),
   ])}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 3 — Tonal SPL Fundamental</h3>
-  ${eq("p_{rms} = \\frac{D\\cdot B\\cdot\\Omega\\cdot T_r}{4\\pi r_0 \\rho c_0^2 \\sqrt{2}}\\cdot J_1\\!\\left(\\frac{B\\Omega R_{eff}}{c_0}\\right) \\quad\\Rightarrow\\quad SPL_1 = 20\\log_{10}\\!\\left(\\frac{p_{rms}}{20\\,\\mu\\text{Pa}}\\right)+K_{cal}+C_{comp}","Gutin (1948) with Bessel function J₁(x), x=BΩR_eff/c₀ (FIX 2.1)")}
+  ${eq("p_{rms} = \\frac{D\\cdot B\\cdot\\Omega\\cdot T_r}{4\\pi r_0 \\rho c_0^2 \\sqrt{2}}\\cdot J_1\\!\\left(\\frac{B\\Omega R_{eff}}{c_0}\\right) \\quad\\Rightarrow\\quad SPL_1 = 20\\log_{10}\\!\\left(\\frac{p_{rms}}{20\\,\\mu\\text{Pa}}\\right)+K_{cal}+C_{comp}","As coded, with J₁ and R_eff = 0.8R. Not Gutin’s equation, and not a pressure in its units (audit F-88)")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 4 — Harmonic Series (n=1…10, A-weighted)</h3>
-  ${eq("SPL_n = SPL_1 - \\alpha(n-1) \\quad\\text{dBA}_n = SPL_n + A(f_n)","FIX 2.4: Harmonics decrease from SPL₁ (Gutin: p_m ∝ 1/m); removed unphysical +20log₁₀(n) growth term")}
-  ${table(["n","f_n (Hz)","SPL_n (dB)","A(f) (dB)","dBA_n"],[
-    ...(SR.bpfHarmonics||[]).map(h=>`<tr><td>${h.harmonic}</td><td>${h.freq}</td><td>—</td><td>—</td><td>${h.SPL}</td></tr>`)
+  ${eq("SPL_n = SPL_1 - \\alpha(n-1) \\quad\\text{dBA}_n = SPL_n + A(f_n)","A fixed step of α per harmonic; each A-weighted at its own frequency (IEC 61672)")}
+  ${table(["n","f_n (Hz)",`Level at ${at(1)}, all rotors (dBA)`,`Level at ${at(150)} (dBA)`],[
+    ...harmonicsAt150(SR).map((h,i)=>`<tr><td>${h.harmonic}</td><td>${h.freq}</td><td>${SR.bpfHarmonics[i].SPL}</td><td>${h.dBA}</td></tr>`)
   ])}
-  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 5 — Broadband (BPM Mtip⁵ scaling)</h3>
-  ${eq("\\text{dBA}_{BB} = \\text{dBA}_{tonal} - 8 + 50\\log_{10}\\!\\left(\\frac{M_{tip}}{0.58}\\right) - 2\\log_{10}\\!\\left(\\frac{Re_{tip}}{1.5\\times10^6}\\right)","Brooks, Pope & Marcolini 1989")}
-  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 5b — Vortex (BVI) Noise (NEW — FIX 2.3)</h3>
-  ${eq("p_{vortex} = k_2\\,\\frac{V_{0.7}}{\\rho\\,r_0}\\sqrt{\\frac{T_r\\cdot N}{\\sigma}\\cdot DL} \\quad k_2=0.4259\\,\\text{s}^3/\\text{m}^3","FIX: k2 converted from ft³ to m³ (÷0.3048³); eVTOL-master k2=1.206e-2 s³/ft³ at δ_S=500ft")}
-  ${eq("\\text{Total}_{single} = 10\\log_{10}\\!\\left(10^{\\text{dBA}_{tonal}/10}+10^{\\text{dBA}_{BB}/10}+10^{\\text{dBA}_{vortex}/10}\\right)","Energy sum of tonal + broadband + vortex")}
+  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 5 — Broadband</h3>
+  ${eq("\\text{dBA}_{BB} = \\text{dBA}_{tonal} - 8 + 50\\log_{10}\\!\\left(\\frac{M_{tip}}{0.58}\\right) - 2\\log_{10}\\!\\left(\\frac{Re_{tip}}{1.5\\times10^6}\\right)","As coded: an offset from the tonal level (audit F-88); = "+part(SR.noiseComponents?.broadband)+", tonal "+part(SR.noiseComponents?.tonal)+", one rotor at "+at(1))}
+  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 5b — Vortex-shedding noise</h3>
+  ${eq("SPL_{vortex} = 20\\log_{10}\\!\\left(k_2\\,\\frac{0.7\\,V_{tip}}{152.4}\\sqrt{\\frac{T_r}{\\sigma}\\,DL}\\right)+20\\log_{10}152.4,\\quad k_2="+SCHLEGEL_K2_SI.toFixed(6),"As coded; the SI value of the published constant is 0.42589 and its expression has 1/ρ and the whole tip speed (audit F-87). A-weighted at the shedding frequency: "+part(SR.noiseComponents?.vortex))}
+  ${eq("\\text{Total}_{single} = 10\\log_{10}\\!\\left(10^{\\text{dBA}_{tonal}/10}+10^{\\text{dBA}_{BB}/10}+10^{\\text{dBA}_{vortex}/10}\\right)","Energy sum, one rotor at "+at(1)+": "+part(SR.noiseComponents?.singleRotor))}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Step 6 — Multi-Rotor + Propagation</h3>
-  ${eq("\\text{dBA}_{multi} = \\text{dBA}_{single}+10\\log_{10}(N_{rot})+\\Delta_{int} = "+fmt(SR.dBA_1m,1)+"\\text{ dBA at 1 m}","Incoherent sum + shielding")}
-  ${eq("\\text{dBA}(r) = \\text{dBA}_{1m} - 20\\log_{10}(r) - \\alpha_{atm}\\cdot r + \\Delta_{Gr}","ISO 9613-1 propagation + image-source ground reflection")}
-  ${table(["Distance","Level","Regulatory ref"],[
-    row(`1 ${R.lenU} (near field)`,fmt(SR.dBA_1m,1)+" dBA","Source level"),
-    row(`25 ${R.lenU} (helipad edge)`,fmt(SR.dBA_25m,1)+" dBA","Operational"),
-    row(`100 ${R.lenU} (residential)`,fmt(SR.dBA_100m,1)+" dBA","FAA ref"),
-    row(`150 ${R.lenU} (EASA UAM)`,fmt(SR.dBA_150m,1)+" dBA","≤ 65 dBA target"),
-    row(`300 ${R.lenU} (community)`,fmt(SR.dBA_300m,1)+" dBA","Community"),
-    row(`500 ${R.lenU} (far field)`,fmt(SR.dBA_500m,1)+" dBA","Background"),
-    row("65 dBA contour",R.len(SR.dist_65dBA)+" "+R.lenU,"Radius from source"),
-    row("55 dBA contour",R.len(SR.dist_55dBA)+" "+R.lenU,"Near-quiet threshold"),
+  ${eq("\\text{dBA}_{multi} = \\text{dBA}_{single}+10\\log_{10}(N_{rot})+\\Delta_{int} = "+fmt(SR.dBA_1m,1)+"\\text{ dBA at }1\\text{ m}","Incoherent sum and the interaction term; inside the rotor disc, a reference for the distance law")}
+  ${eq("\\text{dBA}(r) = \\text{dBA}_{1m} - 20\\log_{10}(r) - \\alpha_{atm}\\cdot r + \\Delta_{Gr}","r in metres; α<sub>atm</sub> = 1.5 + 0.5 log₁₀(3.5 BPF/100) = "+absorptionPerKm(SR).toFixed(2)+" dB/km for every frequency, Δ<sub>Gr</sub> = 2.5 dB beyond 10 m. Not the formula of ISO 9613-1")}
+  ${table(["Distance from the source","Level"],[
+    ...reportedLevels(SR).map(q=>`<tr><td>${at(q.r)}</td><td>${fmt(q.dBA,1)} dBA</td></tr>`),
+    ...contourDistances(SR).map(q=>`<tr><td>${at(q.r)}</td><td>${q.dBA} dBA contour</td></tr>`),
   ])}
   `);
 
@@ -551,17 +549,17 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const svg_fig5=`<svg viewBox="0 0 480 197" width="480" height="197" xmlns="http://www.w3.org/2000/svg">${vTck_f.join('')}${nTck_f.join('')}${gLines_f}<polyline points="${mPts_f}" fill="none" stroke="#1e40af" stroke-width="1.5"/><line x1="${vx_f(VD_f).toFixed(1)}" y1="${ny_f(nEndP_f).toFixed(1)}" x2="${vx_f(VD_f).toFixed(1)}" y2="${ny_f(nEndN_f).toFixed(1)}" stroke="#1e40af" stroke-width="1.5"/><polyline points="${mNeg_f}" fill="none" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4,2"/>${vMark_f(Vstall_f,'VS',0)}${vMark_f(VA_f,'VA',0)}${vMark_f(VD_f,'VD',1)}<line x1="${pL_v}" y1="${pT_v}" x2="${pL_v}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_v}" y1="${(pT_v+cH_v).toFixed(1)}" x2="${(pL_v+cW_v).toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_v+cW_v/2).toFixed(0)}" y="${(pT_v+cH_v+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">True airspeed at cruise height (${R.speedU})</text><text x="12" y="${(pT_v+cH_v/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_v+cH_v/2).toFixed(0)})">Load Factor n (g)</text></svg>`;
 
   // ── SVG Figure 6: Noise Propagation ──────────────────────────────────
-  const nDists_f=[1,5,10,25,50,100,150,200,300,500];
-  const nPts_f=nDists_f.map(r=>{const alpha_atm=1.8/1000;const dBA=SR.dBA_1m-20*Math.log10(r)-alpha_atm*r+(r>10?2.5:0);return{r,dBA:Math.max(25,dBA)};});
+  // The engine's own distance law (lib/noise-view.js). It was drawn again here with a fixed 1.8 dB/km (CHG-034).
+  const nPts_f=propagationCurve(SR).map(q=>({r:q.r,dBA:Math.max(25,q.dBA)}));
   const cW_n=420,cH_n=140,pL_n=45,pT_n=15,pB_n=32;
   const logMax=Math.log10(500);
   const nx_f=(r)=>pL_n+cW_n*(Math.log10(Math.max(r,0.1))/logMax);
   const ny_n2=(d)=>pT_n+cH_n*(1-(d-25)/(Math.max(SR.dBA_1m||100,90)-25));
   const nLine_f=nPts_f.map(d=>`${nx_f(d.r).toFixed(1)},${ny_n2(d.dBA).toFixed(1)}`).join(' ');
-  const rTck_f=[1,10,50,150,500].map(r=>{const x=nx_f(r);return `<line x1="${x.toFixed(1)}" y1="${pT_n}" x2="${x.toFixed(1)}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_n+cH_n+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${r}m</text>`;});
+  const rTck_f=[1,10,50,150,500].map(r=>{const x=nx_f(r);return `<line x1="${x.toFixed(1)}" y1="${pT_n}" x2="${x.toFixed(1)}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_n+cH_n+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${at(r)}</text>`;});
   const dT_f=[40,50,60,70,80,90].filter(v=>v>=25&&v<=(SR.dBA_1m||100)).map(v=>{const y=ny_n2(v);return `<line x1="${pL_n}" y1="${y.toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${(pL_n-4).toFixed(1)}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v}</text>`;});
   const y65_f=ny_n2(65);
-  const svg_fig6=`<svg viewBox="0 0 480 187" width="480" height="187" xmlns="http://www.w3.org/2000/svg">${rTck_f.join('')}${dT_f.join('')}<polyline points="${nLine_f}" fill="none" stroke="#1e40af" stroke-width="2"/>${nPts_f.map(d=>`<circle cx="${nx_f(d.r).toFixed(1)}" cy="${ny_n2(d.dBA).toFixed(1)}" r="2.5" fill="#1e40af"/>`).join('')}<line x1="${pL_n}" y1="${y65_f.toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${y65_f.toFixed(1)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5,3"/><text x="${(pL_n+cW_n-2).toFixed(1)}" y="${(y65_f-4).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#dc2626" font-family="Arial,sans-serif">EASA limit 65 dBA</text><line x1="${pL_n}" y1="${pT_n}" x2="${pL_n}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_n}" y1="${(pT_n+cH_n).toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_n+cW_n/2).toFixed(0)}" y="${(pT_n+cH_n+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Distance from source — log scale (${R.lenU})</text><text x="12" y="${(pT_n+cH_n/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_n+cH_n/2).toFixed(0)})">A-weighted SPL (dBA)</text></svg>`;
+  const svg_fig6=`<svg viewBox="0 0 480 187" width="480" height="187" xmlns="http://www.w3.org/2000/svg">${rTck_f.join('')}${dT_f.join('')}<polyline points="${nLine_f}" fill="none" stroke="#1e40af" stroke-width="2"/>${nPts_f.map(d=>`<circle cx="${nx_f(d.r).toFixed(1)}" cy="${ny_n2(d.dBA).toFixed(1)}" r="2.5" fill="#1e40af"/>`).join('')}<line x1="${pL_n}" y1="${y65_f.toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${y65_f.toFixed(1)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5,3"/><text x="${(pL_n+cW_n-2).toFixed(1)}" y="${(y65_f-4).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#dc2626" font-family="Arial,sans-serif">65 dBA contour</text><line x1="${pL_n}" y1="${pT_n}" x2="${pL_n}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_n}" y1="${(pT_n+cH_n).toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_n+cW_n/2).toFixed(0)}" y="${(pT_n+cH_n+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Distance from source — log scale</text><text x="12" y="${(pT_n+cH_n/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_n+cH_n/2).toFixed(0)})">A-weighted SPL (dBA)</text></svg>`;
 
   // ── SVG Figure 7: Battery SoH Degradation ────────────────────────────
   const shPts_f=Array.from({length:21},(_,i)=>{const c=i*900/20;const s=Math.max(60,100-20*Math.pow(c/900,0.8));return{c,s};});
@@ -610,7 +608,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["5","Aircraft drag polar — C<sub>L</sub> vs C<sub>D</sub> with the cruise point","§5"],
     ["6","Battery state-of-health degradation — NREL power-law","D8"],
     ["7","V-n envelope — CS-23 Amendment 5 / FAR Part 23","§11"],
-    ["8","Noise propagation vs distance — ISO 9613-1 + EASA limit","D10"],
+    ["8","Hover noise level against distance (not validated)","D10"],
   ];
   const lotRows=[
     ["1","Design Inputs & Mission Parameters","§1"],
@@ -627,7 +625,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["12","V-n Load Factor Envelope","§11"],
     ["13","OEI Survivability Analysis","§11"],
     ["14","Community Design Benchmarks","§12"],
-    ["15","Noise Propagation — dBA vs Distance","D10"],
+    ["15","Hover Noise Level — dBA vs Distance","D10"],
     ["16","DOC Component Breakdown","D11"],
     ["17","BEM Rotor & Motor Sizing","D12"],
   ];
@@ -650,8 +648,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   The hover power loading is <strong>${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</strong> and tip Mach number is <strong>${fmt(SR.TipMach,4)}</strong>.
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
-  Aeroacoustic analysis (Gutin/BPM semi-empirical model, ISO 9613-1 propagation) predicts <strong>${fmt(SR.dBA_150m,1)} dBA</strong> at 150 m
-  (EASA UAM target ≤ 65 dBA; 65 dBA contour radius = ${SR.dist_65dBA} m).
+  The hover noise model gives <strong>${fmt(SR.dBA_150m,1)} dBA</strong> at ${at(150)}. It is not validated (appendix D10), and no authority states a limit in this quantity.
   Direct operating cost is estimated at <strong>$${(totalDOC_c||0).toFixed(0)} per flight</strong> ($${((totalDOC_c||0)/Math.max(1,useImperial?(p.range*0.539957):p.range)).toFixed(2)}/${useImperial?"nm":"km"}).
   The design is assessed as <strong>${SR.feasible?"FEASIBLE":"MARGINAL"}</strong> against all primary engineering constraints.
   All derivations, intermediate calculations, source equation references, and validation notes are reproduced in full in Appendices D1–D12.
@@ -662,7 +659,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ${[["MTOW",R.mass(SR.MTOW)+" "+R.massU],["Empty Weight",R.mass(SR.Wempty)+" "+R.massU],["Battery Mass",R.mass(SR.Wbat)+" "+R.massU],
        ["Hover Power",R.power(SR.Phov)+" "+R.powerU],["Cruise Power",R.power(SR.Pcr)+" "+R.powerU],["Total Energy",fmt(SR.Etot,2)+" kWh"],
        ["Wing Span",R.len(SR.bWing)+" "+R.lenU],["Wing Area",R.area(SR.Swing)+" "+R.areaU],["Actual L/D",fmt(SR.LDact,2)],
-       ["Static Margin",smText(SR.SM_vt,1,"% MAC")],["Tip Mach",fmt(SR.TipMach,4)],["Noise @150m",fmt(SR.dBA_150m,1)+" dBA"]
+       ["Static Margin",smText(SR.SM_vt,1,"% MAC")],["Tip Mach",fmt(SR.TipMach,4)],[`Noise @ ${at(150)}, not validated`,fmt(SR.dBA_150m,1)+" dBA"]
     ].map(([k,v])=>`<div style="background:#fff;padding:8px 10px;border-radius:4px;border:1px solid #e2e8f0"><div style="font-size:7.5pt;color:#64748b">${k}</div><div style="font-size:10pt;font-weight:700;color:#0f172a;font-family:monospace">${v}</div></div>`).join('')}
     </div>
   </div>
@@ -720,7 +717,6 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
       <tr><td class="td-label">Static Margin</td><td class="td-value">${smText(SR.SM_vt,1,"% MAC")}</td><td class="td-value">${smBandText(SR)} MAC (this tool's ${SR.smCriterionLabel} band${SR.smAdvisory?", advisory":""})</td><td style="color:${{none:"#64748b",ok:"#16a34a",low:"#dc2626",high:"#dc2626"}[smStatus(SR.SM_vt,SR)]};font-weight:700">${{none:"n/a, no wing",ok:"✓ Inside",low:"✗ Below",high:"✗ Above"}[smStatus(SR.SM_vt,SR)]}</td></tr>
       <tr><td class="td-label">Hover P/MTOW</td><td class="td-value">${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</td><td class="td-value">≤ 250 W/kg</td><td style="color:${SR.Phov*1000/SR.MTOW<=250?"#16a34a":SR.Phov*1000/SR.MTOW<=300?"#d97706":"#dc2626"};font-weight:700">${SR.Phov*1000/SR.MTOW<=250?"✓ Good":SR.Phov*1000/SR.MTOW<=300?"⚠ High":"✗ Very high"}</td></tr>
       <tr><td class="td-label">Tip Mach</td><td class="td-value">${fmt(SR.TipMach,4)}</td><td class="td-value">≤ 0.70</td><td style="color:${SR.TipMach<0.70?"#16a34a":"#dc2626"};font-weight:700">${SR.TipMach<0.70?"✓ Subsonic":"✗ Compressibility"}</td></tr>
-      <tr><td class="td-label">Noise at 150 m</td><td class="td-value">${fmt(SR.dBA_150m,1)} dBA</td><td class="td-value">≤ 65 dBA (EASA UAM)</td><td style="color:${SR.dBA_150m<=65?"#16a34a":SR.dBA_150m<=75?"#d97706":"#dc2626"};font-weight:700">${SR.dBA_150m<=65?"✓ Meets target":SR.dBA_150m<=75?"⚠ Above target":"✗ Exceeds"}</td></tr>
     </tbody>
   </table>
 </section>`;
@@ -881,7 +877,7 @@ ${sd3}${sd4}${s4}${fig(3,`Mission power profile for each flight phase. Bar width
 ${sd5}${s5}${fig(5,"Aircraft drag polar the sizing flies, C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub><sup>2</sup>/(&pi;&middot;AR&middot;e), with C<sub>D0</sub> from the Raymer component build-up. Amber circle = the cruise point, at the sizing's L/D.",svg_fig4)}
 ${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state-of-health degradation model (NREL 2023 power-law). Red dashed line = 80% SoH end-of-life replacement threshold.",svg_fig7)}
 ${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope diagram per CS-23 Amendment 5 / FAR Part 23. Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
-${sd10}${fig(8,"Noise propagation vs distance — ISO 9613-1 spherical spreading + atmospheric absorption + ground reflection. Red dashed = EASA 65 dBA UAM target.",svg_fig6)}
+${sd10}${fig(8,"Hover noise level against distance: spherical spreading, one absorption rate and the model’s ground term, which is the step at "+at(10)+". Red dashed = the 65 dBA contour level, which is no limit. Not validated.",svg_fig6)}
 ${sd11}${sd12}
 ${benchmarks_sec}
 ${references_sec}

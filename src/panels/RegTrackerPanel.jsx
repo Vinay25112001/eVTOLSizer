@@ -4,7 +4,7 @@ import {
   REG_DB, ruleBasisCounts, scVtolApplicability, faaApplicability,
   CATEGORY_EFFECTS, GATE, EASA_VNO_LIMIT_KT,
 } from "../lib/regdb.js";
-import { atmosphereSet } from "../engine/atmosphere.js";
+import { cruiseEAS } from "../lib/certification-view.js";
 
 import { GROQ_MODEL_FAST, GROQ_MODEL_LABEL, GROQ_MODEL_CUTOFF, describeModelError } from "../lib/ai-model.js";
 export function RegTrackerPanel({ params, SR, SC }) {
@@ -19,13 +19,6 @@ export function RegTrackerPanel({ params, SR, SC }) {
   const evaluate = (rule, p, sr) => {
     const val = (() => {
       switch(rule.param) {
-        case "OEI_margin_pct": {
-          if(!sr) return null;
-          const g=9.80665, N=p.nPropHover, TW=p.twRatio||1.2;
-          const T_nom = sr.MTOW*g*TW/N;         // motor design thrust (uses T/W)
-          const T_oei = (N-1)*T_nom;            // (N-1) motors at full thrust
-          return +(((T_oei - sr.MTOW*g)/(sr.MTOW*g))*100).toFixed(1);
-        }
         /* WAS `return 3.5`, so this panel scored the design's compliance
            against a literal that no design could change — while the rule
            it was being scored against (regdb.js VTOL.2215) already carried
@@ -39,24 +32,20 @@ export function RegTrackerPanel({ params, SR, SC }) {
            regdb.js says — MOC VTOL.2200(f) only floors it at -0.5 — but it
            is now one proposal in one place instead of three. */
         case "n_neg_limit":    return sr?.nLimitNeg ?? null;
-        case "socMin":         return p.socMin;
-        case "TipMach":        return sr?.TipMach;
-        case "SM_vt":          return sr?.SM_vt;
-        case "MTOW":           return sr?.MTOW;
-        case "batFrac":        return sr ? +(sr.Wbat/sr.MTOW*100).toFixed(1) : null;
-        /* "VD_margin" WAS HERE and evaluated SR.VD/p.vCruise against 1.25
-           while engine.js defines VD as exactly p.vCruise*1.25, so it was
-           1.250000 for every design ever sized. The rule is withdrawn in
-           lib/regdb.js, which records the measurements; this case goes
-           with it rather than lingering as dead code that looks like a
-           check. validation/reg-applicability.mjs now refuses the shape. */
-        case "twRatio":        return p.twRatio;
+        case "MTOW":           return sr?.MTOW ?? null;
+        case "climbGradientPct": return sr?.certClimbGradientPct ?? null;
         default: return null;
       }
     })();
-    if (val === null) return { val: 'N/A', pass: null };
-    const pass = rule.direction === 'min' ? val >= rule.threshold : val <= rule.threshold;
-    return { val, pass };
+    /* A row is a number of the document beside the design's. Scope rows were
+       decided above; a row the engine sets from the rule is not a test. */
+    if (val === null || val === undefined) return { val: null, word: 'not evaluated', ok: null };
+    if (sr.r2Converged === false || sr.r2Diverged) return { val: +val.toFixed(2), word: 'design not converged', ok: null };
+    const inside = rule.direction === 'min' ? val >= rule.threshold : val <= rule.threshold;
+    const shown = Number.isFinite(val) ? +val.toFixed(2) : val;
+    if (rule.scope) return { val: shown, word: inside ? 'in scope' : 'out of scope', ok: inside };
+    if (rule.constructed) return { val: shown, word: 'by construction', ok: null };
+    return { val: shown, word: inside ? 'met at the design point' : 'not met at the design point', ok: inside };
   };
 
   /* ── DOES THE DOCUMENT GOVERN THIS AIRCRAFT? ────────────────────────
@@ -71,15 +60,7 @@ export function RegTrackerPanel({ params, SR, SC }) {
      from the same atmosphere module the engine uses rather than
      approximated. */
   const scope = useMemo(() => {
-    let easMS = null;
-    try {
-      const atm = atmosphereSet(params);
-      const rho0 = atm.isa(0).rho;
-      const rhoCr = atm.cruise?.rho;
-      if (Number.isFinite(rho0) && Number.isFinite(rhoCr) && rho0 > 0
-          && Number.isFinite(Number(params.vCruise)))
-        easMS = Number(params.vCruise) * Math.sqrt(rhoCr / rho0);
-    } catch { easMS = null; }
+    const easMS = cruiseEAS(params);
     return {
       easa: scVtolApplicability(params, SR, easMS),
       faa:  faaApplicability(params, SR),
@@ -188,7 +169,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
     setChecking(false);
   };
 
-  const toggleExpand = (key) => setExpanded(p => ({...p, [key]: !p[key]}));
+  const toggleExpand = (key) => setExpanded(p => ({...p, [key]: p[key] === false}));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -201,12 +182,12 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
             rules since the invented Part 27 set was removed, and most
             thresholds here are this tool's own. The counts below are
             computed, so the prose cannot drift from the table again. */}
-        <div style={{ fontSize: 9, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", letterSpacing: '0.18em', marginBottom: 4 }}>EASA SC-VTOL-02 ISSUE 2 · {basis.regulation} OF {basis.total} ROWS ARE REGULATION, {basis.tool} ARE THIS TOOL&apos;S OWN</div>
+        <div style={{ fontSize: 9, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", letterSpacing: '0.18em', marginBottom: 4 }}>EASA SC-VTOL-02 ISSUE 2 · {basis.regulation} PUBLISHED NUMBERS BESIDE THIS DESIGN&apos;S</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: SC.text, marginBottom: 6 }}>
-          <span style={{ color: SC.amber }}>Regulatory</span> Compliance Tracker
+          <span style={{ color: SC.amber }}>Regulatory</span> tracker
         </div>
         <div style={{ fontSize: 11, color: SC.muted, lineHeight: 1.7, maxWidth: 760 }}>
-          Asks first whether EASA SC-VTOL-02 Issue 2 <em>governs this aircraft at all</em>, and only then evaluates the rules against it. A design outside the document&apos;s applicability does not get FAIL badges &mdash; it gets no verdicts, because a rule from a document that does not apply has none to give. Every row says whether its threshold is a verified regulation or this tool&apos;s own rule, and <code>validation/citations.mjs</code> re-confirms each paragraph number on every run. Nothing here monitors the regulators &mdash; the thresholds move when someone reads the documents again and edits them.
+          Asks first whether EASA SC-VTOL-02 Issue 2 <em>governs this aircraft at all</em>, and only then shows the few numbers the document states beside the design&apos;s. A design outside the document&apos;s applicability gets no verdicts, because a document that does not apply has none to give. It is not a compliance finding: the other paragraphs, and this tool&apos;s own checks, are on the Certification tab. <code>validation/citations.mjs</code> re-confirms each paragraph number on every run. Nothing here monitors the regulators &mdash; the thresholds move when someone reads the documents again and edits them.
         </div>
       </div>
 
@@ -241,7 +222,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
 
         {!scope.easa.applies && (
           <div style={{ marginTop: 10, padding: '10px 12px', background: `${SC.red}11`, border: `1px solid ${SC.red}44`, borderRadius: 6, fontSize: 10, color: SC.red, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1.7 }}>
-            The {basis.total} rules below are <strong>withdrawn, not failed</strong>. A threshold from a document that does not govern this aircraft has no verdict to give, and a PASS badge on one would be worse than showing nothing. A certification basis for this design would be another specification entirely &mdash; CS-29, or a special condition written for it.
+            The {basis.total} numbers are <strong>withdrawn, not failed</strong>. A threshold from a document that does not govern this aircraft has no verdict to give. A certification basis for this design would be another specification entirely &mdash; CS-29, or a special condition written for it.
           </div>
         )}
         {/* A SILENCE THE READER CAN CLOSE IS ASKED ABOUT; one no keystroke
@@ -254,7 +235,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
             unchecked is narrower and is stated below: VH and VNE. */}
         {scope.easa.applies && scope.easa.fixable.length > 0 && (
           <div style={{ marginTop: 10, padding: '10px 12px', background: `${SC.amber}11`, border: `1px solid ${SC.amber}44`, borderRadius: 6, fontSize: 10, color: SC.amber, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1.7 }}>
-            Nothing above puts this design <em>out</em> of scope, but {scope.easa.fixable.length === 1 ? "one gate is" : `${scope.easa.fixable.length} gates are`} undecided and <strong>you can close {scope.easa.fixable.length === 1 ? "it" : "them"}</strong>: {scope.easa.fixable.map((g) => g.para).join(", ")}. The rules below are shown on the assumption {scope.easa.fixable.length === 1 ? "it holds" : "they hold"}.
+            Nothing above puts this design <em>out</em> of scope, but {scope.easa.fixable.length === 1 ? "one gate is" : `${scope.easa.fixable.length} gates are`} undecided and <strong>you can close {scope.easa.fixable.length === 1 ? "it" : "them"}</strong>: {scope.easa.fixable.map((g) => g.para).join(", ")}. The numbers below are shown on the assumption {scope.easa.fixable.length === 1 ? "it holds" : "they hold"}.
           </div>
         )}
         {/* A DECLARATION THAT CONTRADICTS THE DESIGN IS NOT A SCOPE
@@ -267,7 +248,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
         ))}
         {scope.easa.applies && scope.easa.undecided.length > scope.easa.fixable.length && (
           <div style={{ marginTop: 10, padding: '10px 12px', background: `${SC.muted}11`, border: `1px solid ${SC.border}`, borderRadius: 6, fontSize: 9, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1.7 }}>
-            {scope.easa.undecided.filter((g) => !g.fixable).map((g) => g.para).join(", ")} cannot be decided by this tool at any setting.
+            {scope.easa.undecided.filter((g) => !g.fixable).map((g) => g.para).join(", ")} cannot be decided from the inputs this tool has.
           </div>
         )}
         {/* WHAT A DECLARED VNO DOES NOT BUY. MOC-1 (c) bounds VNO by two
@@ -302,7 +283,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
             </tbody>
           </table>
           <div style={{ fontSize: 9, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", marginTop: 6, lineHeight: 1.7 }}>
-            No rule in the table below is an FAA rule. This gate is shown for contrast only: the FAA splits on post-failure capability (&ldquo;essential&rdquo; vs &ldquo;increased&rdquo; performance, PL.2000(b)) where EASA splits on the intended operation, and AC 21.17-4 states no energy reserve at all.
+            No number in the table below is the FAA&apos;s. This gate is shown for contrast only: the FAA splits on post-failure capability (&ldquo;essential&rdquo; vs &ldquo;increased&rdquo; performance, PL.2000(b)) where EASA splits on the intended operation, and AC 21.17-4 states no energy reserve at all.
           </div>
         </details>
       </div>
@@ -335,7 +316,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
         </div>
       )}
 
-      {/* Live compliance table — only when the document governs this aircraft */}
+      {/* The document's numbers — only when it governs this aircraft */}
       {scope.easa.applies && Object.entries(regData).map(([regName, regInfo]) => (
         <div key={regName} style={{ background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 8, overflow: 'hidden' }}>
           <div
@@ -346,15 +327,10 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
               <span style={{ fontSize: 9, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", marginLeft: 12 }} title={regInfo.source}>Thresholds read from the documents: {regInfo.lastChecked}</span>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {(() => {
-                const results = regInfo.rules.map(r => evaluate(r, params, SR));
-                const fails = results.filter(r => r.pass === false).length;
-                return <span style={{ fontSize: 10, fontWeight: 700, fontFamily: "'IBM Plex Mono',monospace", color: fails > 0 ? SC.red : SC.green }}>{fails > 0 ? `✗ ${fails} FAIL` : 'ALL PASS'}</span>;
-              })()}
-              <span style={{ color: SC.muted, fontSize: 12 }}>{expanded[regName] ? '▲' : '▼'}</span>
+              <span style={{ color: SC.muted, fontSize: 12 }}>{expanded[regName] !== false ? '▲' : '▼'}</span>
             </div>
           </div>
-          {expanded[regName] && (
+          {expanded[regName] !== false && (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9, fontFamily: "'IBM Plex Mono',monospace" }}>
                 <thead>
@@ -366,7 +342,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
                 </thead>
                 <tbody>
                   {regInfo.rules.map((rule, i) => {
-                    const { val, pass } = evaluate(rule, params, SR);
+                    const { val, word, ok: pass } = evaluate(rule, params, SR);
                     return (
                       <tr key={`${rule.id ?? "tool"}-${rule.name}`} style={{ background: pass === false ? `${SC.red}08` : pass === true ? `${SC.green}05` : 'transparent', borderBottom: `1px solid ${SC.border}22` }}>
                         {/* A rule with no paragraph number is OURS, and says so here
@@ -376,10 +352,10 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
                           {rule.basis === 'regulation' ? rule.id : 'tool rule'}</td>
                         <td style={{ padding: '7px 10px', color: SC.text, fontWeight: 600 }}>{rule.name}</td>
                         <td style={{ padding: '7px 10px', color: SC.muted }}>{rule.direction === 'min' ? '≥' : '≤'} {rule.threshold} {rule.unit}</td>
-                        <td style={{ padding: '7px 10px', color: pass === false ? SC.red : pass === true ? SC.green : SC.muted, fontWeight: 700 }}>{val === 'N/A' ? '—' : val}</td>
+                        <td style={{ padding: '7px 10px', color: pass === false ? SC.red : pass === true ? SC.green : SC.muted, fontWeight: 700 }}>{val === null ? '—' : val}</td>
                         <td style={{ padding: '7px 10px' }}>
-                          <span style={{ padding: '2px 8px', borderRadius: 3, fontSize: 8, fontWeight: 800, background: pass === false ? `${SC.red}22` : pass === true ? `${SC.green}22` : `${SC.muted}22`, color: pass === false ? SC.red : pass === true ? SC.green : SC.muted }}>
-                            {pass === null ? 'N/A' : pass ? 'PASS' : 'FAIL'}
+                          <span style={{ padding: '2px 8px', borderRadius: 3, fontSize: 9, whiteSpace: 'nowrap', fontWeight: 800, background: pass === false ? `${SC.red}22` : pass === true ? `${SC.green}22` : `${SC.muted}22`, color: pass === false ? SC.red : pass === true ? SC.green : SC.muted }}>
+                            {word}
                           </span>
                         </td>
                         <td style={{ padding: '7px 10px', color: SC.muted, maxWidth: 260 }}>{rule.desc}</td>
@@ -420,7 +396,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
       <div style={{ background: SC.panel, border: `1px solid ${SC.amber}33`, borderRadius: 8, padding: '14px 16px' }}>
         <div style={{ fontSize: 10, fontWeight: 700, color: SC.amber, fontFamily: "'IBM Plex Mono',monospace", marginBottom: 10 }}>Ask a language model what it recalls of these rules</div>
         <div style={{ fontSize: 10, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace", marginBottom: 12, lineHeight: 1.7 }}>
-          Asks {GROQ_MODEL_LABEL[GROQ_MODEL_FAST]} to state, <em>without being shown the stored values</em>, what threshold it recalls for each of the {basis.regulation} rows whose basis is a real paragraph. The comparison is then made here in code. Tool rules are never sent: they have no published counterpart, so asking about one can only manufacture agreement.
+          Asks {GROQ_MODEL_LABEL[GROQ_MODEL_FAST]} to state, <em>without being shown the stored values</em>, what threshold it recalls for each of the {basis.regulation} rows whose basis is a real paragraph. The comparison is then made here in code.
           {' '}<strong style={{ color: SC.amber }}>This is not an update check.</strong> The model has no retrieval and cannot see any document. Its training data ends <strong style={{ color: SC.amber }}>{GROQ_MODEL_CUTOFF[GROQ_MODEL_FAST]}</strong> &mdash; stated here from the published model card, because the model confabulates its own cutoff when asked. Treat what it returns as a prompt to go and read the specification, never as the specification.
         </div>
         <button onClick={checkUpdates} disabled={checking} type="button"

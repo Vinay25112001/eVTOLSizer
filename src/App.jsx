@@ -58,6 +58,7 @@ import { vtolContext, quadPlaneParameters, px4VtolParameters, vtolHeader } from 
 import { writeArduPilotParam, writeQgcParams } from "./export/autopilot-format.js";
 import { DragPie, MTOWPie, PhaseDurationPie } from "./panels/charts.jsx";
 import { RegTrackerPanel } from "./panels/RegTrackerPanel.jsx";
+import { passengerSeatState, EASA_MAX_SEATS, FAA_MAX_SEATS, GATE } from "./lib/regdb.js";
 import { SensPanel } from "./panels/SensPanel.jsx";
 import { SensitivityAnalysis } from "./panels/SensitivityAnalysis.jsx";
 import { TABS, TAB_GROUPS, GROUP_KEYS } from "./lib/tabs.js";
@@ -1764,8 +1765,8 @@ export default function App(){
                   </div>
                   <div style={{fontSize:9,color:SC.subtle,fontFamily:"'IBM Plex Sans',system-ui,sans-serif",lineHeight:1.5}}>
                     Occupants including crew. Sets the applicability gate on the Regulatory tab{stated?"":"; blank leaves it undecided"}.
-                    {stated&&Number(raw)>9&&<span style={{color:SC.red}}> Above SC-VTOL&apos;s limit of 9.</span>}
-                    {stated&&Number(raw)>6&&Number(raw)<=9&&<span style={{color:SC.amber}}> Above the FAA&apos;s limit of 6.</span>}
+                    {stated&&[["SC-VTOL",EASA_MAX_SEATS],["FAA",FAA_MAX_SEATS]].map(([who,lim])=>{const g=passengerSeatState(Number(raw),lim);
+                      return g===GATE.IN?null:<span key={who} style={{color:g===GATE.OUT?SC.red:SC.amber}}> {g===GATE.OUT?`Above the ${who} limit of ${lim} passenger seats.`:`The ${who} limit is ${lim} passenger seats: it depends on the crew seats.`}</span>;})}
                   </div>
                 </div>
               );

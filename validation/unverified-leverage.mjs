@@ -234,7 +234,9 @@ check(dhi <= 0.08 + 1e-9,
      NASA S3270 -- "the discharge rate as a function of the battery capacity
        (C-rate) for each mission segment is never an active sizing
        constraint, even in vertical flight."
-   The delivery-limit check exists: CertificationTab tests C_hover <= 5.0C.
+   The delivery limit: CertificationTab tested C_hover <= 5.0C, a number with
+   no source, until CHG-033. The pack is sized to its power as well as to its
+   energy, and the engine reports the C-rate it comes to.
    The SEPARATE energy haircut was the unsourced part, and it is now the
    Peukert capacity term from the same NDARC chapter. Note that the three
    sources above are all about the VOLTAGE/efficiency side, which is why

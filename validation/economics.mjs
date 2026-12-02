@@ -104,8 +104,8 @@ console.log("\nOCCUPANT MASS — one definition, one rounding rule");
 ok(!/payload\s*\/\s*90\b/.test(tab) && !/payload\s*\/\s*90\b/.test(cert),
    "neither tab divides payload by a hardcoded 90 kg",
    `engine value is ${OCCUPANT_MASS_KG} kg`);
-ok(tab.includes("seatCount(") && cert.includes("seatCount("),
-   "both tabs call the shared seatCount()");
+ok(tab.includes("seatCount(") && !/payload|seatCount/.test(cert),
+   "the cost tab calls the shared seatCount(); the certification tab infers no seats from the payload");
 
 /* and the two must now agree everywhere they are asked */
 let disagree = 0;

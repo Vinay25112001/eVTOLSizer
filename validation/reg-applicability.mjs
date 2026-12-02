@@ -39,8 +39,11 @@
      5. vtolCategory is honoured: every file CATEGORY_EFFECTS claims reads
         it must actually read it.
      6. nSeats defaults to absent, so no sized result moves.
-     7. The model is never asked for its own training cutoff, and tool
-        rules are never sent to it to be "matched".
+     7. The model is never asked for its own training cutoff, and no rule
+        of this tool's own is in the table it is asked about.
+
+   What the two pages SHOW is compared with the engine row by row in
+   certification-view.mjs; this gate is about scope.
    ═══════════════════════════════════════════════════════════════════════ */
 
 import { readFileSync, existsSync } from "node:fs";
@@ -129,8 +132,12 @@ console.log("\n1. AN OUT-OF-SCOPE DESIGN GETS NO VERDICTS");
 
   const d = scVtolApplicability(P({ nSeats: 12 }), inScope, 60);
   check(d.applies === false,
-    `more than ${EASA_MAX_SEATS} seats leaves SC-VTOL's small category`,
-    `12 seats → applies=${d.applies}`);
+    `more than ${EASA_MAX_SEATS} passenger seats leaves SC-VTOL's small category`,
+    `12 seats, at least ten of them for passengers → applies=${d.applies}`);
+  const ten = scVtolApplicability(P({ nSeats: 10 }), inScope, 60);
+  check(ten.applies === true && ten.undecided.some((g) => g.name.includes("seating") && !g.fixable),
+    "ten seats with the crew are not put outside: the passengers may be nine",
+    `10 seats → applies=${ten.applies}, undecided: ${ten.undecided.map((g) => g.para).join(", ")}`);
 }
 
 /* ── 2. VTOL.2000(d): DECLARED WHEN STATED, ONE-SIDED WHEN NOT ───────── */
@@ -208,28 +215,11 @@ console.log("\n2b. THE DECLARATION IS INERT — it gates, it does not size");
 /* ── 3. NO RULE MAY BE CONSTANT ACROSS THE DESIGN SWEEP ──────────────── */
 console.log("\n3. EVERY RULE'S VALUE MUST MOVE — a constant is not a check");
 {
-  /* Replicates RegTrackerPanel.evaluate(). Kept here deliberately: the
-     panel is JSX and cannot be imported into a node harness, so this is
-     a transcription, and check 4 pins the rule set it is transcribed
-     from so the two cannot drift apart silently. */
-  const evaluate = (rule, p, sr) => {
-    switch (rule.param) {
-      case "OEI_margin_pct": {
-        const g = 9.80665, N = p.nPropHover, TW = p.twRatio || 1.2;
-        const T_nom = sr.MTOW * g * TW / N;
-        return +((((N - 1) * T_nom - sr.MTOW * g) / (sr.MTOW * g)) * 100).toFixed(1);
-      }
-      case "n_pos_limit": return sr?.nLimit ?? null;
-      case "n_neg_limit": return sr?.nLimitNeg ?? null;
-      case "socMin":      return p.socMin;
-      case "TipMach":     return sr?.TipMach;
-      case "SM_vt":       return sr?.SM_vt;
-      case "MTOW":        return sr?.MTOW;
-      case "batFrac":     return sr ? +(sr.Wbat / sr.MTOW * 100).toFixed(1) : null;
-      case "twRatio":     return p.twRatio;
-      default: return null;
-    }
-  };
+  /* The engine output each row shows. certification-view.mjs compares the
+     rendered cell with it. */
+  const evaluate = (rule, sr) => ({
+    n_pos_limit: sr?.nLimit, n_neg_limit: sr?.nLimitNeg, MTOW: sr?.MTOW, climbGradientPct: sr?.certClimbGradientPct,
+  })[rule.param] ?? null;
 
   /* THE SWEEP MUST CARRY THE LEVER EACH ROW ACTUALLY RESPONDS TO, or
      this check fails honest rows for the wrong reason. Two did on the
@@ -256,7 +246,7 @@ console.log("\n3. EVERY RULE'S VALUE MUST MOVE — a constant is not a check");
 
   for (const [group, info] of Object.entries(REG_DB)) {
     for (const rule of info.rules) {
-      const vals = sweep.map((c) => evaluate(rule, c.P, c.S))
+      const vals = sweep.map((c) => evaluate(rule, c.S))
                         .filter((v) => v !== null && v !== undefined);
       const distinct = new Set(vals.map((v) => String(v)));
       check(distinct.size > 1,
@@ -284,8 +274,8 @@ console.log("\n4. THE DIVE-SPEED ROW IS GONE AND ITS MEASUREMENTS ARE RECORDED")
     "the tautology it rested on is still in the engine, so the note stays true",
     "engine.js still defines VD as exactly 1.25 x vCruise; the rule is withdrawn, not the definition");
   const counts = ruleBasisCounts();
-  check(counts.total === counts.regulation + counts.tool && counts.regulation === 3,
-    "the basis split is computed and reconciles",
+  check(counts.total === 4 && counts.regulation === 4 && counts.tool === 0,
+    "every row of the table is a regulation row",
     `${counts.total} rules = ${counts.regulation} regulation + ${counts.tool} tool`);
 }
 
@@ -378,7 +368,7 @@ console.log("\n8. THE LANGUAGE-MODEL PROMPT");
     "and the documented cutoff travels with the answer",
     "RegTrackerPanel.jsx prints GROQ_MODEL_CUTOFF beside the report");
   check(!/tool rule, not a regulation/.test(panel),
-    "tool rules are no longer sent to the model to be 'matched'",
+    "the model is sent no rule of this tool's own to be 'matched'",
     "the old prompt sent all 11 rules and got MATCH for six that have no "
       + "published counterpart");
   check(/basis === "regulation"/.test(panel),
@@ -441,6 +431,7 @@ console.log("\n9. SERVER-RENDER — nothing else in this repo renders this panel
          cruise and raises the conflict notice. */
       declared: render({ nSeats: 4, vno: 200 }, inScopeSR),
       conflict: render({ nSeats: 4, vno: 100 }, inScopeSR),
+      ten:      render({ nSeats: 10, vno: 200 }, inScopeSR),
     };
   } catch (e) { threw = e; }
 
@@ -459,9 +450,12 @@ console.log("\n9. SERVER-RENDER — nothing else in this repo renders this panel
           && /V<sub>H<\/sub>/.test(markup.declared),
       "a declared VNO makes the panel state what it did NOT check",
       "the 250 KCAS limit only; VH and VNE remain the applicant's to show");
-    check(!/cannot be decided by this tool at any setting/i.test(markup.declared),
-      "and the permanent never-decidable notice is gone once VNO is declared",
+    check(!/cannot be decided from the inputs/i.test(markup.declared),
+      "and no never-decidable notice is shown once VNO is declared",
       "that notice was the thing this change retired");
+    check(/cannot be decided from the inputs/i.test(markup.ten),
+      "a seat count that depends on the crew seats is named as not decidable from the inputs",
+      "10 seats renders the notice");
     check(/disagrees with the design/i.test(markup.conflict),
       "a VNO below the design's own cruise speed is shown as a conflict",
       "VNO 100 KCAS against a 130 kt cruise renders the notice");
@@ -471,24 +465,11 @@ console.log("\n9. SERVER-RENDER — nothing else in this repo renders this panel
   }
 
   if (markup) {
-    /* MATCH ON THE ROW, NOT THE NAME. "Maximum certificated take-off
-       mass" is both a rule name and the wording of the VTOL.2005(a)
-       APPLICABILITY gate, which is rendered either way — so a bare
-       substring search found it in the out-of-scope markup and reported
-       a rule row that was not there. The rules carry their basis label
-       in the first cell; that is what distinguishes a rule row. */
-    /* MATCH ON THE ROW, NOT THE NAME. "Maximum certificated take-off
-       mass" is both a rule name and the wording of the VTOL.2005(a)
-       APPLICABILITY gate, which renders either way — so a bare substring
-       search found it in the out-of-scope markup and reported a rule row
-       that was not there. A rule row is a <td> holding exactly the name. */
-    /* THE RULE GROUPS RENDER COLLAPSED, so the individual rows are not in
-       the initial markup at all — but the group HEADER is, and it carries
-       a verdict badge reading "ALL PASS" or "✗ n FAIL". That badge is the
-       most visible claim on the tab and the one a reader takes away, so
-       it is what must disappear when the document does not govern the
-       aircraft. Checking for the rows alone would have passed while the
-       badge still said ALL PASS. */
+    /* A rule row is a <td> holding exactly the rule's name: "Maximum
+       certificated take-off mass" is also the wording of the VTOL.2005(a)
+       gate, which renders either way. */
+    const names = Object.values(REG_DB).flatMap((g) => g.rules.map((r) => r.name));
+    const rowsIn = (m) => names.filter((n) => new RegExp(`<td[^>]*>${n}</td>`).test(m)).length;
     const groups = Object.keys(REG_DB);
     const nOut = groups.filter((g) => markup.outScope.includes(`>${g}</span>`)).length;
     const nIn  = groups.filter((g) => markup.inScope.includes(`>${g}</span>`)).length;
@@ -499,19 +480,16 @@ console.log("\n9. SERVER-RENDER — nothing else in this repo renders this panel
     check(nOut === 0,
       "and NOT ONE rule group is rendered for it",
       `${nOut} of ${groups.length} rule groups in the markup`);
-    /* THE BADGE, NOT THE WORD. The header prose legitimately contains
-       "does not get FAIL badges", so a bare word search fails on the
-       sentence that explains the fix. A badge is the word alone inside
-       its own span. */
-    const BADGE = /<span[^>]*>(?:ALL PASS|✗ \d+ FAIL|PASS|FAIL)<\/span>/g;
-    const outBadges = markup.outScope.match(BADGE) ?? [];
-    const inBadges  = markup.inScope.match(BADGE) ?? [];
-    check(outBadges.length === 0,
-      "no ALL PASS or FAIL verdict badge survives out of scope",
-      `${outBadges.length} verdict badge(s) in the out-of-scope markup`);
-    check(inBadges.length > 0,
-      "while an in-scope design still gets its verdict badges",
-      `${inBadges.length} badge(s): ${[...new Set(inBadges.map((b) => b.replace(/<[^>]*>/g, "")))].join(", ")}`);
+    check(rowsIn(markup.outScope) === 0,
+      "and not one row of the document's numbers",
+      `${rowsIn(markup.outScope)} of ${names.length} rows in the out-of-scope markup`);
+    check(rowsIn(markup.inScope) === names.length,
+      "while an in-scope design is shown all of them",
+      `${rowsIn(markup.inScope)} of ${names.length} rows`);
+    const BADGE = />\s*(?:ALL PASS|✗ \d+ FAIL|PASS|FAIL)\s*</;
+    check(!Object.values(markup).some((m) => BADGE.test(m)),
+      "no state of the panel has a PASS or a FAIL badge",
+      `${Object.keys(markup).length} states`);
     check(nIn === groups.length,
       "an in-scope design gets its rule groups",
       `${nIn} of ${groups.length} groups rendered`);

@@ -174,7 +174,8 @@ const bandWords = (lo, hi) => `${(lo * 100).toFixed(0).replace("-", "−")} to $
 const verdict = (sm, lo, hi) => (sm < lo ? "low" : sm > hi ? "high" : "ok");
 
 /* margins either side of each limit, for the design's own criterion and for an unaugmented one */
-const UNAUG = staticMarginCriterion({ stabilityAugmentation: "none" });
+const UNAUG = staticMarginCriterion({ stabAugmentation: "none" });
+check(UNAUG.smMin !== staticMarginCriterion(DEFAULT_PARAMS).smMin, "the unaugmented criterion has another band than the default one, or the grades below test one band twice", `${UNAUG.smMin} to ${UNAUG.smMax}`);
 function gradeCases(SR) {
   const C = [["own", SR.smMin, SR.smMax, SR.smCriterionLabel], ["unaugmented", UNAUG.smMin, UNAUG.smMax, UNAUG.smCriterionLabel ?? UNAUG.label ?? "Unaugmented"]];
   return C.flatMap(([n, lo, hi, lab]) => [lo - 0.004, lo + 0.004, 0.03, hi - 0.004, hi + 0.004].map((sm) => ({ n, lo, hi, sm, want: verdict(sm, lo, hi), SR: { ...SR, SM: sm, SM_vt: sm, smMin: lo, smMax: hi, smCriterionLabel: lab } })));
@@ -200,13 +201,9 @@ function tabFindings(M) {
       const got = (after(pf, lbl) ?? ""), want = d.wing ? String(U.speed(v)) : "—";
       if (got !== want) out.push(`${w} Performance ${lbl}: "${got}", not "${want}"`);
     }
-    const chip = after(ce, "SM w/ sized tail"), wantC = d.wing ? `${f1(d.SR.SM_vt)}%` : "—";
-    if (chip !== wantC && chip !== `: ${wantC}`) out.push(`${w} Certification chip: "${chip}", not "${wantC}"`);
-    for (const m of visible(ce).matchAll(/SM = ([^¦|]+)/g)) {
-      const want = d.wing ? f1(d.SR.SM_vt) : "—";
-      if (!m[1].trim().startsWith(want) || (!d.wing && /%/.test(m[1]))) out.push(`${w} Certification row: "SM = ${m[1]}", not "${want}"`);
-    }
-    if (!visible(ce).includes("SM = ")) out.push(`${w} Certification: no static margin row found`);
+    const smLine = d.wing ? `static margin ${f1(d.SR.SM_vt)} % MAC` : "no wing, no static margin", seen = visible(ce).split(smLine).length - 1;
+    if (seen !== 2) out.push(`${w} Certification: "${smLine}" ${seen} times, not under both documents`);
+    if (!d.wing && /static margin -?[\d.]/.test(visible(ce))) out.push(`${w} Certification: a static margin without a wing`);
   }
   /* verdicts */
   const d = DESIGNS.find((x) => x.key === "liftcruise");
@@ -217,7 +214,7 @@ function tabFindings(M) {
     if (kc !== wantK) out.push(`${w}: Overview KPI colour ${kc}, not ${wantK}`);
     if (!kpiText(ov).includes(`ref ${bandWords(g.lo, g.hi)}`)) out.push(`${w}: Overview KPI does not name the band: "${kpiText(ov)}"`);
     const cc = colourAfter(cv, "SM", `${f1(g.sm)}%`); if (cc !== COL[g.want]) out.push(`${w}: Convergence SM colour ${cc}, not ${COL[g.want]}`);
-    const ch = colourAfter(ce, "SM w/ sized tail", `${f1(g.sm)}%`); if (ch !== COL[g.want]) out.push(`${w}: Certification chip colour ${ch}, not ${COL[g.want]}`);
+    if (!visible(ce).includes(`band is ${bandWords(g.lo, g.hi)} MAC`)) out.push(`${w}: Certification does not name the band`);
     for (const key of ["liftcruise", "hybrid"]) {
       const dd = DESIGNS.find((x) => x.key === key), vt = el("VTailTab", dd, false, { ...dd.SR, SM: g.sm, SM_vt: g.sm, smMin: g.lo, smMax: g.hi });
       const lbl = vt.includes(">Static Margin (w/ Vtail)<") ? "Static Margin (w/ Vtail)" : "Static Margin";
@@ -435,7 +432,6 @@ const ALLOWED = [
   ["src/panels/DesignSpacePanel.jsx", /Number\.isFinite\(R\.SM_vt\)\?/, "guarded"],
   ["src/tabs/StabilityTab.jsx", /KPI label="Static Margin"|\["Static Margin",`|"OK" : SR\.SM<0\.05/, "inside hasWing (and a comment that quotes the retired grading)"],
   ["src/tabs/VTailTab.jsx", /ReferenceLine x=\{SR\.SM_vt\*100\}|value:`SM=\$\{/, "the tab is hidden without a tail (the chart itself is CHG-024)"],
-  ["src/tabs/CertificationTab.jsx", /check: SR\.SM_vt|Category: \$\{SR\.SM_vt>0\.10/, "regulation rows, phase A2"],
   ["src/tabs/WeatherTab.jsx", /fx\.VstallToday==null/, "guarded"],
 ];
 function files(dir) { return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? (f === "engine" ? [] : files(p)) : /\.jsx?$/.test(f) ? [p] : []; }); }
@@ -465,7 +461,7 @@ async function runAll(M, only = Object.keys(SECTIONS)) {
   return out;
 }
 /* a mutant can only show where its file is used */
-const sectionOf = (f) => (/wing-borne\.js$/.test(f) ? Object.keys(SECTIONS) : /engine\.js$/.test(f) ? ["engine V-n table"] : /src\/tabs\//.test(f) ? ["tabs"] : /src\/export\//.test(f) ? ["report"] : ["history, gallery, design space"]);
+const sectionOf = (f) => (/wing-borne\.js$/.test(f) ? Object.keys(SECTIONS) : /engine\.js$/.test(f) ? ["engine V-n table"] : /src\/tabs\/|certification-view\.js$/.test(f) ? ["tabs"] : /src\/export\//.test(f) ? ["report"] : ["history, gallery, design space"]);
 console.log("\nWHAT THE APP PRINTS");
 const CLEAN = [...await runAll(M0), ["source scan", scanFindings()]];
 const KNOWN = new Set(CLEAN.flatMap(([n, f]) => f.map((x) => `${n}: ${x}`)));
@@ -491,8 +487,8 @@ const MUTANTS = [
   ["tail tab KPI: the old literals", m1("src/tabs/VTailTab.jsx", "color={smColour(SR.SM_vt, SR, SC)}\n", "color={SR.SM_vt>=5/100&&SR.SM_vt<=25/100?SC.green:SC.red}\n")],
   ["conventional tail KPI: the old literals", m1("src/tabs/VTailTab.jsx", "color={smColour(SR.SM, SR, SC)}", "color={SR.SM>5/100&&SR.SM<25/100?SC.green:SC.red}")],
   ["tail table: the old literals", m1("src/tabs/VTailTab.jsx", '"",smColour(SR.SM_vt, SR, SC)]', '"",SR.SM_vt>=5/100&&SR.SM_vt<=25/100?SC.green:SC.red]')],
-  ["certification row: the old value", m1("src/tabs/CertificationTab.jsx", 'value: `SM = ${smText(SR.SM_vt,1,"% MAC")}`', "value: `SM = ${(+SR.SM_vt*100).toFixed(1)}% MAC`")],
-  ["certification chip: the old value", m1("src/tabs/CertificationTab.jsx", "smText(SR.SM_vt),smColour(SR.SM_vt,SR,SC)", "`${(+SR.SM_vt*100).toFixed(1)}%`,smColour(SR.SM_vt,SR,SC)")],
+  ["certification: the margin printed without a wing", m1("src/lib/certification-view.js", 'Number.isFinite(SR?.SM_vt) ? `static margin', 'true ? `static margin')],
+  ["certification: a fixed band", m1("src/lib/certification-view.js", "This tool's own band is ${smBandText(SR)} MAC.", "This tool's own band is −10 to 25 % MAC.")],
   ["V-n tab: VS drawn at 0", m1("src/tabs/VnDiagramTab.jsx", '["VS",Vstall,SC.amber]', '["VS",Vstall??0,SC.amber]')],
   ["V-n tab: VA drawn at 0", m1("src/tabs/VnDiagramTab.jsx", '["VA",VA,SC.purple]', '["VA",VA??0,SC.purple]')],
   ["V-n tab: 0/0 at v = 0", m1("src/tabs/VnDiagramTab.jsx", "Math.min(WL>0?0.5*rhoCr_vn*v*v*CLmax_vn/WL:Infinity,", "Math.min(0.5*rhoCr_vn*v*v*CLmax_vn/WL,")],

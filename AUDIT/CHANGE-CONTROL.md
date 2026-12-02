@@ -4189,3 +4189,104 @@ None: the same stored values, on their own rows.
   `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`,
   `total-range`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validation-domain`,
   `volocity`, `wb-plan`, `wing-borne-display`.
+
+---
+
+## CHG-033 — The Certification tab and the regulatory tracker say what the documents say
+
+**Findings:** F-R03, F-R04, F-R06, F-R07, F-R09, F-R10, F-R11, F-R12, F-R13, F-R32, F-R33, F-R34, the Certification
+rows of F-R37; N-109 (found here, fixed here); N-108 (its display text) and N-110 (its display), the rest open.
+**Files:** `src/tabs/CertificationTab.jsx` (rewritten); `src/lib/certification-view.js`, `src/lib/noise-limits.js`
+(new); `src/lib/regdb.js`; `src/panels/RegTrackerPanel.jsx`; `src/App.jsx` (the seat input's note);
+`src/engine/certification-climb.js` lines 169 and 170, in place (a message for layouts without a wing; no Register
+or ledger row's equation); gates `certification-view` (new), `reg-applicability`, `wing-borne-display`, `economics`,
+`unverified-leverage` (a comment); `harness-manifest.mjs`; `package.json`.
+
+### BEFORE
+
+- **F-R12, F-R04.** The tab scored fifteen rows as a percentage under "FAA AC 21.17-4" and sixteen under EASA's
+  special condition. Most compared a quantity with a number that the cited paragraph does not contain, four of them
+  at severity critical.
+- **F-R03.** It tested a maximum take-off mass of 3,175 kg, which is Issue 1's, and five passengers. Issue 2 of
+  10 June 2024 has 5,700 kg and nine passenger seats, and `regdb.js` had them. Seats were inferred as payload / 90 kg.
+- **F-R06, F-R07, F-R37.** The load-factor rows compared a quantity with its own floor, the ultimate rows a factor
+  with itself, and the tail rows a tail with the moment it was sized to.
+- **F-R11.** A layout without a wing failed four critical rows, and was shown a static margin of 0.0 % of a chord
+  it does not have.
+- **F-R09, F-R10, F-R32.** The tracker had eleven rows, seven of them this tool's own rules with numbers unlike the
+  engine's (one a function of two inputs, the same for every layout), counted together in an ALL PASS / FAIL badge
+  headed "EASA SC-VTOL". It gave the negative load factor as "≤ −0.5" beside the document's words "not less than".
+- **F-R13.** The seat gates compared the seats of the aircraft with a limit on passenger seats. Nine passengers and
+  a pilot were out of scope and lost the table.
+- **F-R33, F-R34.** 12,500 lb was compared as a rounded 5,670 kg on a factor of 2.20462; two rows tested one
+  reserve with different tolerances.
+- **N-109.** The gate of AC 21.17-4 §5.2 ("battery-electric") was IN for the turbo-electric powertrain.
+- **N-110.** The reserve of 20 minutes is shown against the operating rules, which count minutes "assuming normal
+  cruising speed". The engine flies it at 0.76 of the cruise speed by default; the same energy is 15.2 minutes at
+  cruise power on the default design.
+
+### AFTER
+
+- No score, and no PASS or FAIL. Each paragraph has what it says, the design's number, and one of: met or not met
+  at the design point (a computed number, not a showing), by construction, not evaluated, document does not apply,
+  design not converged. 11 rows of SC-VTOL-02 Issue 2, 6 of AC 21.17-4 appendix A, under the gates of each.
+- A row whose paragraph states no number states none. The rows with a number are the limit and ultimate load factors
+  (by construction, and said so) and the climb gradient of MOC VTOL.2120 (2.5 %), which is compared.
+- **Rows dropped because neither document states the number and the engine has no check of it:** tip speed
+  ≤ 200 m/s (FAA) and ≤ 180 m/s (EASA), blade-passing frequency ≤ 150 Hz, 65 dBA at 150 m, 5C hover discharge.
+  The other unsourced numbers (tip Mach, cruise Mach, static margin, battery fraction, lift-to-drag, fuselage to
+  span, state of charge, tail authorities) are the engine's own checks, and are listed under "This tool's own
+  checks" with the engine's labels, limits and verdicts.
+- Noise is EASA's Environmental Protection Technical Specifications (Issue 1, 12 December 2023): the three EPNL
+  limits at this take-off mass, with the statement that this tool computes no EPNL and that there is no limit in
+  hover. For a layout that tilts some rotors the row says that the document covers non-tilting rotors, that EASA
+  published a separate one for tilting rotors on 16 July 2024, and that it was not read here.
+- Reserves are five rows of 14 CFR 194.302, 91.151 and 91.167, in minutes at cruise power. The default design holds
+  15.2: short of every one. With the reserve flown at cruise speed it holds 20.0.
+- A list of what is not computed at all.
+- The tracker's table has four rows, each of the document. The load-factor rows say "by construction", the mass row
+  "in scope". A document that does not apply shows none.
+- Seats: 9 and fewer are in, 12 and more are out (at least ten of them carry passengers, with two crew seats at most), 10
+  and 11 are "cannot be decided from the inputs this tool has"; 6, 7–8 and 9 for the FAA. The seat input says so.
+
+### MOVED NUMBERS
+
+No sized number. Golden master: `certClimbBasis` (the message) in the 48 cases without a wing, nothing else. Verdicts that
+move on screen: every percentage is gone; a multicopter's four critical failures are gone; the default's reserve is
+"not met" at 20 minutes, where the tab had it passing.
+
+### FORMULA / SOURCE
+
+- EPTS, Subpart D: 87.0314, 85.0314 and 90.0314 EPNdB at 1 t, + 9.9673 log10(M) with M in tonnes from 0.788 t to
+  80 t; floors 86, 84, 89; tops 106, 104, 109. Transcribed a second time in the gate.
+- Cruise EAS = V √(ρ/ρ0), ISA troposphere, for the 250 kt VNO gate of VTOL.2000(d).
+- Reserve minutes at cruise power = reserve energy / cruise power.
+- Two crew seats at most: assumed for the seat range (the two flight crew of the operating rules), and stated.
+- **Not read, so not stated as rules:** Regulation (EU) 2024/1111's energy-reserve paragraphs and the tilting-rotor
+  EPTS.
+
+### VALIDATION
+
+- `certification-view` (85 checks, 36 mutants): every value against the engine on sixteen designs (six layouts,
+  Basic category, turbo-electric, two reserve bases, seats on both sides of each limit, a payload that does not
+  close, one not converged and one diverged), every status against a verdict worked out in the gate, the noise
+  limits at fourteen masses, the tab and the tracker in SI and imperial.
+- `wing-borne-display`: its "unaugmented" criterion was read with a wrong input name and gave the default band, so
+  half of its band cases tested one band twice. The gate now checks that the two differ; a mutant that fixes the
+  band survived before, and is caught.
+- `reg-applicability`: the verdict check on the tool's own rules is replaced by one that the table has none.
+
+- Gates run on this tree, all exit 0 (42): `api`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `constants`, `convergence-history`, `convergence-sweeps`, `deploy-env`,
+  `design-file`, `economics`, `formula-register`, `gallery`, `golden-master`, `harness-manifest`,
+  `identities`, `load-cases`, `load-factor-source`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`,
+  `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validation-domain`,
+  `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-108.** `engine.js:3019`'s comment calls MOC VTOL.2120 a wing-borne gradient; its text does not.
+- **N-110.** The reserve of 20 minutes at 0.76 of the cruise speed is called the "20 min VFR" reserve in
+  `App.jsx:1809`, `App.jsx:1844`, `provenance.js` and `defaults.js`.

@@ -35,19 +35,19 @@
 
    ── WHAT CHANGED ─────────────────────────────────────────────────────
    The THRESHOLDS are mostly sound engineering. What was false was the claim
-   that somebody official requires them. So every rule now declares a `basis`:
+   that somebody official requires them. Every row declares a `basis`:
 
      "regulation"  a paragraph verified to exist AND verified to be about this
-                   subject, quoted with its real title. THREE rules qualify.
-     "tool"        this project's own design rule. Useful, defensible, and NOT
-                   a certification requirement. Seven rules, and the panel now
-                   says so on every row.
+                   subject, quoted with its real title.
+     "tool"        this project's own design rule.
 
-   The split is counted by ruleBasisCounts() rather than written out, because
-   the prose above said "two" and "nine" while the table held three and eight
-   from the day SC-VTOL-02's MCTOM row was promoted to "regulation". The
-   function existed for the panel "to state up front" and the panel never
-   called it, so nothing anywhere printed the true split.
+   The table holds regulation rows only. It used to hold seven tool rules,
+   labelled as such one by one and then counted with the others in a badge
+   headed "EASA SC-VTOL". They repeated the engine's own checks with other
+   numbers (a static margin of 5 to 25 % where the engine's band follows the
+   flight control system) or with a formula of two inputs where the engine has
+   a test (one rotor out). The engine's checks are on the Certification tab,
+   under no authority's name.
 
    A threshold labelled "our rule" is honest. The same threshold wearing a
    paragraph number that turns out to be about emergency exits is not, and it
@@ -62,122 +62,58 @@ export const REG_DB = {
           + "project research corpus. validation/citations.mjs confirms every "
           + "paragraph number below against those documents on each run.",
     rules: [
-      /* ── VERIFIED REGULATION ─────────────────────────────────────────── */
+      /* VTOL.2200 is the paragraph the factors belong to (its MOC states
+         them); VTOL.2215 is "Flight load conditions". */
       {
-        id: "VTOL.2215", basis: "regulation",
-        title: "Flight load conditions",
-        name: "Positive limit load factor", param: "n_pos_limit",
+        id: "VTOL.2200", basis: "regulation",
+        title: "Structural design envelope",
+        name: "Positive limit load factor", param: "n_pos_limit", constructed: true,
         threshold: 2.0, unit: "g", direction: "min",
-        desc: "CERTIFIED MINIMUM, not a cap. MOC VTOL.2200(f): the positive "
-            + "limit manoeuvring load factor is not less than 2.0. The 3.5 g "
-            + "this tool draws its V-n envelope to is an APPLICANT PROPOSAL "
-            + "with no source, and engine.js reports it as unsourced.",
+        desc: "A minimum, not a cap: MOC VTOL.2200(f) has the positive limit "
+            + "manoeuvring load factor not less than 2.0. The load cases never "
+            + "use less, so this row cannot fail. The value above the floor is "
+            + "the applicant's proposal and has no source.",
       },
       {
-        id: "VTOL.2215", basis: "regulation",
-        title: "Flight load conditions",
-        name: "Negative limit load factor", param: "n_neg_limit",
+        id: "VTOL.2200", basis: "regulation",
+        title: "Structural design envelope",
+        name: "Negative limit load factor", param: "n_neg_limit", constructed: true,
         threshold: -0.5, unit: "g", direction: "max",
-        desc: "CERTIFIED MINIMUM. MOC VTOL.2200(f): not less than -0.5. The "
-            + "-1.5 g drawn on the envelope is likewise an applicant proposal.",
-      },
-      /* ── OUR RULES, SAID PLAINLY ─────────────────────────────────────── */
-      {
-        id: null, basis: "tool",
-        name: "OEI thrust margin", param: "OEI_margin_pct",
-        threshold: 0, unit: "%", direction: "min",
-        desc: "Remaining thrust at least hover weight with one rotor out. No "
-            + "SC-VTOL paragraph states this as a number. The engine's real "
-            + "one-rotor-out test is ACAI controllability (Du, Quan, Yang & "
-            + "Cai) plus NDARC's drive-system torque limit, both sourced.",
+        desc: "MOC VTOL.2200(f) has it \"not less than -0.5\". Read here as a "
+            + "floor in magnitude, so -0.5 or more negative; that reading is an "
+            + "interpretation. The load cases use the more negative of the "
+            + "proposal and the floor.",
       },
       {
-        id: null, basis: "tool",
-        name: "Residual state of charge", param: "socMin",
-        threshold: 0.20, unit: "frac", direction: "min",
-        desc: "Pack retains 20% at mission end. EASA requires a reserve and "
-            + "states NO value — VTOL.2430(b)(4), and MOC SC-VTOL Issue 2 p.5 "
-            + "speaks only of 'the sufficient reserve accepted for compliance'. "
-            + "This number is ours.",
-      },
-      {
-        id: null, basis: "tool",
-        name: "Blade tip Mach", param: "TipMach",
-        threshold: 0.70, unit: "Mach", direction: "max",
-        desc: "Compressibility and noise limit. An aerodynamic design choice; "
-            + "no certification paragraph sets it.",
-      },
-      {
-        id: null, basis: "tool",
-        name: "Static margin, lower", param: "SM_vt",
-        threshold: 0.05, unit: "MAC", direction: "min",
-        desc: "Longitudinal stability floor. Ours. The paragraph this was "
-            + "previously cited to, VTOL.2540, is marked '(reserved)' in the "
-            + "specification — it has no content at all.",
-      },
-      {
-        id: null, basis: "tool",
-        name: "Static margin, upper", param: "SM_vt",
-        threshold: 0.25, unit: "MAC", direction: "max",
-        desc: "Controllability ceiling. Ours.",
+        id: "VTOL.2120", basis: "regulation",
+        title: "Climb requirements",
+        name: "Climb gradient", param: "climbGradientPct",
+        threshold: 2.5, unit: "%", direction: "min",
+        desc: "MOC VTOL.2120: at 305 m above the take-off surface; Category "
+            + "Enhanced after a critical failure for performance, Category Basic "
+            + "with no failure at ISA sea level. Computed here at the converged "
+            + "cruise condition, and not for a layout without a wing.",
       },
     ],
   },
 
-  "Category limits": {
+  "Applicability": {
     lastChecked: "2026-09-15",
-    source: "SC-VTOL-02 Issue 2 for the mass limit; the remainder are this "
-          + "tool's own feasibility rules and are labelled as such.",
+    source: "SC-VTOL-02 Issue 2.",
     rules: [
       {
-        id: "SC-VTOL-02", basis: "regulation",
-        title: "Applicability (Issue 2)",
+        id: "VTOL.2005", basis: "regulation", scope: true,
+        title: "Certification of small-category VTOL-capable aircraft",
         name: "Maximum certificated take-off mass", param: "MTOW",
         threshold: 5700, unit: "kg", direction: "max",
-        desc: "SC-VTOL Issue 2 raised MCTOM for the small category to 5 700 kg "
-            + "with 9 or fewer passenger seats. PREVIOUSLY LABELLED 'Part 27' — "
-            + "this is a European figure, and Part 27 applicability is 7,000 lb "
-            + "(3,175 kg), which Issue 1 of this same Special Condition used.",
-      },
-      {
-        id: null, basis: "tool",
-        name: "Battery mass fraction", param: "batFrac",
-        threshold: 55, unit: "%", direction: "max",
-        desc: "Closure feasibility: past roughly this fraction the weight loop "
-            + "has no root, which engine.js demonstrates rather than asserts. "
-            + "A modelling limit, not a rule anyone published.",
-      },
-      /* ── WITHDRAWN: "Dive speed margin", V_D >= 1.25 V_C ──────────────
-         IT COMPARED A QUANTITY TO ITSELF AND COULD NOT FAIL. engine.js
-         computes `const VD = p.vCruise*1.25`, and the row evaluated
-         `SR.VD / p.vCruise >= 1.25`. Measured across eight designs --
-         cruise 40 to 110 m/s, four configurations, both categories, MTOW
-         2 209 to 11 285 kg -- the ratio was 1.250000 every time.
-
-         This is the defect validation/load-factor-source.mjs exists to
-         refuse: "a constant against a constant: it could not fail, it did
-         not change when the design changed". It survived that gate because
-         that gate scans for numeric LITERALS bound to load-factor names,
-         and this row is a ratio of a thing to itself rather than a literal.
-         validation/reg-applicability.mjs now refuses the shape directly:
-         every rule's value must MOVE across a design sweep.
-
-         IT IS NOT RETUNED, BECAUSE IT CANNOT BE. The real constraint is
-         MOC VTOL.2200(c) -- "VNE should not be greater than 0.9 times VD"
-         and "VNO ... should be less than or equal to VH and VNE", giving
-         VD >= 1.111 VNO. That is a different and looser relation against a
-         speed this engine does not compute: there is no VNO, VNE or VH
-         anywhere in it. Picking 1.25 and citing VTOL.2200(c) would be this
-         tool choosing a number and wearing EASA's name on it, which is the
-         thing regdb.js was rewritten to stop. Restoring the row honestly
-         means giving the engine a VNO first. */
-      {
-        id: null, basis: "tool",
-        name: "Hover thrust-to-weight", param: "twRatio",
-        threshold: 1.0, unit: "", direction: "min",
-        desc: "Positive hover climb gradient. Physics, not regulation.",
+        desc: "A limit of the document's scope, decided above. Issue 1 of the "
+            + "same Special Condition used 3 175 kg (7 000 lb).",
       },
     ],
+    /* A dive-speed row stood here: V_D / V_C >= 1.25 on an engine that sets
+       VD = 1.25 vCruise, so it read 1.250000 on every design. MOC VTOL.2200(c)
+       bounds V_NE and V_NO, which the engine does not compute, so there is no
+       honest row to put in its place. */
   },
 };
 
@@ -276,9 +212,31 @@ export const FAA_MAX_SEATS = 6;
 export const EASA_VNO_LIMIT_KT = 250;
 const MS_PER_KT = 1852 / 3600;
 
+/* THE PARAGRAPHS LIMIT PASSENGER SEATS; THE INPUT COUNTS EVERY SEAT, crew
+   included, because the cabin check needs all of them. The number of crew
+   seats is not an input, so between the limit and the limit plus two the gate
+   has no answer. Two is an assumption: no aircraft of this mass has more
+   flight crew seats. Comparing the total with the limit put a ten-seater with
+   one pilot and nine passengers outside a document that covers it. */
+export const MAX_CREW_SEATS = 2;
+
 /* A gate's verdict. "out" withdraws the whole document; "unknown" leaves
    the applicability test INCOMPLETE, which is not the same as passing. */
 export const GATE = { IN: "in", OUT: "out", UNKNOWN: "unknown" };
+
+/** The state of a passenger-seat limit for a seat count that includes crew. */
+export function passengerSeatState(seats, limit) {
+  if (!(Number.isFinite(seats) && seats > 0)) return GATE.UNKNOWN;
+  return seats <= limit ? GATE.IN : seats <= limit + MAX_CREW_SEATS ? GATE.UNKNOWN : GATE.OUT;
+}
+
+const seatNote = (seats, limit) => {
+  const s = passengerSeatState(seats, limit);
+  return s === GATE.IN ? "The seats entered include crew, so the passenger seats are at most " + seats + "."
+    : s === GATE.OUT ? "With " + MAX_CREW_SEATS + " crew seats there are " + (seats - MAX_CREW_SEATS) + " passenger seats."
+    : "The seats entered include crew: with one crew seat there are " + (seats - 1) + " passenger seats, with two " + (seats - 2)
+      + ". The number of crew seats is not an input.";
+};
 
 /**
  * Decide whether SC-VTOL-02 Issue 2 governs this design at all.
@@ -389,12 +347,11 @@ export function scVtolApplicability(p, sr, eas) {
     {
       para: "VTOL.2005(a)",
       name: "Passenger seating configuration of 9 or fewer",
-      state: !hasSeats ? GATE.UNKNOWN
-           : seats <= EASA_MAX_SEATS ? GATE.IN : GATE.OUT,
+      state: passengerSeatState(seats, EASA_MAX_SEATS),
       fixable: !hasSeats,      // one keystroke closes this one
-      shown: hasSeats ? seats + " seats" : "not stated",
+      shown: hasSeats ? seats + " seats including crew" : "not stated",
       note: hasSeats
-        ? "Occupants including crew, as entered."
+        ? seatNote(seats, EASA_MAX_SEATS)
         : "Declare a seat count to complete the applicability test. It is "
         + "NOT inferred from payload: occupants and cargo are the same "
         + "kilogrammes to this engine, and a certification gate must not "
@@ -440,13 +397,15 @@ export function faaApplicability(p, sr) {
       shown: Number.isFinite(mtow) ? mtow.toFixed(1) + " kg" : "not sized",
       note: "12 500 lb = " + FAA_MGW_KG.toFixed(3) + " kg exactly." },
     { para: "PL.2000(a)", name: "Passenger seating of 6 or fewer",
-      state: !(Number.isFinite(seats) && seats > 0) ? GATE.UNKNOWN
-           : seats <= FAA_MAX_SEATS ? GATE.IN : GATE.OUT,
-      shown: Number.isFinite(seats) && seats > 0 ? seats + " seats" : "not stated",
-      note: "Three fewer than EASA allows." },
-    { para: "AC 21.17-4 §5.2", name: "Battery-electric engine-driven propellers",
-      state: GATE.IN, shown: "assumed",
-      note: "This engine sizes battery-electric propulsion only." },
+      state: passengerSeatState(seats, FAA_MAX_SEATS),
+      shown: Number.isFinite(seats) && seats > 0 ? seats + " seats including crew" : "not stated",
+      note: Number.isFinite(seats) && seats > 0 ? seatNote(seats, FAA_MAX_SEATS) : "Three fewer than EASA allows." },
+    { para: "AC 21.17-4 §5.2", name: "Battery-powered electric engine driven propellers",
+      state: p?.powertrain === "turboelectric" ? GATE.OUT : GATE.IN,
+      shown: p?.powertrain === "turboelectric" ? "turbo-electric" : "battery-electric",
+      note: p?.powertrain === "turboelectric"
+        ? "The inputs ask for a turboshaft-generator, which appendix A does not cover. The FAA sets the criteria for the project."
+        : "The powertrain input." },
   ];
 }
 

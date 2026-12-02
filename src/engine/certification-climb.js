@@ -166,8 +166,8 @@ export function certificationClimb(p = {}, g = {}) {
     return {
       category, applicable: false, gradientPct: null,
       requiredPct: CLIMB_GRADIENT_MIN * 100, pass: null,
-      basis: "not applicable — MOC VTOL.2120 is a wing-borne climb gradient; "
-           + "this layout is rotor-borne and has no cruise lift-to-drag",
+      basis: "not evaluated — this layout is rotor-borne, and the gradient of "
+           + "MOC VTOL.2120 is modelled here for a wing-borne cruise only",
       conditionApplied: null,
       unitsTotal: g.nUnits ?? 0, unitsAvailable: null, cfp: null,
     };

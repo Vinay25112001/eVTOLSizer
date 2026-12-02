@@ -18,7 +18,8 @@ import {
   Pie,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
-import { DOC_CONSTANTS as K, seatCount, unsourcedConstants } from "../engine/economics/doc-constants.js";
+import { DOC_CONSTANTS as K, unsourcedConstants } from "../engine/economics/doc-constants.js";
+import { docModel, sohAt, FARE_SCENARIOS, COST_MODEL_LIMITS } from "../lib/doc-model.js";
 import { SC } from "../lib/theme.js";
 import { numberAxis } from "../ui/axis-ticks.js";
 
@@ -29,238 +30,36 @@ import { numberAxis } from "../ui/axis-ticks.js";
 export function CostTab(ctx) {
   const { SR, TTP, costCellKwh, costElecRate, costFlightsPerDay, costMotorPerKw, darkMode, params, setCostCellKwh, setCostElecRate, setCostFlightsPerDay, setCostMotorPerKw, tab } = ctx;
 
-              // ═══════════════════════════════════════════════════
-              // COST MODEL — energy economics + lifecycle
-              // Based on: NREL eVTOL cost studies, Joby/Archer investor docs
-              // ═══════════════════════════════════════════════════
-              // ═══════════════════════════════════════════════════════════════════
-              // DIRECT OPERATING COST (DOC) MODEL
-              // Formulas: ICAO Doc 9502, ATA iSpec 2200, Vascik MIT 2020
-              // Battery:  BNEF Electric Vehicle Outlook 2024 ($/kWh)
-              // Ops:      NASA/CR-2019-220217 UAM Market Study (Oliver Wyman)
-              //           Joby S-1 2021, Archer S-1 2021 investor disclosures
-              // Maint:    FAA Helicopter Flying Handbook AC 61-13B benchmark
-              //           Booz Allen / NASA AAM Cost Model 2021
-              // Insurance: GAMA Statistical Databook 2023
-              // Electricity: EIA Electric Power Monthly (Nov 2024)
-              // ═══════════════════════════════════════════════════════════════
+              /* DIRECT OPERATING COST: one model, src/lib/doc-model.js, which the report's appendix D11 calls too
+                 (CHG-037). Every constant and its status is in engine/economics/doc-constants.js, and the panel at the
+                 bottom of this tab prints them from that table. Per-distance figures are over the MISSION range; the
+                 tab used the mission plus the reserve distance. Revenue counts the seats break-even counts. */
+              const M = docModel(SR, params, { elecRate: costElecRate, cellKwh: costCellKwh, motorPerKw: costMotorPerKw, flightsPerDay: costFlightsPerDay });
+              const { flightsPerYear, daysPerYear, flightHours: flightDuration_hr, distanceKm: tripDist_km, nSeats, cRate: CrateHov,
+                gridKwh: energyPerFlight_kWh, energy: energyCost_per_flight, cycles: effectiveCycles, dod: chargeDepth,
+                battery: battCost_per_flight, maintenance: maintenanceCost_per_flight, motors: motorCost_per_flight,
+                insurance: insuranceCost_per_flight, vertiport: vertiportFee_per_flight, operator: operatorCost_per_flight,
+                cert: certCost_per_flight, total: totalCost_per_flight, perKm: cost_per_km, perSeatKm: cost_per_seat_km,
+                fare: farePerKm, loadFactor, revenue: revenuePerFlight, annualRevenue, annualCost, annualProfit,
+                margin: profitMargin, aircraftCost, payback: paybackYears, breakEvenLF, breakEvenFare: breakEvenFare_km,
+                heliPerKm: helicopter_cost_per_km, vsHeliPct: savings_vs_heli_pct } = M;
+              const flightsPerDay = M.inputs.flightsPerDay, electricityRate_kWh = M.inputs.elecRate;
+              const batteryCycles = K.batteryCyclesRated.value;
+              const vsHeliText = `${Math.abs(savings_vs_heli_pct).toFixed(0)}% ${savings_vs_heli_pct >= 0 ? "cheaper" : "costlier"}`;
 
-              // ─────────────────────────────────────────────────────────────────
-              // DIRECT OPERATING COST (DOC) MODEL v4
-              // EVERY CONSTANT AND ITS PROVENANCE: engine/economics/doc-constants.js
-              // The formula panel at the bottom of this tab RENDERS FROM THAT TABLE,
-              // so a displayed coefficient can no longer disagree with the computed
-              // one -- which it did, on every maintenance term and on the energy
-              // efficiency chain.
-              //
-              // Four attributions from the old header did not survive checking and
-              // are gone rather than reassigned: a "Booz Allen / NASA AAM Cost Model
-              // 2021" that could not be found to exist, ATA iSpec 2200 (a manual
-              // documentation standard, not a cost method), GAMA's Databook for an
-              // insurance rate it does not publish, and ICAO Doc 9502 / Vascik for a
-              // vertiport fee that is the literal number 35.
-              // What survives: BNEF EVO 2024, Fraunhofer ISE 2023, Thornton 2019,
-              // Waldmann 2014, NASA/CR-2019-220217, Rolls-Royce and Siemens TBO data.
-              // 22 of 35 constants have NO source and now say so on screen, and
-              // validation/economics.mjs reports that count on every run.
-              // ─────────────────────────────────────────────────────────────────
-
-              // ── 1. OPERATIONAL PARAMETERS ─────────────────────────────────
-              const flightsPerDay     = costFlightsPerDay;
-              const daysPerYear       = K.daysPerYear.value;
-              const flightsPerYear    = flightsPerDay * daysPerYear;
-              const flightDuration_hr = SR.Tend / 3600;
-              const tripDist_km       = SR ? (SR.totalRange||params.range) : params.range;
-              /* ONE occupant mass, from the engine. This tab used to round a
-                 hardcoded 90 kg while CertificationTab floored the same 90 kg:
-                 over a 100-900 kg payload sweep the two disagreed at 81 of 161
-                 points, and cost_per_seat_km is divided by this number. */
-              const nSeats            = seatCount(params.payload);
-
-              // ── 2. ENERGY COST — charger round-trip efficiency only ─────────
-              // SR.Etot = electrical energy drawn from the battery pack [kWh].
-              // Battery discharge losses (Joule heating in pack) are already captured
-              // inside the physics engine via etaBat (discharge η in Wbat formula).
-              // Adding eta_bat_discharge here would double-count those losses.
-              //
-              // What IS missing from SR.Etot: the ground-side charger losses
-              // (AC grid → onboard battery), governed by charger efficiency η_charger.
-              // Grid draw = SR.Etot / η_charger  (FIX 3.1: removed eta_bat_discharge)
-              //
-              // η_charger: ground-side AC/DC round-trip (SAE ARP6504)
-              //   At 1C recharge: ~0.95; at 3C fast-charge: ~0.88
-              const CrateHov         = SR.CrateHov || 3.0;
-              const eta_charger       = Math.max(K.chargerEtaFloor.value,
-                K.chargerEtaBase.value - K.chargerEtaCrateSlope.value * CrateHov);
-              // FIX 3.1: energyPerFlight = SR.Etot / η_charger  (NOT ÷ eta_bat_discharge too)
-              const energyPerFlight_kWh = SR.Etot / eta_charger;
-              // Time-of-use: EIA 2024 base + vertiport demand charge (EPRI 2023)
-              const electricityRate_base = costElecRate * 0.75;   // base portion
-              const demandCharge         = costElecRate * 0.25;   // demand charge portion
-              const electricityRate_kWh  = electricityRate_base + demandCharge; // = costElecRate
-              const energyCost_per_flight = energyPerFlight_kWh * electricityRate_kWh;
-
-              // ── 3. BATTERY REPLACEMENT — cell $/kWh(SED) + fixed pack overhead ─
-              // Separated into two physically distinct components:
-              //   (a) Cell cost: scales with SED via BNEF learning curve (∝ SED^−0.3)
-              //       Ref: $149/kWh at 300 Wh/kg (BNEF EVO 2024 NMC)
-              //   (b) Pack overhead: BMS, thermal mgmt, structure, wiring
-              //       ~$55/kWh mostly fixed (Fraunhofer ISE 2023 pack cost study)
-              //       SED improvement reduces cell cost but NOT pack overhead
-              // Aviation cert premium 2× on both (FAA AC 21.17-4 qualification costs)
-              const sedRef              = K.cellCostRefSED.value;
-              const cellCostPerKwh      = costCellKwh * Math.pow(sedRef / Math.max(100, params.sedCell), 0.3);
-              const packOH_per_kWh      = K.packOverheadPerKwh.value;
-              const certFactor          = K.certFactor.value;
-              const battCostPerKwh_pack = (cellCostPerKwh + packOH_per_kWh) * certFactor;
-              const packReplCost        = SR.PackkWh * battCostPerKwh_pack;
-
-              // Cycle life: DoD both directions (Thornton 2019) × C-rate penalty (Waldmann 2014)
-              //   DoD < 50%: bonus (shallow discharge extends life)
-              //   DoD > 50%: penalty (deep discharge accelerates SEI cracking)
-              //   Combined: Neff = Nrated × (0.50/DoD)^β, β=0.5 (bonus), β=0.6 (penalty)
-              //   C-rate penalty: Neff further reduced by high discharge currents
-              const batteryCycles  = K.batteryCyclesRated.value;
-              const chargeDepth    = Math.min(0.85, SR.Etot / SR.PackkWh);
-              const dodExponent    = chargeDepth < 0.50 ? K.dodExponentShallow.value
-                                                        : K.dodExponentDeep.value;
-              const dodFactor      = Math.pow(0.50 / chargeDepth, dodExponent);
-              const cRatePenalty   = Math.max(0.50, Math.pow(
-                K.cRateRefForCycleLife.value / Math.max(1.0, CrateHov), K.cRatePenaltyExponent.value));
-              const effectiveCycles = Math.floor(Math.min(2000, batteryCycles * dodFactor * cRatePenalty));
-              const battCost_per_flight = packReplCost / Math.max(1, effectiveCycles);
-
-              // ── 4. MAINTENANCE — scheduled + MMH-variable + MTBF unscheduled ─
-              // Scheduled: annual A-check equivalent — Booz Allen NASA AAM 2021
-              const scheduledMx_annual    = K.scheduledMxAnnual.value;
-              const scheduledMx_per_flight = scheduledMx_annual / flightsPerYear;
-
-              // Variable MMH = f(nMotors, hoverFraction) — calibrated vs eVTOL-master
-              // eVTOL-master: MMH_FH = 0.6 (helicopter baseline, Booz Allen)
-              // Our formula scales from 0.6 baseline + motor count + hover fraction penalty
-              //   → conservative for novel eVTOL with more drive train components
-              const hoverFraction  = (SR.tto + SR.tld) / Math.max(1, SR.Tend);
-              const MMH_base       = K.mmhBase.value;
-              const MMH_motors     = K.mmhPerExtraMotor.value * Math.max(0, params.nPropHover - 4);
-              const MMH_hover      = K.mmhHoverPenalty.value * hoverFraction;
-              const MMH_per_FH     = MMH_base + MMH_motors + MMH_hover;
-              const laborRate_per_hr = K.labourRatePerHour.value;
-              const partsCost_per_FH = K.partsCostPerFH.value;
-              const maintRate_per_FH = MMH_per_FH * laborRate_per_hr + partsCost_per_FH;
-              const varMaintCost_per_flight = maintRate_per_FH * flightDuration_hr;
-
-              // Unscheduled (MTBF-driven): failure events per FH × avg repair cost
-              //   Motor MTBF: 8,000 hr (Rolls-Royce E-Motor TBO target, 2022)
-              //   ESC/inverter MTBF: 5,000 hr (Siemens SP260D data)
-              //   Avg unscheduled repair: $1,200/event (Booz Allen AAM 2021)
-              const MTBF_motor_hr  = K.mtbfMotorHours.value;
-              const MTBF_ESC_hr    = K.mtbfEscHours.value;
-              const unschRepair_$  = K.unscheduledRepairCost.value;
-              const failRate_FH    = params.nPropHover * (1/MTBF_motor_hr + 1/MTBF_ESC_hr);
-              const unschedMx_per_flight = failRate_FH * unschRepair_$ * flightDuration_hr;
-
-              const maintenanceCost_per_flight = scheduledMx_per_flight + varMaintCost_per_flight + unschedMx_per_flight;
-
-              // ── 5. MOTOR REPLACEMENT COST ─────────────────────────────────
-              const motorTBO_hr    = K.motorTboHours.value;
-              const motorCost_per_kW = costMotorPerKw;
-              const motorCount     = params.nPropHover;
-              const motorCostEach  = SR.PmotKW * motorCost_per_kW;
-              const flightsPerMotor = Math.floor(motorTBO_hr / Math.max(0.1, flightDuration_hr));
-              const motorCost_per_flight = (motorCostEach * motorCount) / Math.max(1, flightsPerMotor);
-
-              // ── 6. INSURANCE ──────────────────────────────────────────────
-              const aircraftValue  = SR.MTOW * K.aircraftValuePerKgMTOW.value;
-              const insuranceRate  = K.insuranceRateAnnual.value;
-              const insuranceCost_per_flight = (aircraftValue * insuranceRate) / flightsPerYear;
-
-              // ── 7. VERTIPORT INFRASTRUCTURE FEE ──────────────────────────
-              const vertiportFee_per_flight = K.vertiportFeePerFlight.value;
-
-              // ── 8. PILOT / RPIC OPERATOR — autonomy scenario ─────────────
-              // eVTOL roadmap: piloted → remote supervised → fully autonomous
-              //   Piloted:    full salary per aircraft (current ops)
-              //   Remote:     1 RPIC supervises 4 aircraft simultaneously (near-term)
-              //   Autonomous: minimal oversight, ~$5k/yr/aircraft residual (far-term)
-              // Ref: FAA AC 21.17-4, Joby/Wisk autonomy roadmaps
-              const autonomyMode = 0; // 0=piloted, 1=remote, 2=autonomous
-              const rpicSalary_annual = K.rpicSalaryAnnual.value;
-              const aircraftPerRPIC   = autonomyMode === 0 ? 4 : autonomyMode === 1 ? 12 : 100;
-              const dutyHoursPerYear  = daysPerYear * K.dutyHoursPerDay.value;
-              const rpicCostPerHour   = rpicSalary_annual / (aircraftPerRPIC * dutyHoursPerYear);
-              const turnaroundTime_hr = K.turnaroundHours.value;
-              const operatorCost_per_flight = rpicCostPerHour * (flightDuration_hr + turnaroundTime_hr);
-
-              // ── 9. TYPE CERTIFICATION & AIRWORTHINESS AMORTIZATION ────────
-              // FIX 3.3: $1M was a software bug — FAA Part 21 type cert for a novel
-              // eVTOL category costs $50M–$200M (Joby ~$100M, Archer estimate similar).
-              // Reference: FAA AC 21.17-4 (powered-lift cert), Congressional testimony
-              // Joby Aviation S-1 (2021), NASA UAM Ecosystem (Vascik 2020).
-              // Amortized over a 50-aircraft fleet × 10 operating years:
-              //   certCost_per_flight = $75M / (50 × 3000 flights/yr × 10 yr) ≈ $0.50/flight
-              // (Previously $1M / (3000 × 10) ≈ $0.033/flight — factor of 75× too low.)
-              const certCost_total    = K.certCostTotal.value;
-              const certFleetSize     = K.certFleetSize.value;
-              const aircraftLifeYears = K.aircraftLifeYears.value;
-              const certCost_per_flight = certCost_total / (certFleetSize * flightsPerYear * aircraftLifeYears);
-
-              // ── 10. TOTAL DOC ──────────────────────────────────────────────
-              const totalCost_per_flight = energyCost_per_flight
-                + battCost_per_flight
-                + motorCost_per_flight
-                + maintenanceCost_per_flight
-                + insuranceCost_per_flight
-                + vertiportFee_per_flight
-                + operatorCost_per_flight
-                + certCost_per_flight;
-
-              const cost_per_km      = totalCost_per_flight / tripDist_km;
-              const cost_per_seat_km = cost_per_km / Math.max(1, nSeats);
-
-              // ── 11. REVENUE MODEL ─────────────────────────────────────────
-              const farePerKm        = K.farePerKm.value;
-              const loadFactor       = K.loadFactor.value;
-              const revenuePerFlight = farePerKm * tripDist_km * loadFactor;
-              const annualRevenue    = revenuePerFlight * flightsPerYear;
-              const annualCost       = totalCost_per_flight * flightsPerYear;
-              const annualProfit     = annualRevenue - annualCost;
-              const profitMargin     = annualRevenue > 0 ? (annualProfit / annualRevenue) * 100 : -100;
-
-              // ── 12. BREAK-EVEN — profit vs LF curve (not just single point) ─
-              // Compute profit at 11 load-factor points (0..100%) for each fare scenario
-              // This shows full sensitivity: where each route crosses zero profit
-              const fareScenarios = [
-                {label:"Joby $1.86/km", fare:1.86, col:SC.nominal},
-                {label:"NASA $4.50/km", fare:4.50, col:SC.caution},
-                {label:"Blade $6.00/km",fare:6.00, col:"#8b5cf6"},
-              ].map(s=>({
-                ...s,
-                beLF: Math.min(1, totalCost_per_flight / (Math.max(1,nSeats) * s.fare * tripDist_km)),
-              }));
-              // LF vs profit data for chart (11 points, 0%→100%)
+              // profit against load factor for three fares, per flight
+              const fareScenarios = FARE_SCENARIOS.map((s, i) => ({ ...s, col: [SC.nominal, SC.caution, "#8b5cf6"][i], beLF: M.breakEvenLFAt(s.fare) }));
               const profitVsLF = Array.from({length:11},(_,i)=>{
                 const lf = i / 10;
                 const obj = {lf: +(lf*100).toFixed(0)};
-                fareScenarios.forEach(s=>{
-                  const rev = s.fare * tripDist_km * nSeats * lf;
-                  obj[s.label] = +(rev - totalCost_per_flight).toFixed(0);
-                });
+                fareScenarios.forEach(s=>{ obj[s.label] = +(s.fare * tripDist_km * nSeats * lf - totalCost_per_flight).toFixed(0); });
                 return obj;
               });
-              const breakEvenLF      = fareScenarios[1].beLF;
-              const breakEvenFare_km = totalCost_per_flight / (Math.max(1,nSeats) * loadFactor * tripDist_km);
 
-              // ── 13. ROI / PAYBACK ──────────────────────────────────────────
-              const aircraftCost  = SR.MTOW * 800;
-              const paybackYears  = annualProfit > 0 ? aircraftCost / annualProfit : Infinity;
-
-              const helicopter_cost_per_km = K.helicopterCostPerKm.value;
-              const savings_vs_heli_pct    = ((helicopter_cost_per_km - cost_per_km) / helicopter_cost_per_km) * 100;
-
-              // Battery degradation curve (SoH vs cycle count) — NREL power-law model
+              // battery state of health against cycles: an assumed curve with no known source (the report's figure 6)
               const degradationData = Array.from({length:11},(_,i)=>{
                 const cycles = i * batteryCycles / 10;
-                const SoH = Math.max(0.60, 1 - 0.20 * Math.pow(cycles / batteryCycles, 0.8));
+                const SoH = sohAt(cycles, batteryCycles);
                 return {cycles:+cycles.toFixed(0), SoH:+(SoH*100).toFixed(1),
                   capacity:+(SoH*SR.PackkWh).toFixed(2)};
               });
@@ -302,15 +101,15 @@ export function CostTab(ctx) {
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12}}>
                     {[
-                      ["Electricity Rate","$/kWh",costElecRate,0.08,0.40,0.01,setCostElecRate,"EIA 2024: $0.12 base + demand"],
-                      ["Cell Cost","$/kWh",costCellKwh,60,250,1,setCostCellKwh,"BNEF 2024 NMC: $149/kWh"],
-                      ["Motor Cost","$/kW",costMotorPerKw,40,300,5,setCostMotorPerKw,"Replacement cost per kW"],
-                      ["Flights/Day","",costFlightsPerDay,4,20,1,setCostFlightsPerDay,"Utilisation: 10=Joby target"],
+                      ["Electricity Rate","$/kWh",costElecRate,0.08,0.40,0.01,setCostElecRate,"starts at $0.16; no source checked"],
+                      ["Cell Cost","$/kWh",costCellKwh,60,250,1,setCostCellKwh,`at ${K.cellCostRefSED.value} Wh/kg; starts at $149, no source checked`],
+                      ["Motor Cost","$/kW",costMotorPerKw,40,300,5,setCostMotorPerKw,"replacement cost per kW; starts at $100, no source"],
+                      ["Flights/Day","",costFlightsPerDay,4,20,1,setCostFlightsPerDay,`= ${M.flightHoursPerYear.toFixed(0)} flight h/yr; Booz Allen (2018) assumed 1,000-2,000`],
                     ].map(([lbl,unit,val,min,max,step,setter,note])=>(
                       <div key={lbl}>
                         <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
                           <span style={{fontSize:11,color:SC.muted,fontFamily:"'IBM Plex Sans',system-ui,sans-serif"}}>{lbl}</span>
-                          <span style={{fontSize:11,fontWeight:700,color:SC.green,fontFamily:"'IBM Plex Mono',monospace"}}>{unit}{typeof val==='number'&&step<1?val.toFixed(2):val}</span>
+                          <span style={{fontSize:11,fontWeight:700,color:SC.green,fontFamily:"'IBM Plex Mono',monospace"}}>{typeof val==='number'&&step<1?val.toFixed(2):val}{unit?` ${unit}`:""}</span>
                         </div>
                         <input type="range" min={min} max={max} step={step} value={val}
                           onChange={e=>setter(parseFloat(e.target.value))}
@@ -329,10 +128,10 @@ export function CostTab(ctx) {
                     <span style={{color:SC.green}}>Cost</span> Estimator & ROI Analysis
                   </div>
                   <div style={{fontSize:11,color:SC.muted,lineHeight:1.7}}>
-                    Lifecycle cost model calibrated against NASA CR-2021-003, NASA/CR-2019-220217 UAM Cost Model,
-                    FAA AC 21.17-4 (2023), BloombergNEF 2024, EIA 2024, and Joby/Archer investor disclosures.
-                    Assumes <strong style={{color:SC.green}}>{flightsPerDay} flights/day · {daysPerYear} days/yr · {tripDist_km} km trip · {(loadFactor*100).toFixed(0)}% load factor</strong>.
-                    All figures in 2025 USD. Maintenance scaled to flight duration ({(flightDuration_hr*60).toFixed(0)} min/flight).
+                    A direct operating cost built from the {Object.keys(K).length} constants and {Object.keys(COST_MODEL_LIMITS).length} limits listed at the bottom of this tab;
+                    {unsourcedConstants().length+Object.keys(COST_MODEL_LIMITS).length} of them have no source, and nothing here is checked against an operator's costs. The report's appendix D11 runs the same model.
+                    Assumes <strong style={{color:SC.green}}>{flightsPerDay} flights/day · {daysPerYear} days/yr · {tripDist_km.toFixed(1)} km mission · {(loadFactor*100).toFixed(0)}% load factor</strong>.
+                    US dollars, not brought to one year. Maintenance scaled to flight duration ({(flightDuration_hr*60).toFixed(0)} min/flight).
                   </div>
                 </div>
 
@@ -340,7 +139,7 @@ export function CostTab(ctx) {
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                   <KPI label="Total DOC / Flight" value={`$${totalCost_per_flight.toFixed(0)}`} unit=""
                     color={SC.amber} sub={`$${cost_per_km.toFixed(2)}/km · $${cost_per_seat_km.toFixed(2)}/seat-km`}/>
-                  <KPI label="vs Helicopter" value={`${savings_vs_heli_pct.toFixed(0)}% ${savings_vs_heli_pct>0?"cheaper":"costlier"}`} unit=""
+                  <KPI label="vs Helicopter" value={vsHeliText} unit=""
                     color={savings_vs_heli_pct>0?SC.green:SC.red}
                     sub={`benchmark $${helicopter_cost_per_km}/km — unsourced`}/>
                   <KPI label="Annual Profit" value={annualProfit>0?`$${(annualProfit/1000).toFixed(0)}k`:"Not viable"} unit=""
@@ -352,12 +151,12 @@ export function CostTab(ctx) {
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                   <KPI label="Energy Cost/Flight" value={`$${energyCost_per_flight.toFixed(2)}`} unit=""
-                    color={SC.teal} sub={`${energyPerFlight_kWh} kWh × $${electricityRate_kWh.toFixed(2)}/kWh`}/>
+                    color={SC.teal} sub={`${energyPerFlight_kWh.toFixed(1)} kWh × $${electricityRate_kWh.toFixed(2)}/kWh`}/>
                   <KPI label="Battery Cost/Flight" value={`$${battCost_per_flight.toFixed(2)}`} unit=""
                     color={SC.amber} sub={`${effectiveCycles} cycles · ${(chargeDepth*100).toFixed(0)}% DoD · ${CrateHov.toFixed(1)}C`}/>
                   <KPI label="Break-Even Load Factor" value={`${(breakEvenLF*100).toFixed(1)}%`} unit=""
                     color={breakEvenLF<0.7?SC.green:breakEvenLF<0.9?SC.amber:SC.red}
-                    sub={`Need $${breakEvenFare_km.toFixed(2)}/km at 75% LF`}/>
+                    sub={`Need $${breakEvenFare_km.toFixed(2)}/km at ${(loadFactor*100).toFixed(0)}% LF`}/>
                   <KPI label="Revenue/Flight" value={`$${revenuePerFlight.toFixed(0)}`} unit=""
                     color={SC.green} sub={`${nSeats} seats · ${(loadFactor*100).toFixed(0)}% LF · $${farePerKm}/km`}/>
                 </div>
@@ -376,7 +175,7 @@ export function CostTab(ctx) {
                       </PieChart>
                     </ResponsiveContainer>
                   </Panel>
-                  <Panel title="Battery Pack Degradation vs Charge Cycles" ht={280} onSave={true}>
+                  <Panel title="Battery State of Health vs Cycles: an assumed curve, no source" ht={280} onSave={true}>
                     <ResponsiveContainer width="100%" height={235}>
                       <AreaChart data={degradationData} margin={{top:8,right:16,left:0,bottom:16}}>
                         <defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1">
@@ -439,7 +238,7 @@ export function CostTab(ctx) {
                         ["Annual Profit", `$${(annualProfit/1000).toFixed(0)}k`,annualProfit>0?SC.green:SC.red],
                         ["Profit Margin", `${profitMargin.toFixed(1)}%`,profitMargin>20?SC.green:profitMargin>5?SC.amber:SC.red],
                         ["Payback Period",paybackYears===Infinity?"Not viable":`${Math.min(99,paybackYears).toFixed(1)} yrs`,paybackYears<5?SC.green:paybackYears<20?SC.amber:SC.red],
-                        ["Cost vs Heli",  `${savings_vs_heli_pct.toFixed(0)}% cheaper`,savings_vs_heli_pct>0?SC.green:SC.red],
+                        ["Cost vs Heli",  vsHeliText,savings_vs_heli_pct>0?SC.green:SC.red],
                       ].map(([k,v,col])=>(
                         <div key={k} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid ${SC.border}22`}}>
                           <span style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>{k}</span>
@@ -478,18 +277,22 @@ export function CostTab(ctx) {
                       <span key={key}>• {c.text}
                         {c.status === "unsourced" ? <strong> [NO SOURCE]</strong> : ""}<br/></span>
                     ))}
+                    {Object.entries(COST_MODEL_LIMITS).map(([key,c]) => (
+                      <span key={key}>• {c.text}<strong> [NO SOURCE]</strong><br/></span>
+                    ))}
                     <strong>{unsourcedConstants().length} of {Object.keys(K).length} constants have no source.</strong>{" "}
                     Nothing in this tab is validated against a real operator — there is no
                     published figure to check a cost per flight against the way a rotor
                     group weight is checked. Treat it as an ordered assumption set.<br/>
-                     <strong>Break-even load factor = {(breakEvenLF*100).toFixed(1)}%</strong> at ${K.farePerKm.value}/km — if this exceeds 85% the route is marginal.
+                     <strong>Break-even load factor = {(breakEvenLF*100).toFixed(1)}%</strong> at ${farePerKm}/km. Booz Allen (2018) assumed passenger load factors of 50-80 %.
                   </div>
                 </Panel>
 
                 {/* Profit vs Load Factor curve */}
                 <Panel title="Profit vs Load Factor — Fare Scenario Sensitivity" ht={300} onSave={true}>
                   <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6,paddingLeft:4}}>
-                    Per-flight profit at each load factor for three market fare scenarios.
+                    Per-flight profit at each load factor for three fares per passenger-km: Joby's projection for 2026,
+                    Booz Allen's 2018 near-term estimate for a 5-seat eVTOL, and the fare this tool assumes.
                     Zero-crossing = break-even LF. Above zero = profitable.
                   </div>
                   <ResponsiveContainer width="100%" height={235}>

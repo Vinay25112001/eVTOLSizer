@@ -4612,3 +4612,180 @@ No sized number and no golden-master value. On the report:
 - The abstract's direct operating cost and its $/km, and section D11, are the cost model's: CHG-037.
 - certification-view.js words the same kinds its own way ("advisory, met") and calls every disclosure "not modelled"; none
   of the checks it lists is a disclosure, so nothing it shows is wrong today. One wording for all pages goes with CHG-039.
+---
+
+## CHG-037 — One direct operating cost: the Cost tab and the report run the same model, over the mission, with the seats, and the constants say what their sources hold
+
+**Findings:** N-131, N-132, N-133, N-134 (found here, fixed here). N-135 to N-138 found here, not fixed here.
+**Files:** `src/lib/doc-model.js` (new: the model, the slider defaults, the model's six limits, the state-of-health curve,
+the fare lines); `src/tabs/CostTab.jsx` (runs the model; its texts); `src/App.jsx` (the slider defaults from the model; the
+slider values passed to both report calls); `src/export/report.js` (D11 runs the model; the abstract's cost sentence;
+figure 6 from the shared curve; the cost references); `src/engine/economics/doc-constants.js` (statuses and source
+sentences, in place); gates `cost-model` (new), `economics`; `harness-manifest.mjs`; `package.json`.
+
+**Register rows:** none. `doc-constants.js` is registered and was edited in place, 265 lines before and after; the one
+Register row in it, FORMULA-ATM-015 (`seatCount`, line 257), and its ledger row are unchanged in text and line.
+
+### BEFORE
+
+- **N-131. Two cost models.** The report's appendix D11 recomputed the cost in literals of its own (10 × 300 flights,
+  $0.16/kWh, $149/kWh, 0.3, $55/kWh, 900 cycles, $82,000 / (4 × 300 × 8), $75M / (50 × 3,000 × 10) and so on) and never
+  read the Cost tab's four sliders, so a report made after moving a slider disagreed with the tab it was made beside. On
+  the US page its component column was headed "$/km" and held per-km values while its total row was per nm. Visible text
+  included developer notes ("FIX 3.1: …", "(FIX: $75M÷50ac÷10yr)") and credited the figures to "ICAO Doc 9502, BNEF EVO
+  2024, NASA/CR-2019-220217, Vascik MIT 2020, GAMA 2023", the energy price to "EIA 2024 base + EPRI demand charge", the
+  pack price to "BNEF EVO 2024 + Fraunhofer ISE 2023 pack OH" and MMH 0.6 to "eVTOL-master / Booz Allen AAM 2021".
+  For a turboelectric design the abstract and D11 gave the cost per flight as the design's, though the model prices
+  electricity and battery cycling only and the Cost tab says "Not a cost for this aircraft." On a turboelectric the
+  result has no battery C-rate (0) and the model takes 3 C; D11 would have printed 3.00 beside the formula P/(V·Q).
+- **N-132. The tab's distance and seats.** The tab divided cost per km and per seat-km, and charged its fares, over
+  `SR.totalRange`, the mission plus the reserve distance (161.1 km on the default design, whose mission is 100 km). Its
+  revenue per flight was fare × distance × load factor, one seat, while its break-even and its profit chart counted every
+  seat. "Need $X/km at 75% LF" was computed at the 78 % load factor. The helicopter comparison read "-5% costlier" on the
+  KPI when the design cost more (the sign twice) and "% cheaper" in the P&L whatever the sign. The energy per flight was
+  printed unrounded ("143.81529411764706 kWh"). The fare lines were "NASA $4.50/km" and "Blade $6.00/km", with no source
+  for either. The slider notes read "EIA 2024: $0.12 base + demand" (the slider starts at $0.16), "BNEF 2024 NMC:
+  $149/kWh" and "Utilisation: 10=Joby target". The header called the model "calibrated against NASA CR-2021-003,
+  NASA/CR-2019-220217 UAM Cost Model, FAA AC 21.17-4 (2023), BloombergNEF 2024, EIA 2024, and Joby/Archer investor
+  disclosures" and its figures "2025 USD"; nothing in it is calibrated against anything. "If this exceeds 85% the route
+  is marginal" had no source.
+- **N-133. The constants table.** Of 35 constants, 12 were "sourced" (traced to a citable document) and one
+  "calibrated", each on an attribution nobody had checked: cell price reference SED 300 Wh/kg (BNEF EVO 2024), cell price
+  exponent 0.3 ("calibrated"), pack overhead $55/kWh (Fraunhofer ISE 2023), 900 rated cycles and DoD exponents 0.5 and 0.6
+  (Thornton 2019), C-rate reference 2.0 C and exponent 0.45 (Waldmann 2014), MTBF 8,000 h (a Rolls-Royce TBO target) and
+  5,000 h ("Siemens SP260D inverter data"; the SP260D is a motor), certification $75M ("Joby's disclosed programme
+  cost"), MMH 0.6 and pilot salary $82,000 ("inside NASA/CR-2019-220217's" ranges). NASA/CR-2019-220217 is a Boeing
+  hazards analysis and FMECA (NTRS 20190026443); the ranges, the utilisation, the vehicle life, the fare and the load
+  factors it was cited for are Booz Allen Hamilton's UAM Market Study for NASA (21 November 2018, NTRS 20190001472). The
+  header said "the four that have no source say so" (22 had none) and called the study "the NASA/Booz Allen UAM Market
+  Study (NASA/CR-2019-220217, 2018/2019)".
+- **N-134. The cost references.** The report's list carried "NASA/CR-2019-220217, UAM Market Study, Oliver Wyman, 2019",
+  Vascik (MIT 2020), BNEF EVO 2024, Fraunhofer ISE 2023 and GAMA 2023, none cited by a figure the report prints. Figure 6
+  drew its state-of-health curve from its own literals (900 cycles).
+
+### AFTER
+
+- `src/lib/doc-model.js` is the one model. Its formulas are the tab's, term for term, with two changes: per-distance
+  figures are over the MISSION range (`SR.missionRange`), and revenue is fare × distance × seats × load factor, the seats
+  break-even counts. Every constant comes from `doc-constants.js`; the four slider inputs from the caller
+  (`COST_INPUT_DEFAULTS` when absent: $0.16/kWh, $149/kWh, $100/kW, 10 flights a day, none with a checked source). The six
+  guards that were literals inside the formulas are named, with no source, in `COST_MODEL_LIMITS`: SED floor 100 Wh/kg,
+  DoD cap 85 %, C-rate life factor floor 0.5, cycle cap 2,000, one pilot's salary shared by 4 aircraft, C-rate 3.0 C when
+  the result has none.
+- The tab runs the model with its sliders and prints the model's numbers. The header: "A direct operating cost built
+  from the 35 constants and 6 limits listed at the bottom of this tab; 41 of them have no source, and nothing here is
+  checked against an operator's costs. The report's appendix D11 runs the same model", "… km mission", "US dollars, not
+  brought to one year". The helicopter comparison reads "N% cheaper" or "N% costlier" in both places. The break-even line
+  quotes Booz Allen's 50-80 % load factors in place of the 85 % threshold. The panel at the bottom lists the limits
+  beside the constants. The fare lines: Joby's 2026 projection, $3.00 per seat mile ($1.86/km; Form S-4/A, 6 July 2021);
+  Booz Allen's near-term estimate for a 5-seat eVTOL, about $6.25 per passenger mile ±50 % ($3.88/km; printed p. 92); and
+  the fare the tool assumes, $4.50/km. The slider notes say where each value starts and that it has no checked source;
+  flights per day shows the flight hours a year it means beside Booz Allen's 1,000-2,000.
+- The app passes the sliders to both `generateReport` calls. D11 runs the model with them and prints: the settings; the
+  energy, battery and maintenance equations from the table's values; the eight components per flight and per km, or per
+  nm on the US page, over the mission; revenue, fare (per passenger-km or -nm), load factor and break-even; and every
+  constant and limit with its value, status and source sentence. The abstract: "Direct operating cost is estimated at $N
+  per flight ($X/km over the mission range); none of the cost model's 35 constants and 6 limits has a source (appendix
+  D11)." Figure 6 uses the tab's curve with the table's rated cycles.
+- On a turboelectric, D11 opens with the tab's note (not a cost for this aircraft: it burns N kg of fuel per mission,
+  and neither a fuel price nor turboshaft maintenance is modelled; the figures describe a battery aircraft of the same
+  size), and the abstract reads "The tool's cost model prices a battery aircraft, so it gives no operating cost for this
+  turboelectric design (appendix D11)." A C-rate the result does not have reads "the result has none; taken as 3 C (a
+  limit inside the model)". The equations' guards (0.5, 85 %, 2,000 cycles) print from the limits. The constants table
+  prints dimensionless values without a unit and says its values are in the units the model computes in.
+- The 13 constants are "unsourced". Each source sentence keeps the name it carried and says the attribution has not been
+  verified (or that the study has not been found); 5,000 h says the SP260D is a motor. MMH, labour rate, pilot salary,
+  utilisation, vehicle life, fare and load factor cite Booz Allen (2018) with the table they are in (13 or 14) and say
+  whether the value is taken from it (none is). The header is corrected in place. All 35 are now "unsourced".
+- References: Booz Allen Hamilton, Urban Air Mobility (UAM) Market Study, Final Report to NASA ARMD, 21 November 2018,
+  NTRS 20190001472, in place of the 220217 entry; Vascik, BNEF, Fraunhofer and GAMA leave.
+
+### MOVED NUMBERS
+
+Report D11 per flight: unchanged. On the default design, a turboelectric, a 60 km mission with 300 kg, and 350 Wh/kg
+cells with 8 rotors and a 30 km distance reserve, at the starting settings, every component and the total match the old
+appendix to the cent ($471.92, $337.54, $340.30, $389.17), in SI and US units. What moves in the report:
+- The settings now reach it: a report made with the sliders moved prints the tab's cost, not the starting settings'.
+- US page, component column: $/km → $/nm (default: Energy 0.230 → 0.426, Battery 1.257 → 2.327, Maintenance 1.488 →
+  2.756 …). The total ($8.74/nm) and the SI page ($4.72/km) do not move: the report already divided by the input range,
+  which equals the mission range on these four designs.
+- Turboelectric abstract: "Direct operating cost is estimated at $338 per flight ($3.38/km)" (US page "($6.25/nm)") →
+  no figure (above). D11's table on that design is unchanged ($337.54 per flight) and now sits under the note.
+- New rows: fare $4.50 per passenger-km ($8.33 per passenger-nm), load factor 78 %, revenue per flight, break-even load
+  factor; the 35 constants and 6 limits.
+
+The Cost tab, default design, starting settings (DOC per flight $472 and every component unchanged):
+- Cost per km $2.93 → $4.72; per seat-km $0.59 → $0.94 (161.1 km → 100 km).
+- Helicopter comparison "35% cheaper" → "5% costlier".
+- Revenue per flight $565 → $1,755 (one seat → five, and 161.1 km → 100 km).
+- Break-even load factor 13.0 % → 21.0 %; "Need $0.75/km at 75% LF" → "Need $1.21/km at 78% LF".
+- Annual profit $281k → $3,849k; margin 16.5 % → 73.1 %; payback 7.0 → 0.5 years.
+- "161.1 km trip" → "100.0 km mission"; "143.81529411764706 kWh" → "143.8 kWh".
+- Fare lines: Joby 1.86 → 1.864 $/km; "NASA $4.50/km" → "Assumed $4.50/km"; "Blade $6.00/km" → "Booz Allen 2018 $3.88/km".
+Other designs, same settings: turboelectric 53 % cheaper → 25 % cheaper, payback 2.2 → 0.4 years, break-even 9.3 → 15.0 %;
+60 km with 300 kg 38 % cheaper → 26 % costlier, revenue $425 → $632, break-even 20.8 → 42.0 %, payback 4.9 → 1.4 years;
+350 Wh/kg, 8 rotors, 30 km reserve 33 % cheaper → 14 % cheaper, revenue $456 → $1,755, payback 8.6 → 0.4 years.
+The payback of under a year is what the model's unsourced fare and utilisation give once revenue counts the seats; it is
+reported, not endorsed.
+
+Constants table: 22 unsourced, 12 sourced, 1 calibrated → 35 unsourced.
+
+### FORMULA / SOURCE
+
+- No new formula. The model is the tab's, term for term, with the mission range for distance and the seat count in
+  revenue, both of which the tab's own break-even and profit chart already used.
+- Checked at the source by me (Booz Allen PDF, NTRS 20190001472; printed page = PDF page − 1): Table 13, utilisation
+  1,000-2,000 flight hours a year and load factor 50-80 % with the pilot on board; Table 14, mechanic wrap rate $60-100/h,
+  0.25-1 MMH/FH, pilot salary $50k-90k, vehicle life 12,000-15,000 flight hours; printed p. 92, about $6.25 per passenger
+  mile ±50 % near term for a 5-seat eVTOL; "one full time equivalent pilot per aircraft" (Table 14's page). Joby: Amendment
+  No. 3 to Form S-4, Reg. No. 333-254988, 6 July 2021, "$3.00 per seat mile by 2026", a projection.
+- Not checked by me: BNEF EVO 2024 ($149/kWh at 300 Wh/kg), Fraunhofer ISE 2023 ($55/kWh), Thornton 2019 (900 cycles and
+  the exponents), Waldmann 2014 (the C-rate law), the Rolls-Royce and Siemens MTBF figures, the $75M certification cost.
+  A search by an agent did not find them; that is why they are now "unsourced" with "has not been verified", not
+  "refuted".
+
+### VALIDATION
+
+- `cost-model` (new), never through doc-model.js, CostTab.jsx or report.js: it rebuilds the model from the engine's result
+  and the constants table alone and, on ten designs (the default; a 30 km distance reserve; a 60 km mission; a
+  turboelectric; the six layouts as the application sets them), each at the starting settings and at others ($0.31/kWh,
+  $87/kWh, $215/kW, 6 flights a day), holds: the model's numbers; the tab as rendered (cost, per km and per seat-km over
+  the mission, revenue with seats, break-even and its load factor, the sign of the helicopter comparison, no unrounded
+  energy, every constant and limit in the panel, the turboelectric note, none of the withdrawn attributions); the report
+  in SI and US units (D11's settings, the eight components per flight and per km or nm, the total, revenue, break-even,
+  every constant and limit with its status, the abstract's sentence, the Booz Allen reference, figure 6's caption, and no
+  withdrawn attribution outside D11's table, where each must stand beside the note that it has not been verified; on the
+  turboelectric, D11's note, the C-rate row's fallback, and an abstract with no cost in it). The
+  constants table: no "sourced" or "calibrated" status beside a sentence that says its attribution failed, no 220217.
+  App.jsx: both report calls get the settings, and the sliders start from the model's defaults. The cases reach what
+  they test: mission and total range differ, designs fall on both sides of the helicopter figure, and seats exceed one.
+  13 source mutants: total range for distance; revenue for one seat; the report ignoring the settings; D11 per km on the
+  US page; the abstract over the input range; D11's limits left out; a costlier design called cheaper; the old 75 %;
+  unrounded energy; the old calibration claim; the panel's limits left out; the pilot ratio changed in the model only; a
+  turboelectric's cost reported as its own.
+- `economics`: the re-declaration scan covers doc-model.js and D11 as well as the tab; the tab and D11 must run
+  doc-model.js; seatCount is called by the model, and no page divides the payload itself.
+
+- Gates run on this tree, all exit 0 (47): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`, `harness-manifest`,
+  `identities`, `load-cases`, `load-factor-source`, `noise-map`, `noise-view`, `paper-claims`,
+  `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`,
+  `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `wb-plan`,
+  `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-135. The pilot.** The operator cost shares one pilot's salary across 4 aircraft (now the named limit
+  `aircraftPerPilot`). Booz Allen assumed "one full time equivalent pilot per aircraft" and one ground crew member. At one
+  aircraft per pilot the default design's operator cost goes from $8.73 to $34.92 per flight and the total from $471.92
+  to $498.11. A modelling decision: A3.
+- **N-136. The pilot's seat.** `seatCount(payload)` counts every 90.718 kg of payload as a paying seat. Booz Allen's
+  load factors are for a vehicle with the pilot on board, one seat less. Whether the tool's payload includes a pilot is
+  not stated (the `nSeats` input, null by default, exists). A3.
+- **N-137. Reserve energy bought every flight.** Grid energy, the energy cost and the depth of discharge per flight use
+  `SR.Etot`, which includes the reserve energy, not flown on a normal flight. A3, with the cost model's other inputs.
+- **N-138. The tab's units.** The Cost tab prints $/km and km in either unit system; the report now follows the page.
+- N-130 (CHG-036) is unchanged.

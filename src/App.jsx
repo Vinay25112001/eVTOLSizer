@@ -109,6 +109,7 @@ import { UncertaintyTab } from "./tabs/UncertaintyTab.jsx";
 import { VspModelsTab } from "./tabs/VspModelsTab.jsx";
 import { TabErrorBoundary } from "./ui/ErrorBoundary.jsx";
 import { generateReport } from "./export/report.js";
+import { COST_INPUT_DEFAULTS } from "./lib/doc-model.js";
 import { generateVSP3File } from "./export/vsp3.js";
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -326,10 +327,12 @@ export default function App(){
   });
   const[mcN,setMcN]=useState(1000);
   // ── Cost model user-adjustable overrides ─────────────────────────────
-  const[costElecRate,setCostElecRate]=useState(0.16);         // $/kWh grid rate
-  const[costCellKwh,setCostCellKwh]=useState(149);            // $/kWh cell cost (2024 NMC BNEF)
-  const[costMotorPerKw,setCostMotorPerKw]=useState(100);      // $/kW motor replacement
-  const[costFlightsPerDay,setCostFlightsPerDay]=useState(10); // utilisation
+  const[costElecRate,setCostElecRate]=useState(COST_INPUT_DEFAULTS.elecRate);           // $/kWh grid rate
+  const[costCellKwh,setCostCellKwh]=useState(COST_INPUT_DEFAULTS.cellKwh);              // $/kWh cell price at the reference SED
+  const[costMotorPerKw,setCostMotorPerKw]=useState(COST_INPUT_DEFAULTS.motorPerKw);     // $/kW motor replacement
+  const[costFlightsPerDay,setCostFlightsPerDay]=useState(COST_INPUT_DEFAULTS.flightsPerDay); // utilisation
+  /* the Cost tab's settings, which the report's appendix D11 uses too (CHG-037) */
+  const costInputs={elecRate:costElecRate,cellKwh:costCellKwh,motorPerKw:costMotorPerKw,flightsPerDay:costFlightsPerDay};
   const[customAirfoilInput,setCustomAirfoilInput]=useState("");
   const[customAFError,setCustomAFError]=useState("");
   const[customAFData,setCustomAFData]=useState(null);
@@ -782,7 +785,7 @@ export default function App(){
     const R=runRecord(record);
     const nm=`Design — MTOW ${R.MTOW}kg · ${new Date().toLocaleDateString()}`;
     record.name=nm;
-    const html=generateReport(record.inputs,R,pdfBranding||{},useImperial);
+    const html=generateReport(record.inputs,R,pdfBranding||{},useImperial,costInputs);
     const row=recordToRow(record,{MTOW:R.MTOW,Etot:R.Etot,Phov:R.Phov,LDact:R.LDact,SM:R.SM});
     try{
       await saveDesign(user.id,{name:nm,params:row.params,results:row.results,pdfHtml:html});
@@ -1220,7 +1223,7 @@ export default function App(){
                             brandingWithLogo={...pdfBranding,logoUrl:""};
                           }
                         }
-                        const html=generateReport(params,SR,brandingWithLogo,useImperial);
+                        const html=generateReport(params,SR,brandingWithLogo,useImperial,costInputs);
                         const blob=new Blob([html],{type:"text/html;charset=utf-8"});
                         const url=URL.createObjectURL(blob);
                         const a=document.createElement("a");

@@ -14,8 +14,10 @@ import { appVersionLabel } from "../lib/designfile.js";
 import { reportDerivations } from "./report-derivations.js";
 import { smText, smBandText, smStatus, wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
 import { niceTicks } from "../ui/axis-ticks.js";
+import { docModel, sohAt, COST_MODEL_LIMITS } from "../lib/doc-model.js";
+import { DOC_CONSTANTS, COST_STATUS, unsourcedConstants } from "../engine/economics/doc-constants.js";
 
-export function generateReport(p, SR, branding={}, useImperial=false) {
+export function generateReport(p, SR, branding={}, useImperial=false, costInputs={}) {
   const fmt = (v, d=3) => (typeof v==="number" && isFinite(v)) ? v.toFixed(d) : "—";
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const now = new Date().toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"});
@@ -402,64 +404,63 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   ])}
   `);
 
-  // ── D11. DIRECT OPERATING COST (DOC) MODEL ─────────────────────────
-  const g0d_c=9.80665;
-  const flightsPerYear_c=10*300;
-  const fltHr_c=SR.Tend/3600;
-  const CrateHov_c=SR.CrateHov||3.0;
-  const eta_bat_d_c=Math.max(0.80,0.97-0.025*CrateHov_c);
-  const eta_ch_c=Math.max(0.85,0.97-0.030*CrateHov_c);
-  // FIX 3.1 (report): SR.Etot already includes discharge losses — only charger η needed
-  const eGrid_c=SR.Etot/eta_ch_c;
-  const eCost_c=eGrid_c*0.16;
-  const cellCostKwh_c=149*Math.pow(300/Math.max(100,p.sedCell),0.3);
-  const battCostKwh_c=(cellCostKwh_c+55)*2.0;
-  const packCost_c=SR.PackkWh*battCostKwh_c;
-  const dod_c=Math.min(0.85,SR.Etot/SR.PackkWh);
-  const beta_c=dod_c<0.5?0.5:0.6;
-  const effCyc_c=Math.floor(Math.min(2000,900*Math.pow(0.5/dod_c,beta_c)*Math.max(0.5,Math.pow(2.0/CrateHov_c,0.45))));
-  const battCost_c=packCost_c/Math.max(1,effCyc_c);
-  const hoverFrac_c=(SR.tto+SR.tld)/Math.max(1,SR.Tend);
-  const MMH_c=0.6+0.08*Math.max(0,p.nPropHover-4)+0.4*hoverFrac_c;
-  const maintCost_c=45000/flightsPerYear_c+(MMH_c*75+75)*fltHr_c+p.nPropHover*(1/8000+1/5000)*1200*fltHr_c;
-  const motorReplCost_c=(SR.PmotKW*100*p.nPropHover)/Math.floor(3000/Math.max(0.1,fltHr_c));
-  const insCost_c=(SR.MTOW*800*0.10)/flightsPerYear_c;
-  const opCost_c=(82000/(4*300*8))*(fltHr_c+0.25);
-  // FIX 3.3 (report): $1M was STC budget — FAA Part 21 type cert is $50–200M
-  // $75M amortised over 50 aircraft × 10 years × 3000 flights/yr
-  const certCost_c=75000000/(50*flightsPerYear_c*10);
-  const totalDOC_c=eCost_c+battCost_c+maintCost_c+motorReplCost_c+insCost_c+35+opCost_c+certCost_c;
-  const cpkm_c=totalDOC_c/p.range;
-  const sd11 = sec("costcalc","D11. Direct Operating Cost (DOC) Model v3",`
-  <p>Energy economics and lifecycle cost model. Sources: ICAO Doc 9502, BNEF EVO 2024, NASA/CR-2019-220217, Vascik MIT 2020, GAMA 2023.</p>
-  ${table(["Parameter","Value","Unit","Formula / Source"],[
-    row("Flight duration T<sub>end</sub>",fmt(SR.Tend/60,2),"min","Mission sizing"),
-    row("Flights/year",flightsPerYear_c.toString(),"","10/day × 300 days (Joby ops model)"),
-    row("Hover C-rate",fmt(CrateHov_c,2),"C","P<sub>hov</sub>/(V<sub>pack</sub>×Q<sub>pack</sub>)"),
-    row("η<sub>charger</sub>",eta_ch_c.toFixed(3),"","0.97 − 0.030×C  (SAE ARP6504) — charger roundtrip only"),
+  // ── D11. DIRECT OPERATING COST — the Cost tab's model (src/lib/doc-model.js) with the tab's settings (CHG-037) ──
+  /* This appendix used to recompute the model from its own literals: it ignored the tab's four settings, and its
+     "$/km" column divided by the input range while its total row divided by nm on the imperial page. */
+  const DM = docModel(SR, p, costInputs);
+  const dU = useImperial ? "nm" : "km", dK = useImperial ? 0.539957 : 1;
+  const perD = (usd) => usd / (DM.distanceKm * dK);
+  const KD = DOC_CONSTANTS, kN = Object.keys(KD).length, lN = Object.keys(COST_MODEL_LIMITS).length;
+  const noSrcN = unsourcedConstants().length + lN;
+  const docSourceText = noSrcN === kN + lN ? `none of the cost model's ${kN} constants and ${lN} limits has a source` : `${noSrcN} of the cost model's ${kN} constants and ${lN} limits have no source`;
+  const usd = (v, d=2) => "$" + fmt(v, d);
+  const LM = COST_MODEL_LIMITS, unitOf = (u) => (u === "-" ? "" : " " + esc(u));
+  /* The Cost tab says a turboelectric's cost is not this aircraft's; the report says so too, and its abstract quotes no figure. */
+  const notThisAircraft = SR.powertrain === "turboelectric";
+  const sd11 = sec("costcalc","D11. Direct Operating Cost (DOC) Model",`
+  <p>The Cost tab's model on this design, with the tab's settings when the report was made. It is an ordered set of assumptions: ${docSourceText} (listed at the end of this appendix), and nothing in it is checked against an operator's costs. Per-distance figures are over the mission range, ${R.dist(DM.distanceKm)} ${R.distU}.</p>
+  ${notThisAircraft ? `<p><strong>Not a cost for this aircraft.</strong> The model prices electricity and battery cycling. The design is turboelectric: it burns ${fmt(SR.fuelBurnKg,1)} kg of fuel per mission, and neither a fuel price nor turboshaft maintenance is modelled. The figures below describe a battery aircraft of the same size, not this one.</p>` : ""}
+  ${table(["Parameter","Formula / Source","Value","Unit"],[
+    row("Flight duration T<sub>end</sub>","Mission sizing",fmt(SR.Tend/60,2),"min"),
+    row("Flights per day","Cost tab setting",String(DM.inputs.flightsPerDay),""),
+    row("Flights per year",`${DM.inputs.flightsPerDay}/day × ${DM.daysPerYear} days/yr (assumed)`,String(DM.flightsPerYear),""),
+    row("Flight hours per year","Booz Allen Hamilton (2018) assumed 1,000–2,000",fmt(DM.flightHoursPerYear,0),"h"),
+    row("Electricity price","Cost tab setting",fmt(DM.inputs.elecRate,2),"$/kWh"),
+    row("Cell price",`Cost tab setting, at ${KD.cellCostRefSED.value} Wh/kg`,fmt(DM.inputs.cellKwh,0),"$/kWh"),
+    row("Motor price","Cost tab setting",fmt(DM.inputs.motorPerKw,0),"$/kW"),
+    row("Hover C-rate",SR.CrateHov ? "P<sub>hov</sub>/(V<sub>pack</sub>×Q<sub>pack</sub>)" : `the result has none; taken as ${LM.cRateFallback.value} C (a limit inside the model)`,fmt(DM.cRate,2),"C"),
+    row("η<sub>charger</sub>",`${KD.chargerEtaBase.value} − ${KD.chargerEtaCrateSlope.value}×C, not below ${KD.chargerEtaFloor.value} (assumed)`,DM.etaCharger.toFixed(3),""),
+    row("Seats",`payload ÷ occupant mass, floored`,String(DM.nSeats),""),
   ])}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Energy Cost</h3>
-  ${eq("E_{grid} = \\frac{E_{tot}}{\\eta_{charger}} = \\frac{"+fmt(SR.Etot,2)+"}{"+eta_ch_c.toFixed(3)+"} = "+eGrid_c.toFixed(2)+"\\text{ kWh}","FIX 3.1: SR.Etot already includes discharge losses — only charger η added (SAE ARP6504)")}
-  ${eq("C_{energy} = E_{grid}\\times\\$0.16/\\text{kWh} = \\$"+eCost_c.toFixed(2)+"/\\text{flight}","EIA 2024 base + EPRI demand charge")}
+  ${eq("E_{grid} = \\frac{E_{tot}}{\\eta_{charger}} = \\frac{"+fmt(SR.Etot,2)+"}{"+DM.etaCharger.toFixed(3)+"} = "+DM.gridKwh.toFixed(2)+"\\text{ kWh}","E<sub>tot</sub> is the result's total energy, reserve included; only the charger's loss is added")}
+  ${eq("C_{energy} = E_{grid}\\times\\$"+fmt(DM.inputs.elecRate,2)+"/\\text{kWh} = \\$"+DM.energy.toFixed(2)+"/\\text{flight}","")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Battery Replacement</h3>
-  ${eq("\\$/\\text{kWh}_{pack} = (\\$"+cellCostKwh_c.toFixed(0)+"_{cell}+\\$55_{overhead})\\times 2_{cert} = \\$"+battCostKwh_c.toFixed(0)+"/\\text{kWh}","BNEF EVO 2024 + Fraunhofer ISE 2023 pack OH")}
-  ${eq("N_{eff} = 900\\times(0.5/DoD)^\\beta\\times(2/C)^{0.45} = "+effCyc_c+"\\text{ cycles}","DoD β="+(beta_c)+" (shallow/deep); C-rate penalty Waldmann 2014")}
-  ${eq("C_{battery} = \\frac{"+fmt(SR.PackkWh,2)+"\\times\\$"+battCostKwh_c.toFixed(0)+"}{"+effCyc_c+"} = \\$"+battCost_c.toFixed(2)+"/\\text{flight}","")}
+  ${eq("\\$/\\text{kWh}_{pack} = (\\$"+DM.cellCostPerKwh.toFixed(0)+"_{cell}+\\$"+KD.packOverheadPerKwh.value+"_{overhead})\\times "+KD.certFactor.value+"_{cert} = \\$"+DM.packCostPerKwh.toFixed(0)+"/\\text{kWh}","cell price × ("+KD.cellCostRefSED.value+"/SED)^"+KD.cellCostSEDExponent.value+"; all three terms assumed")}
+  ${eq("N_{eff} = "+KD.batteryCyclesRated.value+"\\times(0.5/DoD)^{"+DM.dodExponent+"}\\times\\max("+LM.cRateFactorFloor.value+",("+KD.cRateRefForCycleLife.value+"/C)^{"+KD.cRatePenaltyExponent.value+"}) = "+DM.cycles+"\\text{ cycles}","DoD = "+fmt(100*DM.dod,1)+" %, capped at "+fmt(100*LM.dodCap.value,0)+" %; at most "+fmt(LM.cyclesCap.value,0)+" cycles; assumed")}
+  ${eq("C_{battery} = \\frac{"+fmt(SR.PackkWh,2)+"\\times\\$"+DM.packCostPerKwh.toFixed(0)+"}{"+DM.cycles+"} = \\$"+DM.battery.toFixed(2)+"/\\text{flight}","")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Maintenance</h3>
-  ${eq("MMH/FH = 0.6+0.08(N_{mot}-4)+0.4 f_{hover} = "+MMH_c.toFixed(2)+"\\text{ MMH/FH}","Baseline=0.6 (eVTOL-master / Booz Allen AAM 2021) + motor count + hover fraction penalty")}
-  ${eq("C_{maint} = \\$45k/yr\\div N_{flights} + (MMH\\times\\$75+\\$75)\\times t_{hr} + \\text{MTBF term} = \\$"+maintCost_c.toFixed(2)+"/\\text{flight}","")}
+  ${eq("MMH/FH = "+KD.mmhBase.value+"+"+KD.mmhPerExtraMotor.value+"(N_{mot}-4)+"+KD.mmhHoverPenalty.value+" f_{hover} = "+DM.mmh.toFixed(2)+"\\text{ MMH/FH}","the base sits inside Booz Allen Hamilton's 0.25–1 MMH/FH range (2018) but is not taken from it")}
+  ${eq("C_{maint} = \\$"+KD.scheduledMxAnnual.value+"/yr\\div N_{flights} + (MMH\\times\\$"+KD.labourRatePerHour.value+"+\\$"+KD.partsCostPerFH.value+")\\times t_{hr} + \\text{MTBF term} = \\$"+DM.maintenance.toFixed(2)+"/\\text{flight}","")}
   <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">DOC Summary</h3>
-  ${table(["Cost Component","$/flight","$/km","% of DOC"],[
-    row("Energy",fmt(eCost_c,2),fmt(eCost_c/p.range,3),fmt(eCost_c/totalDOC_c*100,1)+"%"),
-    row("Battery replacement",fmt(battCost_c,2),fmt(battCost_c/p.range,3),fmt(battCost_c/totalDOC_c*100,1)+"%"),
-    row("Maintenance",fmt(maintCost_c,2),fmt(maintCost_c/p.range,3),fmt(maintCost_c/totalDOC_c*100,1)+"%"),
-    row("Motor replacement",fmt(motorReplCost_c,2),fmt(motorReplCost_c/p.range,3),fmt(motorReplCost_c/totalDOC_c*100,1)+"%"),
-    row("Insurance",fmt(insCost_c,2),fmt(insCost_c/p.range,3),fmt(insCost_c/totalDOC_c*100,1)+"%"),
-    row("Vertiport fee","35.00",fmt(35/p.range,3),fmt(35/totalDOC_c*100,1)+"%"),
-    row("Operator (RPIC)",fmt(opCost_c,2),fmt(opCost_c/p.range,3),fmt(opCost_c/totalDOC_c*100,1)+"%"),
-    row("Cert amortisation",fmt(certCost_c,2),fmt(certCost_c/p.range,3),fmt(certCost_c/totalDOC_c*100,1)+"% (FIX: $75M÷50ac÷10yr)"),
-    `<tr style="font-weight:700;background:#dbeafe"><td><b>Total DOC</b></td><td><b>$${totalDOC_c.toFixed(2)}</b></td><td><b>$${(totalDOC_c/Math.max(1,useImperial?(p.range*0.539957):p.range)).toFixed(2)}/${useImperial?"nm":"km"}</b></td><td>100%</td></tr>`,
+  ${table(["Cost Component","$/flight",`$/${dU}`,"% of DOC"],[
+    ...DM.parts.map(x=>`<tr><td>${x.name}</td><td class="td-value">${fmt(x.perFlight,2)}</td><td class="td-value">${fmt(perD(x.perFlight),3)}</td><td class="td-value">${fmt(x.perFlight/DM.total*100,1)}%</td></tr>`),
+    `<tr style="font-weight:700;background:#dbeafe"><td><b>Total DOC</b></td><td class="td-value"><b>${usd(DM.total)}</b></td><td class="td-value"><b>${usd(perD(DM.total))}/${dU}</b></td><td class="td-value">100%</td></tr>`,
   ])}
+  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">Revenue</h3>
+  ${table(["Quantity","Formula / Source","Value","Unit"],[
+    row("Fare","assumed",usd(DM.fare/dK),`per passenger-${dU}`),
+    row("Load factor","assumed; Booz Allen Hamilton (2018) assumed 50–80 %",fmt(100*DM.loadFactor,0),"%"),
+    row("Revenue per flight","fare × distance × seats × load factor",usd(DM.revenue,0),""),
+    row("Break-even load factor","DOC ÷ (fare × distance × seats)",fmt(100*DM.breakEvenLF,1),"%"),
+  ])}
+  <h3 style="font-size:10.5pt;font-weight:700;margin:10px 0 4px">The constants and limits</h3>
+  <table class="data-table"><thead><tr><th>Constant</th><th>Value</th><th>Status</th><th>Source or remark</th></tr></thead><tbody>${
+    Object.entries(KD).map(([k,c])=>`<tr><td>${k}</td><td class="td-value">${c.value}${unitOf(c.unit)}</td><td>${c.status}</td><td>${esc(c.source)}</td></tr>`).join("")
+  }${
+    Object.entries(COST_MODEL_LIMITS).map(([k,c])=>`<tr><td>${k}</td><td class="td-value">${c.value}${unitOf(c.unit)}</td><td>unsourced</td><td>${esc(c.text)}; a limit inside the model</td></tr>`).join("")
+  }</tbody></table>
+  <p>Values are in the units the model computes in. Status "unsourced": ${esc(COST_STATUS.unsourced)}.</p>
   `);
 
   // ── D12. ROTOR MOMENTUM-THEORY CHECK — written by report-derivations.js (CHG-013) ──
@@ -563,13 +564,14 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const svg_fig6=`<svg viewBox="0 0 480 187" width="480" height="187" xmlns="http://www.w3.org/2000/svg">${rTck_f.join('')}${dT_f.join('')}<polyline points="${nLine_f}" fill="none" stroke="#1e40af" stroke-width="2"/>${nPts_f.map(d=>`<circle cx="${nx_f(d.r).toFixed(1)}" cy="${ny_n2(d.dBA).toFixed(1)}" r="2.5" fill="#1e40af"/>`).join('')}<line x1="${pL_n}" y1="${y65_f.toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${y65_f.toFixed(1)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5,3"/><text x="${(pL_n+cW_n-2).toFixed(1)}" y="${(y65_f-4).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#dc2626" font-family="Arial,sans-serif">65 dBA contour</text><line x1="${pL_n}" y1="${pT_n}" x2="${pL_n}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_n}" y1="${(pT_n+cH_n).toFixed(1)}" x2="${(pL_n+cW_n).toFixed(1)}" y2="${(pT_n+cH_n).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_n+cW_n/2).toFixed(0)}" y="${(pT_n+cH_n+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Distance from source — log scale</text><text x="12" y="${(pT_n+cH_n/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_n+cH_n/2).toFixed(0)})">A-weighted SPL (dBA)</text></svg>`;
 
   // ── SVG Figure 7: Battery SoH Degradation ────────────────────────────
-  const shPts_f=Array.from({length:21},(_,i)=>{const c=i*900/20;const s=Math.max(60,100-20*Math.pow(c/900,0.8));return{c,s};});
+  const nRated_f=DOC_CONSTANTS.batteryCyclesRated.value;   // the Cost tab's curve, src/lib/doc-model.js (CHG-037)
+  const shPts_f=Array.from({length:21},(_,i)=>{const c=i*nRated_f/20;const s=100*sohAt(c,nRated_f);return{c,s};});
   const cW_sh=420,cH_sh=130,pL_sh=45,pT_sh=15,pB_sh=32;
-  const sx_f=(c)=>pL_sh+cW_sh*(c/900);
+  const sx_f=(c)=>pL_sh+cW_sh*(c/nRated_f);
   const sy_f=(s)=>pT_sh+cH_sh*(1-(s-60)/40);
   const shLine_f=shPts_f.map(d=>`${sx_f(d.c).toFixed(1)},${sy_f(d.s).toFixed(1)}`).join(' ');
   const y80_f=sy_f(80);
-  const shXT=[0,200,400,600,800,900].map(c=>{const x=sx_f(c);return `<line x1="${x.toFixed(1)}" y1="${pT_sh}" x2="${x.toFixed(1)}" y2="${(pT_sh+cH_sh).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_sh+cH_sh+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${c}</text>`;});
+  const shXT=[...[0,200,400,600,800].filter(c=>c<nRated_f),nRated_f].map(c=>{const x=sx_f(c);return `<line x1="${x.toFixed(1)}" y1="${pT_sh}" x2="${x.toFixed(1)}" y2="${(pT_sh+cH_sh).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_sh+cH_sh+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${c}</text>`;});
   const shYT=[60,70,80,90,100].map(s=>{const y=sy_f(s);return `<line x1="${pL_sh}" y1="${y.toFixed(1)}" x2="${(pL_sh+cW_sh).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${(pL_sh-4).toFixed(1)}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${s}%</text>`;});
   const svg_fig7=`<svg viewBox="0 0 480 177" width="480" height="177" xmlns="http://www.w3.org/2000/svg">${shXT.join('')}${shYT.join('')}<polyline points="${shLine_f}" fill="none" stroke="#1e40af" stroke-width="2"/><line x1="${pL_sh}" y1="${y80_f.toFixed(1)}" x2="${(pL_sh+cW_sh).toFixed(1)}" y2="${y80_f.toFixed(1)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5,3"/><text x="${(pL_sh+cW_sh-2).toFixed(1)}" y="${(y80_f-4).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#dc2626" font-family="Arial,sans-serif">80% SoH → replacement threshold</text><line x1="${pL_sh}" y1="${pT_sh}" x2="${pL_sh}" y2="${(pT_sh+cH_sh).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_sh}" y1="${(pT_sh+cH_sh).toFixed(1)}" x2="${(pL_sh+cW_sh).toFixed(1)}" y2="${(pT_sh+cH_sh).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_sh+cW_sh/2).toFixed(0)}" y="${(pT_sh+cH_sh+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Charge Cycle Count</text><text x="12" y="${(pT_sh+cH_sh/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_sh+cH_sh/2).toFixed(0)})">State of Health (%)</text></svg>`;
 
@@ -650,7 +652,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
   The hover noise model gives <strong>${fmt(SR.dBA_150m,1)} dBA</strong> at ${at(150)}. It is not validated (appendix D10), and no authority states a limit in this quantity.
-  Direct operating cost is estimated at <strong>$${(totalDOC_c||0).toFixed(0)} per flight</strong> ($${((totalDOC_c||0)/Math.max(1,useImperial?(p.range*0.539957):p.range)).toFixed(2)}/${useImperial?"nm":"km"}).
+  ${notThisAircraft ? `The tool's cost model prices a battery aircraft, so it gives no operating cost for this turboelectric design (appendix D11).` : `Direct operating cost is estimated at <strong>$${DM.total.toFixed(0)} per flight</strong> ($${perD(DM.total).toFixed(2)}/${dU} over the mission range); ${docSourceText} (appendix D11).`}
   ${SR.feasible?`It meets all <strong>${SR.checksTotal}</strong> of the tool's scored checks (section 10).`:`It fails <strong>${failedChecks.length}</strong> of the tool's ${SR.checksTotal} scored checks (section 10): ${failedChecks.map(c=>esc(c.label)).join("; ")}.`} These are the tool's own checks, not a finding of compliance with any regulation.
   All derivations, intermediate calculations, source equation references, and validation notes are reproduced in full in Appendices D1–D12.
   </p>
@@ -752,17 +754,13 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   <ol class="ref-list">
     <li>Raymer, D.P., <em>Aircraft Design: A Conceptual Approach</em>, 6th ed., AIAA, Reston, VA, 2018. doi:10.2514/4.104909.</li>
     <li>Abbott, I.H. and von Doenhoff, A.E., <em>Theory of Wing Sections, Including a Summary of Airfoil Data</em>, Dover, New York, 1959.</li>
-    <li>Vascik, P.D., "Systems-Level Analysis of On-Demand Mobility," MIT SM Thesis, 2020.</li>
-    <li>NASA/CR-2019-220217, <em>UAM Market Study</em>, Oliver Wyman, 2019.</li>
-    <li>BNEF, <em>Electric Vehicle Outlook 2024</em>, Bloomberg NEF, 2024.</li>
+    <li>Booz Allen Hamilton, <em>Urban Air Mobility (UAM) Market Study</em>, Final Report to NASA ARMD, 21 November 2018. NTRS 20190001472.</li>
     <li>Brooks, T.F., Pope, D.S. and Marcolini, M.A., "Airfoil Self-Noise and Prediction," NASA RP-1218, July 1989.</li>
     <li>ISO 9613-1:1993, <em>Acoustics — Attenuation of sound during propagation outdoors — Part 1: Calculation of the absorption of sound by the atmosphere</em>.</li>
     <li>Gutin, L., "On the Sound Field of a Rotating Propeller," NACA TM-1195, October 1948.</li>
     <li>EASA, <em>Special Condition for small-category VTOL-capable aircraft, Issue 2</em>, Doc. No. SC-VTOL-02, 10 June 2024.</li>
     <li>FAA, <em>Advisory Circular 21.17-4, Type Certification—Powered-lift</em>, 18 July 2025.</li>
     <li>Selig, M.S., <em>UIUC Airfoil Data Site</em>, UIUC Applied Aerodynamics Group, University of Illinois at Urbana-Champaign, m-selig.ae.illinois.edu/ads.html.</li>
-    <li>Fraunhofer ISE, <em>Current and Future Cost of Lithium-Ion Batteries</em>, 2023.</li>
-    <li>GAMA, <em>Statistical Databook and Industry Outlook</em>, 2023.</li>
   </ol>
 </section>`;
 
@@ -880,7 +878,7 @@ ${s1}${s2}${sd1}${sd2}${fig(1,`MTOW convergence history — Round 2 iterative lo
 ${s3}${fig(2,`Weight breakdown showing Payload, Empty Weight and Battery mass fractions at converged MTOW = `+_mtowFmt+` ${R.massU}.`,svg_fig2)}
 ${sd3}${sd4}${s4}${fig(3,`Mission power profile for each flight phase. Bar width proportional to phase duration; label shows power in ${R.powerU}.`,svg_fig1)}${fig(4,`Mission energy breakdown by phase (kWh). Reserve constitutes `+_resPct+`% of total mission energy.`,svg_fig3)}
 ${sd5}${s5}${fig(5,"Aircraft drag polar the sizing flies, C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub><sup>2</sup>/(&pi;&middot;AR&middot;e), with C<sub>D0</sub> from the Raymer component build-up. Amber circle = the cruise point, at the sizing's L/D.",svg_fig4)}
-${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state of health against full cycles: an assumed curve, SoH = 100 − 20 (N/900)^0.8 %, not below 60 %. No source is known for it. Red dashed line = 80 % SoH.",svg_fig7)}
+${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state of health against full cycles: an assumed curve, SoH = 100 − 20 (N/"+nRated_f+")^0.8 %, not below 60 %. No source is known for it. Red dashed line = 80 % SoH.",svg_fig7)}
 ${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope, with the load factors of MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f). Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
 ${sd10}${fig(8,"Hover noise level against distance: spherical spreading, one absorption rate and the model’s ground term, which is the step at "+at(10)+". Red dashed = the 65 dBA contour level, which is no limit. Not validated.",svg_fig6)}
 ${sd11}${sd12}

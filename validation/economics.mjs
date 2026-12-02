@@ -27,11 +27,14 @@
         disagreed at 81 of 161 points; at 500 kg the cost model priced six
         seats while the certification checklist certified five, and
         cost_per_seat_km is divided by that number. Both now call seatCount().
+        Since CHG-037 the call is in the one cost model, src/lib/doc-model.js,
+        which the tab and the report's appendix D11 both run.
 
    WHAT THIS GATE DOES NOT DO. It does not check that any cost is RIGHT. It
    cannot: there is no published operator figure to score a cost per flight
    against the way a rotor group weight is scored against NASA Table 12. The
-   honest ceiling here is `sourced`, and the route to more is NDARC Chapter 6
+   best a constant here could reach is `sourced` (since CHG-037 none is: the
+   attributions that did not hold were withdrawn), and the route to more is NDARC Chapter 6
    (NASA/TP-20250010468 §6-2, §6-3), which publishes its own residuals and is
    already in the research corpus.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -75,23 +78,31 @@ console.log(`        ${unsourcedConstants().length} of ${keys.length} have no so
 
 /* ── 2. the view must not re-declare what the table owns ────────────────── */
 const tab = readFileSync(join(ROOT, "src/tabs/CostTab.jsx"), "utf8");
+/* Since CHG-037 the model is src/lib/doc-model.js and the report's D11 runs it; the scan covers both, D11 by its block. */
+const model = readFileSync(join(ROOT, "src/lib/doc-model.js"), "utf8");
+const rep = readFileSync(join(ROOT, "src/export/report.js"), "utf8");
+const d11 = rep.slice(rep.indexOf("// ── D11."), rep.indexOf("// ── D12."));
 /* Only the literals that would silently shadow a table entry. Values that are
    obviously not costs (array indices, opacity, chart geometry) are excluded by
    requiring the literal to sit on a `const <name> = <number>;` line. */
 const owned = new Map(keys.map((k) => [DOC_CONSTANTS[k].value, k]));
 const redeclared = [];
-tab.split("\n").forEach((ln, i) => {
-  const m = /^\s*const\s+(\w+)\s*=\s*(-?[\d_]+(?:\.\d+)?)\s*;/.exec(ln);
-  if (!m) return;
-  const v = Number(m[2].replace(/_/g, ""));
-  if (owned.has(v) && v !== 0 && v !== 1)
-    redeclared.push(`${m[1]} = ${m[2]} (line ${i + 1}) shadows ${owned.get(v)}`);
-});
+for (const [file, text] of [["CostTab.jsx", tab], ["doc-model.js", model], ["report.js D11", d11]])
+  text.split("\n").forEach((ln, i) => {
+    const m = /^\s*const\s+(\w+)\s*=\s*(-?[\d_]+(?:\.\d+)?)\s*;/.exec(ln);
+    if (!m) return;
+    const v = Number(m[2].replace(/_/g, ""));
+    if (owned.has(v) && v !== 0 && v !== 1)
+      redeclared.push(`${file}: ${m[1]} = ${m[2]} (line ${i + 1}) shadows ${owned.get(v)}`);
+  });
 console.log("\nSINGLE SOURCE OF TRUTH");
-ok(redeclared.length === 0, "no constant the table owns is re-declared in CostTab.jsx",
-   redeclared.length ? redeclared[0] : `${keys.length} values checked against the view`);
-ok(tab.includes('from "../engine/economics/doc-constants.js"'),
-   "CostTab imports the constants table");
+ok(redeclared.length === 0, "no constant the table owns is re-declared in CostTab.jsx, doc-model.js or the report's D11",
+   redeclared.length ? redeclared[0] : `${keys.length} values checked against the three`);
+ok(tab.includes('from "../engine/economics/doc-constants.js"') && model.includes('from "../engine/economics/doc-constants.js"'),
+   "CostTab and the cost model import the constants table");
+ok(/import \{[^}]*\bdocModel\b[^}]*\} from "\.\.\/lib\/doc-model\.js"/.test(tab) && /const M = docModel\(SR, params,/.test(tab)
+   && /import \{[^}]*\bdocModel\b[^}]*\} from "\.\.\/lib\/doc-model\.js"/.test(rep) && /const DM = docModel\(SR, p, costInputs\);/.test(d11),
+   "the Cost tab and the report's D11 run the one model, src/lib/doc-model.js");
 
 /* The panel must be generated, not transcribed: the old one was prose. */
 ok(/Object\.entries\(K\)[\s\S]{0,120}c\.text/.test(tab),
@@ -104,8 +115,8 @@ console.log("\nOCCUPANT MASS — one definition, one rounding rule");
 ok(!/payload\s*\/\s*90\b/.test(tab) && !/payload\s*\/\s*90\b/.test(cert),
    "neither tab divides payload by a hardcoded 90 kg",
    `engine value is ${OCCUPANT_MASS_KG} kg`);
-ok(tab.includes("seatCount(") && !/payload|seatCount/.test(cert),
-   "the cost tab calls the shared seatCount(); the certification tab infers no seats from the payload");
+ok(model.includes("seatCount(params.payload)") && !/payload\s*\//.test(tab) && !/payload\s*\//.test(d11) && !/payload|seatCount/.test(cert),
+   "the cost model calls the shared seatCount(); the tab, D11 and the certification tab infer no seats from the payload");
 
 /* and the two must now agree everywhere they are asked */
 let disagree = 0;

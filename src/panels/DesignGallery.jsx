@@ -1,6 +1,7 @@
 import { makeDesignRecord, embedRecord } from "../lib/designfile.js";
 import { useState, useEffect } from "react";
 import { SC } from "../lib/theme.js";
+import { smPct, hasWingOf, NO_VALUE } from "../lib/wing-borne.js";
 import { AuthModal } from "../AuthSystem";
 
 export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, user, onAuth, U }) {
@@ -59,6 +60,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   }];
 
   // Helper to normalise both seed (camelCase) and DB rows (snake_case) to same shape
+  const paramsOf = (d) => { try { return typeof d.params==='object'&&d.params!==null ? d.params : JSON.parse(d.params||'{}'); } catch { return {}; } };
   const norm = (d) => ({
     id:      d.id,
     name:    d.name,
@@ -70,12 +72,14 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
     nProp:   d.n_prop || d.nProp  || 6,
     Drotor:  d.drotor || d.Drotor || 3,
     payload: d.payload || 0,
-    SM:      d.sm     || d.SM     || 0,
+    /* A rotor-borne design has no static margin. The row stores 0 for it (a
+       number column), so the design's own inputs decide, not the 0. */
+    SM:      hasWingOf(paramsOf(d)) ? (d.sm || d.SM || 0) : null,
     Etot:    d.etot   || d.Etot   || 0,
     tags:    (() => { try { return Array.isArray(d.tags) ? d.tags : JSON.parse(d.tags||'[]'); } catch { return []; } })(),
     color:   d.color  || '#22c55e',
     owner:   d.owner_token || '__seed__',
-    params:  (() => { try { return typeof d.params==='object'&&d.params!==null ? d.params : JSON.parse(d.params||'{}'); } catch { return {}; } })(),
+    params:  paramsOf(d),
   });
 
   // Production-clean filter: accept only structurally valid design records.
@@ -117,7 +121,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
       n_prop:      params?.nPropHover || 6,
       drotor:      params?.propDiam   || 3,
       payload:     params?.payload    || 0,
-      sm:          +(SR.SM*100).toFixed(1),
+      sm:          Number.isFinite(SR.SM) ? +smPct(SR.SM) : 0,   // read back through hasWingOf (norm above)
       etot:        +(SR.Etot||0).toFixed(1),
       tags:        JSON.stringify(['Community', `${params?.nPropHover||6}-rotor`]),
       color:       '#22c55e',
@@ -169,7 +173,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
         range_km: params?.range    || 0,
         bwing:    +(SR.bWing||0).toFixed(1),
         payload:  params?.payload  || 0,
-        sm:       +(SR.SM*100).toFixed(1),
+        sm:       Number.isFinite(SR.SM) ? +smPct(SR.SM) : 0,
         etot:     +(SR.Etot||0).toFixed(1),
         params:   JSON.stringify(embedRecord(makeDesignRecord({params, customAirfoil}))),
       }),
@@ -332,7 +336,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
               </div>
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4}}>
                 {[['MTOW',uc.mass(d.MTOW)+uc.massU],['Range',uc.dist(d.range)+uc.distU],
-                  ['Payload',uc.mass(d.payload)+uc.massU],['SM',d.SM+'%']].map(([l,v])=>(
+                  ['Payload',uc.mass(d.payload)+uc.massU],['SM',d.SM==null?NO_VALUE:d.SM+'%']].map(([l,v])=>(
                   <div key={l} style={{fontSize:8,fontFamily:"'IBM Plex Mono',monospace"}}>
                     <span style={{color:SC.muted}}>{l}: </span>
                     <span style={{color:SC.text,fontWeight:600}}>{v}</span>
@@ -384,7 +388,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
             <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8,marginBottom:12}}>
               {[['MTOW',uc.mass(sel.MTOW),uc.massU],['Range',uc.dist(sel.range),uc.distU],
                 ['Payload',uc.mass(sel.payload),uc.massU],['Wingspan',uc.len(sel.bWing),uc.lenU],
-                ['SM',sel.SM,'%'],['Energy',sel.Etot,'kWh'],
+                ['SM',sel.SM??NO_VALUE,sel.SM==null?'':'%'],['Energy',sel.Etot,'kWh'],
                 ['Rotors',sel.nProp,''],['Rotor Ø',uc.len(sel.Drotor),uc.lenU]
               ].map(([l,v,u])=>(
                 <div key={l} style={{background:SC.bg,border:`1px solid ${SC.border}`,

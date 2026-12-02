@@ -8,6 +8,8 @@ import { Panel } from "../ui/primitives.jsx";
 import { resultWarnings, uncertaintyStatement, CATEGORIES } from "../lib/warnings.js";
 import { appVersionLabel, reserveMinutesOf } from "../lib/designfile.js";
 import { reportDerivations } from "./report-derivations.js";
+import { smText, smBandText, smStatus, wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
+import { niceTicks } from "../ui/axis-ticks.js";
 
 export function generateReport(p, SR, branding={}, useImperial=false) {
   const fmt = (v, d=3) => (typeof v==="number" && isFinite(v)) ? v.toFixed(d) : "—";
@@ -17,7 +19,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const R = useImperial ? {
     mass:  (kg)  => (kg  * 2.20462).toFixed(1), massU:  "lb",
     dist:  (km)  => (km  * 0.539957).toFixed(1),distU:  "nm",
-    speed: (ms)  => (ms  * 1.94384).toFixed(1), speedU: "kts",
+    speed: (ms)  => (ms  * 1.94384).toFixed(1), speedU: "kts", speedK: 1.94384,
     power: (kw)  => (kw  * 1.34102).toFixed(1), powerU: "hp",
     area:  (m2)  => (m2  * 10.7639).toFixed(2), areaU:  "ft²",
     len:   (m)   => (m   * 3.28084).toFixed(2), lenU:   "ft",
@@ -27,7 +29,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   } : {
     mass:  (kg)  => fmt(kg,1),  massU:  "kg",
     dist:  (km)  => fmt(km,1),  distU:  "km",
-    speed: (ms)  => fmt(ms,1),  speedU: "m/s",
+    speed: (ms)  => fmt(ms,1),  speedU: "m/s", speedK: 1,
     power: (kw)  => fmt(kw,1),  powerU: "kW",
     area:  (m2)  => fmt(m2,2),  areaU:  "m²",
     len:   (m)   => fmt(m,3),   lenU:   "m",
@@ -104,7 +106,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #131f30;"><span style="font-size:8pt;color:#7fa3c8;font-family:monospace;">Total Energy</span><span style="font-size:8.5pt;color:#3b82f6;font-weight:700;font-family:monospace;">${fmt(SR.Etot,2)} kWh</span></div>
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #131f30;"><span style="font-size:8pt;color:#7fa3c8;font-family:monospace;">Wing Span</span><span style="font-size:8.5pt;color:#22c55e;font-weight:700;font-family:monospace;">${R.len(SR.bWing)} ${R.lenU}</span></div>
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #131f30;"><span style="font-size:8pt;color:#7fa3c8;font-family:monospace;">Actual L/D</span><span style="font-size:8.5pt;color:#22c55e;font-weight:700;font-family:monospace;">${fmt(SR.LDact,2)}</span></div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;"><span style="font-size:8pt;color:#7fa3c8;font-family:monospace;">Static Margin</span><span style="font-size:8.5pt;color:#22c55e;font-weight:700;font-family:monospace;">${fmt(SR.SM_vt*100,1)}%</span></div>
+        <div style="display:flex;justify-content:space-between;padding:4px 0;"><span style="font-size:8pt;color:#7fa3c8;font-family:monospace;">Static Margin</span><span style="font-size:8.5pt;color:#22c55e;font-weight:700;font-family:monospace;">${smText(SR.SM_vt)}</span></div>
       </div>
     </div>
 
@@ -113,7 +115,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
       <div class="kpi"><div class="kpi-val">${fmt(SR.Etot,2)}</div><div class="kpi-lbl">Energy (kWh)</div></div>
       <div class="kpi"><div class="kpi-val">${R.power(SR.Phov)}</div><div class="kpi-lbl">Hover Power (${R.powerU})</div></div>
       <div class="kpi"><div class="kpi-val">${R.len(SR.bWing)}</div><div class="kpi-lbl">Wing Span (${R.lenU})</div></div>
-      <div class="kpi"><div class="kpi-val">${fmt(SR.SM_vt*100,1)}%</div><div class="kpi-lbl">Static Margin</div></div>
+      <div class="kpi"><div class="kpi-val">${smText(SR.SM_vt)}</div><div class="kpi-lbl">Static Margin</div></div>
       <div class="kpi"><div class="kpi-val">${fmt(SR.LDact,2)}</div><div class="kpi-lbl">Actual L/D</div></div>
     </div>
 
@@ -341,8 +343,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const s_vn = sec("vn-oei","11. V-n Diagram & One-Engine-Inoperative Analysis",`
   <p>Manoeuvring envelope capped at this design's limit manoeuvring load factors, floored per EASA MOC SC-VTOL VTOL.2200(f). Gust load factors are the MOC VTOL.2215(f) set (sharp-edged gust with alleviation factor) that sizes the structure. OEI analysis per CS-VTOL AMC 27.65.</p>
   ${table(["Parameter","Symbol","Value","Unit"],[
-    row("Stall Speed","V<sub>S</sub>",R.speed(SR.Vstall),R.speedU),
-    row("Manoeuvre Speed","V<sub>A</sub>",R.speed(SR.VA),R.speedU),
+    ...[["Stall Speed","V<sub>S</sub>",SR.Vstall],["Manoeuvre Speed","V<sub>A</sub>",SR.VA]].map(([n,s,v])=>wingSpeed(v)==null?row(n,s,`${NO_VALUE} (no wing)`,""):row(n,s,R.speed(v),R.speedU)),
     row("Cruise Speed","V<sub>C</sub>",R.speed(p.vCruise),R.speedU),
     row("Dive Speed","V<sub>D</sub>",R.speed(SR.VD),R.speedU),
     row("Manoeuvre Limit (pos.)","n<sub>+man</sub>",(vnB.capPos??nPosLim).toFixed(2),"g"),
@@ -544,7 +545,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const svg_fig4=`<svg viewBox="0 0 460 187" width="460" height="187" xmlns="http://www.w3.org/2000/svg">${xT_p.join('')}${yT_p.join('')}${polLine?`<polyline points="${polLine}" fill="none" stroke="#1e40af" stroke-width="1.5"/>`:''}${hasDP_f?`<circle cx="${dp_x_f.toFixed(1)}" cy="${dp_y_f.toFixed(1)}" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1"/><text x="${(dp_x_f+7).toFixed(1)}" y="${(dp_y_f+4).toFixed(1)}" font-size="7.5" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold">Cruise (CL=${fmt(SR.CLcruise,3)}, L/D=${fmt(SR.LDact,1)})</text>`:''}<line x1="${pL_p}" y1="${pT_p}" x2="${pL_p}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_p}" y1="${(pT_p+cH_p).toFixed(1)}" x2="${(pL_p+cW_p).toFixed(1)}" y2="${(pT_p+cH_p).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_p+cW_p/2).toFixed(0)}" y="${(pT_p+cH_p+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Drag Coefficient C<tspan baseline-shift="sub" font-size="6">D</tspan></text><text x="12" y="${(pT_p+cH_p/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_p+cH_p/2).toFixed(0)})">Lift Coefficient C<tspan baseline-shift="sub" font-size="6">L</tspan></text></svg>`;
 
   // ── SVG Figure 5: V-n Envelope ────────────────────────────────────────
-  const Vstall_f=SR.Vstall||20, VA_f=SR.VA, VD_f=SR.VD||(p.vCruise*1.25);
+  const Vstall_f=wingSpeed(SR.Vstall), VA_f=wingSpeed(SR.VA), VD_f=SR.VD||(p.vCruise*1.25);   // no wing: no V_S, no V_A
   /* The DRAWN V-n envelope, second copy of the same constant — the table
      above said 3.5 g and so did the figure beside it, both independent of
      the engine. Both now read SR.nLimit, so the picture and the number
@@ -552,19 +553,27 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   /* The MANOEUVRE envelope is capped at the manoeuvre limits; the gust lines
      are drawn separately, and the axis spans both. */
   const vnF=SR.vnBasis||{}, gustF=vnF.gustLines||[];
-  const WL_f=SR.WL||500, nPos_f=vnF.capPos??SR.nLimit, nNeg_f=vnF.capNeg??SR.nLimitNeg, CLmax_f=DV.vn.CLmaxPos, CLmax_n2=0.8*DV.vn.CLmaxPos;   // engine.js vnData: clMaxWing ?? 1.5, negative 0.8x
+  const nPos_f=vnF.capPos??SR.nLimit, nNeg_f=vnF.capNeg??SR.nLimitNeg, CLmax_f=DV.vn.CLmaxPos, CLmax_n2=0.8*DV.vn.CLmaxPos;   // engine.js vnData: clMaxWing ?? 1.5, negative 0.8x
   const nTop_f=Math.max(nPos_f,...gustF.map(g=>g.nPos)), nBot_f=Math.min(nNeg_f,...gustF.map(g=>g.nNeg));
   const Vmx_f=VD_f*1.08;
   const cW_v=420,cH_v=150,pL_v=45,pT_v=15,pB_v=32;
   const vx_f=(v)=>pL_v+cW_v*(v/Vmx_f);
   const ny_f=(n)=>pT_v+cH_v*(1-(n-nBot_f)/(nTop_f-nBot_f));
   const rho_vf=DV.vn.rho;   // engine.js vnData uses the cruise density (CHG-013)
-  const mPts_f=Array.from({length:40},(_,i)=>{const v=i/39*VA_f;const n=Math.min(nPos_f,0.5*rho_vf*v*v*CLmax_f/WL_f);return `${vx_f(v).toFixed(1)},${ny_f(n).toFixed(1)}`;}).join(' ');
-  const mNeg_f=Array.from({length:25},(_,i)=>{const v=i/24*(VD_f*0.9);const n=Math.max(nNeg_f,-0.5*rho_vf*v*v*CLmax_n2/WL_f);return `${vx_f(v).toFixed(1)},${ny_f(n).toFixed(1)}`;}).join(' ');
-  const vTck_f=[0,20,40,60,80,Math.round(VD_f)].filter((v,i,a)=>v<=Vmx_f&&a.indexOf(v)===i).map(v=>{const x=vx_f(v);return `<line x1="${x.toFixed(1)}" y1="${pT_v}" x2="${x.toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_v+cH_v+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${v}</text>`;});
+  /* The boundary is engine.js vnData's, from 0 to VD. It used to stop at VA on the stall curve and
+     continue at the limit, a jump wherever VA is capped at VC; the negative side was joined from VS.
+     With no wing there is no stall curve (it used W/S = 500 N/m2 and VS = 20 m/s): the limits hold at any speed. */
+  const nAero_f=(v,CL)=>SR.WL>0?0.5*rho_vf*v*v*CL/SR.WL:Infinity;
+  const vGrid_f=Array.from({length:121},(_,i)=>i/120*VD_f);
+  const mPts_f=vGrid_f.map(v=>`${vx_f(v).toFixed(1)},${ny_f(Math.min(nPos_f,nAero_f(v,CLmax_f))).toFixed(1)}`).join(' ');
+  const mNeg_f=vGrid_f.map(v=>`${vx_f(v).toFixed(1)},${ny_f(Math.max(nNeg_f,-nAero_f(v,CLmax_n2))).toFixed(1)}`).join(' ');
+  const nEndP_f=Math.min(nPos_f,nAero_f(VD_f,CLmax_f)), nEndN_f=Math.max(nNeg_f,-nAero_f(VD_f,CLmax_n2));
+  const vMark_f=(v,name,dy)=>v==null?'':`<line x1="${vx_f(v).toFixed(1)}" y1="${pT_v}" x2="${vx_f(v).toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#64748b" stroke-width="0.8" stroke-dasharray="2,2"/><text x="${(vx_f(v)-2).toFixed(1)}" y="${(pT_v+cH_v-4-dy*8).toFixed(1)}" text-anchor="end" font-size="7" fill="#1e40af" font-family="Arial,sans-serif">${name}=${R.speed(v)} ${R.speedU}</text>`;
+  const vTax_f=niceTicks(0,Vmx_f,R.speedK,8);
+  const vTck_f=vTax_f.ticks.map(v=>{const x=vx_f(v);return `<line x1="${x.toFixed(1)}" y1="${pT_v}" x2="${x.toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#e5e7eb" stroke-width="0.5"/><text x="${x.toFixed(1)}" y="${(pT_v+cH_v+12).toFixed(1)}" text-anchor="middle" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${vTax_f.fmt(v)}</text>`;});
   const nTck_f=[...new Set([Math.round(nBot_f*10)/10,...Array.from({length:Math.floor(nTop_f)-Math.ceil(nBot_f)+1},(_,i)=>Math.ceil(nBot_f)+i),Math.round(nTop_f*10)/10])].map(n=>{const y=ny_f(n);return `<line x1="${pL_v}" y1="${y.toFixed(1)}" x2="${(pL_v+cW_v).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${n===0?'#374151':'#e5e7eb'}" stroke-width="${n===0?0.8:0.5}"/><text x="${(pL_v-4).toFixed(1)}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="7" fill="#64748b" font-family="Arial,sans-serif">${n}</text>`;});
   const gLines_f=gustF.map(g=>`<line x1="${vx_f(0).toFixed(1)}" y1="${ny_f(1).toFixed(1)}" x2="${vx_f(g.V).toFixed(1)}" y2="${ny_f(g.nPos).toFixed(1)}" stroke="#d97706" stroke-width="0.9" stroke-dasharray="3,2"/><line x1="${vx_f(0).toFixed(1)}" y1="${ny_f(1).toFixed(1)}" x2="${vx_f(g.V).toFixed(1)}" y2="${ny_f(g.nNeg).toFixed(1)}" stroke="#d97706" stroke-width="0.9" stroke-dasharray="3,2"/>`).join('');
-  const svg_fig5=`<svg viewBox="0 0 480 197" width="480" height="197" xmlns="http://www.w3.org/2000/svg">${vTck_f.join('')}${nTck_f.join('')}${gLines_f}<polyline points="${mPts_f}" fill="none" stroke="#1e40af" stroke-width="1.5"/><line x1="${vx_f(VA_f).toFixed(1)}" y1="${ny_f(nPos_f).toFixed(1)}" x2="${vx_f(VD_f).toFixed(1)}" y2="${ny_f(nPos_f).toFixed(1)}" stroke="#1e40af" stroke-width="1.5"/><line x1="${vx_f(VD_f).toFixed(1)}" y1="${ny_f(nPos_f).toFixed(1)}" x2="${vx_f(VD_f).toFixed(1)}" y2="${ny_f(0).toFixed(1)}" stroke="#1e40af" stroke-width="1.5"/><polyline points="${mNeg_f}" fill="none" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4,2"/><line x1="${vx_f(Vstall_f).toFixed(1)}" y1="${ny_f(nNeg_f).toFixed(1)}" x2="${vx_f(VD_f).toFixed(1)}" y2="${ny_f(nNeg_f).toFixed(1)}" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4,2"/><text x="${(vx_f(VA_f)+3).toFixed(1)}" y="${(ny_f(nPos_f)-4).toFixed(1)}" font-size="7" fill="#1e40af" font-family="Arial,sans-serif">VA=${R.speed(VA_f)} ${R.speedU}</text><text x="${(vx_f(VD_f)-2).toFixed(1)}" y="${(ny_f(nPos_f)-4).toFixed(1)}" text-anchor="end" font-size="7" fill="#1e40af" font-family="Arial,sans-serif">VD=${R.speed(VD_f)}</text><line x1="${pL_v}" y1="${pT_v}" x2="${pL_v}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_v}" y1="${(pT_v+cH_v).toFixed(1)}" x2="${(pL_v+cW_v).toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_v+cW_v/2).toFixed(0)}" y="${(pT_v+cH_v+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">Equivalent Airspeed (${R.speedU})</text><text x="12" y="${(pT_v+cH_v/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_v+cH_v/2).toFixed(0)})">Load Factor n (g)</text></svg>`;
+  const svg_fig5=`<svg viewBox="0 0 480 197" width="480" height="197" xmlns="http://www.w3.org/2000/svg">${vTck_f.join('')}${nTck_f.join('')}${gLines_f}<polyline points="${mPts_f}" fill="none" stroke="#1e40af" stroke-width="1.5"/><line x1="${vx_f(VD_f).toFixed(1)}" y1="${ny_f(nEndP_f).toFixed(1)}" x2="${vx_f(VD_f).toFixed(1)}" y2="${ny_f(nEndN_f).toFixed(1)}" stroke="#1e40af" stroke-width="1.5"/><polyline points="${mNeg_f}" fill="none" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4,2"/>${vMark_f(Vstall_f,'VS',0)}${vMark_f(VA_f,'VA',0)}${vMark_f(VD_f,'VD',1)}<line x1="${pL_v}" y1="${pT_v}" x2="${pL_v}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><line x1="${pL_v}" y1="${(pT_v+cH_v).toFixed(1)}" x2="${(pL_v+cW_v).toFixed(1)}" y2="${(pT_v+cH_v).toFixed(1)}" stroke="#374151" stroke-width="1"/><text x="${(pL_v+cW_v/2).toFixed(0)}" y="${(pT_v+cH_v+24).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif">True airspeed at cruise height (${R.speedU})</text><text x="12" y="${(pT_v+cH_v/2).toFixed(0)}" text-anchor="middle" font-size="8" fill="#374151" font-family="Arial,sans-serif" transform="rotate(-90,12,${(pT_v+cH_v/2).toFixed(0)})">Load Factor n (g)</text></svg>`;
 
   // ── SVG Figure 6: Noise Propagation ──────────────────────────────────
   const nDists_f=[1,5,10,25,50,100,150,200,300,500];
@@ -659,8 +668,10 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   The baseline mission specifies a range of <strong>${R.dist(p.range)} ${R.distU}</strong> carrying a payload of <strong>${R.mass(p.payload)} ${R.massU}</strong>
   at a cruise speed of <strong>${R.speed(p.vCruise)} ${R.speedU}</strong> at <strong>${R.len(DV.B.pe.cruiseAlt??p.cruiseAlt)} ${R.lenU}</strong> altitude with a <strong>${p.reserveMinutes}-minute</strong> regulatory reserve.
   The converged design yields a Maximum Take-Off Weight (MTOW) of <strong>${R.mass(SR.MTOW)} ${R.massU}</strong>,
-  total mission energy of <strong>${fmt(SR.Etot,2)} kWh</strong>, actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>,
-  and a V-tail corrected static margin of <strong>${fmt(SR.SM_vt*100,1)}% MAC</strong>.
+  total mission energy of <strong>${fmt(SR.Etot,2)} kWh</strong>${Number.isFinite(SR.SM_vt)
+    ? `, actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>,
+  and a static margin of <strong>${smText(SR.SM_vt,1,"% MAC")}</strong> with the sized tail.`
+    : ` and an actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>. With no wing it has no static margin.`}
   The hover power loading is <strong>${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</strong> and tip Mach number is <strong>${fmt(SR.TipMach,4)}</strong>.
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
@@ -676,7 +687,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ${[["MTOW",R.mass(SR.MTOW)+" "+R.massU],["Empty Weight",R.mass(SR.Wempty)+" "+R.massU],["Battery Mass",R.mass(SR.Wbat)+" "+R.massU],
        ["Hover Power",R.power(SR.Phov)+" "+R.powerU],["Cruise Power",R.power(SR.Pcr)+" "+R.powerU],["Total Energy",fmt(SR.Etot,2)+" kWh"],
        ["Wing Span",R.len(SR.bWing)+" "+R.lenU],["Wing Area",R.area(SR.Swing)+" "+R.areaU],["Actual L/D",fmt(SR.LDact,2)],
-       ["Static Margin",fmt(SR.SM_vt*100,1)+"% MAC"],["Tip Mach",fmt(SR.TipMach,4)],["Noise @150m",fmt(SR.dBA_150m,1)+" dBA"]
+       ["Static Margin",smText(SR.SM_vt,1,"% MAC")],["Tip Mach",fmt(SR.TipMach,4)],["Noise @150m",fmt(SR.dBA_150m,1)+" dBA"]
     ].map(([k,v])=>`<div style="background:#fff;padding:8px 10px;border-radius:4px;border:1px solid #e2e8f0"><div style="font-size:7.5pt;color:#64748b">${k}</div><div style="font-size:10pt;font-weight:700;color:#0f172a;font-family:monospace">${v}</div></div>`).join('')}
     </div>
   </div>
@@ -731,7 +742,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
       <tr><td class="td-label">MTOW / Payload</td><td class="td-value">${fmt(SR.MTOW/p.payload,2)}</td><td class="td-value">≤ 6.0</td><td style="color:${SR.MTOW/p.payload<=6?"#16a34a":"#dc2626"};font-weight:700">${SR.MTOW/p.payload<=6?"✓ Efficient":"✗ Review weight"}</td></tr>
       <tr><td class="td-label">Energy / Range</td><td class="td-value">${fmt(SR.Etot*1000/p.range,1)} Wh/km</td><td class="td-value">≤ ${Math.round(300+p.range*1.4)} Wh/km</td><td style="color:${SR.Etot*1000/p.range<=(300+p.range*1.4)?"#16a34a":"#dc2626"};font-weight:700">${SR.Etot*1000/p.range<=(300+p.range*1.4)?"✓ Efficient":"✗ High"}</td></tr>
       <tr><td class="td-label">Pack SED</td><td class="td-value">${fmt(SR.SEDpack,1)} Wh/kg</td><td class="td-value">≥ 150 Wh/kg</td><td style="color:${SR.SEDpack>=150?"#16a34a":"#d97706"};font-weight:700">${SR.SEDpack>=150?"✓ Good":"⚠ Marginal"}</td></tr>
-      <tr><td class="td-label">Static Margin</td><td class="td-value">${fmt(SR.SM_vt*100,1)}% MAC</td><td class="td-value">5–25% MAC</td><td style="color:${SR.SM_vt>=0.05&&SR.SM_vt<=0.25?"#16a34a":"#dc2626"};font-weight:700">${SR.SM_vt>=0.05&&SR.SM_vt<=0.25?"✓ Stable":"✗ Review"}</td></tr>
+      <tr><td class="td-label">Static Margin</td><td class="td-value">${smText(SR.SM_vt,1,"% MAC")}</td><td class="td-value">${smBandText(SR)} MAC (this tool's ${SR.smCriterionLabel} band${SR.smAdvisory?", advisory":""})</td><td style="color:${{none:"#64748b",ok:"#16a34a",low:"#dc2626",high:"#dc2626"}[smStatus(SR.SM_vt,SR)]};font-weight:700">${{none:"n/a, no wing",ok:"✓ Inside",low:"✗ Below",high:"✗ Above"}[smStatus(SR.SM_vt,SR)]}</td></tr>
       <tr><td class="td-label">Hover P/MTOW</td><td class="td-value">${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</td><td class="td-value">≤ 250 W/kg</td><td style="color:${SR.Phov*1000/SR.MTOW<=250?"#16a34a":SR.Phov*1000/SR.MTOW<=300?"#d97706":"#dc2626"};font-weight:700">${SR.Phov*1000/SR.MTOW<=250?"✓ Good":SR.Phov*1000/SR.MTOW<=300?"⚠ High":"✗ Very high"}</td></tr>
       <tr><td class="td-label">Tip Mach</td><td class="td-value">${fmt(SR.TipMach,4)}</td><td class="td-value">≤ 0.70</td><td style="color:${SR.TipMach<0.70?"#16a34a":"#dc2626"};font-weight:700">${SR.TipMach<0.70?"✓ Subsonic":"✗ Compressibility"}</td></tr>
       <tr><td class="td-label">Noise at 150 m</td><td class="td-value">${fmt(SR.dBA_150m,1)} dBA</td><td class="td-value">≤ 65 dBA (EASA UAM)</td><td style="color:${SR.dBA_150m<=65?"#16a34a":SR.dBA_150m<=75?"#d97706":"#dc2626"};font-weight:700">${SR.dBA_150m<=65?"✓ Meets target":SR.dBA_150m<=75?"⚠ Above target":"✗ Exceeds"}</td></tr>

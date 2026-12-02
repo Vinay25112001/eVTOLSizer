@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SC } from "../lib/theme.js";
-import { HISTORY_KEY, MAX_HISTORY, saveVersionToHistory } from "../lib/history.js";
+import { HISTORY_KEY, MAX_HISTORY, saveVersionToHistory, entrySM, entryNumbers } from "../lib/history.js";
+import { NO_VALUE } from "../lib/wing-borne.js";
 import { KPI } from "../ui/primitives.jsx";
 import { AuthModal } from "../AuthSystem";
 
@@ -54,12 +55,15 @@ export function DesignVersionHistory({ params, SR, SC, customAirfoil, onLoadVers
   };
 
   const uc = U || {mass:v=>+v.toFixed(1),massU:"kg",dist:v=>+v.toFixed(1),distU:"km",len:v=>+v.toFixed(2),lenU:"m"};
-  const cur = hist[selected];
+  const cur = hist[selected] ? entryNumbers(hist[selected]) : undefined;
 
   const kpiDelta = (field, unit='', higher=true) => {
     if (hist.length < 2 || !cur) return null;
-    const prev = hist[Math.min(selected+1, hist.length-1)];
-    const d = Number(cur[field]) - Number(prev[field]);
+    const prev = entryNumbers(hist[Math.min(selected+1, hist.length-1)]);
+    const k = {MTOW:uc.massK, payload:uc.massK, range:uc.distK, bWing:uc.lenK}[field] ?? 1;   // the delta in the unit it is printed with
+    const of = (e) => field==='SM' ? entrySM(e) : e[field];
+    if (of(cur)===null || of(prev)===null) return null;
+    const d = (of(cur) - of(prev)) * k;
     if (Math.abs(d) < 0.01) return null;
     const good = higher ? d > 0 : d < 0;
     return <span style={{fontSize:8, color:good?SC.green:SC.red, fontFamily:"'IBM Plex Mono',monospace"}}>
@@ -128,7 +132,7 @@ export function DesignVersionHistory({ params, SR, SC, customAirfoil, onLoadVers
               </div>
             )}
 
-            {hist.map((v, idx) => (
+            {hist.map(entryNumbers).map((v, idx) => (
               <div key={v.id} onClick={()=>setSelected(idx)}
                 style={{padding:'7px 9px', borderRadius:6, marginBottom:4, cursor:'pointer',
                   border:`1px solid ${idx===selected?SC.amber+'66':SC.border}`,
@@ -161,7 +165,7 @@ export function DesignVersionHistory({ params, SR, SC, customAirfoil, onLoadVers
                   ['MTOW', uc.mass(cur.MTOW), uc.massU, false],
                   ['Range', uc.dist(cur.range), uc.distU, true],
                   ['Wingspan', uc.len(cur.bWing), uc.lenU, true],
-                  ['Stat. Margin', cur.SM, '%', true],
+                  ['Stat. Margin', entrySM(cur)===null?NO_VALUE:cur.SM, entrySM(cur)===null?'':'%', true],
                   ['Energy', cur.Etot, 'kWh', false],
                   ['Payload', uc.mass(cur.payload), uc.massU, true],
                 ].map(([lbl, val, unit, higher])=>(

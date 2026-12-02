@@ -15,6 +15,7 @@ import { KPI, Panel } from "../ui/primitives.jsx";
 import { SensPanel } from "../panels/SensPanel.jsx";
 import { mtowErrorSummary } from "../lib/warnings.js";
 import { PHC, SC } from "../lib/theme.js";
+import { smPct, smBandText, smColour } from "../lib/wing-borne.js";
 
 /* Tab 0 — Overview.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -43,7 +44,8 @@ export function OverviewTab(ctx) {
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
                   <KPI pk="Swing" label="Wing Area" value={U.area(SR.Swing)} unit={U.areaU} sub={`Span ${U.len(SR.bWing)} ${U.lenU}`}/>
                   <KPI pk="Phov" label="Hover Power" value={U.power(SR.Phov)} unit={U.powerU} sub={`Cruise ${U.power(SR.Pcr)} ${U.powerU}`}/>
-                  <KPI pk="SM" band="FBW −10 to 25%" label="Static Margin" value={(SR.SM*100).toFixed(1)} unit="% MAC" color={SR.SM>0.05&&SR.SM<0.25?SC.green:SC.red}/>
+                  <KPI pk="SM" label="Static Margin" value={smPct(SR.SM)} color={smColour(SR.SM,SR,SC)}
+                    {...(Number.isFinite(SR.SM)?{unit:"% MAC",band:`${smBandText(SR)}${SR.smAdvisory?", advisory":""}`}:{sub:"no wing"})}/>
                   <KPI pk="Mach" label="Mach" value={SR.Mach} unit="" color={SR.Mach<0.35?SC.green:SC.amber} sub={`Re ${(SR.Re_/1e6).toFixed(2)}×10⁶`}/>
                 </div>
                 {/* ── Uncertainty bands from Monte Carlo (shown when MC has been run) ── */}
@@ -55,7 +57,7 @@ export function OverviewTab(ctx) {
                         ["MTOW",U.mass(SR.MTOW),mcResults.MTOW.stats,U.massU,SC.amber,U.massK??1],
                         ["Total Energy",SR.Etot,mcResults.Etot.stats,"kWh",SC.teal,1],
                         ["Hover Power",U.power(SR.Phov),mcResults.Phov.stats,U.powerU,SC.blue,U.powerK??1],
-                        ["Static Margin",(SR.SM_vt*100).toFixed(1),mcResults.SM?.stats||null,"%",SC.purple,1],
+                        ["Static Margin",smPct(SR.SM_vt),mcResults.SM?.stats||null,"%",SC.purple,1],
                       ].filter(([,,stats])=>stats).map(([label,nominal,stats,unit,col,k])=>(
                         <div key={label} style={{background:SC.bg,border:`1px solid ${col}33`,borderRadius:6,padding:"8px 10px"}}>
                           <div style={{fontSize:9,color:col,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700,marginBottom:4}}>{label}</div>

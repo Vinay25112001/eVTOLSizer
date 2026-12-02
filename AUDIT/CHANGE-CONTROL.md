@@ -3148,3 +3148,124 @@ They can drift from `display-units.js`.
 Also passing: tab-render, scope-check, tab-registry, constants (23), units (26), unit-system,
 report-manifest, harness-manifest, and import-resolution on the snapshot. No engine file changed, so
 golden-master, formula-register and phase2-ledger are not affected.
+
+---
+
+## CHG-023 — A quantity only a wing has is not printed without one, and the margin is graded by its own band
+
+**Findings:** N-50 (the rest of it), N-52, N-55, N-57. Recorded and left: N-53, N-54, N-56, N-58.
+**Files:** new `src/lib/wing-borne.js`; `src/engine.js` (two lines, in place); `src/App.jsx`,
+`src/AuthSystem.jsx`, `src/tabs/` Overview, Convergence, Performance, VnDiagram, VTail, Stability and
+Certification; `src/panels/` DesignSpacePanel, DesignGallery, DesignVersionHistory and
+AIAssistantPanel; `src/lib/history.js`; `src/export/report.js` and `report-derivations.js`; new gate
+`validation/wing-borne-display.mjs`; `validation/golden-master.snapshot.json` re-recorded.
+
+### BEFORE
+
+- **N-50.** The engine publishes null for a static margin that does not exist, and 0 for the stall and
+  manoeuvre speeds. `null * 100` is 0, so for a multicopter or a side-by-side the Overview and
+  Convergence tabs, three Certification rows, the CSV, the report (cover, KPI, abstract, summary
+  and benchmark table), the design space, the gallery, the version history and the saved-reports list
+  all printed "0.0 %" or "0.00". The Convergence tab and the report printed Vs and Va as 0. The AI
+  optimiser added a penalty for a margin under 4 % to every wingless design (`null < 0.04` is true).
+- **The band.** Most of those displays graded the margin against the literals 5 % and 25 %, and the
+  Overview KPI named a band it was not graded by. The engine's band depends on the stability
+  augmentation: −10 to 25 % for the default. A design 3 % stable under full-authority fly-by-wire was
+  red.
+- **N-52.** `vnData` began with NaN on a wingless design: 0/0 at v = 0.
+- **N-55.** The report's V-n figure. With no wing it drew a stall curve for a wing loading of
+  500 N/m² and a stall speed of 20 m/s that nothing has, with VA marked at 0. With a wing, the positive
+  side followed the stall curve to VA and continued at the limit load factor, a jump wherever VA is
+  capped at VC (2.73 to 3.5 g on the default). The negative side stopped at 0.9 VD and was joined by a
+  second line from Vs. The ticks were m/s numbers under an axis labelled in the display unit. The axis
+  was titled equivalent airspeed; the speeds are true, at the cruise density. The V-n tab's axis was
+  titled "EAS (m/s)" for the same speeds.
+- **N-57, found by this gate.** A saved version's headline numbers are stored as text. In SI units the
+  mass formatter calls `.toFixed` on its argument, so one saved version was enough for the version
+  history to throw "v.toFixed is not a function" when the Community tab renders. HEAD has the same
+  lines, so the published build has this too. In imperial units the changes between versions were
+  printed in kg, km and m under lb, nm and ft.
+
+### AFTER
+
+- `src/lib/wing-borne.js` formats and grades all of them: a missing quantity is "—" and carries no
+  unit, no band and no verdict; the band's text and its verdict are the engine's `SR.smMin`,
+  `SR.smMax`. `hasWingOf(inputs)` decides from a design's own inputs where only a stored 0 exists
+  (gallery rows, old history entries). No database column changes: a row still stores a number.
+- `vnData`: with no wing there is nothing to stall, so the limits apply from v = 0.
+- The report figure draws `vnData`'s own closed form from 0 to VD on both sides, with VS, VA and VD
+  marked where they are and only where they exist, ticks round in the display unit, and the axis
+  titled true airspeed at cruise height.
+- The report's benchmark row names the band it grades by, and calls it this tool's.
+- The design space does not plot a point with no static margin on a static-margin axis, and says why
+  when that leaves nothing.
+- The version history reads its numbers as numbers, and prints changes in the unit it names. No change
+  is printed against a design that has no margin.
+
+### WHY
+
+A static margin of 0.0 % is a statement about an aircraft: neutrally stable. These aircraft have no
+such quantity. Grading by a band the design is not held to fails sound designs.
+
+### FORMULA / SOURCE
+
+- No engineering formula is added. The V-n boundary is the engine's, n = ½ρV²CLmax/(W/S) capped at
+  the manoeuvre limits. With no wing the stall term is absent; the caps are unchanged.
+- The band is `engine/cg.js staticMarginCriterion`, unchanged.
+
+### EXPECTED EFFECT
+
+Engine: the first row of `vnData` on wingless designs. Everything else is display.
+
+### ACTUAL EFFECT
+
+Engine, every result field of all six layouts compared with the CHARTAXES snapshot: `vnData[0]` of
+the multicopter and the side-by-side moves from NaN / NaN to 2 / −1.5. Nothing else moves.
+
+Golden master: 48 of 277 cases differ, all in `vnData`, all wingless. Re-recorded.
+
+| Display | Before | After |
+|---|---|---|
+| Static margin, wingless, every place above | 0.0 % (0.00 in the CSV) | — |
+| Vs and Va, wingless, Convergence and report | 0 | — |
+| Overview KPI reference | "FBW −10 to 25%", graded 5 to 25 % | the design's band, graded by it |
+| Report benchmark target | "5–25% MAC", graded 5 to 25 % | the design's band, graded by it |
+| V-n report figure, wingless | stall curve at W/S 500 N/m², VS 20 m/s, VA 0 | the limits, VD only |
+| V-n report figure above VA, default | 3.5 g at once | the curve, reaching 3.5 g at 75.9 m/s |
+| V-n report figure ticks, imperial | 0, 20, ... 84 (m/s) under kts | 0, 50, 100, 150 kts |
+| AI optimiser penalty, wingless | 320 (0.04 × 8000) | 0 |
+| Version history, SI, one saved version | threw | shown |
+| Version history change, imperial, +100 kg | +100.0lb | +220.5lb |
+
+The report figure was drawn for a lift + cruise (SI and imperial), a multicopter and a tiltrotor, and
+looked at.
+
+### REGRESSION RESULT
+
+New gate `validation/wing-borne-display.mjs` (66 checks, 59 of them mutants, each caught by a finding
+the clean run does not have), in `npm test` and the harness manifest (report-manifest: runner 137,
+report 92). It renders the tabs, the panels and the report for all six layouts in SI and imperial;
+grades ten synthetic margins on both sides of each limit of two criteria; reads the report's V-n
+figure through its own tick labels; runs the panel's own design space code and the version history
+code; and scans `src/` for any other place that multiplies a margin by 100 or compares one with a
+literal, against a list that says why each remaining one is right.
+
+`chart-axes` no longer skips non-finite `vnData` rows. Passing after the change: chart-axes,
+tab-render, scope-check, report-closure, aircraft-polar, wing-planform, noise-map, design-file,
+constants, units, unit-system, report-manifest, harness-manifest, formula-register, phase2-ledger,
+golden-master, and import-resolution on the snapshot.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-53** (CHG-024). The category-axis defect of F-G07 is on more charts.
+- **N-54.** The gallery publishes every design as "Lift+Cruise", and its thumbnail is always six rotors
+  on a winged aircraft, with a 10 m wing when the design has none.
+- **N-56** (A3, model). `loadcases.js` gust load factor: the formula with ρ0 needs equivalent
+  airspeed and is given the true cruise speed, which overstates the gust increment by √(ρ0/ρ), 5.0 %
+  at 1000 m.
+- **N-58** (A3, model). The V-n boundary uses `clMaxWing ?? 1.5`; the stall speed uses the selected
+  airfoil's CLmax (1.52 on the default), so the load factor at Vs is 0.987, not 1.
+- **For A2:** the Certification rows still fail a wingless design for a margin it cannot have; their
+  text and limits are regulation content. The report's abstract says "lift-and-cruise", "Trail 1" and
+  "ported from MATLAB" for every design; the caption cites "CS-23 Amendment 5 / FAR Part 23"; the
+  design space claims it is "what Joby & Archer compute with proprietary tools".

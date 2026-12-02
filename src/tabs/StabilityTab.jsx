@@ -20,6 +20,7 @@ import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { capabilitiesFor } from "../engine/configuration.js";
 import { staticMarginCriterion } from "../engine/cg.js";
+import { smBandText } from "../lib/wing-borne.js";
 import { MTOWPie } from "../panels/charts.jsx";
 
 /* Tab 6 — Stability.
@@ -63,7 +64,7 @@ export function StabilityTab(ctx) {
      Against the literals every winged configuration this tool sizes failed. */
   const smCrit = staticMarginCriterion(params);
   const smOK = (sm) => Number.isFinite(sm) && sm >= smCrit.smMin && sm <= smCrit.smMax;
-  const smBand = `${(smCrit.smMin*100).toFixed(0)}-${(smCrit.smMax*100).toFixed(0)}%`;
+  const smBand = smBandText(smCrit);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>

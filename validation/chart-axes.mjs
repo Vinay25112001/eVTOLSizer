@@ -263,7 +263,7 @@ function vnFindings(SR, params, html, U) {
   if (!svg) return ["V-n chart not drawn"];
   const curve = svg.match(/<path[^>]*class="recharts-curve recharts-line-curve"[^>]*>/);
   const pts = curve ? curvePoints((curve[0].match(/\sd="([^"]*)"/) || [])[1] || "") : [];
-  const D = SR.vnData.filter((d) => Number.isFinite(d.nPos));   // a point that is not a number is not drawn
+  const D = SR.vnData;
   if (pts.length !== D.length) return [`V-n curve has ${pts.length} points, vnData ${D.length}`];
   const M = fit(pts[0][0], D[0].v, pts[pts.length - 1][0], D[D.length - 1].v);
   const lines = refLines(svg).filter((l) => l.x1 === l.x2);
@@ -573,7 +573,7 @@ const MUTANTS = [
   { name: "samples over 6000 kg counted",
     m: [{ file: "src/lib/mc-stats.js", from: "Rs.MTOW > 6000 || ", to: "" }] },
   { name: "V-n: a stall and a manoeuvre speed of 0 marked and printed on a design with no wing",
-    m: [{ file: "src/tabs/PerformanceTab.jsx", from: "const pos = (v) => (v > 0 ? v : null);", to: "const pos = (v) => v;" }] },
+    m: [{ file: "src/lib/wing-borne.js", from: "export const wingSpeed = (v) => (v > 0 ? v : null);", to: "export const wingSpeed = (v) => v;" }] },
   { name: "nothing said when every sample failed",
     m: [{ file: "src/tabs/MonteCarloTab.jsx", from: "{mcResults&&!AX&&(", to: "{false&&(" }] },
   { name: "nothing said when the design has no static margin",

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import { SC } from "./lib/theme.js";
 import { DisplaySettings } from "./ui/glass.jsx";
+import { smText } from "./lib/wing-borne.js";
 
 /* ═══════════════════════════════════════════════════════════════
    eVTOL SIZER — AUTH SYSTEM v3.0
@@ -1563,7 +1564,7 @@ function ReportHistoryModal({user,onClose}){
                 <div style={{fontSize:11.5,color:C.muted,fontFamily:SANS}}>{fmtTime(r.generatedAt)}</div>
                 {r.results&&(
                   <div style={{fontSize:11.5,color:C.subtle,fontFamily:SANS,marginTop:3}}>
-                    MTOW: {r.results.MTOW}kg · E: {r.results.Etot}kWh · SM: {(r.results.SM*100)?.toFixed(1)}%
+                    MTOW: {r.results.MTOW}kg · E: {r.results.Etot}kWh · SM: {smText(r.results.SM)}
                   </div>
                 )}
               </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
+import { smText } from "../lib/wing-borne.js";
 
 import { GROQ_MODEL_FAST, GROQ_MODEL_LABEL, describeModelError } from "../lib/ai-model.js";
 export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
@@ -162,14 +163,16 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
       if (!R || !isFinite(R.MTOW) || R.MTOW < 100) return Infinity;
       let penalty = 0;
       if (R.MTOW > 5700)              penalty += (R.MTOW - 5700) * 3;
-      if (R.SM_vt < 0.04)             penalty += (0.04 - R.SM_vt) * 8000;
-      if (R.SM_vt > 0.28)             penalty += (R.SM_vt - 0.28) * 5000;
+      /* a design with no wing has no static margin (null), and null < 0.04 is true */
+      const sm = Number.isFinite(R.SM_vt) ? R.SM_vt : null;
+      if (sm !== null && sm < 0.04)   penalty += (0.04 - sm) * 8000;
+      if (sm !== null && sm > 0.28)   penalty += (sm - 0.28) * 5000;
       if (R.Wbat/R.MTOW > 0.55)      penalty += (R.Wbat/R.MTOW - 0.55) * 6000;
       if (R.TipMach > 0.70)           penalty += (R.TipMach - 0.70) * 5000;
       if (R.LDact < 10)               penalty += (10 - R.LDact) * 300;
       if (R.PackkWh < R.Etot)         penalty += (R.Etot - R.PackkWh) * 2000;
       if (!R.feasible)                penalty += 300;
-      return R.MTOW + penalty - R.LDact * 40 - R.SM_vt * 800;
+      return R.MTOW + penalty - R.LDact * 40 - (sm ?? 0) * 800;
     };
 
     const tryP = (overrides) => {
@@ -262,7 +265,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
           model:GROQ_MODEL_FAST, max_tokens:250,
           messages:[
             {role:"system", content:"You are a concise aerospace engineer. Write a 3-sentence design summary. No JSON, no bullet points, just plain sentences."},
-            {role:"user", content:`User asked: "${userMsg}". Result: MTOW=${R.MTOW}kg, battery=${R.Wbat}kg (${(R.Wbat/R.MTOW*100).toFixed(1)}% of MTOW), energy=${R.Etot}kWh, hover power=${R.Phov}kW, cruise power=${R.Pcr}kW, L/D=${R.LDact}, wing span=${R.bWing}m, static margin=${(R.SM_vt*100).toFixed(1)}%, tip Mach=${R.TipMach}, feasible=true. Key params: range=${p.range}km, payload=${p.payload}kg, sedCell=${p.sedCell}Wh/kg, AR=${p.AR}, ${p.nPropHover} rotors at ${p.propDiam}m diameter. Write a 3-sentence engineering summary.`}
+            {role:"user", content:`User asked: "${userMsg}". Result: MTOW=${R.MTOW}kg, battery=${R.Wbat}kg (${(R.Wbat/R.MTOW*100).toFixed(1)}% of MTOW), energy=${R.Etot}kWh, hover power=${R.Phov}kW, cruise power=${R.Pcr}kW, L/D=${R.LDact}, wing span=${R.bWing}m, ${Number.isFinite(R.SM_vt)?`static margin=${smText(R.SM_vt)}`:"no wing, so no static margin"}, tip Mach=${R.TipMach}, feasible=true. Key params: range=${p.range}km, payload=${p.payload}kg, sedCell=${p.sedCell}Wh/kg, AR=${p.AR}, ${p.nPropHover} rotors at ${p.propDiam}m diameter. Write a 3-sentence engineering summary.`}
           ]
         })
       });
@@ -393,7 +396,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
           `Cruise Power: ${fmt1(liveR.Pcr)} kW\n` +
           `Wing Span:    ${fmt2(liveR.bWing)} m\n` +
           `L/D (actual): ${fmt2(liveR.LDact)}\n` +
-          `Static Margin:${liveR.SM_vt!=null?((liveR.SM_vt)*100).toFixed(1):'—'}%\n` +
+          `Static Margin:${smText(liveR.SM_vt)}\n` +
           `Tip Mach:     ${fmt2(liveR.TipMach)}\n\n` +
           `Key design: ${bestP.sedCell}Wh/kg cells · AR=${bestP.AR} · ${bestP.nPropHover}×${bestP.propDiam.toFixed(2)}m rotors · ewf=${bestP.ewf.toFixed(4)}\n\n` +
           `Getting engineering summary...`

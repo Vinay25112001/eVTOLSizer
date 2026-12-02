@@ -39,6 +39,7 @@
 import { G0, T0, LAPSE, R_GAS, GAMMA, MU0, P0, FUSELAGE_RAYMER_MIN_FINENESS } from "../engine/constants.js";
 import { SIZING_DAYS } from "../engine/atmosphere.js";
 import { WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT } from "../engine/wing.js";
+import { smBandText, smStatus } from "../lib/wing-borne.js";
 
 const L = String.raw;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -354,7 +355,7 @@ export function reportDerivations(SR, h) {
   ${eq(L`l_h = 0.88\,L_f - x_{AC,w} = 0.88\times ${x(d.fL, 4)} - ${x(SR.xACwing, 3)} = ${x(d.lh, 3)}\text{ m},\quad S_h = 0.18\,S_w = 0.18\times ${x(Sref, 4)} = ${x(d.Sh, 4)}\text{ m}^2`, "Tail arm (tail AC at 88 % of the fuselage) and the tail area the NP model assumes")}
   ${eq(L`\Delta x_{NP,f} = -\frac{C_{m_\alpha,f}\,\bar c}{C_{L_\alpha,w}} = -\frac{${x(d.CmaFus, 5)}\times ${x(SR.MAC, 3)}}{${x(SR.CLaW, 4)}} = ${x(d.dxNPfus, 4)}\text{ m}`, `Fuselage destabilising shift; C<sub>mα,f</sub> = 2V<sub>f</sub>/(S<sub>w</sub> c̄) = ${x(d.CmaFus, 5)} /rad`)}
   ${eq(L`x_{NP} = x_{AC,w} + \frac{S_h}{S_w}\,\frac{a_h}{a_w}\,\eta_h\left(1-\frac{d\varepsilon}{d\alpha}\right)l_h + \Delta x_{NP,f} = ${x(SR.xACwing, 3)} + \frac{${x(d.Sh, 4)}}{${x(Sref, 4)}}\times ${x(SR.tailSlopeRatio, 4)}\times ${x(d.etaH, 2)}\times(1-${x(SR.downwashGrad, 4)})\times ${x(d.lh, 3)} ${plus(d.dxNPfus, 4)} = ${x(SR.xNP, 3)}\text{ m}`, "Stick-fixed neutral point")}
-  ${eq(L`SM = 100\,\frac{x_{NP}-x_{CG}}{\bar c} = 100\times\frac{${x(SR.xNP, 3)}-${x(SR.xCGtotal, 3)}}{${x(SR.MAC, 3)}} = ${x(SR.SM * 100, 2)}\,\%`, `Static margin, % MAC (target 5–25 %): ${SR.SM >= 0.05 && SR.SM <= 0.25 ? "✓ within" : "✗ outside"}`)}`
+  ${eq(L`SM = 100\,\frac{x_{NP}-x_{CG}}{\bar c} = 100\times\frac{${x(SR.xNP, 3)}-${x(SR.xCGtotal, 3)}}{${x(SR.MAC, 3)}} = ${x(SR.SM * 100, 2)}\,\%`, `Static margin, % MAC (${SR.smCriterionLabel} band ${smBandText(SR)}${SR.smAdvisory ? ", advisory" : ""}): ${smStatus(SR.SM, SR) === "ok" ? "✓ within" : "✗ outside"}`)}`
       : `<p>Rotor-borne layout: no wing neutral point. Hover trim needs the loaded CG inside the rotor array; that check is in section 10.</p>`;
     out.sd9 = sec("stabcalc", "D9. Centre of Gravity, Neutral Point & Static Margin — Detailed", `
   <p>All stations from the nose, on the effective fuselage length L<sub>f</sub> = ${x(d.fL, 3)} m. Empty CG basis: ${SR.cgBasis ?? "—"}.</p>

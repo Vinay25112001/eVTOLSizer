@@ -19,6 +19,7 @@ import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
 import { engineInputs } from "../lib/designfile.js";
 import { sweepJobs, sweepRow, sweepKey, TOL_EXPS, TW_POINTS } from "../lib/convergence-sweeps.js";
+import { smText, smColour, wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
 
 /* Tab 8 — Convergence.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -292,10 +293,10 @@ export function ConvergenceTab(ctx) {
                       ["Pack E",`${SR.PackkWh} kWh`,SC.teal],["Wing Area",`${U.area(SR.Swing)} ${U.areaU}`,SC.green],
                       ["Wing Span",`${U.len(SR.bWing)} ${U.lenU}`,SC.green],["MAC",`${U.len(SR.MAC)} ${U.lenU}`,SC.green],
                       ["Actual L/D",SR.LDact,SC.green],["Airfoil",SR.selAF.name,SC.green],
-                      ["Vstall",`${U.speed(SR.Vstall)} ${U.speedU}`,"#8b5cf6"],["Va",`${U.speed(SR.VA)} ${U.speedU}`,"#8b5cf6"],
+                      ...[["Vstall",SR.Vstall],["Va",SR.VA]].map(([k,v])=>[k,wingSpeed(v)==null?NO_VALUE:`${U.speed(v)} ${U.speedU}`,"#8b5cf6"]),
                       ["Rotor Diam",`${U.len(SR.Drotor)} ${U.lenU}`,"#f97316"],["Tip Mach",SR.TipMach,"#f97316"],
                       ["T/W hover",SR.TW_hover.toFixed(3),SC.amber],["T/W cruise",SR.TW_cruise.toFixed(3),SC.teal],
-                      ["SM",`${(SR.SM*100).toFixed(1)}%`,SR.SM>0.05&&SR.SM<0.25?SC.green:SC.red],
+                      ["SM",smText(SR.SM),smColour(SR.SM,SR,SC)],
                       ["Mach",SR.Mach,SR.Mach<0.45?SC.green:SC.amber],
                     ].map(([k,v,col],i)=>(
                       <div key={i} style={{background:SC.bg,borderRadius:4,padding:"6px 8px",borderLeft:`2px solid ${col}44`}}>

@@ -16,6 +16,7 @@ import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
 import { niceTicks, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
+import { wingSpeed } from "../lib/wing-borne.js";
 
 /* Tab 5 — Performance.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -28,18 +29,17 @@ export function PerformanceTab(ctx) {
      both 67 m/s by default) and printed one over the other. A design with
      no wing has no stall and so no manoeuvre speed; the engine's zeros for
      them are not speeds, and are neither drawn nor printed. */
-  const pos = (v) => (v > 0 ? v : null);
   const vnHi = Math.max(1, ...(SR?.vnData ?? []).map(d => d.v), ...[SR?.VD, params.vCruise].filter(Number.isFinite));
   const vnT = niceTicks(0, vnHi, U.speedK ?? 1);
-  const vnMarks = [["Vs", pos(SR?.Vstall), SC.amber], ["Va", pos(SR?.VA), SC.green], ["Vc", params.vCruise, SC.teal], ["Vd", SR?.VD, SC.red]]
+  const vnMarks = [["Vs", wingSpeed(SR?.Vstall), SC.amber], ["Va", wingSpeed(SR?.VA), SC.green], ["Vc", params.vCruise, SC.teal], ["Vd", SR?.VD, SC.red]]
     .filter(([, x]) => Number.isFinite(x)).map(([k, x, fill]) => ({ x, fill, fontSize: 9, text: `${k} ${U.speed(x)}${U.speedU}` }));
   const vnRows = labelRows(vnMarks, 0, vnHi);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
-                  <KPI label="Stall Speed Vs" value={U.speed(pos(SR.Vstall))} unit={U.speedU}/>
-                  <KPI label="Corner Speed Va" value={U.speed(pos(SR.VA))} unit={U.speedU}/>
+                  <KPI label="Stall Speed Vs" value={U.speed(wingSpeed(SR.Vstall))} unit={U.speedU}/>
+                  <KPI label="Corner Speed Va" value={U.speed(wingSpeed(SR.VA))} unit={U.speedU}/>
                   <KPI label="Cruise Speed" value={U.speed(params.vCruise)} unit={U.speedU}/>
                   <KPI label="Dive Speed Vd" value={U.speed(SR.VD)} unit={U.speedU}/>
                 </div>
@@ -76,8 +76,8 @@ export function PerformanceTab(ctx) {
                     <div style={{display:"flex",flexDirection:"column",gap:10,paddingTop:6}}>
                       {/* Speed tape */}
                       {[
-                        {lbl:"Stall Speed Vs",val:pos(SR.Vstall),col:SC.red,note:SR.Vstall>0?"CLmax limit":"No wing: no stall speed"},
-                        {lbl:"Corner Speed Va",val:pos(SR.VA),col:SC.green,note:SR.VA>0?"Full deflection without damage":"No wing: no manoeuvre speed"},
+                        {lbl:"Stall Speed Vs",val:wingSpeed(SR.Vstall),col:SC.red,note:SR.Vstall>0?"CLmax limit":"No wing: no stall speed"},
+                        {lbl:"Corner Speed Va",val:wingSpeed(SR.VA),col:SC.green,note:SR.VA>0?"Full deflection without damage":"No wing: no manoeuvre speed"},
                         {lbl:"Cruise Speed Vc",val:params.vCruise,col:SC.teal,note:"Design cruise · Mach "+SR.Mach},
                         {lbl:"Dive Speed Vd",val:SR.VD,col:SC.blue,note:"1.25 × Vc · structural limit"},
                       ].map(({lbl,val,col,note})=>(

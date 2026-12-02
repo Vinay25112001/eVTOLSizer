@@ -14,6 +14,7 @@ import {
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { capabilitiesFor } from "../engine/configuration.js";
+import { smPct, smText, smColour } from "../lib/wing-borne.js";
 
 /* Tab 7 — VTail.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -120,8 +121,8 @@ function ConventionalTail({ SR, U, params }) {
             the CG aft but shortens the tail arm, so it peaks and falls - which
             is why "unreachable" is a real outcome rather than a solver
             failure, and why the best attainable margin is worth showing. */}
-        <KPI label="Static Margin" value={(SR.SM * 100).toFixed(1)} unit="% MAC"
-             color={SR.SM > 0.05 && SR.SM < 0.25 ? SC.green : SC.red}
+        <KPI label="Static Margin" value={smPct(SR.SM)} unit="% MAC"
+             color={smColour(SR.SM, SR, SC)}
              sub={smTargetSub(SR, params)}/>
         <KPI label="Tail Group Mass" value={U.mass(SR.tailWeightConventional)} unit={U.massU}
              color={SC.purple} sub="fin + stabilator"/>
@@ -184,9 +185,9 @@ export function VTailTab(ctx) {
                     sub="Target: 25–50%"/>
                   <KPI label="Optimal Dihedral Γ" value={SR.vtGamma_opt} unit="°" color={SC.teal}
                     sub={`Set: ${params.vtGamma}°`}/>
-                  <KPI label="Static Margin (w/ Vtail)" value={(SR.SM_vt*100).toFixed(1)} unit="% MAC"
-                    color={SR.SM_vt>=0.05&&SR.SM_vt<=0.25?SC.green:SC.red}
-                    sub={`Baseline: ${(SR.SM*100).toFixed(1)}% · ${smTargetSub(SR, params)}`}/>
+                  <KPI label="Static Margin (w/ Vtail)" value={smPct(SR.SM_vt)} unit="% MAC"
+                    color={smColour(SR.SM_vt, SR, SC)}
+                    sub={`Baseline: ${smText(SR.SM)} · ${smTargetSub(SR, params)}`}/>
                   <KPI label="Ruddervator Area" value={U.area(SR.Srv)} unit={`${U.areaU}/panel`} color={SC.blue}
                     sub="30% chord"/>
                 </div>
@@ -362,7 +363,7 @@ export function VTailTab(ctx) {
                         ["Pitch authority",SR.pitch_ratio>=1?"Sufficient":"Insufficient","",SR.pitch_ratio>=1?SC.green:SC.red],
                         ["Yaw authority",SR.yaw_ratio>=1?"Sufficient":"Insufficient","",SR.yaw_ratio>=1?SC.green:SC.red],
                         ["Combined authority",`${(SR.ruddervator_combined_auth*100).toFixed(0)}%`,"√(p²+y²)",SC.teal],
-                        ["Updated SM (V-tail NP)",`${(SR.SM_vt*100).toFixed(1)}% MAC`,"",SR.SM_vt>=0.05&&SR.SM_vt<=0.25?SC.green:SC.red],
+                        ["Updated SM (V-tail NP)",smText(SR.SM_vt, 1, "% MAC"),"",smColour(SR.SM_vt, SR, SC)],
                         ["Trim δ ruddervator (pitch)",`${SR.delta_rv_deg}°`,"symmetric",SC.muted],
                         ["Trim δ ruddervator (yaw)",`${SR.delta_yaw_rv_deg}°`,"differential",SC.muted],
                       ].map(([k,v,s,col],i)=>(

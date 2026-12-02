@@ -1,6 +1,7 @@
 import { mark } from "../ui/marks.jsx";
 import { SC } from "../lib/theme.js";
 import { seatCount } from "../engine/economics/doc-constants.js";
+import { smText, smColour } from "../lib/wing-borne.js";
 
 /* Tab 10 — Certification.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -220,7 +221,7 @@ export function CertificationTab(ctx) {
                     title:"Static Margin — Longitudinal Stability",
                     desc:"Aircraft must be statically stable longitudinally. SM must be positive (5–25% MAC target for FBW eVTOL).",
                     check: SR.SM_vt >= 0.05 && SR.SM_vt <= 0.25,
-                    value: `SM = ${(SR.SM_vt*100).toFixed(1)}% MAC`,
+                    value: `SM = ${smText(SR.SM_vt,1,"% MAC")}`,
                     limit: "5–25% MAC",
                     severity:"critical",
                   },
@@ -437,7 +438,7 @@ export function CertificationTab(ctx) {
                     title:"Category Classification",
                     desc:"Category Basic: controlled emergency landing after critical failure. Category Enhanced: continued safe flight and landing. SM > 5% required for both.",
                     check: SR.SM_vt > 0.05,
-                    value: `SM = ${(SR.SM_vt*100).toFixed(1)}% | Category: ${SR.SM_vt>0.10?"Enhanced-eligible":"Basic"}`,
+                    value: `SM = ${smText(SR.SM_vt)} | Category: ${SR.SM_vt>0.10?"Enhanced-eligible":"Basic"}`,
                     limit: "SM > 5% MAC",
                     severity:"critical",
                   },
@@ -639,7 +640,7 @@ export function CertificationTab(ctx) {
                       ["Passengers",`~${nPax} pax`,SC.teal],
                       ["Battery Frac",`${(batFrac*100).toFixed(1)}%`,batFrac<0.55?SC.green:SC.red],
                       ["Hover C-rate",`${C_hover.toFixed(2)}C`,C_hover<5?SC.green:SC.red],
-                      ["SM w/Vtail",`${(SR.SM_vt*100).toFixed(1)}%`,SR.SM_vt>0.05&&SR.SM_vt<0.25?SC.green:SC.red],
+                      ["SM w/ sized tail",smText(SR.SM_vt),smColour(SR.SM_vt,SR,SC)],
                       ["Tip Mach",SR.TipMach,SR.TipMach<0.70?SC.green:SC.red],
                       ["Tip Speed",`${U.speed(SR.TipSpd)} ${U.speedU}`,SR.TipSpd<180?SC.green:SR.TipSpd<200?SC.amber:SC.red],
                       ["BPF",`${BPF.toFixed(0)} Hz`,BPF<150?SC.green:SC.amber],

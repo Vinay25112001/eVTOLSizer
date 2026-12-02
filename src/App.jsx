@@ -127,6 +127,7 @@ import { generateVSP3File } from "./export/vsp3.js";
 import { DEFAULT_PARAMS } from "./lib/defaults.js";
 import { newSamples, addSample, mcSummary } from "./lib/mc-stats.js";
 import { makeUnits } from "./lib/display-units.js";
+import { smPct, smText, smColour } from "./lib/wing-borne.js";
 export { DEFAULT_PARAMS };
 
 export default function App(){
@@ -485,8 +486,8 @@ export default function App(){
       ["","",""],
       ["=== STABILITY ===","",""],
       ["CG from nose (m)",SR.xCGtotal,""],["NP from nose (m)",SR.xNP,""],
-      ["Static Margin baseline (% MAC)",(SR.SM*100).toFixed(2),""],
-      ["Static Margin w/ V-tail (% MAC)",(SR.SM_vt*100).toFixed(2),""],
+      ["Static Margin baseline (% MAC)",smPct(SR.SM,2),""],
+      ["Static Margin w/ sized tail (% MAC)",smPct(SR.SM_vt,2),""],
       ["","",""],
       ["=== BATTERY ===","",""],
       ["Pack Energy (kWh)",SR.PackkWh,""],["SED pack (Wh/kg)",SR.SEDpack,""],
@@ -1113,7 +1114,7 @@ export default function App(){
               ["E_total","Etot",  SR.Etot,           U.energyU,SC.teal,                                             "Etot",  5,1],
               ["P_hover","Phov",  U.power(SR.Phov),  U.powerU, SC.blue,                                             "Phov",  5,1],
               ["  L/D",  "LDact", SR.LDact,          "",        SR.LDact>12?SC.green:SC.amber,                       "LDact", 2,0],
-              [" SM",    "SM_vt", Number.isFinite(SR.SM_vt)?(SR.SM_vt*100).toFixed(1)+"%":"—","",!Number.isFinite(SR.SM_vt)?SC.muted:SR.SM_vt>=SR.smMin&&SR.SM_vt<=SR.smMax?SC.green:SC.red,   "SM_vt", 6,1],
+              [" SM",    "SM_vt", smText(SR.SM_vt),"",smColour(SR.SM_vt,SR,SC),   "SM_vt", 6,1],
             ].map(([l,dkey,v,u,col,deltaKey,tabIdx,grpIdx])=>{
               const d=deltaMap[deltaKey];
               const isNum=typeof v==="number";

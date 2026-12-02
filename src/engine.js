@@ -2333,8 +2333,8 @@ function runSizingCore(p0) {
     /* The manoeuvre boundary is set by CL_MAX, not by the cruise design CL.
        Using clDesign (0.55) here understated the envelope by ~3x. */
     const CLmax=p.clMaxWing??1.5;
-    return {v:+v.toFixed(1),nPos:+Math.min(0.5*rhoCr*v**2*CLmax/WL,nManPos).toFixed(3),
-      nNeg:+Math.max(-0.5*rhoCr*v**2*0.8*CLmax/WL,nManNeg).toFixed(3)};
+    return {v:+v.toFixed(1),nPos:+Math.min(WL>0?0.5*rhoCr*v**2*CLmax/WL:Infinity,nManPos).toFixed(3),
+      nNeg:+Math.max(WL>0?-0.5*rhoCr*v**2*0.8*CLmax/WL:-Infinity,nManNeg).toFixed(3)};
   });
   const vnBasis = {
     limitPosMin: NZ_LIMIT_POS_MIN, limitNegMin: NZ_LIMIT_NEG_MIN,

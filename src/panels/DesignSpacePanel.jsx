@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { SC } from "../lib/theme.js";
 import { engineInputs, reserveDistanceKm } from "../lib/designfile.js";
+import { NO_VALUE } from "../lib/wing-borne.js";
 import { Panel } from "../ui/primitives.jsx";
 
 export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
@@ -71,7 +72,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
           etaHov:+pS.etaHov.toFixed(3), etaSys:+pS.etaSys.toFixed(3),
           MTOW:+R.MTOW.toFixed(1), Wempty:+R.Wempty.toFixed(1), Wbat:+R.Wbat.toFixed(1),
           Etot:+R.Etot.toFixed(2), Phov:+R.Phov.toFixed(2), Pcr:+R.Pcr.toFixed(2),
-          LDact:+R.LDact.toFixed(2), SM:+(R.SM_vt*100).toFixed(2),
+          LDact:+R.LDact.toFixed(2), SM:Number.isFinite(R.SM_vt)?+(R.SM_vt*100).toFixed(2):null,
           PackkWh:+R.PackkWh.toFixed(2), bWing:+R.bWing.toFixed(2),
           Swing:+R.Swing.toFixed(2), WL:+R.WL.toFixed(1),
           TipMach:+R.TipMach.toFixed(4), RPM:+R.RPM.toFixed(0),
@@ -139,7 +140,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
     if(colorBy==="pareto")    return pt.pareto?"#f59e0b":(pt.feasible?"#22c55e88":"#ef444455");
     if(colorBy==="LDact")     return `hsl(${Math.min(pt.LDact/20*120,120)},90%,55%)`;
     if(colorBy==="batFrac")   return `hsl(${Math.max(0,120-pt.batFrac*2)},90%,55%)`;
-    if(colorBy==="SM")        return `hsl(${Math.min(Math.max(pt.SM,0)/30*120,120)},90%,55%)`;
+    if(colorBy==="SM")        return pt.SM==null?SC.muted:`hsl(${Math.min(Math.max(pt.SM,0)/30*120,120)},90%,55%)`;
     if(colorBy==="Etot")      return `hsl(${Math.max(0,200-pt.Etot*1.5)},90%,55%)`;
     if(colorBy==="TipMach")   return `hsl(${Math.max(0,120-pt.TipMach*300)},90%,55%)`;
     if(colorBy==="emptyFrac") return `hsl(${Math.max(0,120-pt.emptyFrac*2)},90%,55%)`;
@@ -232,7 +233,12 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
               if(dseFilter==="pareto")     return pt.pareto;
               if(dseFilter==="infeasible") return !pt.feasible;
               return true; // "all"
-            });
+            }).filter(pt=>Number.isFinite(pt[xAxis])&&Number.isFinite(pt[yAxis])); // no wing: no static margin to plot
+            if(!filterPts.length&&(xAxis==="SM"||yAxis==="SM")&&results.pts.length) return(
+              <div data-dse-empty="" style={{padding:"28px 12px",textAlign:"center",fontSize:11,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>
+                {results.pts.some(pt=>pt.SM!=null)?"No design in this filter has a static margin.":"These designs have no wing, so they have no static margin to plot."}
+              </div>
+            );
             // Group points by color bucket for efficient rendering (not one series per point)
             const buckets={};
             filterPts.forEach(pt=>{
@@ -246,7 +252,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
               if(!payload?.length) return null;
               const d=payload[0].payload;
               return(<div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:6,padding:"8px 12px",fontSize:9,fontFamily:"'IBM Plex Mono',monospace",maxHeight:320,overflowY:"auto",zIndex:999}}>
-                {[["Total Range",uc.dist(d.range)+" "+uc.distU],["Mission Range",uc.dist(d.missionRange||d.range)+" "+uc.distU],["Payload",uc.mass(d.payload)+" "+uc.massU],["MTOW",uc.mass(d.MTOW)+" "+uc.massU],["Empty Wt",uc.mass(d.Wempty)+" "+uc.massU],["Battery",uc.mass(d.Wbat)+" "+uc.massU],["Energy",d.Etot+" kWh"],["Pack Cap",d.PackkWh+" kWh"],["Hover Pwr",uc.power(d.Phov)+" "+uc.powerU],["Cruise Pwr",uc.power(d.Pcr)+" "+uc.powerU],["L/D (actual)",d.LDact],["L/D (input)",d.LD],["Bat Frac",d.batFrac+"%"],["Empty Frac",d.emptyFrac+"%"],["Wing Span",uc.len(d.bWing)+" "+uc.lenU],["Wing Area",uc.area(d.Swing)+" "+uc.areaU],["Wing Loading",uc.wl(d.WL)+" "+uc.wlU],["Static Margin",d.SM+"%"],["Tip Mach",d.TipMach],["RPM",d.RPM],["Cell SED",d.sedCell+" Wh/kg"],["Pack SED",d.SEDpack+" Wh/kg"],["AR",d.AR],["η_hov",d.etaHov],["η_sys",d.etaSys],["Status",d.feasible?"Feasible":"Infeasible"],["Pareto",d.pareto?"Yes":"—"]].map(([k,v])=>(
+                {[["Total Range",uc.dist(d.range)+" "+uc.distU],["Mission Range",uc.dist(d.missionRange||d.range)+" "+uc.distU],["Payload",uc.mass(d.payload)+" "+uc.massU],["MTOW",uc.mass(d.MTOW)+" "+uc.massU],["Empty Wt",uc.mass(d.Wempty)+" "+uc.massU],["Battery",uc.mass(d.Wbat)+" "+uc.massU],["Energy",d.Etot+" kWh"],["Pack Cap",d.PackkWh+" kWh"],["Hover Pwr",uc.power(d.Phov)+" "+uc.powerU],["Cruise Pwr",uc.power(d.Pcr)+" "+uc.powerU],["L/D (actual)",d.LDact],["L/D (input)",d.LD],["Bat Frac",d.batFrac+"%"],["Empty Frac",d.emptyFrac+"%"],["Wing Span",uc.len(d.bWing)+" "+uc.lenU],["Wing Area",uc.area(d.Swing)+" "+uc.areaU],["Wing Loading",uc.wl(d.WL)+" "+uc.wlU],["Static Margin",d.SM==null?NO_VALUE:d.SM+"%"],["Tip Mach",d.TipMach],["RPM",d.RPM],["Cell SED",d.sedCell+" Wh/kg"],["Pack SED",d.SEDpack+" Wh/kg"],["AR",d.AR],["η_hov",d.etaHov],["η_sys",d.etaSys],["Status",d.feasible?"Feasible":"Infeasible"],["Pareto",d.pareto?"Yes":"—"]].map(([k,v])=>(
                   <div key={k} style={{display:"flex",gap:16,justifyContent:"space-between"}}><span style={{color:SC.muted}}>{k}</span><span style={{color:SC.text,fontWeight:700}}>{v}</span></div>
                 ))}
               </div>);
@@ -316,7 +322,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
                   style={{background:i%2===0?"#f59e0b08":"transparent",cursor:onApply?"pointer":"default"}}
                   onMouseEnter={e=>{if(onApply)e.currentTarget.style.background="#f59e0b22";}}
                   onMouseLeave={e=>{e.currentTarget.style.background=i%2===0?"#f59e0b08":"transparent";}}>
-                    {[pt.range,pt.payload,pt.MTOW,pt.Wbat,pt.Etot,pt.LDact,pt.SM+"%",pt.bWing,pt.batFrac+"%",pt.SEDpack].map((v,j)=>(
+                    {[pt.range,pt.payload,pt.MTOW,pt.Wbat,pt.Etot,pt.LDact,pt.SM==null?NO_VALUE:pt.SM+"%",pt.bWing,pt.batFrac+"%",pt.SEDpack].map((v,j)=>(
                       <td key={j} style={{padding:"5px 8px",textAlign:"right",color:j===0?"#f59e0b":SC.text,fontWeight:j===0?800:400,borderBottom:`1px solid ${SC.border}22`}}>{v}</td>
                     ))}
                   </tr>

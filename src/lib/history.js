@@ -1,4 +1,5 @@
 import { makeDesignRecord, readDesignRecord, runRecord } from './designfile.js';
+import { hasWingOf, smPct } from './wing-borne.js';
 
 export const HISTORY_KEY = 'evtol_design_history';
 export const MAX_HISTORY = 20;
@@ -21,7 +22,7 @@ export function saveVersionToHistory(params, SR, customAirfoil = null) {
       MTOW: Number(R?.MTOW||0).toFixed(0),
       range: Number(R?.range_km||params.range||0).toFixed(0),
       bWing: Number(R?.bWing||0).toFixed(2),
-      SM: Number((R?.SM_vt||R?.SM||0)*100).toFixed(1),
+      SM: smPct(R?.SM_vt ?? R?.SM),   // the dash when the design has no wing
       Etot: Number(R?.Etot||0).toFixed(1),
       payload: params.payload,
       note: '',
@@ -34,6 +35,28 @@ export function saveVersionToHistory(params, SR, customAirfoil = null) {
   } catch (e) {
     return { ok: false, error: e?.message || String(e) };
   }
+}
+
+/* Entries store their headline numbers as text (toFixed above). The unit
+   formatters take numbers: in SI units one saved version was enough to throw
+   out of the panel, "v.toFixed is not a function" (CHG-023, N-57). */
+export function entryNumbers(entry) {
+  const out = { ...entry };
+  for (const k of ['MTOW', 'range', 'bWing', 'Etot', 'payload']) {
+    const v = out[k] == null || out[k] === '' ? NaN : Number(out[k]);
+    out[k] = Number.isFinite(v) ? v : null;
+  }
+  return out;
+}
+
+/* The static margin an entry shows, or null when its design has no wing.
+   Entries saved before CHG-023 stored "0.0" for those. */
+export function entrySM(entry) {
+  let inputs = null;
+  try { inputs = entry?.design?.inputs ?? JSON.parse(entry?.params || 'null'); } catch { /* unreadable: fall through */ }
+  if (inputs && !hasWingOf(inputs)) return null;
+  const v = parseFloat(entry?.SM);
+  return Number.isFinite(v) ? v : null;
 }
 
 /* Entries written before design records carry only `params`. */

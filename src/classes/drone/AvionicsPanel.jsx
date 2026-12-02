@@ -26,7 +26,7 @@ import {
 } from "recharts";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { Card, Kpi, th, td } from "../ui-kit.jsx";
+import { Card, Kpi, Q, UnitText, th, td } from "../ui-kit.jsx";
 import { ESCS, RADIO_LINKS } from "../../data/drone-components.js";
 import { escCandidates, ESC_KEY_FIELDS } from "./esc.js";
 import {
@@ -201,7 +201,7 @@ export default function AvionicsPanel({ design }) {
             <th style={th()}>Radio</th><th style={th(true)}>MHz</th><th style={th(true)}>mW</th>
             <th style={th(true)}>sens dBm</th><th style={th()}>convention</th>
             <th style={th(true)}>free-space ceiling</th><th style={th(true)}>stated</th>
-            <th style={th()}>meets {missionRadiusKm} km?</th>
+            <th style={th()}><UnitText>meets {missionRadiusKm} km?</UnitText></th>
           </tr></thead>
           <tbody>
             {assessed.map(({ entry, a }, i) => (
@@ -215,10 +215,11 @@ export default function AvionicsPanel({ design }) {
                   {a.convention.stated ? a.convention.convention : "unstated"}
                 </td>
                 <td style={td(true)}>
-                  {a.computed ? `${num(a.computed.rangeKm, 1)} km`
-                    : a.bracket ? `${num(a.bracket.lowKm, 0)}–${num(a.bracket.highKm, 0)}` : "—"}
+                  {/* In the page's units (N-171, CHG-055). The bracket now names its unit, as the computed row did. */}
+                  {a.computed ? <Q v={num(a.computed.rangeKm, 1)} u="km" />
+                    : a.bracket ? <UnitText>{`${num(a.bracket.lowKm, 0)}–${num(a.bracket.highKm, 0)} km`}</UnitText> : "—"}
                 </td>
-                <td style={td(true)}>{a.statedRangeKm != null ? `${a.statedRangeKm}` : "—"}</td>
+                <td style={td(true)}>{a.statedRangeKm != null ? <Q v={a.statedRangeKm} u="km" /> : "—"}</td>
                 <td style={{ ...td(), color: a.meetsMission === true ? "#54c7a8" : a.meetsMission === false ? "#e0574a" : SC.muted }}>
                   {a.meetsMission === true ? "yes" : a.meetsMission === false ? "NO" : "not computable"}
                 </td>
@@ -282,18 +283,19 @@ export default function AvionicsPanel({ design }) {
 
         <table style={{ width: "100%", borderCollapse: "collapse", marginTop: S.sm }}>
           <tbody>
+            {/* data-units="as-stated": the vendor's own words, quoted; the figures above are the converted ones. */}
             <tr><td style={td()}>Power convention</td>
-                <td style={{ ...td(), fontSize: 11 }}>{sel.a.convention.verbatim ?? "not recorded"}</td></tr>
+                <td data-units="as-stated" style={{ ...td(), fontSize: 11 }}>{sel.a.convention.verbatim ?? "not recorded"}</td></tr>
             <tr><td style={td()}>Range conditions</td>
-                <td style={{ ...td(), fontSize: 11 }}>{sel.a.rangeConditions ?? "—"}</td></tr>
+                <td data-units="as-stated" style={{ ...td(), fontSize: 11 }}>{sel.a.rangeConditions ?? "—"}</td></tr>
             {sel.a.bracket ? (
               <tr><td style={td()}>Why a bracket</td>
-                  <td style={{ ...td(), fontSize: 11 }}>{sel.a.bracket.why}</td></tr>
+                  <td style={{ ...td(), fontSize: 11 }}><UnitText>{sel.a.bracket.why}</UnitText></td></tr>
             ) : null}
             {sel.a.statedVsComputed ? (
               <tr><td style={td()}>Stated ÷ ceiling</td>
                   <td style={{ ...td(), fontSize: 11 }}>
-                    {num(sel.a.statedVsComputed.ratio, 3)} — {sel.a.statedVsComputed.note}
+                    {num(sel.a.statedVsComputed.ratio, 3)} — <UnitText>{sel.a.statedVsComputed.note}</UnitText>
                   </td></tr>
             ) : null}
           </tbody>

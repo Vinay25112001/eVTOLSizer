@@ -6,12 +6,12 @@
    trainer or transport page looks like the rest of the app. The eVTOL
    screens do not use this file.
    ===================================================================== */
-import { useMemo } from "react";
+import { useMemo, Fragment, cloneElement, createElement, isValidElement } from "react";
 import { SC } from "../lib/theme.js";
 import { Slider } from "../ui/primitives.jsx";
 import { T, S, MONO, SANS } from "../ui/tokens.js";
 import { useUnitSystem } from "../lib/unit-system.jsx";
-import { convertDisplay } from "../lib/units.js";
+import { convertDisplay, convertText, convertLabelled } from "../lib/units.js";
 
 export const fmt = (v, d = 0) =>
   (Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—");
@@ -93,10 +93,43 @@ export function InputSections({ inputs, values, onChange }) {
   ));
 }
 
-export function Card({ title, children }) {
+/* The quantities in a piece of running text, in the page's units (N-171, CHG-055): a string, or the strings inside plain
+   elements and fragments. Adjacent strings and numbers are one run of text, so ["Landing ", 1067, " m"] converts as
+   "Landing 1067 m". A component element is left alone: Q and Kpi convert their own figures, and converting them again
+   would apply the factor twice. The units a text pass may touch, and why "g" and "in" are not among them, are in
+   src/lib/units.js (convertText). */
+export function convertNode(node, system) {
+  if (typeof node === "string") return convertText(node, system);
+  if (Array.isArray(node)) {
+    const out = []; let run = null;
+    const flush = () => { if (run !== null) { out.push(convertText(run, system)); run = null; } };
+    for (const c of node) {
+      if (typeof c === "string" || typeof c === "number") run = (run ?? "") + c;
+      else { flush(); out.push(convertNode(c, system)); }
+    }
+    flush();
+    return createElement(Fragment, null, ...out);
+  }
+  if (isValidElement(node) && (typeof node.type === "string" || node.type === Fragment) && node.props.children != null) {
+    /* data-units="as-stated" keeps an element as written: a rule's threshold in the rule's unit, a vendor's own words.
+       studio-units.mjs pins every such marker with its reason. */
+    if (node.props["data-units"] === "as-stated") return node;
+    return cloneElement(node, undefined, convertNode(node.props.children, system));
+  }
+  return node;
+}
+
+/* The same, as a component, for a table written by hand rather than through Table: <UnitText>{r.why}</UnitText>. */
+export function UnitText({ children }) {
+  const { system } = useUnitSystem();
+  return convertNode(children, system);
+}
+
+export function Card({ title, children, convert = true }) {
+  const { system } = useUnitSystem();
   return (
     <section style={{ background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 3, padding: S.lg, marginBottom: S.lg }}>
-      <h2 style={{ margin: `0 0 ${S.md}px`, fontSize: T.body, fontWeight: 600, color: SC.text, fontFamily: SANS, letterSpacing: "0.02em" }}>{title}</h2>
+      <h2 style={{ margin: `0 0 ${S.md}px`, fontSize: T.body, fontWeight: 600, color: SC.text, fontFamily: SANS, letterSpacing: "0.02em" }}>{convert ? convertNode(title, system) : title}</h2>
       {children}
     </section>
   );
@@ -138,11 +171,15 @@ export function Kpi({ label, value, unit, sub, convert = true }) {
      US page showed a 2.50 g manoeuvre limit as "0.09 oz" (N-170, CHG-054). Readout and Cell take the same switch. */
   const conv = convert ? convertDisplay(value, unit, system) : { value, unit };
   value = conv.value; unit = conv.unit;
+  /* A value that carries its own unit ("9.4 mm", unit "") converts like the header strip's (N-171, CHG-055), and so
+     does the sub-line's running text; convert={false} keeps both as written. */
+  if (convert && !unit && typeof value === "string") value = convertLabelled(value, system);
+  if (convert && sub) sub = convertNode(sub, system);
   return (
     <div style={{ minWidth: 130, padding: `${S.sm}px ${S.md}px`, borderLeft: `2px solid ${SC.border}` }}>
       <div style={{ fontSize: T.label, color: SC.muted, fontFamily: SANS }}>{label}</div>
       <div style={{ fontSize: T.lead, color: SC.text, fontFamily: MONO }}>{value}<span style={{ fontSize: T.label, color: SC.subtle, marginLeft: 4 }}>{unit}</span></div>
-      {sub && <div style={{ fontSize: T.micro, color: SC.subtle, fontFamily: MONO }}>{sub}</div>}
+      {sub && <div data-sub="" style={{ fontSize: T.micro, color: SC.subtle, fontFamily: MONO }}>{sub}</div>}
     </div>
   );
 }

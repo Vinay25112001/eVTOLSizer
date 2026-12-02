@@ -61,7 +61,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { Card } from "../ui-kit.jsx";
+import { Card, Q } from "../ui-kit.jsx";
 import {
   buildAirframe, project, yawBalance, parseDimsMm, cellLayout, DEG,
 } from "./geometry3d.js";
@@ -347,16 +347,17 @@ export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipG
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <tbody>
               {[
-                ["Arm length", `${num(air.armLengthM * 1000, 0)} mm`, air.armIsMinimum ? "minimum for disc clearance" : "declared"],
-                ["Tip-to-tip span", `${num(air.spanM * 1000, 0)} mm`, "computed"],
-                ["Propeller", `${num(air.propRadiusM * 2 / 0.0254, 1)} in`, "measured diameter"],
+                /* Each quantity through Q, in the page's units (N-171, CHG-055); a pair of dimensions converts both. */
+                ["Arm length", <Q v={num(air.armLengthM * 1000, 0)} u="mm" />, air.armIsMinimum ? "minimum for disc clearance" : "declared"],
+                ["Tip-to-tip span", <Q v={num(air.spanM * 1000, 0)} u="mm" />, "computed"],
+                ["Propeller", <Q v={num(air.propRadiusM * 2 / 0.0254, 1)} u="in" />, "measured diameter"],
                 ["Tip gap", `${num(100 * air.tipGapFraction, 0)} %`, "DECLARED — nobody publishes theirs"],
                 ["Smallest azimuth gap", `${num(air.smallestAngularGapDeg, 1)}°`, "from the flight code"],
                 ["Arms", `${air.arms}`, air.isCoaxial ? `${air.motorsPerArm} motors per arm — COAXIAL` : "one motor each"],
-                ["Total disc area", `${num(air.discAreaM2, 3)} m²`, "counts arms, not motors"],
+                ["Total disc area", <Q v={num(air.discAreaM2, 3)} u="m²" />, "counts arms, not motors"],
                 ["Spin balance", `${balance.cw} CW / ${balance.ccw} CCW`, balance.balanced ? "cancels" : "does NOT cancel"],
-                ...(stator ? [["Motor stator", `${stator.d} × ${stator.h} mm`, "published — NOT the can, which nobody states"]] : []),
-                ...(cells ? [["Cell", `${num(cells.diameterM * 1000, 1)} × ${num(cells.heightM * 1000, 1)} mm`, `published max · ${cells.cols}S${cells.rows}P laid out as drawn is DECLARED`]] : []),
+                ...(stator ? [["Motor stator", <><Q v={stator.d} u="mm" /> × <Q v={stator.h} u="mm" /></>, "published — NOT the can, which nobody states"]] : []),
+                ...(cells ? [["Cell", <><Q v={num(cells.diameterM * 1000, 1)} u="mm" /> × <Q v={num(cells.heightM * 1000, 1)} u="mm" /></>, `published max · ${cells.cols}S${cells.rows}P laid out as drawn is DECLARED`]] : []),
                 ...(sizing?.hover?.rpm ? [["Rotor speed", `${num(sizing.hover.rpm, 0)} rpm`, "sized hover — the animation runs at this, scaled"]] : []),
               ].map(([k, val, src]) => (
                 <tr key={k}>

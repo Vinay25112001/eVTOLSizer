@@ -34,7 +34,7 @@ import {
 import { SC } from "../../lib/theme.js";
 import { numberAxis, niceSpan } from "../../ui/axis-ticks.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { Card, Kpi, th, td } from "../ui-kit.jsx";
+import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
 
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
 import { VEHICLES } from "../../data/drone-vehicles.js";
@@ -291,7 +291,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
                       return (
                         <tr key={k}>
                           <td style={td()}><span style={{ color: c }}>■</span> {k}</td>
-                          <td style={td(true)}>{num(val, 3)} kg</td>
+                          <td style={td(true)}><Q v={num(val, 3)} u="kg" /></td>
                           <td style={td(true)}>{num(100 * val / result.massKg, 1)} %</td>
                         </tr>
                       );

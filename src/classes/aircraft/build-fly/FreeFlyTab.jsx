@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
 import { useDarkMode } from "../../../lib/display.js";
 import { useUnitSystem } from "../../../lib/unit-system.jsx";
+import { convertText } from "../../../lib/units.js";
 import { T, S, SANS, MONO } from "../../../ui/tokens.js";
 import { fmt } from "../../ui-kit.jsx";
 import { buildPlanOf } from "./plan.js";
@@ -252,7 +253,7 @@ export function AircraftFreeFlyTab({ result, setTab }) {
                 <tr key={s.what} style={{ borderTop: `1px solid ${SC.border}` }}>
                   <td style={{ padding: "7px 8px", color: SC.text, fontWeight: 600, verticalAlign: "top", whiteSpace: "nowrap" }}>{s.what}</td>
                   <td style={{ padding: "7px 8px", verticalAlign: "top" }}><ProvChip prov={s.prov} /></td>
-                  <td style={{ padding: "7px 8px", color: SC.muted, lineHeight: 1.5 }}>{s.text}</td>
+                  <td style={{ padding: "7px 8px", color: SC.muted, lineHeight: 1.5 }}>{convertText(s.text, system)}</td>
                 </tr>
               ))}
             </tbody>

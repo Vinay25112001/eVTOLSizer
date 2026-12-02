@@ -143,6 +143,20 @@ function decimalsOf(text) {
   return m ? m[1].length : 0;
 }
 
+/* The unit of the last digit a plain number string states: "8.31" 0.01, "0.1" 0.1, "124" 1. The trailing zeros of a
+   whole number are ambiguous (NIST SP 811, 2008, Sec. 7.9: "1200 m" against "1.200 km"). They are read as significant
+   up to the third figure and as placeholders past it: "200" is 1 ("200 nm" is not 400 km), "450" 1, "45,000" 100,
+   "27,300" 100, "13,010" 10. No figure in a sizing tool is good past its third or fourth, and reading every zero as
+   significant would write a 45,000 ft ceiling as 13,716.0 m. */
+function lastDigitOf(cleaned) {
+  const bare = cleaned.replace(/^[-+]/, "");
+  if (bare.includes(".")) return 10 ** -(bare.length - bare.indexOf(".") - 1);
+  const digits = bare.replace(/^0+/, "").length;
+  if (!digits) return 1;                                         // "0"
+  const zeros = /0*$/.exec(bare)[0].length;
+  return 10 ** Math.max(0, Math.min(zeros, digits - 3));
+}
+
 /* Convert an ALREADY FORMATTED display string.
 
    Returns the original untouched whenever anything is uncertain: an
@@ -150,7 +164,9 @@ function decimalsOf(text) {
    already in the requested system. A value that does not convert is a
    small annoyance; a value converted with the wrong factor and labelled
    as though it were right is the thing this must never do. */
-export function convertDisplay(value, unit, system = "SI") {
+/* lastDigit (optional, CHG-055): the unit of the value's last digit, in place of the one read from it. convertText
+   passes the finer of a range's two ends, so both ends convert to the same precision. */
+export function convertDisplay(value, unit, system = "SI", lastDigit = undefined) {
   /* " kg" and "kg" are the same unit. One call site pads its label for
      spacing, and a lookup on the raw string silently declined to convert
      it — found by the gate, which is the only reason it was ever noticed.
@@ -168,11 +184,26 @@ export function convertDisplay(value, unit, system = "SI") {
   const n = Number(cleaned) * spec.k;
   if (!Number.isFinite(n)) return { value, unit };
 
-  const dp = decimalsOf(text);
+  /* AS MANY FIGURES AS THE VALUE WARRANTS (N-171, N-173, CHG-055). NIST SP 811 (2008) Sec. B.7.2: a converted value
+     is rounded "to the number of significant digits that is consistent with the maximum possible rounding error of the
+     unconverted numerical value". Its example converts 36 ft to 11.0 m: not 11 m, which discards what "36" says, and
+     not 10.97 m, which says more than "36" does. As a rule: the converted value's last digit is the largest power of
+     ten not above the original's last digit times the factor. 36 ft: 1 ft × 0.3048 = 0.30 m, so tenths, 11.0 m.
+     Until CHG-055 the author's decimals were kept whatever the factor. Through a large factor that invented figures:
+     8.31 MN·m read "6129141.46 lbf·ft", nine from three (now 6,129,000). Through a small one it lost them: a 411 W
+     hover power read "1 hp" (now 0.551) and a 3.0 g radio "0.1 oz" (now 0.106). */
+  const step = lastDigit ?? lastDigitOf(cleaned);
+  const e = Math.floor(Math.log10(step * Math.abs(spec.k)) + 1e-9);
+  const dp = Math.max(0, -e);
+  const m = e > 0 ? Math.round(n / 10 ** e) * 10 ** e : n;   // a zero keeps its decimals: "0.0 nm" is "0.0 km"
   /* Keep a thousands separator if the original had one — dropping it
-     would make a converted mass harder to read than the one it replaced. */
-  const grouped = /[, ]/.test(text);
-  const out = n.toFixed(dp);
+     would make a converted mass harder to read than the one it replaced. Add one where the rounding reached tens or
+     more on a figure of five digits, and where an original under 1,000 had no digit group to show its style: the
+     studios write figures with fmt, which groups from 1,000, so "910 kg" is "2,006 lb" beside "1,707 kg" as
+     "3,763 lb". An original of 1,000 or more written without one ("4598 kW") is its author's style and stays so. */
+  const grouped = /[, ]/.test(text) || (e > 0 && Math.abs(m) >= 1e4)   // and one rounded to tens or more
+    || (Math.abs(Number(cleaned)) < 1000 && Math.abs(Number(m.toFixed(dp))) >= 1000);
+  const out = m.toFixed(dp);
   return { value: grouped ? Number(out).toLocaleString("en-US", {
     minimumFractionDigits: dp, maximumFractionDigits: dp }) : out, unit: padL + spec.to + padR };
 }
@@ -210,4 +241,89 @@ export function convertLabelled(text, system = "SI") {
     return `${value} ${unit}`;
   }
   return s;
+}
+
+/* ── QUANTITIES IN RUNNING TEXT (N-171, CHG-055) ────────────────────────
+   Kpi converts its own value and unit, and Q converts a quantity its call site names. Everything else — table cells,
+   headings, sub-lines, card titles — stayed in the units it was written in, and the imperial page of the aircraft
+   studio carried about 570 SI figures across 17 of its 28 tabs. Converting each at its call site would mean hundreds
+   of chances to attach the wrong unit to a number.
+
+   The earlier objection to a pass over finished text still holds, and is met rather than waived. It was that such a
+   pass finds the "g" of a load factor ("2.50 g manoeuvre limit") and the preposition "in" and converts them. So the
+   units a text pass may convert are the table's units LESS the ones that are also words or symbols here (TEXT_EXCLUDED,
+   each with its reason), a figure must stand alone (not "PW127N", not "A320"), and it must be separated from its unit
+   by one space, and not follow a multiplication sign ("×1.33 to 45,000 ft" is a factor and a height, not a range of
+   heights). A component that holds such text converts it (Table, Kpi's sub-line, Card's title), and a call site
+   that must keep the text as written says so (convert={false}). A quantity already given in both systems,
+   "30.7 kN (6,902 lbf)", is left as it is. */
+export const TEXT_EXCLUDED = Object.freeze({
+  "g": "a load factor is written in g (\"2.50 g manoeuvre limit\"); only the call site knows it is not grams",
+  "oz": "the counterpart of g, excluded with it",
+  "in": "the English preposition (\"the 5 in 'stratum'\")",
+  "W": "the aircraft weight (W/S, \"1.2 × W\")",
+});
+const TEXT_UNITS = UNITS_BY_LENGTH.filter((u) => !(u in TEXT_EXCLUDED));
+const escRe = (u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NUM_RE = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`;
+const UNIT_RE = TEXT_UNITS.map(escRe).join("|");
+const TEXT_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])(${NUM_RE})(?:(\s?(?:to|–|—)\s?)(${NUM_RE}))?[ \u00a0\u202f](${UNIT_RE})(?![\p{L}\p{N}/·²³])`, "gu");
+
+/* The second half of a quantity given in both systems: any unit of the other system, and shaft horsepower, which the
+   table does not list because nothing converts to it ("2,299.2 kW (3,083 shp)"). */
+const otherUnitsRe = (system) => [...TEXT_UNITS.filter((u) => UNIT_TABLE[u].system !== system), "shp"].map(escRe).join("|");
+
+const convertSigned = (num, unit, system, lastDigit) => {
+  const neg = num.startsWith("−");
+  const r = convertDisplay(neg ? num.slice(1) : num, unit, system, lastDigit);
+  return { value: (neg ? "−" : "") + r.value, unit: r.unit };
+};
+
+/* Every quantity in a string, in the requested system. Text with nothing to convert comes back as it was.
+   lastDigit (optional): the unit of every figure's last digit, from a caller that knows it. Text cannot show that a
+   trailing zero is significant: "8,730 kg" read alone is tens of kilograms (19,250 lb); written by compliance.js,
+   which rounds to the kilogram, it is kilograms (19,246 lb). */
+export function convertText(text, system = "SI", lastDigit = undefined) {
+  const s = String(text ?? "");
+  return s.replace(TEXT_RE, (all, a, sep, b, unit, at) => {
+    const spec = UNIT_TABLE[unit];
+    if (!spec || spec.system === system) return all;
+    /* "2 × 1,846 kW" is a count of engines times a power and converts; "22 × 13 mm" is a stator's two dimensions under
+       one unit, and converting the second alone would read "22 × 0.512 in". Text cannot tell the two apart beyond a
+       single-digit count, so anything else before a "×" is left for its call site (and studio-units.mjs finds it). */
+    const times = /(\d[\d,.]*)\s*×\s*$/.exec(s.slice(0, at));
+    if (times && !/^[1-9]$/.test(times[1])) return all;
+    const other = otherUnitsRe(spec.system);
+    // Already in both systems: "30.7 kN (6,902 lbf)", "2,299.2 kW (3,083 shp)", or the SI figure in brackets after the
+    // imperial one, "1,060 lb (481 kg)".
+    if (new RegExp(String.raw`^\s*\(\s*${NUM_RE}\s?(?:${other})\s*\)`).test(s.slice(at + all.length))) return all;
+    if (new RegExp(String.raw`${NUM_RE}\s?(?:${other})\s*\(\s*$`).test(s.slice(0, at))) return all;
+    if (sep === undefined) { const x = convertSigned(a, unit, system, lastDigit); return `${x.value} ${x.unit}`; }
+    // Both ends of a range to the finer end's precision: "70,400 to 86,332 kg" is not "155,200 to 190,329 lb".
+    const last = (v) => lastDigitOf(v.replace(/[−,]/g, ""));
+    const step = lastDigit ?? Math.min(last(a), last(b));
+    const x = convertSigned(a, unit, system, step), y = convertSigned(b, unit, system, step);
+    return `${x.value}${sep}${y.value} ${x.unit}`;
+  });
+}
+
+/* The unit a column heading names, "Fuel (kg)" or a bare "kg", if it is one a text pass may convert; else null. */
+export function headingUnit(text) {
+  if (typeof text !== "string") return null;
+  const ok = (u) => (u in UNIT_TABLE && !(u in TEXT_EXCLUDED) ? u : null);
+  return ok(text.trim()) ?? ok(((/\(([^()]+)\)\s*$/.exec(text) || [])[1] || "").trim());
+}
+
+/* A column heading: "Fuel (kg)" or a bare "kg" names the unit its column is in, and follows it. A table that converts
+   its headings must convert the bare figures under them with the same unit (Table does), or the heading would say lb
+   over numbers still in kg. */
+export function convertHeading(text, system = "SI") {
+  if (typeof text !== "string") return text;
+  const swap = (u) => {
+    const spec = UNIT_TABLE[u];
+    return spec && !(u in TEXT_EXCLUDED) && spec.system !== system ? spec.to : null;
+  };
+  const whole = swap(text.trim());
+  if (whole) return text.replace(text.trim(), whole);
+  return text.replace(/\(([^()]+)\)/g, (all, u) => { const t = swap(u.trim()); return t ? `(${t})` : all; });
 }

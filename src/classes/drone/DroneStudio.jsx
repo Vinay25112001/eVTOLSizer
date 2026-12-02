@@ -466,7 +466,9 @@ export default function DroneStudio() {
             </Card>
 
             <Card title="The two ceilings, which are not the same number">
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              {/* data-units="as-stated": each ceiling in the unit its rule states, beside its exact kg value. Converting
+                  "55 lb" would erase the point of the card, that 55 lb is not 25 kg (studio-units.mjs pins these). */}
+              <table data-units="as-stated" style={{ borderCollapse: "collapse", width: "100%" }}>
                 <tbody>
                   {[["United States · 14 CFR Part 107", classed.ceilings.usPart107, "55 lb"],
                     ["Europe · open category", classed.ceilings.euOpen, "25 kg"]].map(([label, c, stated]) => (
@@ -495,7 +497,8 @@ export default function DroneStudio() {
 
             <Card title={`Thresholds crossed at ${mtomKg} kg`}>
               <div style={{ overflowX: "auto" }}>
-                <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+                {/* data-units="as-stated": the threshold beside the words of the clause that sets it. */}
+                <table data-units="as-stated" style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
                   <thead>
                     <tr><th style={th(true)}>Mass</th><th style={th()}>As stated</th>
                         <th style={th()}>Jurisdiction</th><th style={th()}>Clause</th><th style={th()}>Gates</th></tr>
@@ -526,7 +529,8 @@ export default function DroneStudio() {
                 These fire independently of take-off mass. A classifier that answered from
                 mass alone would be confidently wrong about each of them.
               </p>
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              {/* data-units="as-stated": what each rule turns on, in its own words ("the 0.55 lb registration exemption"). */}
+              <table data-units="as-stated" style={{ borderCollapse: "collapse", width: "100%" }}>
                 <tbody>
                   {classed.undecidable.map((t) => (
                     <tr key={t.id}>
@@ -558,7 +562,8 @@ export default function DroneStudio() {
             </Card>
 
             <Card title="Words that carry no legal force">
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              {/* data-units="as-stated": each term as the document that coins it defines it ("2-20 kg (MINI)"). */}
+              <table data-units="as-stated" style={{ borderCollapse: "collapse", width: "100%" }}>
                 <tbody>
                   {CONVENTION_ONLY.map((c) => (
                     <tr key={c.word}>

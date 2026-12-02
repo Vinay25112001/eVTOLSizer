@@ -44,7 +44,8 @@ const G = 9.80665, FT = 0.3048, KT = 1852 / 3600, LB = 0.45359237, LBF = 4.44822
 const D2R = Math.PI / 180;
 /* ICAO Doc 7488: the troposphere ends at 11 km; the isothermal layer above
    it ends at 20 km. The atmosphere each class sizes with stops being ISA
-   there, so the flight stops there too. */
+   there, so the flight stops there too. The reasons below write both heights in metres: the unit switch
+   reads a km as a distance (nautical miles on the US page) and a metre as a height (feet). */
 const ISA_ISOTHERMAL_TOP_M = 20000;
 const PISTON_LAPSE_TOP_FT = 24000;    // where the trainer's Loftin Fig. 6.28 lapse ends (pistonPowerRatio is NaN from here)
 
@@ -135,7 +136,7 @@ export function freeFlightModel(result, opts = {}) {
        says so. Past its top Mach the flight stops: the class's drag has no
        transonic rise there (equivalent skin friction has none at all). */
     machTop = deck.topMach;
-    ceiling = { ft: ISA_ISOTHERMAL_TOP_M / FT, why: "the top of ISA's isothermal layer, 20 km, where the class's atmosphere stops being ISA" };
+    ceiling = { ft: ISA_ISOTHERMAL_TOP_M / FT, why: "the top of ISA's isothermal layer, 20,000 m, where the class's atmosphere stops being ISA" };
     engineNote = `the class's engine deck (max and idle ratings at each Mach and height), ${Math.round(F0 / 1000)} kN sea-level static in all; throttle goes from idle to maximum`;
     fuelNote = `TSFC ${p.tsfcCruise} lb/lbf/h times the deck's ratio, times thrust, as the class's mission does; never less than the deck's idle flow`;
   } else {
@@ -150,7 +151,7 @@ export function freeFlightModel(result, opts = {}) {
     };
     ceiling = type === "trainer"
       ? { ft: PISTON_LAPSE_TOP_FT, why: "24,000 ft, where the class's piston power lapse (Loftin Fig. 6.28) ends" }
-      : { ft: TROPOPAUSE_M / FT, why: "the tropopause, 11 km, where the class's atmosphere (the ISA troposphere) ends" };
+      : { ft: TROPOPAUSE_M / FT, why: "the tropopause, 11,000 m, where the class's atmosphere (the ISA troposphere) ends" };
     engineNote = type === "trainer"
       ? `${Math.round(P0 / 1000)} kW rated, falling with height by Loftin Fig. 6.28 (the class's lapse, which ends at 24,000 ft); thrust = ηP/V with η ${eta}, the class's cruise value`
       : `${Math.round(P0 / 1000)} kW rated in all, times the class's power lapse P/P₀ = A·M^m·σ^n (Scholz & Nita 2008 Table 1, "${p.powerLapse}"); thrust = ηP/V with η ${eta}. The fit falls toward zero as Mach falls, so near the stall it understates the power`;

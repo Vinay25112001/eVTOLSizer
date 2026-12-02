@@ -99,7 +99,11 @@ check(`${tabs.length} tabs × ${MOD.E.TYPE_IDS.length} types × 2 jobs render wi
    SI page V_A read in m/s over "V_S1 159 · V_B 216" in unitless knots, "V_C / V_D" stayed "261 / 327 kt" because one
    string cannot be converted, and the wing loading's "crosses over near 50" was in lbf/ft² without saying so. Each
    speed is checked against the envelope's own knots, rounded as the screen rounds them, then converted by the knot's
-   definition (1852 m per hour). */
+   definition (1852 m per hour). Since CHG-055 a converted figure is rounded as NIST SP 811 Sec. B.7.2 rounds it: its
+   last digit is the largest power of ten within the original's last digit times the factor. A whole knot is 0.514 m/s,
+   so the SI speeds are in tenths ("V_S1 64.3 m/s", not "64 m/s"), and 1 lbf/ft² is 47.9 N/m², so the crossover is in
+   tens, with a separator because "50" is under 1,000 and its conversion passes it (2,390 N/m², not 2394). The rule is
+   restated here, not taken from the converter it checks. */
 console.log("\n3. The Structure tab's speeds and wing loading in the page's units");
 const structure = tabs.find(([id]) => id === "structure")?.[2];
 const unitProblems = [];
@@ -115,11 +119,11 @@ for (const type of MOD.E.TYPE_IDS) {
     const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
     if (!/V_S1 /.test(text)) continue;                       // no envelope on this type
     tiles++;
-    const kt = (v) => Math.round(v), si = (v) => Math.round((Math.round(v) * 1852) / 3600);
+    const kt = (v) => Math.round(v), si = (v) => ((Math.round(v) * 1852) / 3600).toFixed(1);
     const spd = (v) => (sys === "SI" ? `${si(v)} m/s` : `${kt(v)} kt`);
     const S = env?.speeds;
     const want = S ? [`V_S1 ${spd(S.vs1Kt)} · V_B ${spd(S.vbKt)}`, `V_D ${spd(S.vdKt)} ·`] : ["(the envelope did not compute)"];
-    want.push(`crosses over near ${sys === "SI" ? `${Math.round(50 * 4.4482216152605 / 0.09290304)} N/m²` : "50 lbf/ft²"}`);
+    want.push(`crosses over near ${sys === "SI" ? `${(Math.round(50 * 4.4482216152605 / 0.09290304 / 10) * 10).toLocaleString("en-US")} N/m²` : "50 lbf/ft²"}`);
     /* N-170: the load factors are in g on both pages; the US page read "0.09 oz", the "g" taken for grams */
     if (S) want.push(`Manoeuvre limit ${env.manoeuvreN.toFixed(2)} g`, `Gust at V_C ${env.nGustMax.toFixed(2)} g`);
     for (const w of want) if (!text.includes(w)) unitProblems.push(`${type} ${sys}: lacks "${w}"`);

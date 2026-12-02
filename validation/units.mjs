@@ -53,15 +53,21 @@ for (const [from, to, k, why] of DEFINED) {
 
 /* A worked case a reader can check by hand, so the table is not just
    self-consistent but produces the number a person expects. */
-/* Two decimals in, two decimals out: the displayed precision follows the
-   value as written, so a mass shown as whole kg shows as whole lb. */
+/* The displayed precision follows the value as written. Since CHG-055 it
+   is rounded as NIST SP 811 (2008) Sec. B.7.2 rounds a converted value:
+   the last digit is the largest power of ten within the original's last
+   digit times the factor. 0.01 kg is 0.022 lb, so hundredths; a whole
+   number stays whole. */
 const t = convertDisplay("1000.00", "kg", "IMP");
 /* Tolerance is half the last DISPLAYED digit, not machine epsilon: the
    exact value is 2204.62262 and two decimals is what the reader sees. */
 check(t.unit === "lb" && near(Number(t.value), 2204.62262, 0.005),
   "1000.00 kg displays as 2204.62 lb", `${t.value} ${t.unit} (exact 2204.62262)`);
+/* "1000" kg: its trailing zeros are read as significant to the third
+   figure only (units.js, lastDigitOf), so its last digit is 10 kg, which
+   is 22 lb, and it reads 2200 lb. Before CHG-055 it read 2205. */
 const whole = convertDisplay("1000", "kg", "IMP");
-check(whole.value === "2205",
+check(whole.value === "2200",
   "and a whole number stays whole rather than growing decimals", `${whole.value} lb`);
 const f = convertDisplay("100.0", "m", "IMP");
 check(f.unit === "ft" && near(Number(f.value), 328.1, 0.05),
@@ -233,7 +239,14 @@ console.log("\n-- no headline figure sits above a sub-line in the other system -
    finished text would find the `g` in "at 3.75 g ultimate" — a LOAD
    FACTOR, not a mass — and turn it into ounces. Only the call site knows
    which `g` it wrote, so the exemptions below are named, with the reason,
-   exactly as NO_CONVERT names its own. */
+   exactly as NO_CONVERT names its own.
+
+   SINCE CHG-055 (N-171) a sub-line IS also converted as text, by Kpi, through
+   convertText, which may not touch g, oz, in or W (TEXT_EXCLUDED) and needs
+   a figure standing alone. That pass is the net under this rule, not a
+   reason to drop it: a unit named at its call site through Q is still the
+   only way that cannot be misread, and validation/studio-units.mjs checks the
+   rendered result. */
 const SUB_EXEMPT = [
   { needle: "g ultimate",
     why: "load factor in g, not grams — converting it to ounces would be nonsense" },

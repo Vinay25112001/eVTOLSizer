@@ -17,7 +17,7 @@
 import { useMemo, useState } from "react";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { Card, Kpi, th, td } from "../ui-kit.jsx";
+import { Card, Kpi, UnitText, th, td } from "../ui-kit.jsx";
 import {
   exportContext, arduPilotParameters, px4Parameters,
   formatArduPilotParam, formatQgcParams, formatWaypoints, formatPlan,
@@ -55,7 +55,7 @@ function ParamTable({ rows }) {
           <tr key={p.name}>
             <td style={{ ...td(), fontFamily: MONO }}>{p.name}</td>
             <td style={td(true)}>{p.value}</td>
-            <td style={{ ...td(), color: SC.muted, fontSize: T.label }}>{p.why}</td>
+            <td style={{ ...td(), color: SC.muted, fontSize: T.label }}><UnitText>{p.why}</UnitText></td>
           </tr>
         ))}
       </tbody>
@@ -171,7 +171,7 @@ export default function AutopilotPanel({ design, frame }) {
               <tr key={i}>
                 <td style={{ ...td(), fontFamily: MONO, whiteSpace: "normal" }}>{r.name}</td>
                 <td style={td()}>{r.who}</td>
-                <td style={{ ...td(), color: SC.muted, fontSize: T.label }}>{r.why}</td>
+                <td style={{ ...td(), color: SC.muted, fontSize: T.label }}><UnitText>{r.why}</UnitText></td>
               </tr>
             ))}
           </tbody>

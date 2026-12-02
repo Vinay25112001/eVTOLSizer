@@ -6615,3 +6615,280 @@ N-171 found here, not fixed here.
     converts.
 - **Not in this change:** N-161, the constraint diagram's legend drawn over its x-axis title. It needs a look in a
   browser, with the layout batch.
+---
+
+## CHG-055 — The SI/imperial toggle reaches tables, column headings, card titles and tile sub-lines (N-171, part 1)
+
+**Findings:** N-171 (found in CHG-054), part 1 of 4 fixed here: table cells and headings, card titles and tile sub-lines,
+in the aircraft and drone studios. Prose, the drawings and the charts are parts 2 to 4 (CHG-056 to CHG-058). N-173 found
+here, fixed here. N-174 to N-177 found here, not fixed here.
+**Decision (user, 2026-12-02):** "Convert all of it", over saying on the toggle what it converts.
+**Files:**
+- `src/lib/units.js`: `convertDisplay` gains a precision rule, an optional `lastDigit` argument and a wider separator
+  rule; new `convertText` (taking the same optional `lastDigit`), `convertHeading`, `headingUnit` and `TEXT_EXCLUDED`.
+- `src/classes/ui-kit.jsx`: new `convertNode` and `UnitText`; `Card` converts its title, and `Kpi` its sub-line and a
+  value that carries its own unit. Each takes the `convert` switch `Kpi` already had.
+- `src/classes/aircraft/tabs.jsx`: `Table` converts its headings and cells, a column by the unit its heading names; the
+  Regulations table's achieved, required and margin, its masses converted from the kilogram `compliance.js` rounds
+  them to.
+- `src/classes/aircraft/build-fly/FreeFlyTab.jsx`: the "Where each piece of the flight comes from" table.
+- `src/classes/aircraft/build-fly/free-flight.js`: its two ceilings, which that table quotes, written in metres, not km.
+- `src/classes/drone/SizingPanel.jsx`, `Drone3D.jsx`, `AvionicsPanel.jsx`, `RiskPanel.jsx`, `AutopilotPanel.jsx`: their
+  hand-written table cells, through `Q` or `UnitText`.
+- `src/classes/drone/DroneStudio.jsx`: the class tab's four rule tables are marked `data-units="as-stated"`.
+- `validation/studio-units.mjs` (new), wired into `npm test` and `validation/harness-manifest.mjs`.
+- `validation/units.mjs`: its note on why it scans source says what this change adds.
+
+**Register rows:** none move. No engine file changes.
+
+### BEFORE
+
+- **N-171.** On the imperial page, the aircraft studio's tables, column headings, card titles and tile sub-lines stayed
+  in the units they were written in: about 570 SI figures across 17 of 28 tabs (CHG-054's count). The same held the other
+  way on the SI page for figures written in imperial units ("Drag polar at M 0.193, 8,500 ft"), and in the drone studio's
+  own tables.
+- **N-173 (found here).** The tile converter, `convertDisplay`, kept the author's decimals whatever the factor:
+  - through a large factor it invented figures: "Root bending moment 6129141.46 lbf·ft" from 8.31 MN·m (CHG-054);
+  - through a small one it lost them. On the US page the drone's hover power of 411 W read "1 hp" (0.551 hp), its
+    lightest viable radio of 3.0 g "0.1 oz" (0.106 oz), and its disc loading of 98.2 N/m² "2.1 lbf/ft²" (2.051).
+  - A first draft of this change capped and floored the figures (three at least, one more than the value had at most).
+    The review of its moved numbers found that the floor invented figures in turn ("0.2 to 0.3 kN·m" read "147.5 to
+    221.3 lbf·ft", four figures from one), and that the rule had no source. It was replaced, before any commit, by
+    NIST's rule (FORMULA / SOURCE).
+- **Found in the review of this change's moved numbers, and fixed before any commit:**
+  - free flight's two ceilings, written "20 km" and "11 km", converted as distances: "10.8 nm" and "5.9 nm" on the US
+    page;
+  - a figure under 1,000 that converts past 1,000 had no separator, as the tile converter had done since before this
+    change: "910 kg" read "2006 lb" beside "1,707 kg" as "3,763 lb";
+  - the Regulations table's masses, which `compliance.js` rounds to the kilogram, were read as tens where they ended
+    in zero. The bizjet's required 8,730 kg read "19,250 lb" (19,246), so required less achieved (20,020 lb) missed
+    the margin (−776 lb) by 6 lb.
+- CHG-054 recorded the objection to a pass over finished text: it would read the "g" of a load factor as grams and the
+  preposition "in" as inches.
+
+### AFTER
+
+- **The rounding rule (`convertDisplay`, N-173).** A converted value is rounded as NIST SP 811 (2008) Sec. B.7.2 rounds
+  one: "to the number of significant digits that is consistent with the maximum possible rounding error of the
+  unconverted numerical value". As a rule: its last digit is the largest power of ten not above the original's last
+  digit times the factor. NIST's own example, 36 ft, is 11.0 m: 1 ft × 0.3048 is 0.30 m, so tenths.
+  - 8.31 MN·m reads 6,129,000 lbf·ft (was 6129141.46); 411 W reads 0.551 hp (was 1 hp); 0.1 kN·m reads 70 lbf·ft.
+  - A whole number's trailing zeros are ambiguous (NIST Sec. 7.9). They are read as significant up to the third figure
+    and as placeholders past it: "200 nm" is 370 km, not 400 km, and "45,000 ft" is 13,720 m, not 13,716.0 m. That
+    reading is this change's choice, made as B.7.2 says to make it, by the end use: no figure in a sizing tool is good
+    past its third or fourth.
+  - A caller that knows a figure's last digit passes it (`lastDigit`, on `convertDisplay` and `convertText`), in place
+    of the one read from the text. The Regulations table passes a kilogram for its masses, so 8,730 kg is 19,246 lb.
+  - A thousands separator is kept where the original had one. It is added where the rounding reached tens or more on
+    a figure of five digits or more, and where a figure under 1,000 converts past 1,000, as the studios' `fmt` writes
+    one: 910 kg is 2,006 lb. An original of 1,000 or more written without one ("4598 kW") keeps its author's style.
+- **Running text (`convertText`).** It converts the table's units LESS g, oz, in and W (`TEXT_EXCLUDED`, each with its
+  reason: a load factor, its counterpart, the preposition, the aircraft weight). CHG-054's objection to a pass over
+  finished text is met, not waived:
+  - a figure must stand alone (not "PW127N", not "A320") and be followed by one space and the unit;
+  - a figure after ×, ÷, * or ^ is a factor, not a quantity ("×1.33 to 45,000 ft");
+  - after "N ×" only a one-digit count converts: "2 × 1,846 kW" does, "22 × 13 mm" (two dimensions under one unit) is
+    left for its call site;
+  - a quantity already given in both systems is left: "30.7 kN (6,902 lbf)", "1,060 lb (481 kg)",
+    "2,299.2 kW (3,083 shp)";
+  - a range ("to", "–", "—") converts both ends at the finer end's precision.
+- **Where it runs.**
+  - `convertNode` (ui-kit) converts strings, reads an element's children as one run ("meets ", 2, " km?"), leaves a
+    component element to convert itself, and leaves an element marked `data-units="as-stated"` alone. `UnitText` wraps
+    it for hand-written cells.
+  - `Card` converts its title. `Kpi` converts its sub-line, and a string value that carries its own unit. Each obeys the
+    `convert` switch, on by default.
+  - `Table` converts its headings ("Fuel (kg)", a bare "kg") and the bare figures under a unit heading, by that unit. A
+    table with a column in a unit and another in its counterpart (kg and lb) is left as written.
+  - The Regulations table's achieved, required and margin cells; free flight's "where each piece comes from" table.
+    Its two ceilings are heights and are now written in metres, which convert to feet: 20,000 m is 65,600 ft, and
+    11,000 m is 36,100 ft. A km converts to nautical miles, as a distance.
+  - The drone studio's hand-written cells: arm length, span, propeller, disc area, stator and cell dimensions through
+    `Q`; the radio's range ceiling, stated range and "meets N km?" heading through `Q` and `UnitText` (the bracket now
+    names its unit, km); the risk and autopilot reasons through `UnitText`. An autopilot parameter's value is the flight
+    controller's own setting, in its own units, and is not converted.
+- **Kept as stated, and pinned in the gate.**
+  - The drone class tab's four rule tables: "The two ceilings", the crossed thresholds' "Mass | As stated", the
+    undecidable cases, and "Words that carry no legal force". A rule's threshold is in the rule's unit, and 55 lb not
+    being 25 kg is the subject of the card. `drone-regulatory.mjs` holds those figures to their documents.
+  - Two radio cells, the vendor's power convention and range conditions, which are the vendor's words quoted.
+- **Not reached yet:** running prose, the drawings and the charts (N-171 parts 2 to 4), and inputs, which are out of
+  N-171's scope. Until CHG-058 one card mixes systems where before it did not: on the US page the Weights tab's card
+  titles read lb over bar charts still in kg, whose axis names no unit.
+
+### MOVED NUMBERS
+
+No engine number moves. What moves is how figures are shown. For the comparison, every aircraft tab (28) was rendered
+for the four types' sizing job on both pages (224 pages), and every drone tab on both pages (30), at HEAD and with this
+change, and the text compared node by node. The analysis job was not in the comparison; the gate renders it (below).
+The aircraft pages: 804 text nodes moved on 98 pages, in 123 shapes. The drone pages: 60 on 12, in 22. No page gained
+or lost a text node. Every shape was read.
+
+- **Converted where it was not (N-171).** On the US page, by tab, with the count of text nodes:
+  - Balance 205: station tables' masses and stations ("146" kg → "322" lb).
+  - Reality check 87: "1,182" → "2,606", "MTOW (kg)" → "MTOW (lb)", "2 × 30.7 kN" → "2 × 6,900 lbf".
+  - Controls 60: "0.93 m²" → "10.0 ft²", "0.252 m" → "0.827 ft", hinge moments "0.1 kN·m" → "70 lbf·ft" (N-174).
+  - Structure 41: "25,397 kg" → "55,991 lb", "2.325 MN·m" → "1,714,800 lbf·ft", "web 1.6 mm · skin 2.0 mm" →
+    "web 0.063 in · skin 0.079 in".
+  - Validation 35: "13,010 kg" → "28,680 lb", "61 m²" → "660 ft²", "2,051 kW" → "2,750 hp".
+  - Payload-range 30 and mission 25: "363" → "800", "4" → "9", "Payload (kg)" → "Payload (lb)", "Fuel (kg)" →
+    "Fuel (lb)".
+  - Free flight 20: "61 kN" → "13,700 lbf", "17 kg of reserves" → "37 lb". The two ceilings, now written in metres,
+    read "65,600 ft" and "36,100 ft".
+  - Regulations 14: "9,081 kg" → "20,020 lb", "8,730 kg" → "19,246 lb", "−352 kg" → "−776 lb", "+3,180 kg" →
+    "+7,011 lb".
+  - Overview 14: "70,400 to 86,332 kg, 5th-95th" → "155,205 to 190,329 lb". Weights 13: "Structure (FLOPS): 8,287
+    kg" → "18,270 lb", "Operating items (FLOPS): 910 kg" → "2,006 lb". Fuselage 9: "16.30 m" → "53.48 ft". Fly 4.
+  - On the SI page:
+    - Balance 67: "xhpesys 62.0 ft" → "18.90 m", "xfix … 7.00 ft of 124 ft" → "2.134 m of 37.8 m".
+    - Validation 32: "27,300 lbf" → "121,400 N", "1,663 lb" → "754.3 kg", "2,700 nm" → "5,000 km".
+    - Free flight 25: "8,500 ft" → "2,591 m", "24,000 ft" → "7,320 m", "2,550 lb" → "1,157 kg" (N-177).
+    - Reality check 21: "Range (nm)" → "Range (km)", "518" → "959", "MTOW 175,000 lb" → "79,400 kg", "180 hp" →
+      "134.2 kW".
+    - Fuselage 19: "69.1 ft²" → "6.420 m²", "×1.33 to 45,000 ft" → "13,720 m".
+    - Mission 14: "Trip (Breguet cruise 715 nm)" → "1,324 km".
+    - Overview 8: "2 × · 27,910 lbf" → "124,150 N".
+    - Controls 4: "65 kt" → "33.4 m/s" (N-176). Aero 4: "8,500 ft" → "2,591 m". Propulsion 4: "1,190 lb" → "540 kg".
+- **Converted before, now rounded by NIST's rule (N-173).**
+  - SI page:
+    - CHG-054's structure speeds: "V_S1 64 m/s · V_B 100 m/s" → "V_S1 64.3 m/s · V_B 99.8 m/s", and "V_D 154" →
+      "153.8".
+    - The crossover: "2394 N/m²" → "2,390 N/m²".
+    - "64 m/s" → "63.8 m/s", "27 m/s EAS" → "27.3 m/s EAS", "60 m/s" → "60.2 m/s" (a whole knot is 0.514 m/s).
+    - Cruise height "3,474 m" → "3,473.8 m" (a whole foot is 0.30 m: NIST's 36 ft → 11.0 m).
+    - "R 330 m" → "329.8 m", "1,182 kg" → "1,181.6 kg".
+    - "1144.3" → "1,144" and "3658.1" → "3,658": N/m² from one-decimal lbf/ft².
+    - "5,482 km" → "5,480 km", "6,214 kg rated" → "6,210 kg".
+    - Cross-section "1.2 m²" → "1.217 m²".
+  - US page:
+    - "1711144.19" → "1,711,000" lbf·ft, "1016360.642" → "1,016,400", "torsion 89245 lbf·ft" → "89,200".
+    - "Wing 177.6 ft²" → "178", "15 lbm/ft²" → "14.7".
+    - "269.8 lbf" → "270 lbf", "265.27 lbf" → "265 lbf".
+    - "thrust 6969 lbf + windmilling 202.3 lbf" → "thrust 7,000 lbf + windmilling 200 lbf" (N-174).
+    - "146.4 ft²" → "146 ft²", "173,724 lb" → "173,700 lb".
+    - "2,932 lb" → "2,930 lb", "28,925 lb" → "28,920 lb", "field 4,232 ft" → "4,230 ft".
+  - Separators: "1133" → "1,133", "1840 lbf·ft" → "1,840 lbf·ft" and their kind, wherever a figure under 1,000
+    converts past 1,000.
+- **The drone studio, US page.**
+  - Hover power "1 hp" → "0.551 hp" (Build and Sizing); disc loading "2.1" → "2.051 lbf/ft²".
+  - Motor mass "8" → "8.11 oz"; battery mass "51" → "51.11 oz"; lightest viable radio "0.1" → "0.106 oz".
+  - "Thresholds crossed at 2 kg" → "4 lb".
+  - Radio ranges, now with their unit: "40" → "21.6 nm", "310–390" → "167.4–210.6 nm", "1" → "0.5 nm", and the
+    heading "meets 2 km?" → "meets 1.1 nm?".
+  - Arm and stator dimensions: "277 mm" → "10.91 in", "42 × 13 mm" → "1.65 in × 0.51 in", "0.397 m²" → "4.27 ft²".
+  - The risk and autopilot reasons' masses: kg → lb.
+- **The drone studio, SI page.** "14.0 in" → "356 mm"; the propeller tile "355.6" → "356 mm"; "42 × 13 mm" → "42 mm ×
+  13 mm"; radio ranges "40" → "40 km", "310–390" → "310–390 km".
+- **Gate expectations moved.** `units.mjs`: 1000 kg on the US page, 2205 → 2200 lb (its last digit is 10 kg).
+  `studio-render.mjs`: the SI speeds to tenths, and the crossover "2,390 N/m²". Each is restated in the gate from the
+  rule, not computed through the converter.
+
+### FORMULA / SOURCE
+
+- No formula. Every conversion is the unit table's, with its exact definitions (1 lb = 0.45359237 kg, 1 ft = 0.3048 m,
+  1 kt = 1852 m per hour, 1 hp = 745.6998715822702 W, 1 lbf = 4.4482216152605 N), unchanged.
+- **The rounding rule, sourced.** NIST Special Publication 811, 2008 edition (DOI 10.6028/NIST.SP.811e2008):
+  - Sec. B.7.2, "Rounding converted numerical values of quantities": the rule quoted above, and the 36 ft → 11.0 m
+    example, which this change's gate holds as its first case;
+  - Sec. B.3: 11.8 atm → 1.20 MPa, the same rule;
+  - Sec. 7.9: the ambiguity of trailing zeros ("1200 m" against "1.200 km").
+  - Read in NIST's web edition of SP 811 (Appendix B and Chapter 7 pages, nist.gov), because the PDF link redirects. The
+    web edition has no page numbers, so none are cited.
+  - Sourced: the rule and its example. Assumed, and labelled so in `units.js`: the reading of trailing zeros as
+    significant to the third figure. B.7.2 leaves that choice to "the end use of the converted value".
+- The regulatory figures kept as stated are the ones `drone-regulatory.mjs` already holds to their documents.
+- Not from a source, and said so: the thousands separator follows the studios' own `fmt` (en-US grouping from 1,000),
+  a display convention. The Regulations table's kilogram is read from `compliance.js`, which writes those masses with
+  `Math.round`.
+
+### VALIDATION
+
+- **The new gate, `validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (13 checks).**
+  - 29 strings convert, or are left alone, as written.
+  - Column headings follow their unit, and a load factor's (g) is not one.
+  - 13 values round as NIST B.7.2 rounds them, the first being NIST's own 36 ft → 11.0 m.
+  - The separator rule holds on 4 values.
+  - A caller's own last digit is used (8,730 kg → 19,246 lb; read from the text, 19,250).
+  - TEXT_EXCLUDED is pinned.
+  - All 478 pages render: every aircraft tab for 4 types × 2 jobs × 2 pages, and every drone tab on both pages.
+  - A cell written in pieces converts as one run, and a marked one is left alone.
+  - No table cell, heading, card title or tile sub-line in the 14,980 regions carries a figure in the other system.
+  - No height is written in km or nm.
+  - The Regulations table's 12 mass cells are whole pounds, restated from the engine's figures.
+  - The as-stated markers are pinned (AvionicsPanel.jsx 2, DroneStudio.jsx 4), and 12 marked tables or cells reach
+    the rendered pages.
+- **Each check can fail.** There were 20 plants, each applied to a scratch copy alone. The 20 mutations:
+  - table cells, a Kpi sub-line or a card title left unconverted;
+  - a fifth excluded word;
+  - the as-stated marker ignored, and an unpinned marker added;
+  - the author's decimals kept (the rule before);
+  - every trailing zero read as significant, or every one as a placeholder;
+  - a range rounded at its coarser end;
+  - the SI speeds rounded to whole m/s again (studio-render);
+  - two dimensions converted one at a time;
+  - kg and lb columns both converted;
+  - a cell's pieces converted one by one;
+  - free flight's sources, or the Regulations table, left as written;
+  - the ceilings written in km again;
+  - the Regulations masses read from their text;
+  - convertText ignoring its caller's last digit;
+  - no separator where a figure passes 1,000.
+
+  Every plant failed its gate, and with the file restored studio-units and studio-render both passed. The Regulations
+  plant fails today on the bizjet's 8,730 kg; a design with no mass ending in zero would not show it, though the check
+  still holds every cell.
+- **The gates this change touches, on the scratch copy:** studio-render PASSED (10), units PASSED (26), unit-system
+  PASSED (6), constants PASSED (23), report-manifest PASSED (16 checks; runner 152, report 107).
+- **The moved numbers:** the node-by-node comparison above (254 pages), every shape read.
+- **Looked at, in headless Edge at 1280 px:**
+  - Regulations, bizjet, US page: 20,020 / 19,246 / −776 lb.
+  - Weights, transport, US page: card titles in lb. The bars are still in kg with no unit on the axis (CHG-058).
+  - Controls, trainer, US page: N-174 is visible, 70 lbf·ft on every surface.
+  - Balance, transport, US page: tables and tiles in lb and ft. The drawing's "MAC 4.19 m" (CHG-057) and the loading
+    diagram's "mass (t)" axis (CHG-058) are not reached yet.
+  - Reality check, turboprop, SI page: "Range (km)" with 1,324, and "2 × 2,299.2 kW".
+  - No layout moved.
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **Figures written to one or two figures (N-174).** Converted by NIST's rule, they keep the few figures they have,
+  which the imperial page now shows and the SI page hid. The trainer's Controls tab writes hinge moments to 0.1 kN·m
+  ("0.1 kN·m", "0.2 to 0.3 kN·m"), which read 70 and 150 to 220 lbf·ft. The turboprop's Balance tab writes "thrust 31 kN
+  + windmilling 0.9 kN", which reads 7,000 + 200 lbf (6969 and 202.3 before, figures the "31" never had). The engine
+  holds more figures. The cure is at the call site, which should write the value to the figures it has; that is a
+  call-site sweep, not a converter change.
+- **A computed whole-unit figure composed into a string (N-175).** Text cannot show that a computed trailing zero is
+  significant, so past the third figure it is read as a placeholder (the labelled assumption above). The Weights tab's
+  card title "Propulsion (GASP / Hamilton Standard): 1,790 kg" reads 3,950 lb, where the kilogram it was written to
+  gives 3,946. The error is under half a unit of the fourth figure. The cure is the one the Regulations table now has:
+  the call site passes its value and its last digit (`Q`, `Kpi` or `lastDigit`) instead of a composed string. It belongs
+  with the prose sweep (CHG-056).
+- **A rule's own figure, converted in one studio and kept in the other (N-176).** The drone class tab keeps its rule
+  tables as stated (argued above). The aircraft studio converts a regulation's figure where it appears in a title or a
+  cell: "Ground-gust hinge moments — 25.415, 65 kt" reads "33.4 m/s" on the SI page. A reader checking 25.415 looks
+  for 65 kt. Writing such figures in both systems ("65 kt (33.4 m/s)"), which the converter already leaves alone, would
+  settle it. That is a wording choice for the user.
+- **A cited document's figure, converted (N-177).** "Cessna 172S POH Fig. 5-3 (p. 5-12): stall at 53 KCAS, 2,550 lb"
+  reads "1,157 kg" on the SI page, and the TASOPT deck's stations read in metres. The quantity is the same, but the
+  citation no longer reads as the document prints it. CHG-056 (prose) was already to keep Methods quotations verbatim
+  with a reason, and these cells should follow the same rule, or carry both systems.
+- **Trailing zeros are as ambiguous out as in (NIST Sec. 7.9).** "2,700 nm" reads "5,000 km", which is to the ten but
+  looks like a figure to the thousand. No change: dropping the zeros would be wrong, and NIST's cure (scientific
+  notation) does not suit a studio page.

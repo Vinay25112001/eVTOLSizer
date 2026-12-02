@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO } from "../../ui/tokens.js";
-import { Card, Kpi, th, td } from "../ui-kit.jsx";
+import { Card, Kpi, UnitText, th, td } from "../ui-kit.jsx";
 import { exceedance, riskRegister } from "./risk.js";
 import { buildAirframe } from "./geometry3d.js";
 import { acai, torqueToThrustRatio } from "../../engine/controlauthority.js";
@@ -133,8 +133,8 @@ export default function RiskPanel({ design, frame }) {
                   {r.severity}
                 </td>
                 <td style={{ ...td(), fontWeight: 600, minWidth: 150 }}>{r.title}</td>
-                <td style={{ ...td(), fontSize: 11, color: SC.muted }}>{r.evidence}</td>
-                <td style={{ ...td(), fontSize: 11 }}>{r.consequence}</td>
+                <td style={{ ...td(), fontSize: 11, color: SC.muted }}><UnitText>{r.evidence}</UnitText></td>
+                <td style={{ ...td(), fontSize: 11 }}><UnitText>{r.consequence}</UnitText></td>
                 <td style={{ ...td(), fontSize: 11, color: SC.muted }}>{r.reduce}</td>
               </tr>
             ))}

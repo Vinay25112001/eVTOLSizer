@@ -8,7 +8,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { fmt, Card, Kpi, Q, th, td, Warnings } from "../ui-kit.jsx";
+import { fmt, Card, Kpi, Q, th, td, Warnings, convertNode } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { convertHeading, headingUnit, convertDisplay, convertText, UNIT_TABLE } from "../../lib/units.js";
 import {
   typeOf, TYPE_IDS, constraintDiagram, payloadRange, polarCurve, sensitivityCases, evaluateCase,
   numericInputs, tradeGrid, compareTypes, realityCheck, typeWarnings, typeValidation, METHOD_ACCURACY,
@@ -52,13 +54,32 @@ export function aircraftName(r) {
 }
 const pctTxt = (v) => (Number.isFinite(v) ? `${v >= 0 ? "+" : ""}${v.toFixed(1)} %` : "—");
 
-function Table({ head, rows, numCols = [] }) {
+/* Cells and headings follow the page's units (N-171, CHG-055); convert={false} keeps a table as written. A heading that
+   names a unit ("Fuel (kg)", "kg") converts with its column: the bare figures under it are converted with that unit,
+   or the balance table would read "lb" over masses still in kg. */
+const BARE_NUMBER = /^[-−]?\d[\d,]*(?:\.\d+)?$/;
+function Table({ head, rows, numCols = [], convert = true }) {
+  const { system } = useUnitSystem();
+  // A table that already gives a quantity in both systems ("kg" and "lb" columns side by side) keeps both as written.
+  const named = head.map((h) => headingUnit(h));
+  const colUnit = named.map((u) => (u && named.includes(UNIT_TABLE[u].to) ? null : u));
+  const keep = named.map((u, i) => u && !colUnit[i]);
+  const cell = (c, j) => {
+    if (!convert) return c;
+    const s = typeof c === "number" ? String(c) : c;
+    if (colUnit[j] && typeof s === "string" && BARE_NUMBER.test(s.trim())) {
+      const neg = s.trim().startsWith("−");
+      const r = convertDisplay(neg ? s.trim().slice(1) : s.trim(), colUnit[j], system);
+      return (neg ? "−" : "") + r.value;
+    }
+    return convertNode(c, system);
+  };
   return (
     <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
-        <thead><tr>{head.map((h, i) => <th key={i} style={th(numCols.includes(i))}>{h}</th>)}</tr></thead>
+        <thead><tr>{head.map((h, i) => <th key={i} style={th(numCols.includes(i))}>{convert && !keep[i] ? convertHeading(h, system) : h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => (
-          <tr key={i}>{r.map((c, j) => <td key={j} style={td(numCols.includes(j))}>{c}</td>)}</tr>
+          <tr key={i}>{r.map((c, j) => <td key={j} style={td(numCols.includes(j))}>{cell(c, j)}</td>)}</tr>
         ))}</tbody>
       </table>
     </div>
@@ -1179,8 +1200,14 @@ export function RiskTab({ type, result }) {
 
 /* ── Compliance ──────────────────────────────────────────────────────── */
 
+/* compliance.js writes a rule's mass rounded to the kilogram, so every digit it shows is significant, a trailing zero
+   too, and convertText is told so: "8,730 kg" is 19,246 lb, not 19,250, and achieved, required and margin agree on the
+   US page to within their own rounding, as they do on the SI page. */
+const regLastDigit = (r) => (r.units === "kg" ? 1 : undefined);
+
 export function ComplianceTab({ type, result }) {
   const m = useMemo(() => complianceMatrix(type, result), [type, result]);
+  const { system } = useUnitSystem();                    // achieved, required and margin in the page's units (CHG-055)
   if (m.notApplicable) return <Card title="Requirement status — no Part 25 row applies"><Lead>{m.notApplicable}</Lead></Card>;
   const tone = { PASS: SC.nominal, FAIL: SC.warning, "NOT EVALUATED": SC.subtle };
   return (
@@ -1204,10 +1231,10 @@ export function ComplianceTab({ type, result }) {
                 <td style={td(false)}>{r.faa}</td>
                 <td style={td(false)}>{r.cs}</td>
                 <td style={td(false)}>{r.title}</td>
-                <td style={td(true)}>{r.format && Number.isFinite(r.achieved) ? r.format(r.achieved) : "—"}</td>
-                <td style={td(true)}>{r.format && Number.isFinite(r.required) ? r.format(r.required) : "—"}</td>
+                <td style={td(true)}>{r.format && Number.isFinite(r.achieved) ? convertText(r.format(r.achieved), system, regLastDigit(r)) : "—"}</td>
+                <td style={td(true)}>{r.format && Number.isFinite(r.required) ? convertText(r.format(r.required), system, regLastDigit(r)) : "—"}</td>
                 <td style={{ ...td(true), color: Number.isFinite(r.margin) ? (r.margin >= 0 ? SC.nominal : SC.warning) : SC.subtle }}>
-                  {r.format && Number.isFinite(r.margin) ? (r.margin >= 0 ? "+" : "") + r.format(r.margin) : "—"}
+                  {r.format && Number.isFinite(r.margin) ? convertText((r.margin >= 0 ? "+" : "") + r.format(r.margin), system, regLastDigit(r)) : "—"}
                 </td>
               </tr>
             ))}

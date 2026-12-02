@@ -12,9 +12,16 @@
    rendered PNGs byte for byte, so if a character of this had drifted the
    gate would have said so rather than this comment.
 
+   CHG-020 changed bodyPolys: the tails and the lofted bodies are now
+   drawn from the same stations, spans and in-plane sweeps as the 3-D
+   view (validation/tail-views.mjs measures both).
+
    They are pure: geometry in, polygons out, no React and no clock.
    ===================================================================== */
 import { SC } from "../lib/theme.js";
+/* The section ring the 3-D view lofts with: the same stations, the same
+   RAVEN rounded-rectangle shape (CHG-020). mesh.js imports nothing. */
+import { ring } from "../engine/mesh.js";
 
 /* Orthographic projection with yaw/pitch, aircraft axes -> screen. */
 export function project(pt, yaw, pitch) {
@@ -42,12 +49,41 @@ export function diskPoints(cx, cy, cz, r, n = 28, tilted = false) {
   return pts;
 }
 
+/* Quads between consecutive section rings: the loft mesh.js draws, through
+   the body's own stations, each raised by its dz. */
+function loftPolys(b, n, style) {
+  const L = b.x1 - b.x0, y = b.y ?? 0;
+  const rings = b.stations.map((s) =>
+    ring(b.x0 + s.t * L, y, b.z + (s.dz || 0), s.w / 2, s.h / 2, n, s.r || 0));
+  const P = [];
+  for (let k = 0; k < rings.length - 1; k++) {
+    const A = rings[k], B = rings[k + 1];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      P.push({ pts: [A[i], B[i], B[j], A[j]], ...style });
+    }
+  }
+  return P;
+}
+
 export function bodyPolys(b) {
   const P = [];
-  if (b.kind === "fuselage") {
+  /* CONTRAST, and this was the whole bug on first release: the fuselage was
+     filled SC.panel (#0F1520) on a SC.bg (#0A0E14) background — near-black on
+     near-black — while every other body drew at 0.16-0.30 fill opacity. The
+     view rendered 968 polygons and looked like blank space. Bodies now carry
+     a visible stroke and a fill with real contrast against the panel. */
+  const BODY = { fill: SC.muted, stroke: SC.text, op: 0.30 };
+  if ((b.kind === "fuselage" || b.kind === "sponson") && b.stations) {
+    /* THE FUSELAGE IS THE ONE THE 3-D VIEW DRAWS (CHG-020). This view drew a
+       generic body of revolution, diameter b.diam, on the centreline from
+       x = 0, whatever the stations said. RAVEN's fuselage rises 0.636 m to
+       its tail, so every tail, mounted on that upswept boom, stood in the air
+       behind a body that tapered to a point at z = 0. */
+    P.push(...loftPolys(b, 12, BODY));
+  } else if (b.kind === "fuselage") {
+    /* No stations: the old fineness-ratio body of revolution. */
     const n = 18, r = b.diam / 2;
-    /* Fuselage as a lofted body of revolution — a fineness-ratio profile so a
-       side view reads as an aircraft rather than a cylinder. */
     const prof = (s) => r * Math.sin(Math.PI * Math.pow(Math.min(1, Math.max(0, s)), 0.62));
     for (let i = 0; i < n; i++) {
       const s0 = i / n, s1 = (i + 1) / n;
@@ -59,38 +95,59 @@ export function bodyPolys(b) {
           [x0, r0 * Math.cos(t0), r0 * Math.sin(t0)],
           [x1, r1 * Math.cos(t0), r1 * Math.sin(t0)],
           [x1, r1 * Math.cos(t1), r1 * Math.sin(t1)],
-          [x0, r0 * Math.cos(t1), r0 * Math.sin(t1)]],
-          /* CONTRAST, and this was the whole bug on first release: the
-             fuselage was filled SC.panel (#0F1520) on a SC.bg (#0A0E14)
-             background — near-black on near-black — while every other body
-             drew at 0.16-0.30 fill opacity. The view rendered 968 polygons
-             and looked like blank space. Bodies now carry a visible stroke
-             and a fill with real contrast against the panel. */
-          fill: SC.muted, stroke: SC.text, op: 0.30 });
+          [x0, r0 * Math.cos(t1), r0 * Math.sin(t1)]], ...BODY });
       }
     }
-  } else if (b.kind === "wing") {
-    const sw = Math.tan((b.sweepDeg || 0) * Math.PI / 180);
+  } else if (b.kind === "wing" || b.kind === "htail") {
+    /* The wing and the stabilator: `span` is the full span, the tip LE at
+       x + (span/2) tan(sweep), raised by the dihedral, as mesh.js draws them.
+       The stabilator had no branch here, so the hybrid three-view had no
+       horizontal tail (CHG-020). */
+    const sw = Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180);
+    const dh = Math.tan(((b.dihedralDeg ?? 0) * Math.PI) / 180);
+    /* SC.teal and SC.green are the SAME hex (#00C896) in this theme, so a
+       teal wing was indistinguishable from a green turning rotor while the
+       legend claimed otherwise. The wing uses SC.blue (advisory) instead. */
+    const col = b.kind === "wing" ? SC.blue : SC.amber;
     for (const s of [1, -1]) {
-      const yT = s * b.span / 2;
+      const yT = s * b.span / 2, zT = b.z + Math.abs(yT) * dh;
       const xT = b.x + Math.abs(yT) * sw;
       P.push({ pts: [
         [b.x, 0, b.z], [b.x + b.rootChord, 0, b.z],
-        [xT + b.tipChord, yT, b.z], [xT, yT, b.z]],
-        /* SC.teal and SC.green are the SAME hex (#00C896) in this theme, so a
-           teal wing was indistinguishable from a green turning rotor while the
-           legend claimed otherwise. The wing uses SC.blue (advisory) instead. */
-        fill: SC.blue, stroke: SC.blue, op: 0.55 });
+        [xT + b.tipChord, yT, zT], [xT, yT, zT]],
+        fill: col, stroke: col, op: 0.55 });
     }
   } else if (b.kind === "vtail") {
-    const g = (b.dihedralDeg || 45) * Math.PI / 180;
+    /* A V-TAIL PANEL'S SPAN RUNS ALONG THE SURFACE (bvt_panel) and its sweep
+       is in the panel's own plane (sweep_vt), so the tip sits at
+       y = span cos(gamma), z = span sin(gamma), with its LE at
+       x + span tan(sweep): where the engine, the 3-D view and the .vsp3 file
+       put it. This view had sin and cos exchanged (a 38 deg tail drawn at
+       52 deg) and the tip LE at a fixed 0.6 x root chord whatever the sweep
+       (CHG-020). */
+    const g = ((b.dihedralDeg ?? 45) * Math.PI) / 180;
+    const xT = b.x + b.span * Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180);
     for (const s of [1, -1]) {
-      const yT = s * b.span * Math.sin(g), zT = b.z + b.span * Math.cos(g);
+      const yT = s * b.span * Math.cos(g), zT = b.z + b.span * Math.sin(g);
       P.push({ pts: [
         [b.x, 0, b.z], [b.x + b.rootChord, 0, b.z],
-        [b.x + b.rootChord * 0.6 + b.tipChord, yT, zT], [b.x + b.rootChord * 0.6, yT, zT]],
+        [xT + b.tipChord, yT, zT], [xT, yT, zT]],
         fill: SC.amber, stroke: SC.amber, op: 0.55 });
     }
+  } else if (b.kind === "vfin") {
+    /* A FIN stands on its root: `span` is its height, a negative one hangs
+       it (the ventral fin), and its sweep is in its own plane. It had no
+       branch here (CHG-020). */
+    const y = b.y ?? 0;
+    const xT = b.x + Math.abs(b.span) * Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180);
+    const zT = b.z + b.span;
+    P.push({ pts: [
+      [b.x, y, b.z], [b.x + b.rootChord, y, b.z],
+      [xT + b.tipChord, y, zT], [xT, y, zT]],
+      fill: SC.amber, stroke: SC.amber, op: 0.55 });
+  } else if (b.kind === "boom" && b.stations) {
+    /* A boom carrying stations is lofted, as the 3-D view lofts it. */
+    P.push(...loftPolys(b, 8, { fill: SC.muted, stroke: SC.text, op: 0.75 }));
   } else if (b.kind === "boom") {
     const r = Math.max(0.03, b.radius), y0 = b.y0 ?? b.y;
     for (let k = 0; k < 8; k++) {

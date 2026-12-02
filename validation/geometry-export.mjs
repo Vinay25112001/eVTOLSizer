@@ -701,7 +701,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it",
         const halfY = s.kind === "wing" ? s.span / 2 : s.span * Math.cos(gam);
         if (halfY <= 0 || Math.abs(r.y) > halfY) continue;
         const eta = Math.abs(r.y) / halfY;
-        const le = s.x + Math.abs(r.y) * Math.tan((s.sweepDeg || 0) * Math.PI / 180);
+        const le = s.x + (s.kind === "vtail" ? eta * s.span : Math.abs(r.y)) * Math.tan((s.sweepDeg || 0) * Math.PI / 180);   // sweep_vt is in the panel's plane (CHG-020)
         const c = s.rootChord + (s.tipChord - s.rootChord) * eta;
         const zP = s.kind === "wing" ? s.z : s.z + eta * s.span * Math.sin(gam);
         const thick = Math.max(0.05, (s.thickRatio || 0.12) * c * 0.5);

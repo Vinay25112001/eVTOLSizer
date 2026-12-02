@@ -431,10 +431,10 @@ export function buildMesh(geo, palette, opts = {}) {
          RUDDER — which resolves the dihedral correctly — did not lie on it and
          read as a second, colliding part.
 
-         Scaling by cos(gamma) puts the tip at y = span cos(gamma) and, since
-         the dihedral is unchanged, at z = span cos(gamma) tan(gamma) =
-         span sin(gamma). Panel and rudder now describe the same surface. */
-      faces.push(...panelFaces({ ...b,
+         Scaling by cos(gamma) puts the tip at y = span cos(gamma), z = span sin(gamma).
+         The sweep is the engine's sweep_vt, measured IN THE PANEL'S PLANE, so the tip LE
+         is x + span tan(sweep): over span cos(gamma) that is atan(tan / cos) (CHG-020). */
+      faces.push(...panelFaces({ ...b, sweepDeg: Math.atan(Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180) / Math.cos(((b.dihedralDeg ?? 45) * Math.PI) / 180)) * 180 / Math.PI,
         span: b.span * 2 * Math.cos(((b.dihedralDeg ?? 45) * Math.PI) / 180) },
         P.tail));
     else if (b.kind === "vfin")

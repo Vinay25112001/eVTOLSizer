@@ -2763,3 +2763,134 @@ reports are those of an elliptical body. Writing a RoundedRect section needs Ope
 it (curve type code and parameter names) from a primary source. RAVEN's .vsp3 is not on this
 machine (`tools/extract-raven-profiles.py` reads it from the unzipped release) and OpenVSP is not
 installed. Left open until that source is in hand.
+
+---
+
+## CHG-020 — Every view draws the tails the sizing describes
+
+**Closes:** N-38 (MEDIUM), N-41 (MEDIUM, raised and closed here)
+**Raises (open):** N-42 (LOW)
+**Files:** `src/engine/mesh.js` (lines 434-437 in place; pinned line 438 untouched; 491 lines before
+and after), `src/engine/geometry.js` (lines 1118, 1128, 1172, 1182, 1189 in place; 2587 lines before
+and after), `src/panels/projection.js` (134 → 191 lines), `validation/tail-views.mjs` (new),
+`validation/geometry-export.mjs` (line 704), `validation/renders/` (15 references re-recorded),
+`validation/harness-manifest.mjs`, `package.json`
+**Baseline:** CHG-019
+**Register / ledger rows changed:** none. No pinned line moved or changed (formula-register: 2,429
+formulas verified against source; phase2-ledger: 7,685 of 25,760 determinations).
+
+### N-41 — The three-view and the mission animation drew another tail and another fuselage — MEDIUM — VERIFIED
+
+`src/panels/projection.js` turns the shared geometry into the polygons of the OpenVSP tab's
+three-view (`Aircraft3D.jsx`) and of the aircraft outline on the mission profile
+(`mission-scene.js`). Measured by the new gate on the HEAD file, configurations as the app builds
+them, V-tail tip leading edge (x, y, z) in metres:
+
+| Layout | Drawn | Geometry body |
+|---|---|---|
+| lift+cruise | (8.169, ±1.655, 2.768) | (9.090, ±2.118, 2.305) |
+| hybrid pusher | (8.076, ±1.527, 2.600) | (8.926, ±1.954, 2.172) |
+| tiltrotor | (8.034, ±1.400, 2.436) | (8.814, ±1.792, 2.044) |
+
+- The V-tail branch computed y = b·sin Γ and z = b·cos Γ, sin and cos exchanged, so a 38° tail was
+  drawn at 52°. Its tip LE was at x + 0.6·Cr, a literal, whatever the sweep.
+- There was no branch for `vfin` or `htail`. The default hybrid's fin and stabilator, and a ventral
+  fin, were not drawn: the default three-view had no tail.
+- The fuselage was a generic body of revolution, diameter `b.diam`, from x = 0 on the centreline,
+  whatever the stations said. Its top reached 0.825 m, where the cabin roof the wing sits on is at
+  1.587 m, and it tapered to a point at z = 0, where RAVEN's tail boom is raised 0.636 m. Every
+  tail stood in the air behind it. Booms carrying stations were drawn as straight cylinders.
+
+### N-38 — BEFORE, measured again on the configurations as the app builds them
+
+3-D view, V-tail tip LE x: lift+cruise 8.700 m against 9.090 m (0.390 m forward), hybrid pusher
+8.566 against 8.926 (0.360), tiltrotor 8.483 against 8.814 (0.331). Every tail body t/c 0.10
+against `vtTC` 0.12.
+
+### AFTER
+
+- `mesh.js`: the V-tail reaches `panelFaces` with sweep atan(tan Λ / cos Γ), so over the projected
+  half span b·cos Γ the tip LE lands at x + b·tan Λ. The span scaling on the pinned line 438 is
+  unchanged. This is the convention of `geometry.js`'s own (disabled) ruddervator, the tail-rotor
+  mount, the .vsp3 file and `src/panels/CFDChecklist.jsx:72`.
+- `geometry.js`: every tail body carries `thickRatio: Number(SR.vtTC) || 0.10`. The fallback is
+  reached only by a result without `vtTC`; `runSizing` always publishes it (`engine.js:3985`).
+- `projection.js`:
+  - V-tail tip at y = b cos Γ, z = b sin Γ, LE at x + b tan Λ.
+  - New fin branch: vertical; a negative span hangs it.
+  - The stabilator shares the wing branch: tip at span/2, raised by the dihedral.
+  - The fuselage, sponsons and booms carrying stations are lofted through their stations with
+    `ring`, imported from `mesh.js`: the same section shape and offsets the 3-D view uses. A
+    fuselage without stations keeps the old body of revolution.
+- `geometry-export.mjs`, rotor-embedded check (line 704): the V-tail LE at a rotor's station is
+  x + η·b·tan Λ, in the panel's plane, no longer x + |y|·tan Λ. On the gate's 14 cases the verdict is
+  unchanged: no rotor is embedded, by either form. With the tiltrotor's tail-rotor hubs moved onto
+  the V-tail skin, both forms report both rotors, so the check can still fail.
+
+### WHY
+
+A view that draws another aircraft hides geometry defects. The three-view is what a reader checks
+the layout against, and it showed the default design with no tail and every V-tail at the wrong
+dihedral.
+
+### FORMULA / SOURCE
+
+No new formula. The convention is the engine's. `sweep_vt` is computed from the panel's own span
+along the surface, `bvt_panel`, and its chords (`engine.js:1979`), so it is an angle in the panel's
+plane. The tail thickness is `vtTC = tailThickness(p.tc)` (`engine.js:1991`, which cites Scholz
+ch. 9; not re-verified here).
+
+### EXPECTED EFFECT
+
+No engine number moves: no sizing reads a geometry body's `thickRatio` or either view. The 3-D view
+changes on the four tailed layouts. The three-view and the mission outline change on every layout
+whose bodies carry stations.
+
+### ACTUAL EFFECT
+
+- Golden master: 277 cases, every value bit-identical.
+- Render freeze: 15 of 27 references changed, and each was looked at before re-recording:
+  - lift+cruise, tiltrotor, hybrid and hybrid pusher, iso and top views: the V-tail's in-plane
+    sweep, and the hybrid's fin and stabilator at t/c 0.12;
+  - the seven mission frames: the three-view outline.
+  - Unchanged: side-by-side, the coaxial multicopter (no tail) and the six drone views.
+- Old and new three-views were also drawn large and compared. The hybrid now shows its fin and
+  stabilator on the upswept tail boom, with the wing on the cabin roof. The lift+cruise V-tail stands
+  at 38°. The tiltrotor's tail rotors sit on its V-tail tips.
+
+### REGRESSION RESULT
+
+New gate `validation/tail-views.mjs` (17 checks), in `npm test` and the harness manifest
+(report-manifest: runner 134, report 89). It measures each view's own vertices for the default
+design, a ventral-fin design and the six configurations as the app builds them:
+- the tip LE (x, y, z) of every V-tail panel, fin and stabilator, in the 3-D mesh and in the
+  three-view, against the geometry body (relative 1e-9);
+- the geometry body's `thickRatio`, and the 3-D view's drawn root t/c, against `SR.vtTC`;
+- the three-view's station rings: top and bottom at z + dz ± h/2 at every station of the fuselage
+  and of every boom carrying stations.
+
+Seven mutants, each caught:
+- the three-view's sin and cos exchanged (tip (9.090, 1.655, 2.768) against (9.090, 2.118, 2.305));
+- the 0.6·Cr literal (tip x 8.169 against 9.090);
+- no fin;
+- no stabilator;
+- the loft without the offsets (fuselage at x 0.917 drawn −0.516 to 0.516 against −0.324 to 0.707);
+- the 3-D view's projected sweep (tip x 8.700 against 9.090);
+- the V-tail body at t/c 0.10.
+
+Also passing:
+- geometry-export, vsp-export (19), tab-render, render-freeze (27 of 27 after re-recording),
+  golden-master;
+- geometry-preview, control-authority, hover-dynamics, multicopter-closure, test-flight, wb-plan,
+  wing-modes, wing-planform;
+- formula-register, phase2-ledger, scope-check, citations, report-manifest.
+
+`evtol-build-lab` and `mission-flight-3d` fail only their three.js allowlist check. That is N-31:
+it fails at HEAD and is outside `npm test`.
+
+### N-42 — The three-view draws no nacelles, control surfaces or wheels — LOW — VERIFIED, OPEN
+
+`bodyPolys` has no branch for `nacelle`, `control` or `wheel`. On the default hybrid, 6 nacelles,
+10 control surfaces and 3 wheels give no polygon; the 3-D view draws them all. A tilting nacelle also
+needs the rotation `mesh.js` applies about its rotor's hub. Not changed here: drawing them adds
+content to the view rather than correcting what it shows.

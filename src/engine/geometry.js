@@ -1115,7 +1115,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         x: finX, z: rootTopFor(finX, Number(SR.finRootChord) || 1),
         span: Number(SR.finSpan) || bW * 0.12,
         rootChord: Number(SR.finRootChord) || 1, tipChord: Number(SR.finTipChord) || 0.4,
-        sweepDeg: Number(SR.finSweep) || 0, thickRatio: 0.10 });
+        sweepDeg: Number(SR.finSweep) || 0, thickRatio: Number(SR.vtTC) || 0.10 });
 
       /* STABILATOR — full span, mounted at the fin root on the tail boom, at
          RAVEN's own aft station. All-moving, so it carries no elevator: the
@@ -1125,7 +1125,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         x: stabX, z: rootTopFor(stabX, Number(SR.stabRootChord) || 1),
         span: Number(SR.stabSpan) || bW * 0.28,
         rootChord: Number(SR.stabRootChord) || 1, tipChord: Number(SR.stabTipChord) || 0.4,
-        sweepDeg: Number(SR.stabSweep) || 0, dihedralDeg: 0, thickRatio: 0.10,
+        sweepDeg: Number(SR.stabSweep) || 0, dihedralDeg: 0, thickRatio: Number(SR.vtTC) || 0.10,
         allMoving: true });
 
       /* VENTRAL FIN — below the boom, v01_003 only, so its share is the one
@@ -1169,7 +1169,7 @@ export function aircraftGeometry(p = {}, SR = null) {
             x: finX, z: zBoomBot,
             span: -span,                       // negative: hangs below
             rootChord: cr, tipChord: cr * taper,
-            sweepDeg: 0, thickRatio: 0.10,
+            sweepDeg: 0, thickRatio: Number(SR.vtTC) || 0.10,
             spanClampedByGround: span < wanted - 1e-6 });
         };
       }
@@ -1179,14 +1179,14 @@ export function aircraftGeometry(p = {}, SR = null) {
         z: rootTopFor(finX, Number(SR.finRootChord) || 1),
         span: Number(SR.stabSpan) / 2 || bW * 0.14,
         rootChord: Number(SR.finRootChord) || 1, tipChord: Number(SR.finTipChord) || 0.4,
-        sweepDeg: Number(SR.finSweep) || 0, dihedralDeg: 0, thickRatio: 0.10 };
+        sweepDeg: Number(SR.finSweep) || 0, dihedralDeg: 0, thickRatio: Number(SR.vtTC) || 0.10 };
     } else {
       vtRef = { kind: "vtail", label: "V-tail", x: xVT,
         z: zVT,
         span: Number(SR.bvt_panel) || bW * 0.28, rootChord: CrVT, tipChord: CtVT,
         sweepDeg: Number(SR.sweep_vt) || 0,
         dihedralDeg: Number(SR.vtGamma_opt) || Number(p.vtGamma) || 45,
-        thickRatio: 0.10 };
+        thickRatio: Number(SR.vtTC) || 0.10 };
       bodies.push(vtRef);
     }
   }

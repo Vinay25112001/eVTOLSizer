@@ -16,12 +16,20 @@
    drawn from the same stations, spans and in-plane sweeps as the 3-D
    view (validation/tail-views.mjs measures both).
 
+   CHG-028 added aircraftPolys: every body the 3-D view draws, in one
+   stated attitude. The nacelles, wheels and control surfaces had no
+   branch here and were missing; straight members were rings normal to x
+   whatever their direction, so an arm across the fuselage or a pylon
+   standing on a boom had no thickness; and a tilting rotor's disc was in
+   cruise attitude at its hover place, beside its own stack in hover
+   (validation/three-view.mjs measures every body against the mesh).
+
    They are pure: geometry in, polygons out, no React and no clock.
    ===================================================================== */
 import { SC } from "../lib/theme.js";
 /* The section ring the 3-D view lofts with: the same stations, the same
    RAVEN rounded-rectangle shape (CHG-020). mesh.js imports nothing. */
-import { ring } from "../engine/mesh.js";
+import { ring, tiltPt, tiltAngleRad, boomFaces, wheelFaces, controlFaces } from "../engine/mesh.js";
 
 /* Orthographic projection with yaw/pitch, aircraft axes -> screen. */
 export function project(pt, yaw, pitch) {
@@ -149,22 +157,44 @@ export function bodyPolys(b) {
     /* A boom carrying stations is lofted, as the 3-D view lofts it. */
     P.push(...loftPolys(b, 8, { fill: SC.muted, stroke: SC.text, op: 0.75 }));
   } else if (b.kind === "boom") {
-    const r = Math.max(0.03, b.radius), y0 = b.y0 ?? b.y;
-    for (let k = 0; k < 8; k++) {
-      const t0 = (2 * Math.PI * k) / 8, t1 = (2 * Math.PI * (k + 1)) / 8;
-      P.push({ pts: [
-        [b.x0, y0 + r * Math.cos(t0), b.z + r * Math.sin(t0)],
-        [b.x1, b.y + r * Math.cos(t0), b.z + r * Math.sin(t0)],
-        [b.x1, b.y + r * Math.cos(t1), b.z + r * Math.sin(t1)],
-        [b.x0, y0 + r * Math.cos(t1), b.z + r * Math.sin(t1)]],
-        fill: SC.muted, stroke: SC.text, op: 0.75 });
-    }
+    /* A straight member is the 3-D view's own cylinder, whatever its direction. */
+    for (const face of boomFaces(b, "")) P.push({ pts: face.v, fill: SC.muted, stroke: SC.text, op: 0.75 });
+  } else if (b.kind === "nacelle" && b.stations) {
+    P.push(...loftPolys(b, 8, { fill: SC.muted, stroke: SC.text, op: 0.75 }));
+  } else if (b.kind === "wheel") {
+    for (const face of wheelFaces(b, "")) P.push({ pts: face.v, fill: SC.subtle, stroke: SC.text, op: 0.75 });
+  } else if (b.kind === "control") {
+    const top = controlFaces(b, "")[0];
+    if (top) P.push({ pts: top.v, fill: SC.panel, stroke: SC.text, op: 0.45 });
   } else if (b.kind === "rotor" || b.kind === "pusher") {
     const col = b.kind === "pusher" ? SC.amber : b.stopped ? SC.red : SC.green;
     P.push({ pts: diskPoints(b.x, b.y, b.z, b.radius, 28, b.tilting || b.kind === "pusher"),
       fill: col, stroke: col, op: b.stopped ? 0.34 : 0.50 });
   }
   return P;
+}
+
+/* THE WHOLE AIRCRAFT IN ONE ATTITUDE. `nacelleTiltDeg` is RAVEN's
+   convention, as in mesh.js: 0 airplane mode, 90 helicopter mode. The
+   bodies that turn (the disc, its stack, its nacelle and members) turn
+   about the hinge the geometry states, by mesh.js's own angle; a tilting
+   rotor without a hinge turns about its own hub, as the mesh does. */
+export function aircraftPolys(geo, { nacelleTiltDeg = 0 } = {}) {
+  const bodies = geo?.bodies || [], tiltDeg = 90 - nacelleTiltDeg, out = [];
+  const turned = (b, pivot, ps) => ps.map((q) => ({ ...q, pts: q.pts.map(([x, y, z]) =>
+    tiltPt(x - pivot.x, y - pivot.y, z - pivot.z, pivot.x, pivot.y, pivot.z, tiltAngleRad(b, tiltDeg))) }));
+  for (const b of bodies) {
+    const mate = b.kind === "nacelle" && b.tilting
+      ? bodies.find((o) => o.kind === "rotor" && o.label === String(b.label || "").replace(/ nacelle$/, "")) : null;
+    if (b.kind === "rotor" && b.tilting) {
+      /* drawn flat where the geometry states it, then turned */
+      const style = bodyPolys(b)[0];
+      out.push(...turned(b, b.hinge || b, [{ ...style, pts: diskPoints(b.x, b.y, b.z, b.radius, 28, false) }]));
+    } else if (mate) out.push(...turned(b, mate.hinge || mate, bodyPolys(b)));
+    else if (b.kind === "boom" && b.hinge && (b.motorPart || b.nacelleMember)) out.push(...turned(b, b.hinge, bodyPolys(b)));
+    else out.push(...bodyPolys(b));
+  }
+  return out;
 }
 
 /* SIDE AND FRONT WERE THE WRONG WAY ROUND, and had been since the view

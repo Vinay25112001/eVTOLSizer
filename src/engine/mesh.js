@@ -250,7 +250,7 @@ function rotorFaces(r, colDisk, colBlade, tiltDeg) {
 /** A wheel: a short cylinder about the Y (lateral) axis, at its tyre radius
     and section width. Both come from the Goodyear size the gear model already
     selected, so the wheel is drawn at the size that was actually chosen. */
-function wheelFaces(b, colour) {
+export function wheelFaces(b, colour) {
   const seg = 14, out = [];
   const R = b.radius || 0.25, hw = (b.width || 0.15) / 2;
   const rings = [-hw, hw].map(off =>
@@ -272,7 +272,7 @@ function wheelFaces(b, colour) {
    drawn very slightly PROUD of the surface (a few millimetres along the local
    normal) so the painter's-algorithm sort cannot leave it fighting with the
    wing it sits on and flickering. */
-function controlFaces(b, colour) {
+export function controlFaces(b, colour) {
   const q = b.quad;
   if (!q || q.length !== 4) return [];
   const lift = 0.012;
@@ -290,7 +290,7 @@ function controlFaces(b, colour) {
   return out;
 }
 
-function boomFaces(b, colour) {
+export function boomFaces(b, colour) {
   const seg = 8, out = [];
   const x0 = b.x0, x1 = b.x1, y0 = b.y0 ?? b.y, y1 = b.y;
   const z0 = b.z0 ?? b.z, z1 = b.z;

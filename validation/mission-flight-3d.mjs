@@ -319,7 +319,7 @@ console.log("\n3. Source");
   const ia = bt.indexOf("<EvtolBuildLab params={params} SR={SR}/>"), ib = bt.indexOf("<MissionFlight3D params={params} SR={SR}/>");
   check("the Build eVTOL tab mounts the 3D flight once, after the build, and the OpenVSP tab keeps only the 2D animation",
     ia >= 0 && ib > ia && (bt.match(/<MissionFlight3D /g) || []).length === 1
-    && !/MissionFlight3D/.test(vsp.replace(/\/\*[\s\S]*?\*\//g, "")) && vsp.includes("<MissionAnimation params={params} SR={SR}/>"));
+    && !/MissionFlight3D/.test(vsp.replace(/\/\*[\s\S]*?\*\//g, "")) && vsp.includes("<MissionAnimation params={params} SR={SR} U={U}/>"));
   const tools = TAB_GROUPS.find((g) => g.label === "Tools")?.tabs || [];
   check("one new tab only: Build eVTOL appended at 29, beside OpenVSP in Tools", TABS.length === 30 && TABS[15] === "OpenVSP" && TABS[29] === "Build eVTOL"
     && tools.indexOf(29) === tools.indexOf(15) + 1, `${TABS.length} tabs`);

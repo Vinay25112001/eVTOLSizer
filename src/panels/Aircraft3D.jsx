@@ -4,7 +4,8 @@ import { SC } from "../lib/theme.js";
 import { aircraftGeometry } from "../engine/geometry.js";
 /* Moved to their own module so the mission animation draws the aircraft
    with the SAME projection rather than a second copy of it. */
-import { project, bodyPolys, VIEWS } from "./projection.js";
+import { project, aircraftPolys, VIEWS } from "./projection.js";
+import { makeUnits } from "../lib/display-units.js";
 
 /* =====================================================================
    LIVE 3D LAYOUT VIEWER — OpenVSP-style four-up, in the browser
@@ -30,16 +31,32 @@ import { project, bodyPolys, VIEWS } from "./projection.js";
    ===================================================================== */
 
 
-function ViewPane({ geo, yaw, pitch, label, w, h, showDims }) {
+const SI_UNITS = makeUnits(false);
+
+/* What the colours mean on THIS aircraft: a body that is not drawn has no
+   entry. The legend said "cruise propulsor / V-tail" on every layout. */
+export function legendOf(bodies) {
+  const has = (t) => bodies.some(t), rotor = (b) => b.kind === "rotor";
+  const amber = [["cruise propulsor", (b) => b.kind === "pusher"], ["V-tail", (b) => b.kind === "vtail"],
+    ["fin", (b) => b.kind === "vfin" && !(b.span < 0)], ["ventral fin", (b) => b.kind === "vfin" && b.span < 0],
+    ["stabilator", (b) => b.kind === "htail"]].filter(([, t]) => has(t)).map(([n]) => n);
+  return [
+    has((b) => rotor(b) && !b.stopped) && ["green", "turning rotor"],
+    has((b) => rotor(b) && b.stopped) && ["red", "stopped in cruise"],
+    amber.length && ["amber", amber.join(" / ")],
+    has((b) => b.kind === "wing") && ["blue", "wing"],
+  ].filter(Boolean);
+}
+
+function ViewPane({ geo, yaw, pitch, label, w, h, showDims, uc }) {
   /* the faces carry their colours, so they are worked out again for Day
      or Night (they kept the day colours after a switch, Edge 2026-11-18) */
   const dark = useDarkMode();
   const polys = useMemo(() => {
-    const out = [];
-    for (const b of geo.bodies) for (const q of bodyPolys(b)) {
+    const out = aircraftPolys(geo).map((q) => {
       const proj = q.pts.map((pt) => project(pt, yaw, pitch));
-      out.push({ ...q, proj, depth: proj.reduce((a, p) => a + p.depth, 0) / proj.length });
-    }
+      return { ...q, proj, depth: proj.reduce((a, p) => a + p.depth, 0) / proj.length };
+    });
     /* Painter's algorithm: far first. Enough for a convex-ish wireframe. */
     return out.sort((a, b) => a.depth - b.depth);
   }, [geo, yaw, pitch, dark]);
@@ -72,14 +89,15 @@ function ViewPane({ geo, yaw, pitch, label, w, h, showDims }) {
       {showDims && (
         <text x={w - 8} y={h - 6} fill={SC.muted} fontSize={8.5} textAnchor="end"
           fontFamily="'IBM Plex Mono',monospace">
-          {((uMax - uMin)).toFixed(2)} × {((vMax - vMin)).toFixed(2)} m
+          {(+uc.len(uMax - uMin)).toFixed(2)} × {(+uc.len(vMax - vMin)).toFixed(2)} {uc.lenU}
         </text>
       )}
     </svg>
   );
 }
 
-export function Aircraft3D({ params, SR }) {
+export function Aircraft3D({ params, SR, U }) {
+  const uc = U || SI_UNITS;
   const [yaw, setYaw]     = useState(VIEWS.iso.yaw);
   const [pitch, setPitch] = useState(VIEWS.iso.pitch);
   const [fourUp, setFourUp] = useState(true);
@@ -114,34 +132,33 @@ export function Aircraft3D({ params, SR }) {
             onClick={() => { setYaw(v.yaw); setPitch(v.pitch); }}>{v.label}</button>
         ))}
         <span style={{ marginLeft: "auto", fontSize: 10, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace" }}>
-          {ext && `L ${(ext.xMax - ext.xMin).toFixed(2)} × W ${(ext.yMax - ext.yMin).toFixed(2)} × H ${(ext.zMax - ext.zMin).toFixed(2)} m`}
+          {ext && `L ${(+uc.len(ext.xMax - ext.xMin)).toFixed(2)} × W ${(+uc.len(ext.yMax - ext.yMin)).toFixed(2)} × H ${(+uc.len(ext.zMax - ext.zMin)).toFixed(2)} ${uc.lenU}`}
         </span>
       </div>
 
       {fourUp ? (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          <ViewPane geo={geo} {...VIEWS.iso}   w={330} h={210} showDims/>
-          <ViewPane geo={geo} {...VIEWS.top}   w={330} h={210} showDims/>
-          <ViewPane geo={geo} {...VIEWS.side}  w={330} h={210} showDims/>
-          <ViewPane geo={geo} {...VIEWS.front} w={330} h={210} showDims/>
+          <ViewPane geo={geo} {...VIEWS.iso}   w={330} h={210} showDims uc={uc}/>
+          <ViewPane geo={geo} {...VIEWS.top}   w={330} h={210} showDims uc={uc}/>
+          <ViewPane geo={geo} {...VIEWS.side}  w={330} h={210} showDims uc={uc}/>
+          <ViewPane geo={geo} {...VIEWS.front} w={330} h={210} showDims uc={uc}/>
         </div>
       ) : (
         <div onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp}
           style={{ cursor: drag.current ? "grabbing" : "grab", display: "inline-block" }}>
-          <ViewPane geo={geo} yaw={yaw} pitch={pitch} label="Drag to rotate" w={676} h={430} showDims/>
+          <ViewPane geo={geo} yaw={yaw} pitch={pitch} label="Drag to rotate" w={676} h={430} showDims uc={uc}/>
         </div>
       )}
 
       <div style={{ marginTop: 8, fontSize: 10, color: SC.muted, fontFamily: "'IBM Plex Sans',system-ui,sans-serif", lineHeight: 1.5 }}>
         <b>{geo.note}</b>
         <br/>
-        <span style={{ color: SC.green }}>■</span> turning rotor&nbsp;&nbsp;
-        <span style={{ color: SC.red }}>■</span> stopped in cruise&nbsp;&nbsp;
-        <span style={{ color: SC.amber }}>■</span> cruise propulsor / V-tail&nbsp;&nbsp;
-        <span style={{ color: SC.blue }}>■</span> wing
+        {legendOf(geo.bodies).map(([role, text]) => (
+          <span key={role} style={{ marginRight: 12 }}><span style={{ color: SC[role] }}>■</span> {text}</span>
+        ))}
         <br/>
-        Drawn from <code>engine/geometry.js</code> — the same layout the .vsp3
-        export uses, so what you see is what downloads.
+        Drawn from <code>engine/geometry.js</code>, the layout the .vsp3 export
+        writes, in airplane mode{geo.bodies.some((b) => b.kind === "rotor" && b.tilting) ? ", with the tilting rotors turned forward" : ""}.
       </div>
     </div>
   );

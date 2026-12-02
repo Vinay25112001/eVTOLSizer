@@ -3742,3 +3742,87 @@ between 75° of tilt and airplane mode (see below).
 - `disc-clearance` finds a cut by an edge of the surface passing through the disc, so a disc wholly inside
   a body would show as a gap of 0 to its skin only. No layout has one.
 - `src/export/vspscript.js` writes an OpenVSP script and is used by `vsp-run` only; the app does not offer it.
+
+---
+
+## CHG-028 — The four-up view and the mission drawing show the aircraft the 3-D view shows
+
+**Findings:** N-89, N-90, N-92, N-93, N-94, N-96. Raised and left: N-95 (the gallery, the next record).
+**Files:** `src/panels/projection.js`, `src/panels/Aircraft3D.jsx`, `src/panels/mission-scene.js`,
+`src/panels/MissionAnimation.jsx`, `src/tabs/OpenVSPTab.jsx` (passes the units), `tools/render-mission.mjs`;
+gate `three-view` (new), its entry in `harness-manifest.mjs` and its place in `package.json`'s `test`; the
+seven frozen mission frames in `validation/renders`; the line of OpenVSPTab that `mission-flight-3d` quotes. Registered file: `src/engine/mesh.js`, three function
+declarations made `export` in place (l.253, 275, 293; no line moved, no Register row quotes them).
+
+### BEFORE
+
+- **N-92.** The four-up view (and the aircraft on the mission drawing) had no branch for three kinds of body:
+  no nacelle (6 on the default), no wheel (3 on every layout), no control surface (10 on the default) was
+  drawn. A straight member was drawn as two rings normal to x whatever its direction, both at the height of
+  its upper end: an arm across the fuselage, a rotor pylon and a gear leg had no thickness, and the legs
+  were short lines on the ground. A tilting rotor's disc stood upright at its HOVER place (default: hub at
+  x 0.861 m, z 2.101 m) beside its own hub, spacer and motor in hover; turned forward about the hinge the
+  geometry states, it is at x 0.329 m, z 1.320 m.
+- **N-90.** The legend read "cruise propulsor / V-tail" on every layout, also where there is neither.
+- **N-93.** The sizes on the four-up, the mission drawing's axes and readout, and the mission panel's texts
+  were in SI whatever the display unit.
+- **N-89.** On the mission drawing the names of phases that start together were printed over each other, the
+  last two were cut at the right edge, the readout at the left edge on take-off and the aircraft at the right
+  edge on landing.
+- **N-94.** The path was drawn between samples only, so it cut the corners of the mission off (the top of
+  the climb and of the descent; the take-off's 15.24 m ended at 11.8 m on the default, 10.4 m on the tiltrotor), and outside the axes
+  when one phase was framed. A framed phase's window left out its end: the take-off's axis stopped at
+  13.8 m (default), 14.7 m (lift+cruise) and 12.4 m (tiltrotor), the landing's at 11.9 to 13.9 m on four of
+  the five layouts measured, below the 15.24 m leg they framed. Both now end at 17.5 m.
+- **N-96.** The frozen mission frames were sized with the entered range as the whole range, without the
+  reserve the app adds: another aircraft and a shorter mission than the app draws.
+
+### AFTER
+
+- `aircraftPolys(geo, { nacelleTiltDeg })` draws every body in one attitude, RAVEN's convention as in
+  `mesh.js`. Straight members, wheels and control surfaces are the 3-D view's own faces; a tilting rotor, its
+  stack, its nacelle and members turn about the hinge by `mesh.js`'s own angle. The four-up is in airplane
+  mode, which is what the .vsp3 file holds, and says so.
+- On the mission drawing the rotors are in helicopter mode on the vertical legs and on the ground, in
+  airplane mode on climb, cruise and descent.
+- The legend lists what is drawn. Sizes, axes, ticks (round numbers of the display unit), readout and texts
+  follow the display unit.
+- The phase names stand above the plot, on up to three lines, and the readout above them; each is held
+  inside the drawing. The phase boundaries are points of the path, and the path is cut at the axes.
+- The frames are sized as the app sizes them (`engineInputs`).
+
+### FORMULA / SOURCE
+
+None. The turn about the hinge is `mesh.js` `tiltPt` and `tiltAngleRad`.
+
+### EXPECTED EFFECT
+
+Drawings and texts. No engine result moves.
+
+### ACTUAL EFFECT
+
+Golden master: 277 cases, bit-identical; not re-recorded. Register and ledger unchanged. Frozen renders: the
+seven mission frames re-recorded after being looked at; the eVTOL and drone renders are unchanged.
+
+### REGRESSION RESULT
+
+- `three-view` (new): every body of nine designs in both attitudes, against a box worked out in the gate from
+  the stations, radii and hinge, and against the 3-D view's faces for members, wheels and discs; the legend
+  and the pane sizes in SI and feet; 24 mission drawings per design. 20 mutants, among them the old drawing
+  of each body.
+
+- Gates run on this tree, all exit 0 (34): `cabin-geometry`, `chart-axes`, `citations`, `constants`,
+  `design-file`, `formula-register`, `fuselage-outline`, `general-arrangement`, `geometry-export`,
+  `geometry-preview`, `golden-master`, `harness-manifest`, `landing-gear`, `mission-path`, `phase2-ledger`,
+  `provenance-drift`, `reg-applicability`, `render-freeze`, `report-closure`, `report-manifest`,
+  `scope-check`, `studio-render`, `tab-render`, `tail-views`, `test-flight`, `three-view`, `unit-system`,
+  `units`, `vsp-export`, `vsp-open`, `vsp-tab`, `wing-borne-display`, `wing-planform`, `wing-station`. Also
+  run: `mission-flight-3d` and `evtol-build-lab`, each failing its three.js allowlist check and nothing
+  else, as at HEAD (N-31).
+
+### FOUND HERE, NOT FIXED HERE
+
+- The line under the four-up and the 3-D view is the geometry's note and prints the wing span in metres
+  whatever the display unit (N-86's line, A3).
+- A tilting rotor without a hinge (the tiltrotor's) turns about its own hub without its stack, in the 3-D
+  view and so here (A3, with N-87).

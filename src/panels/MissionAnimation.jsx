@@ -22,6 +22,9 @@ import { Panel } from "../ui/primitives.jsx";
 import { aircraftGeometry } from "../engine/geometry.js";
 import { missionPathAt, NOT_MODELLED, PHASE_LABEL } from "../engine/mission-path.js";
 import { buildMissionScene } from "./mission-scene.js";
+import { makeUnits } from "../lib/display-units.js";
+
+const SI_UNITS = makeUnits(false);
 
 const PHASE_KEYS = ["TO", "Climb", "Cruise", "Desc", "Land", "Res"];
 
@@ -54,7 +57,8 @@ function Prim({ p }) {
   return null;
 }
 
-export function MissionAnimation({ params, SR }) {
+export function MissionAnimation({ params, SR, U }) {
+  const uc = U || SI_UNITS;
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [phase, setPhase] = useState(null);
@@ -102,8 +106,8 @@ export function MissionAnimation({ params, SR }) {
   /* the scene carries its colours: built again for Day or Night */
   const dark = useDarkMode();
   const scene = useMemo(
-    () => buildMissionScene({ geo, r: SR, p: params, t, phaseFilter: phase, w: 900, h: 340 }),
-    [geo, SR, params, t, phase, dark]);
+    () => buildMissionScene({ geo, r: SR, p: params, t, phaseFilter: phase, w: 900, h: 340, U: uc }),
+    [geo, SR, params, t, phase, dark, uc]);
 
   if (!scene.meta.ok) {
     return <Panel title="Mission animation">
@@ -143,7 +147,7 @@ export function MissionAnimation({ params, SR }) {
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10,
                       color: SC.subtle, fontFamily: "ui-monospace, monospace", marginBottom: 6 }}>
           <span>{mmss(t)} of {mmss(Tend)}</span>
-          <span>{now ? `${now.label} · ${Math.round(now.powerKW)} kW · ${now.speedMS.toFixed(1)} m/s` : ""}</span>
+          <span>{now ? `${now.label} · ${Math.round(now.powerKW * uc.powerK)} ${uc.powerU} · ${(now.speedMS * uc.speedK).toFixed(1)} ${uc.speedU}` : ""}</span>
         </div>
 
         <svg viewBox="0 0 900 340" width="100%" style={{ background: SC.panel, borderRadius: 4 }}
@@ -154,12 +158,14 @@ export function MissionAnimation({ params, SR }) {
         <div style={{ fontSize: 10, color: SC.subtle, marginTop: 6, lineHeight: 1.5 }}>
           The PATH is to scale in both axes. The drawing is not: the vertical
           scale is exaggerated <b>{scene.meta.exaggeration.toFixed(0)}×</b> against the
-          horizontal, because a {(scene.meta.trackM / 1000).toFixed(0)} km flight climbing
-          to {Math.round(scene.meta.yTopM)} m drawn true is a horizontal line. The aircraft
+          horizontal, because a {(scene.meta.trackM * uc.distK / 1000).toFixed(0)} {uc.distU} flight climbing
+          to {Math.round(scene.meta.topM * uc.lenK)} {uc.lenU} drawn true is a horizontal line. The aircraft
           is drawn at a readable fixed size and is <b>not to scale</b> — at this
           zoom it would be a fraction of a pixel. It is drawn <b>level at every
           point</b>, because its attitude is not computed anywhere in this tool;
           the flight-path angle is carried by the path, not by the aircraft.
+          Rotors that tilt are in helicopter mode on the two vertical legs and in
+          airplane mode on the others.
           Playback compresses the flight to about {WALL_S} s at 1×, and covers
           take-off to landing: the reserve is energy held at the end of the
           mission, not a leg that is flown, so the aircraft is on the ground

@@ -18,6 +18,7 @@ import { png } from "./render3d.mjs";
 import { rasterise } from "./render-drone.mjs";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { engineInputs } from "../src/lib/designfile.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { buildMissionScene } from "../src/panels/mission-scene.js";
 
@@ -56,7 +57,7 @@ export const MISSION_FRAMES = Object.freeze([
 
 export function renderMission(frame, W = 900, H = 340, file) {
   const p = { ...DEFAULT_PARAMS, configType: frame.configType };
-  const r = runSizing(p);
+  const r = runSizing(engineInputs(p));   // as the app sizes it: the range entered, and the reserve
   const geo = aircraftGeometry(p, r);
 
   /* A time the caller states, never a clock. Mid-phase rather than on a

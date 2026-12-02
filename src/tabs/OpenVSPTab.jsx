@@ -63,11 +63,11 @@ export function OpenVSPTab(ctx) {
                     the same aircraft flying the mission it was sized for,
                     positioned by engine/mission-path.js rather than by any
                     motion invented here. */}
-                <MissionAnimation params={params} SR={SR}/>
+                <MissionAnimation params={params} SR={SR} U={U}/>
                 {/* The old orthographic four-up is kept: it is the view an
                     engineer checks proportions in, and it prints cleanly. */}
                 <Panel title="Orthographic four-up (Top / Front / Side / Iso)" onSave={false}>
-                  <Aircraft3D params={params} SR={SR}/>
+                  <Aircraft3D params={params} SR={SR} U={U}/>
                 </Panel>
                 {/* Header banner */}
                 <div style={{background:SC.panel,

@@ -31,6 +31,7 @@ import { gearOf } from "./gear.js";
 import { fuselageClosure } from "./geometry.js";
 import { TyreMargins, PavementBars } from "./GearViews.jsx";
 import { flightEnvelope } from "./flight-envelope.js";
+import { envelopeTitle } from "./envelope-text.js";
 import { controlSurfaces } from "./control-surfaces.js";
 import { VnDiagram } from "./EnvelopeViews.jsx";
 import { airfoilAdvice } from "./airfoils.js";
@@ -219,9 +220,7 @@ export function StructureTab({ type, result }) {
   const mid = Math.round(box.stations.length * 0.35);
   return (
     <>
-      <Card title={env && !env.unavailable
-        ? `Flight envelope — ${env.governing} governs, by ${fmt(100 * env.margin, 0)} %`
-        : "Flight envelope"}>
+      <Card title={envelopeTitle(env)}>
         {env && !env.unavailable ? (
           <>
             <VnDiagram env={env} />

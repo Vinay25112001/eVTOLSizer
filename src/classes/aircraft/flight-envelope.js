@@ -300,9 +300,9 @@ export function flightEnvelope(result, opts = {}) {
     aPerRad, aIsWingOnly: true, cnMax, cnMinAbs, cnMinSourced: false,
     speeds: {
       vs1Kt, vs1NegKt, vaKt, vbKt, vbMinKt, vcKt, vdKt, vhKt,
-      vcMin132, vcMeets132: vcKt >= vcMin132 - 0.5,
+      vcMin132, vcMeets132: vcIsAssumed ? null : vcKt >= vcMin132 - 0.5,   // null: a V_C SET to this minimum cannot fail it (F-R08)
       vcIsAssumed, vdIsAssumed, aLowSpeed, envMach,
-      vdMin125Vc: 1.25 * vcKt, vdMeets: vdKt >= vcKt / 0.8 - 0.5,
+      vdMin125Vc: 1.25 * vcKt, vdMeets: vdIsAssumed ? null : vdKt >= vcKt / 0.8 - 0.5,   // null: V_D SET to V_C / 0.8 (F-R08)
       vbOverVa: vbKt / vaKt,
     },
     manoeuvreN: nLim,

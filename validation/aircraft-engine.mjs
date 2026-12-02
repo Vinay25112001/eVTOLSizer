@@ -773,6 +773,27 @@ console.log("\n13. Flight envelope: V-n, gust, and which case governs");
         Math.abs(nb - 1.71) < 0.06,
         `${nb.toFixed(2)} against the note's 1.71 at V_C 340 kt`);
 
+  /* F-R08 (CHG-048). A V_C the type does not give is SET to the 25.335(a)(2) minimum, and V_D to V_C / 0.8, so their
+     checks cannot fail: they are null, not met. Given values are checked. And the margin at the minimum V_C is the
+     largest the rule allows, so the Structure tab's title says at which V_C it is. */
+  {
+    const ET = await import("../src/classes/aircraft/envelope-text.js"), sp = env.speeds;
+    check("a V_C or V_D the tool sets to its minimum is not reported as meeting it",
+          sp.vcIsAssumed && sp.vdIsAssumed && sp.vcMeets132 === null && sp.vdMeets === null,
+          `vcMeets132 ${sp.vcMeets132}, vdMeets ${sp.vdMeets}`);
+    const lo = FE.flightEnvelope(r, { vcKt: sp.vcMin132 - 20 }).speeds, hi = FE.flightEnvelope(r, { vcKt: 340, vdKt: 400 }).speeds;
+    check("a given V_C below V_B + 1.32 U_ref, and a given V_D below 1.25 V_C, fail; a V_C above it meets it",
+          lo.vcMeets132 === false && hi.vcMeets132 === true && hi.vdMeets === false,
+          `V_C ${lo.vcKt.toFixed(1)} against ${lo.vcMin132.toFixed(1)} kt: ${lo.vcMeets132}; V_C 340 against `
+          + `${hi.vcMin132.toFixed(1)}: ${hi.vcMeets132}; V_D 400 against 425: ${hi.vdMeets}`);
+    const up = FE.flightEnvelope(r, { vcKt: sp.vcKt + 40 });
+    const tabs = readFileSync(new URL("../src/classes/aircraft/tabs.jsx", import.meta.url), "utf8");
+    check("the margin at the assumed V_C is the largest the rule allows, and the tab's title says so",
+          up.margin < env.margin && ET.envelopeTitle(env).endsWith(" governs, by " + Math.round(100 * env.margin) + " % at the lowest V_C the rule allows")
+          && !ET.envelopeTitle(up).includes("lowest V_C") && tabs.includes("<Card title={envelopeTitle(env)}>"),
+          `${ET.envelopeTitle(env)} | at V_C + 40 kt: ${(100 * up.margin).toFixed(1)} %`);
+  }
+
   /* dn falls as 1/(W/S): the low wing-loading classes must show a HIGHER
      gust factor than the transport. That ordering is the whole finding. */
   const bz = FE.flightEnvelope(E.designAircraft({ type: "bizjet" }));

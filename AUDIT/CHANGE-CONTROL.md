@@ -5771,3 +5771,88 @@ held name the Special Condition SC-VTOL.
   `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
   `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
   `wing-borne-display`.
+---
+
+## CHG-048 — The aircraft envelope's V_C checks, and its margin, say when V_C was assumed
+
+**Findings:** F-R08. N-163 found here, not fixed here.
+**Files:** `src/classes/aircraft/flight-envelope.js` (l.303 and l.305, same lines); `src/classes/aircraft/envelope-text.js`
+(new: `envelopeTitle`); `src/classes/aircraft/tabs.jsx` (the Structure tab's envelope title); `validation/aircraft-engine.mjs`
+(three checks in section 13).
+
+**Register rows:** none. FORMULA-STRUCT-044 (`vcMin132`, l.296) does not move; l.303 and l.305 are in no row.
+
+### BEFORE
+
+- **F-R08.** The Structure tab calls `flightEnvelope(result)` with no V_C or V_D. No aircraft type gives either, so
+  `flight-envelope.js` sets:
+  - V_C to the lowest value 25.335(a)(2) allows, V_B + 1.32 U_ref (the fixed point at l.201-210);
+  - V_D to V_C / 0.8.
+
+  It then returned `vcMeets132` and `vdMeets` as `true`. Neither can be false for a value chosen to meet it. Nothing
+  reads either flag today; both stood ready to show "met" for a check that was never made.
+- The card's title, "Flight envelope — manoeuvre governs, by 36 %" on the transport (22 % turboprop, 28 % bizjet), gave
+  that margin as the design's. It is the margin at the lowest V_C the rule allows. Every gust load factor rises with V_C:
+  - the one at V_C directly;
+  - the one at V_B, because 25.335(d)(1) builds V_B from the gust at V_C (l.248-250);
+  - the one at V_D, through V_D.
+
+  The 25.337(b) manoeuvre limit does not. So that margin is the largest the rule permits. On the transport, V_C 40 kt
+  higher gives 32.8 %. The V_C box already said "at the 25.335(a)(2) minimum — not a real V_C"; the title did not.
+- "A governing-case output that is a constant" (the audit's wording) is not so in the code: `governing` is "gust" when
+  the gust factor exceeds the manoeuvre limit. On the three types that draw an envelope it is "manoeuvre"; the trainer
+  draws none.
+
+### AFTER
+
+- `vcMeets132` is `null` when V_C was assumed, and `vdMeets` is `null` when V_D was. A given value is checked as before.
+- The title is `envelopeTitle(env)` (`envelope-text.js`). Transport: "Flight envelope — manoeuvre governs, by 36 % at the
+  lowest V_C the rule allows". With a given V_C, the title is as before.
+
+### MOVED NUMBERS
+
+None. The margin and the governing case are unchanged; the title adds where they were computed.
+
+### FORMULA / SOURCE
+
+No formula. 14 CFR 25.335(a)(2), (b) and (d)(1) as `flight-envelope.js` already transcribes them. The monotonic rise of
+the gust load factors with V_C is the code's own (l.234-250), and the gate measures it.
+
+### VALIDATION
+
+- `aircraft-engine`: PASSED, 179 checks, against 176 before. Three new checks in section 13:
+  - with V_C and V_D assumed, `vcMeets132` and `vdMeets` are null;
+  - a given V_C 20 kt below its minimum fails: 239.8 against 256.2 kt. V_C 340 kt meets its minimum, 271.1. A V_D of
+    400 kt fails 1.25 × 340 = 425;
+  - the margin at V_C + 40 kt is smaller (32.8 % against 35.8 %). The title ends "at the lowest V_C the rule allows" at
+    the assumed V_C and not at a given one, and the tab uses `envelopeTitle`.
+- Can fail. Each plant FAILed its check:
+  - `vcMeets132` back to `vcKt >= vcMin132 - 0.5` when assumed;
+  - `vdMeets` likewise;
+  - the given-V_C test replaced by `true`;
+  - the title without its clause;
+  - the tab's old inline title.
+- Looked at: the aircraft Structure tab, transport defaults, SI page, 1,300 px, rendered alone from `tabs.jsx` with
+  `designAircraft` (scratch harness `lookac.mjs`). The card title reads "Flight envelope — manoeuvre governs, by 36 % at
+  the lowest V_C the rule allows". The V_C / V_D tile reads "261 / 327 kt, at the 25.335(a)(2) minimum — not a real V_C",
+  as before.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-engine`, `aircraft-polar`, `api`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `constants`, `convergence-history`, `cost-model`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-163.** On the SI page the Structure tab mixes unit systems. `Kpi` converts its headline, but its `sub` line is free
+  text (`ui-kit.jsx` l.111-129 says so and provides `Q` for it):
+  - "V_A 129 m/s EAS" sits over "V_S1 159 · V_B 216", which are knots with no unit;
+  - the V_C / V_D tile stays "261 / 327 kt", because its value is a string the converter passes through;
+  - "Wing loading 5913.2 N/m²" sits over "the gust case crosses over near 50", which is lbf/ft² with no unit.
+
+  This goes with the unit-text batch (N-162).

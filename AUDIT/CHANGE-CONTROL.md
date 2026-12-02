@@ -3415,3 +3415,103 @@ phase2-ledger, golden-master, the drone gates in `npm test`, and import-resoluti
   HEAD, and are still not in `npm test`.
 - F-99's remaining item: the wing limit uses the cruise-height density (A3). An efficiency or aspect
   ratio of 0 gives a power loading of 0 (A4).
+
+---
+
+## CHG-025 — The V-tail tab plots the engine's own tail
+
+**Findings:** N-61. Recorded and left: N-66, N-67, N-68, N-69.
+**Files:** `src/lib/vtail-plots.js` (new); `src/tabs/VTailTab.jsx`; `validation/chart-markers.mjs`
+(section 10); the gate's entry in `validation/harness-manifest.mjs`. No registered file is touched.
+
+### BEFORE
+
+The V-tail tab recomputed the tail with formulas of its own, and drew five charts from them.
+
+- The pitch trim plot read 27.3° for a design whose trim deflection is 5.51°.
+- The yaw plot read 8.0 to 11.4° where the engine has 3.1 to 4.3°: it kept the dimensionally wrong form
+  that `engine.js` has since replaced.
+- The area curve was exactly twice `SR.Svt_total`.
+- The plot against static margin used sea-level density, and the engine's trim has no static-margin term
+  for it to plot.
+- The limit was drawn at ±20°, with "CS-23 / FAR 23", against the engine's 15°.
+- The axes were category axes, so the marks for the built and the input dihedral were not drawn.
+- Texts did not follow the design: taper 0.40, "NACA 0009", t/c 9 %, "30 % chord", and a rear view drawn
+  at the dihedral input with the span in metres in both unit systems.
+
+### AFTER
+
+`vtail-plots.js` holds the engine's relations, on the result's own numbers, and feeds nothing back. The
+five plots are drawn from it: the authority split, the area of both panels, pitch trim against the
+dihedral input, yaw trim against sideslip, and pitch trim against ruddervator chord. The last replaces
+the plot against static margin. Each has the design's own point on it, and the engine's 15° limit.
+
+The tail is built at the dihedral of least area and the engine takes the trim angles at the dihedral
+input (N-62). The plots follow the engine in both places and the tab says so, with the angle of each. It
+also says that the pitch trim carries the section's moment alone and that the side-force slope of 0.30
+per radian is assumed. The deflections of pitch and yaw are added where one panel carries both, and the
+sum is graded against the limit.
+
+### FORMULA / SOURCE
+
+- No new formula: each is `engine.js` (l.1949-1959, 2138-2149, 2169-2173) or `control-surfaces.js`.
+- Both deflections on one panel: Purser and Campbell, NACA Report 823 (1945), p. 242: the elerudder's
+  largest deflection is the sum of the largest rudder and elevator deflections.
+- 15°: `ELEVATOR_DEFLECTION_MAX_DEG`, as the engine cites it (Scholz ch. 9, downward elevator).
+
+### EXPECTED EFFECT
+
+Display only. No engine result moves. The numbers the tab plots move as listed above.
+
+### ACTUAL EFFECT
+
+Golden master: 277 cases, bit-identical; not re-recorded. Register 2429 rows and ledger 7,685
+determinations, as before.
+
+| App-like designs | Before (plot) | After (plot) | Engine |
+|---|---|---|---|
+| Pitch trim at the design | 27.3° | 5.51° | 5.51° |
+| Yaw trim at 2° of sideslip, liftcruise / tiltrotor / hybridPusher | 8.0 to 11.4° | 3.24 / 4.20 / 4.02° | 3.24 / 4.20 / 4.02° |
+| Area of both panels, over `SR.Svt_total` | 2.000 | 1.000 | 1 |
+| Limit | ±20° | 15° | 15° |
+
+### REGRESSION RESULT
+
+`chart-markers.mjs` gained section 10: seven designs, in SI and imperial, among them a tail at the
+dihedral input, an input of 22°, a tail 0.5 in taper and 0.34 in chord, a tail that does not trim within
+15°, and a section with a nose-up moment. Every curve is compared with the engine run at that input; the
+dots, the marks, the limit and the tab's texts are compared with the result. 28 source mutants, each
+caught by a finding the source does not have. The exemption that CHG-024 gave the tab is removed. The
+tick count the gate asks for went from 3,000 to 2,500: the old category axes had a tick at each whole
+degree, and 2,925 remain; a run that lost one unit system would read half.
+
+Charts laid out: no text of the five is clipped or overprinted, where the same estimate found 3,761
+cases on the 30 V-tail charts drawn at CHG-024 (the gate's estimate of text boxes is recorded with
+CHG-026).
+
+Passing after the change: chart-markers (104 checks and mutants, 0 failed), chart-axes, tab-render,
+wing-borne-display (66), analysis-layers, scope-check, report-manifest, harness-manifest, studio-render,
+unit-system, constants (23), formula-register, phase2-ledger (25), provenance-drift, golden-master,
+import-resolution.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-66** (A3, model). The control factor of the V-tail is inverted. On a tail sized by area, NACA Report
+  823, eqs. (6) and (8) with (5) and (7), gives the ruddervator deflection as δe cos Γ in pitch and
+  δr sin Γ / K in yaw; the engine (l.2143, l.2173) and `requiredChordFraction` (l.204) divide by cos Γ
+  and by sin Γ, and have no K. Read from fig. 2, K is about 0.684 at aspect ratio 5 and taper 0.4. The
+  deflections reported are too large: with the built angle and these factors, pitch 5.51° becomes 3.07°,
+  yaw 3.24 / 4.20 / 4.02° becomes 2.06 / 2.67 / 2.56°. No mass depends on them.
+- **N-67** (A3, model). `CLaH` is taken at the aspect ratio of one panel (2.5), 3.02 per radian, where the
+  vee tail is one surface of aspect ratio 5, 4.25 per radian. It moves the neutral point, the trim and
+  the modes. `AUDIT/AERO-AUDIT.md` lists it as unverified. `wingmodes.js` has no K in yaw.
+- **N-68** (A3, model). The cruise trim carries the section's moment alone. The moment of the CG about the
+  wing's aerodynamic centre, C_L (x_CG − x_AC)/MAC, is −0.071 / −0.109 / −0.096 on liftcruise / tiltrotor
+  / hybridPusher, against the section's −0.055; it is not in the trim, nor is the fuselage's moment or the
+  tail's incidence. Not conservative.
+- N-62, N-66, N-67 and the dihedral of the loop's tail weight, taken together, move MTOW by 0.2 to 0.8 %
+  (3645.7 → 3617.6, 2480.9 → 2466.0, 2517.3 → 2503.9 kg) and the trim to 2.18°. They belong to one change.
+- **N-69** (display). The report (l.155, l.285-298), the OpenVSP tab (l.92, 143, 185, 264) and the CFD
+  checklist (l.41) describe the tail at the dihedral input, with the panel area formula without its half,
+  a wing at 2° and a file name that are not the design's; the report and the OpenVSP tab describe a V-tail
+  on layouts with a fin and stabilator.

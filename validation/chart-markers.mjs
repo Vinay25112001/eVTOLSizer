@@ -1,6 +1,6 @@
 /* =====================================================================
    CHART MARKERS GATE (N-53, N-59, N-60, N-63, F-99, F-G08b, F-G08c,
-   F-G10, F-23 in part; CHG-024)
+   F-G10, F-23 in part; CHG-024. N-61; CHG-025)
    =====================================================================
    A Recharts axis without type="number" is a category axis: each row gets
    the same width whatever its x, and a reference line or dot at an x that
@@ -27,7 +27,10 @@
      (N-60); it, the one-click sensitivity, the design space, the layout
      comparison, the Monte Carlo and the AI search all left out a pasted
      airfoil (N-63);
-   - the drag pie gave nine parts seven colours, by position (F-G08c).
+   - the drag pie gave nine parts seven colours, by position (F-G08c);
+   - the V-tail tab's plots recomputed the tail with formulas that were not
+     the engine's: 27.3 deg of pitch trim for a design at 5.51, twice the
+     area built, a limit of 20 deg where the engine's is 15 (N-61).
 
    This gate finds every Recharts chart in src/ (each opening tag, stamped
    by the bundler), renders all of them with react-dom/server and the real
@@ -53,7 +56,10 @@
       round distance ticks, the Pareto table);
    9. in src/, every sizing call passes through engineInputs, and every
       engineInputs call outside the design file passes the pasted airfoil,
-      against a list that says why each exception is right.
+      against a list that says why each exception is right;
+  10. the V-tail plots: each curve against the engine run at that input,
+      the dots, marks and limit against the result, and the tab's texts
+      against the result's numbers.
 
    Section 3 needs values, so a chart drawn from no data is not excused by
    it; section 1 requires at least one case with data.
@@ -651,6 +657,85 @@ function valueFindings(M) {
   }
   return out;
 }
+/* ── 10: the V-tail plots ───────────────────────────────────────────── */
+const VT = DESIGNS.filter((d) => d.wing && capabilitiesFor(d.p.configType, d.p.nPropHover).tailType !== "conventional");
+const VCASES = [...VT.map((d) => [d.key, d, {}]),
+  ["tail at the dihedral input", LC, { autoVtGamma: false, vtGamma: 52 }],
+  ["dihedral input 22", LC, { vtGamma: 22 }],
+  ["taper 0.5, wing t/c 0.12, chord 0.34", LC, { vtTaper: 0.5, tc: 0.12, vtRuddervatorChordFrac: 0.34 }],
+  ["a small tail, Ch 0.15 and short travel", LC, { vtCh: 0.15 }]]
+  .map(([name, d, over]) => { const p = { ...d.p, ...over }; return { name, p, SR: Object.keys(over).length ? M0.runSizing(engineInputs(p)) : d.SR }; });
+/* the engine itself at other inputs, run once for all the mutants */
+const VRUN = new Map();
+const engineAt = (c, over) => { const k = `${c.name} ${JSON.stringify(over)}`; if (!VRUN.has(k)) VRUN.set(k, M0.runSizing(engineInputs({ ...c.p, ...over }))); return VRUN.get(k); };
+const DEG = Math.PI / 180;
+function vtailFindings(M) {
+  const out = [];
+  for (const c of VCASES) for (const imp of [false, true]) {
+    const { SR, p } = c, w = `V-tail, ${c.name}${imp ? ", imperial" : ""}`, U = M.makeUnits(imp);
+    const { html, charts } = render(React.createElement(M.VTailTab, ctxFor(M, p, SR, imp)), w);
+    out.push(...charts.flatMap(markerFindings), ...charts.flatMap(slotFindings));
+    if (charts.length !== 5) { out.push(`${w}: ${charts.length} plots, not 5`); continue; }
+    const [split, area, pitch, yaw, chord] = charts;
+    const read = (k, x) => {
+      const P = k.data.map((q) => [q.x, val(q, k.series[0].dataKey)]), i = P.findIndex((q, j) => j + 1 < P.length && q[0] <= x && x <= P[j + 1][0]);
+      return i < 0 ? NaN : P[i][1] + ((P[i + 1][1] - P[i][1]) * (x - P[i][0])) / (P[i + 1][0] - P[i][0]);
+    };
+    const near = (what, got, want, tol) => { if (!(Math.abs(got - want) <= tol)) out.push(`${w}: ${what} ${Number(got).toFixed(3)}, the engine's is ${Number(want).toFixed(3)}`); };
+    const dot = (k, what, x, y, tx) => {
+      const q = k.refs.filter((z) => z.kind === "ReferenceDot");
+      if (q.length !== 1 || !(Math.abs(q[0].x - x) <= tx && q[0].y === y)) out.push(`${w}: ${what} dot at ${q.map((z) => `${z.x}, ${z.y}`).join("; ") || "nowhere"}, the design is at ${x.toFixed(2)}, ${y}`);
+    };
+    /* the dihedral built, from the areas the engine returns */
+    const built = Math.acos(Math.sqrt(SR.Sh_eff / SR.Svt_total)) / DEG;
+    const need = (g) => Math.max(SR.Sh_req / Math.cos(g * DEG) ** 2, SR.Sv_req / Math.sin(g * DEG) ** 2);
+    for (const g of [20, 30, 45, 60, 70]) near(`area of both panels at ${g}°`, read(area, g), need(g), 0.004 * need(g));
+    near("area at the dihedral built", read(area, built), SR.Svt_total, 0.003 * SR.Svt_total);
+    dot(area, "area", built, SR.Svt_total, 0.08);
+    for (const [k, n] of [[split, "authority"], [area, "area"]]) {
+      const at_ = (t) => k.refs.find((z) => z.label?.value?.startsWith(t))?.x;
+      if (!(Math.abs(at_("built") - built) <= 0.08)) out.push(`${w}: ${n} plot marks the built dihedral at ${at_("built")}, it is ${built.toFixed(2)}`);
+      if (Math.abs(built - p.vtGamma) > 0.1 && at_("input") !== p.vtGamma) out.push(`${w}: ${n} plot marks the input at ${at_("input")}, it is ${p.vtGamma}`);
+    }
+    for (const g of [20, 35, 50, 70]) for (const [k, f] of [["pitch", Math.cos], ["yaw", Math.sin]]) near(`${k} share at ${g}°`, split.data.find((q) => q.x === g)?.[k], 100 * f(g * DEG) ** 2, 1e-6);
+    for (const g of [25, 40, 55, 68]) near(`pitch trim at input ${g}°`, read(pitch, g), engineAt(c, { vtGamma: g }).delta_rv_deg, 0.02 + 0.004 * Math.abs(SR.delta_rv_deg));
+    near("pitch trim at the design", read(pitch, p.vtGamma), SR.delta_rv_deg, 0.02);
+    dot(pitch, "pitch trim", p.vtGamma, SR.delta_rv_deg, 1e-9);
+    for (const b of [0, 5, 10]) near(`yaw trim at β ${b}°`, read(yaw, b), (SR.delta_yaw_rv_deg * b) / 2, 0.02 + 0.01 * b);
+    dot(yaw, "yaw trim", 2, SR.delta_yaw_rv_deg, 1e-9);
+    for (const cf of [0.25, 0.3, 0.36, 0.4]) near(`pitch trim at ${cf * 100} % chord`, read(chord, cf * 100), engineAt(c, { vtRuddervatorChordFrac: cf }).delta_rv_deg, 0.02);
+    dot(chord, "chord", SR.rvChordFrac * 100, SR.delta_rv_deg, 1e-9);
+    if (SR.rvChordRequired != null && SR.rvChordRequired !== SR.rvChordFrac && !chord.refs.some((z) => Math.abs(z.x - 100 * SR.rvChordRequired) < 0.01)) out.push(`${w}: the least chord, ${(100 * SR.rvChordRequired).toFixed(1)} %, is not marked`);
+    for (const [k, n] of [[pitch, "pitch"], [yaw, "yaw"], [chord, "chord"]]) {
+      const l = k.refs.filter((z) => z.kind === "ReferenceLine" && z.y != null), want = n !== "yaw" && SR.delta_rv_deg < 0 ? -15 : 15;
+      if (l.length !== 1 || l[0].y !== want || l[0].label?.value !== `${want}° limit`) out.push(`${w}: ${n} plot's limit is ${l.map((z) => `${z.y} "${z.label?.value}"`).join(", ") || "not drawn"}, the engine's is ${want}°`);
+    }
+    const t = textOf(html), has = (x) => { if (!t.includes(x)) out.push(`${w}: does not say "${x}"`); };
+    const both = Math.abs(SR.delta_rv_deg) + Math.abs(SR.delta_yaw_rv_deg), grade = (v) => (v <= 15 ? "Within limit" : "Exceeds");
+    for (const x of [`¦Taper ratio¦${SR.vtTaper.toFixed(2)}¦`, `¦t/c¦${(SR.vtTC * 100).toFixed(1)}%¦`, `${(SR.rvChordFrac * 100).toFixed(0)}% chord`, `Built at ${built.toFixed(1)}° · input ${p.vtGamma}°`, "¦±15°¦",
+      `¦Both on one panel¦${both.toFixed(2)}°¦`, `¦Pitch¦${grade(Math.abs(SR.delta_rv_deg))}¦`, `¦Pitch + yaw¦${grade(both)}¦`]) has(x);
+    const says = t.match(/CS-23|FAR 23|±20°|NACA 0009/);
+    if (says) out.push(`${w}: still says "${says[0]}"`);
+    const spans = [...html.matchAll(/<text[^>]*>([^<]*(?:<!-- -->[^<]*)*)<\/text>/g)].map((m) => unesc(m[1].replace(/<!-- -->/g, ""))).filter((x) => x === `${U.len(SR.bvt_panel)} ${U.lenU}`);
+    if (spans.length !== 2) out.push(`${w}: the rear view does not give the panel span as ${U.len(SR.bvt_panel)} ${U.lenU} on both panels`);
+    const arm = html.match(/<line x1="0" y1="0" x2="(-?[\d.]+)" y2="(-?[\d.]+)"/), drawn = arm ? Math.atan2(-arm[2], Math.abs(arm[1])) / DEG : NaN;
+    if (!(Math.abs(drawn - built) <= 0.1)) out.push(`${w}: the rear view draws ${drawn.toFixed(1)}°, the tail is built at ${built.toFixed(1)}°`);
+  }
+  /* the grades are against the engine's limit, not 20 degrees; a section
+     with a nose-up moment trims the other way */
+  const say = (over) => textOf(render(React.createElement(M.VTailTab, ctxFor(M, LC.p, { ...LC.SR, ...over }, false)), "graded").html);
+  if (!say({ delta_rv_deg: 17, delta_yaw_rv_deg: 1 }).includes("¦Pitch¦Exceeds¦")) out.push("a pitch trim of 17° is passed against a limit of 15°");
+  const t2 = say({ delta_rv_deg: 9, delta_yaw_rv_deg: 8 });
+  if (!t2.includes("¦Pitch¦Within limit¦") || !t2.includes("¦Pitch + yaw¦Exceeds¦")) out.push("9° of pitch and 8° of yaw on one panel are passed against a limit of 15°");
+  const up = { ...LC.SR, selAF: { ...LC.SR.selAF, CM: 0.02 }, delta_rv_deg: -LC.SR.delta_rv_deg * 0.02 / Math.abs(LC.SR.selAF.CM) };
+  const cu = render(React.createElement(M.VTailTab, ctxFor(M, LC.p, up, false)), "nose-up section").charts;
+  out.push(...cu.flatMap(markerFindings));
+  for (const k of [cu[2], cu[4]]) {
+    if (!k?.data.every((q) => val(q, k.series[0].dataKey) < 0)) out.push("a section with a nose-up moment does not trim upward");
+    if (!k?.refs.some((z) => z.y === -15)) out.push("a section with a nose-up moment has no upward limit");
+  }
+  return out;
+}
 const TW = M0.runSweeps((x) => M0.runSizing(engineInputs(x)), { ...LC.p, twRatio: 1.23 });
 
 /* ── 9: the sizing calls ────────────────────────────────────────────── */
@@ -702,11 +787,6 @@ const A0 = aircraftCharts(M0); log("aircraft");
 const D0 = await droneCharts(M0); log("drone");
 const ALL = [...E0.charts, ...A0.charts, ...D0.charts];
 
-/* N-61: the V-tail tab's five plots are recomputed in CHG-025, from the
-   engine's relations; their marks are fixed with their numbers. Until then
-   they must still be found wanting, so that this exception cannot outlive
-   the defect. */
-const PENDING = (f) => f.startsWith("src/tabs/VTailTab.jsx#");
 console.log("\n1. every chart in the source is drawn by a case here");
 const has = (c) => c.data?.length || c.series.some((x) => x.data?.length);
 const seen = new Set(ALL.filter(has).map((c) => c.site));
@@ -715,15 +795,14 @@ report("no page here fails to render", [...E0.out, ...A0.out, ...D0.out].filter(
 
 console.log("\n2. every reference line and dot declared is drawn where its value is");
 const M2 = ALL.flatMap(markerFindings), nRef = ALL.reduce((n, c) => n + c.refs.length, 0);
-report(`${nRef} marks on ${ALL.length} drawn charts`, M2.filter((f) => !PENDING(f)));
-check(M2.some(PENDING), "the V-tail tab's marks are still missing (N-61, CHG-025; remove this exception with it)");
+report(`${nRef} marks on ${ALL.length} drawn charts`, M2);
 
 console.log("\n3. numeric x values at uneven steps are on a number axis");
-report("on every chart", ALL.flatMap(slotFindings).filter((f) => !PENDING(f)));
+report("on every chart", ALL.flatMap(slotFindings));
 
 console.log("\n4. numeric ticks are the value at their position, in the unit the axis names");
-report(`${ticksRead} ticks of the eVTOL charts read in SI and imperial`, E0.out.filter((f) => !/ threw /.test(f) && !PENDING(f)));
-check(ticksRead > 3000, "enough ticks were read for this to mean something");
+report(`${ticksRead} ticks of the eVTOL charts read in SI and imperial`, E0.out.filter((f) => !/ threw /.test(f)));
+check(ticksRead > 2500, "enough ticks were read for this to mean something");
 
 console.log("\n5. the constraint diagram is the sized design's");
 report("hover, cruise, climb, turn, wing limit, corner and design on every layout, SI and imperial", constraintFindings(M0)); log("constraint");
@@ -740,6 +819,10 @@ report("the T/W mark, the payload-range mark, the level lines of a quiet aircraf
 
 console.log("\n9. sizing calls in the source");
 report("every one goes through engineInputs, with the pasted airfoil", callFindings()); log("calls");
+
+console.log("\n10. the V-tail plots are the engine's");
+report(`${VCASES.length} designs, SI and imperial: curves, dots, marks, limit, texts`, vtailFindings(M0)); log("V-tail");
+check(VT.length >= 3, "the layouts with a V-tail are among the cases", VT.map((d) => d.key).join(", "));
 if (process.argv.includes("--no-mutants")) { rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0); }
 
 /* ── Source mutants ─────────────────────────────────────────────────── */
@@ -750,6 +833,7 @@ const air = (t) => (M) => generic(aircraftCharts(M, t));
 const dr = (t) => async (M) => generic(await droneCharts(M, t));
 const calls = (M, m) => callFindings([m]);
 const CD = "src/tabs/ConstraintDiagramTab.jsx", CN = "src/engine/constraints.js", ST = "src/tabs/StabilityTab.jsx", DS = "src/panels/DesignSpacePanel.jsx", SA = "src/panels/SensitivityAnalysis.jsx";
+const VP = "src/lib/vtail-plots.js", VV = "src/tabs/VTailTab.jsx";
 const X = ' ifOverflow="extendDomain"';
 const MUT = [
   ["the hover line without the coaxial and overlap factor", CN, "kappa: opts.hoverKappa ?? 1,", "kappa: 1,", constraintFindings],
@@ -807,6 +891,34 @@ const MUT = [
   ["the AI search on the raw sliders", "src/panels/AIAssistantPanel.jsx", "runSizing(engineInputs(p, customAirfoil ?? null))", "runSizing(p)", calls],
   ["the layout comparison without the pasted airfoil", "src/tabs/CompareLayoutsTab.jsx", "engineInputs(x, customAFData ?? null)", "engineInputs(x)", calls],
   ["Monte Carlo without the pasted airfoil", "src/App.jsx", "engineInputs(pSample,customAFData)", "engineInputs(pSample)", calls],
+  ["V-tail: the area of the two panels counted twice", VP, "const areaAt = (g) => Math.max(", "const areaAt = (g) => 2 * Math.max(", vtailFindings],
+  ["V-tail: the effective area of one panel", VP, "const shEff = (input) => areaAt(", "const shEff = (input) => 0.5 * areaAt(", vtailFindings],
+  ["V-tail: no lift slope in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) / Math.cos", "    / tauEffectiveness(cf) / Math.cos", vtailFindings],
+  ["V-tail: no control effectiveness in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) / Math.cos", "    / SR.CLaH / Math.cos", vtailFindings],
+  ["V-tail: the trim at the dihedral built", VP, "/ Math.cos(input * RAD) / RAD;", "/ Math.cos(builtFor(input) * RAD) / RAD;", vtailFindings],
+  ["V-tail: the tail built at the input", VP, "const builtFor = (input) => (atOptimum ? opt : input);", "const builtFor = (input) => input;", vtailFindings],
+  ["V-tail: the tail always at the optimum", VP, "params.autoVtGamma !== false && Number", "Number", vtailFindings],
+  ["V-tail: a fixed section moment", VP, "-(SR.selAF.CM * SR.Swing", "-(-0.02 * SR.Swing", vtailFindings],
+  ["V-tail: the yaw plot's old form", VP, "(CY_BETA * beta * SR.Swing) / svEff(input)", "(CY_BETA * beta * SR.Swing) / (2 * svEff(input) / SR.lv)", vtailFindings],
+  ["V-tail: yaw with the pitch area", VP, "const svEff = (input) => areaAt(builtFor(input)) * s2(", "const svEff = (input) => areaAt(builtFor(input)) * c2(", vtailFindings],
+  ["V-tail: the trim's sign dropped", VP, "    -(SR.selAF.CM", "    (SR.selAF.CM", vtailFindings],
+  ["V-tail: a limit of 20 degrees", VP, "export const DEFLECTION_LIMIT_DEG = ELEVATOR_DEFLECTION_MAX_DEG;", "export const DEFLECTION_LIMIT_DEG = 20;", vtailFindings],
+  ["V-tail: the chord plot at the set chord", VV, "(c) => M.pitchDeg(gIn, c / 100)", "(c) => M.pitchDeg(gIn)", vtailFindings],
+  ["V-tail: angles on a category axis", VV, '<XAxis dataKey="x" {...x}', '<XAxis dataKey="x"', vtailFindings],
+  ["V-tail: the built mark at the input", VV, "mark(gB, `built ${gB.toFixed(1)}°`, SC.green), mark(gIn,", "mark(gIn, `built ${gB.toFixed(1)}°`, SC.green), mark(gIn,", vtailFindings],
+  ["V-tail: the area dot at the input", VV, "dot: { x: gB, y: SR.Svt_total }", "dot: { x: gIn, y: SR.Svt_total }", vtailFindings],
+  ["V-tail: the area ticks in m² under \"ft²\"", VV, "numberAxis(...niceSpan([0, ...area.map((r) => r.v), SR.Svt_total], U.areaK, 4), U.areaK, 4)", "numberAxis(...niceSpan([0, ...area.map((r) => r.v), SR.Svt_total], 1, 4), 1, 4)", ev("VTailTab", VT)],
+  ["V-tail: no limit line", VV, "{limit!=null&&<ReferenceLine", "{limit===undefined&&<ReferenceLine", vtailFindings],
+  ["V-tail: the limit off the axis", VV, "niceSpan([0, ...d.map((r) => r.v), ...more], 1, 4)", "niceSpan([0, ...d.map((r) => r.v)], 1, 4)", vtailFindings],
+  ["V-tail: the upward limit for every section", VV, "pLim = SR.delta_rv_deg < 0 ? -lim : lim;", "pLim = lim;", vtailFindings],
+  ["V-tail: the least chord not marked", VV, "mark(req, `least", "mark(cf, `least", vtailFindings],
+  ["V-tail: the rear view at the input", VV, "const gr=T.M.built*Math.PI/180;", "const gr=params.vtGamma*Math.PI/180;", vtailFindings],
+  ["V-tail: the rear view's span in metres", VV, 'y={y2l-7} textAnchor="middle" fill={SC.amber} fontSize={8} fontFamily="IBM Plex Mono,monospace">{U.len(SR.bvt_panel)} {U.lenU}<', 'y={y2l-7} textAnchor="middle" fill={SC.amber} fontSize={8} fontFamily="IBM Plex Mono,monospace">{SR.bvt_panel}m<', vtailFindings],
+  ["V-tail: the taper as a literal", VV, "SR.vtTaper.toFixed(2)", '"0.40"', vtailFindings],
+  ["V-tail: the thickness as a literal", VV, "`${(SR.vtTC*100).toFixed(1)}%`", '"9%"', vtailFindings],
+  ["V-tail: the chord as a literal", VV, "sub={`${(SR.rvChordFrac*100).toFixed(0)}% chord`}", 'sub="30% chord"', vtailFindings],
+  ["V-tail: graded against 20 degrees", VV, '["Pitch",Math.abs(SR.delta_rv_deg)<=lim?', '["Pitch",Math.abs(SR.delta_rv_deg)<=20?', vtailFindings],
+  ["V-tail: pitch graded without the yaw on the same panel", VV, '["Pitch + yaw",both<=lim?', '["Pitch + yaw",Math.abs(SR.delta_rv_deg)<=lim?', vtailFindings],
   ["a panel not given the pasted airfoil", "src/tabs/OverviewTab.jsx", " customAirfoil={customAFData}", "", calls],
 ];
 const DRONE = [

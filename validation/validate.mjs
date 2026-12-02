@@ -26,12 +26,15 @@
 import { runSizing } from "../src/engine.js";
 import { REFERENCE_AIRCRAFT, TECH_BASELINE, isScored } from "./reference-aircraft.js";
 import { twRatioFor } from "../src/engine/configuration.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 
 const JSON_OUT = process.argv.includes("--json");
 
-/* The app treats p.range as mission + reserve, with reserve distance flown at
-   0.76·Vcruise for reserveMinutes. Published ranges exclude reserve, so the
-   same convention is reproduced here. Keep in sync with App.jsx's SR useMemo. */
+/* The app treats p.range as mission + reserve, with the reserve distance flown
+   at the engine's reserve speed for reserveMinutes: reserveSpeedFactor(), 0.76
+   Vcruise, or 1.0 with reserveAtCruiseSpeed. Published ranges exclude reserve,
+   so the same convention is reproduced here. A fixed 0.76 flew NASA's
+   Lift+Cruise, whose reserve is at cruise speed, 126.7 km for 139 (CHG-042). */
 /* RESERVE IS ADDED TO THE PUBLISHED RANGE - UNLESS THE SOURCE SAYS IT IS
    ALREADY IN THERE. Published ranges are quoted under conventions that differ
    between manufacturers, and the wording says which:
@@ -51,7 +54,7 @@ const JSON_OUT = process.argv.includes("--json");
    and are reported as ambiguous rather than resolved by preference. */
 const withReserve = (p, ac) => {
   if (ac && ac.rangeIncludesReserve === true) return { ...p };
-  const vRes = 0.76 * p.vCruise;
+  const vRes = reserveSpeedFactor(p) * p.vCruise;
   const reserveKm = (vRes * (p.reserveMinutes ?? 20) * 60) / 1000;
   return { ...p, range: p.range + reserveKm };
 };

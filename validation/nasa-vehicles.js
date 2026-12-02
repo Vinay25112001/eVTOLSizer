@@ -6,6 +6,7 @@
 import { runSizing } from "../src/engine.js";
 import { rotorGroup, flapFreqFor } from "../src/engine/rotorgroup.js";
 import { twRatioFor } from "../src/engine/configuration.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 
 const LB = 2.20462, FT = 3.28084, KT = 0.514444;
 
@@ -431,7 +432,7 @@ export function paramsFor(v) {
      reserve speed: the engine subtracts `Vres * t_reserve` from range to get
      the cruise leg, so folding in 0.76 V while the engine reserves at 1.00 V
      would silently shorten the cruise by the difference. */
-  const vResFactor = p.reserveAtCruiseSpeed === true ? 1.0 : 0.76;
+  const vResFactor = reserveSpeedFactor(p);
   p.range = RANGE_KM + vResFactor * p.vCruise * p.reserveMinutes * 60 / 1000;
   return p;
 }

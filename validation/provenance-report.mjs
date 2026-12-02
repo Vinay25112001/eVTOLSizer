@@ -13,7 +13,7 @@ import { parse } from "@babel/parser";
 import { INPUTS, OUTPUTS } from "../src/lib/provenance.js";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
-import { engineInputs } from "../src/lib/designfile.js";
+import { engineInputs, reserveSpeedFactor } from "../src/lib/designfile.js";
 
 function duplicateKeys(path){
   const ast=parse(readFileSync(path,"utf8"),{sourceType:"module"});
@@ -47,7 +47,7 @@ const P={payload:455,range:190,vCruise:67,cruiseAlt:1000,hoverHeight:15.24,reser
  vtCh:0.45,vtCv:0.032,vtAR:2.5,
  weightModel:"buildup",autoPositionWing:true,targetSM:0.15,
  configType:"hybrid",nRotorsStopped:2};
-const R = runSizing({...P, range:P.range+0.76*P.vCruise*20*60/1000});
+const R = runSizing({...P, range:P.range+reserveSpeedFactor(P)*P.vCruise*20*60/1000});
 
 /* A GATE SINCE 2026-09-16, AND OVER EVERY LAYOUT. This file used to print its
    findings and exit 0, while the conference abstract said "continuous

@@ -20,6 +20,7 @@
       Invisible, because the shapes still drew.
    ===================================================================== */
 import { runSizing } from "../src/engine.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { generateVSP3File } from "../src/export/vsp3.js";
 import * as CFG from "../src/engine/configuration.js";
@@ -333,7 +334,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
       twRatio: Math.max(1.30, CFG.oeiThrustMarginFor(key, d.nRotors) ?? 1.30),
       ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}),
     ...(d.fusFineness ? { fusLen: +(d.fusFineness * (B.fusDiam ?? 1.65)).toFixed(2) } : {}) };
-    return { ...p, range: 100 + 0.76 * p.vCruise * 20 * 60 / 1000 };
+    return { ...p, range: 100 + reserveSpeedFactor(p) * p.vCruise * 20 * 60 / 1000 };
   };
   let bad = [], asym = [], below = [], miscount = [], loose = [];
   for (const key of Object.keys(CFG.CONFIGURATIONS)) {

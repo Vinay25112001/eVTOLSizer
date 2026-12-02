@@ -13,8 +13,9 @@
    ═══════════════════════════════════════════════════════════════════════ */
 import { runSizing } from "../src/engine.js";
 import { REFERENCE_AIRCRAFT, TECH_BASELINE } from "./reference-aircraft.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 
-const withReserve = (p) => ({ ...p, range: p.range + (0.76 * p.vCruise * (p.reserveMinutes ?? 20) * 60) / 1000 });
+const withReserve = (p) => ({ ...p, range: p.range + (reserveSpeedFactor(p) * p.vCruise * (p.reserveMinutes ?? 20) * 60) / 1000 });
 const ok = (m) => m && m.value != null && (m.confidence === "high" || m.confidence === "medium");
 
 const cases = REFERENCE_AIRCRAFT

@@ -1832,7 +1832,7 @@ export default function App(){
                 </button>))}
             </div>
             {(params.reserveBasis??"time")==="distance"
-              ? <Slider label="Reserve Range" unit="km" value={params.reserveDistanceKm??60} min={0} max={150} step={5} onChange={set("reserveDistanceKm")} note={`Diversion to alternate · = ${(( (params.reserveDistanceKm??60)*1000)/(0.76*params.vCruise)/60).toFixed(1)} min at best endurance`}/>
+              ? <Slider label="Reserve Range" unit="km" value={params.reserveDistanceKm??60} min={0} max={150} step={5} onChange={set("reserveDistanceKm")} note={`Diversion to alternate${Number.isFinite(SR?.reserveMinutesUsed)&&SR?.reserveSpeedMS>0?` · = ${SR.reserveMinutesUsed.toFixed(1)} min at ${U.speed(SR.reserveSpeedMS)} ${U.speedU}`:""}`}/>
               : <Slider label="Reserve Time" unit="min" value={reserveMinutesOf(params)} min={0} max={45} step={5} onChange={set("reserveMinutes")} note="FAA powered-lift SFAR: 20 min VFR · 30 min IFR. EASA VTOL.2430(b)(4) requires a reserve but states no number"/>}
             <Slider label="Cruise Speed" unit="m/s" value={params.vCruise} min={30} max={120} step={1} onChange={set("vCruise")} note={SR?`Mach ${SR.Mach}`:""}/>
             <Slider label="Cruise Altitude" unit="m" value={params.cruiseAlt} min={200} max={3000} step={50} onChange={set("cruiseAlt")}/>

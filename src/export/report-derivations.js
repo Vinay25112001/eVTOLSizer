@@ -40,6 +40,7 @@ import { G0, T0, LAPSE, R_GAS, GAMMA, MU0, P0, FUSELAGE_RAYMER_MIN_FINENESS } fr
 import { SIZING_DAYS } from "../engine/atmosphere.js";
 import { WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT } from "../engine/wing.js";
 import { smBandText, smStatus } from "../lib/wing-borne.js";
+import { reserveSpeedFactor } from "../lib/designfile.js";
 
 const L = String.raw;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -146,7 +147,7 @@ export function reportDerivations(SR, h) {
   {
     const flat = pe.flatClimbPenalty === true;
     const descInput = pe.descentAngle != null && pe.descentAngle > 0;
-    const kRes = pe.reserveAtCruiseSpeed === true ? 1.0 : 0.76;
+    const kRes = reserveSpeedFactor(pe);
     const hops = d.hops;
     const regen = pe.regenDescent === true;
     const etaName = hasWing ? L`\eta_{sys}` : L`\eta_{rb}`;

@@ -16,6 +16,7 @@
    Run: node validation/sensitivity.mjs
    ===================================================================== */
 import { runSizing } from "../src/engine.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 
 /* App.jsx defaults, with the reserve distance folded into range exactly the
    way App.jsx does it. Getting this wrong sizes a different aircraft — see
@@ -32,7 +33,7 @@ const BASE = {
   configType:"hybrid", nRotorsStopped:2,
   fusLen:7.2, fusDiam:1.65, vtGamma:45, vtCh:0.45, vtCv:0.032, vtAR:2.5,
 };
-const withReserve = (p) => ({ ...p, range: p.range + 0.76 * p.vCruise * (p.reserveMinutes ?? 20) * 60 / 1000 });
+const withReserve = (p) => ({ ...p, range: p.range + reserveSpeedFactor(p) * p.vCruise * (p.reserveMinutes ?? 20) * 60 / 1000 });
 
 /* Every slider in the sidebar, with a perturbation that stays inside its own
    documented range so we never test a design the UI cannot express. */

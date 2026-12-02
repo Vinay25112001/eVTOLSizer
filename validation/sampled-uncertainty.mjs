@@ -48,6 +48,7 @@
                                                             headline, ~4 min)
    ===================================================================== */
 import { runSizing } from "../src/engine.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 import { uncertaintyBand, sampledBand, latinHypercube, lcg, BANDS, PHYSICAL_BOUNDS,
          COUNT_KEYS, DESIGN_VARIABLE_KEYS } from "../src/engine/uncertainty.js";
 
@@ -73,7 +74,7 @@ const P = { payload:455, range:100, vCruise:67, cruiseAlt:1000, hoverHeight:15.2
   ewf:0.50, weightModel:"buildup", autoPositionWing:true, targetSM:0.15, configType:"hybrid",
   fusLen:7.2, fusDiam:1.65, vtGamma:45, vtCh:0.45, vtCv:0.032, vtAR:2.5,
   hoverTimeTakeoffS:30, hoverTimeLandingS:30 };
-const size = (x) => runSizing({ ...x, range: x.range + 0.76 * x.vCruise * 20 * 60 / 1000 });
+const size = (x) => runSizing({ ...x, range: x.range + reserveSpeedFactor(x) * x.vCruise * 20 * 60 / 1000 });
 
 console.log("SAMPLED UNCERTAINTY");
 console.log(bar);

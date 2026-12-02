@@ -65,7 +65,7 @@ check("the ground track is the three flown legs and nothing else",
   + ` + cruise ${(r.cruiseRunM / 1000).toFixed(2)} + descent ${(r.descentRunM / 1000).toFixed(2)} km`);
 
 /* THE ACCOUNTING TRAP, held as a check so it cannot be forgotten. */
-const reserveRunM = 0.76 * p.vCruise * r.tres;
+const reserveRunM = r.reserveSpeedMS * r.tres;   // the engine's reserve speed (CHG-042)
 check("and the range is that track PLUS the reserve that is never flown",
   near(groundTrackM(r) + reserveRunM, p.range * 1000, 2),
   `${((groundTrackM(r) + reserveRunM) / 1000).toFixed(2)} km against range ${p.range} km`
@@ -145,7 +145,7 @@ check("the reserve phase does not fly the aircraft anywhere",
 
 check("but it still reports the power the reserve is held at",
   near(inReserve.powerKW, r.Pres, 0.01),
-  `${inReserve.powerKW.toFixed(1)} kW = Pres, at 0.76 x vCruise`);
+  `${inReserve.powerKW.toFixed(1)} kW = Pres, at the engine's reserve speed ${r.reserveSpeedMS} m/s`);
 
 /* ── 4. MONOTONIC, CONTINUOUS, AND TAKING ITS POWERS FROM THE RESULT ── */
 console.log("\n-- nothing jumps, and no power is recomputed here --");

@@ -90,7 +90,7 @@ function phasePowerKW(r) {
 function phaseSpeedMS(r, p) {
   const vert = Number(r.hoverClimbRateMS) || 0;
   return [vert, Number(r.climbSpeedMS) || 0, Number(p.vCruise) || 0,
-          Number(r.descentSpeedMS) || 0, vert, 0.76 * (Number(p.vCruise) || 0)];
+          Number(r.descentSpeedMS) || 0, vert, Number(r.reserveSpeedMS) || 0];
 }
 
 export function phaseIndexAt(tPhases, t) {

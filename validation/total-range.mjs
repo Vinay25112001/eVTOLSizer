@@ -16,16 +16,21 @@
    Checks:
    1. engineInputs() round-trips: the engine's missionRange is the range
       asked for, and its reserve is the one asked for, for both bases.
-   2. That holds with cruise speed changed, as the sensitivity panel does.
+   2. That holds with cruise speed changed, as the sensitivity panel does,
+      and with the reserve flown at cruise speed (CHG-042: the range was
+      built at 0.76 V while the engine subtracted 1.0 V, and 100 km asked
+      flew 80.7 km), and reserveSpeedFactor() is the engine's reserve speed.
    3. No source file builds the total range, or defaults reserveMinutes
       with `||`, outside src/lib/designfile.js.
+   4. No file but engine.js and designfile.js writes the reserve speed
+      factor: every fold reads reserveSpeedFactor().
    ===================================================================== */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 import { runSizing } from "../src/engine.js";
-import { engineInputs, resolveInputs } from "../src/lib/designfile.js";
+import { engineInputs, resolveInputs, reserveSpeedFactor } from "../src/lib/designfile.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0, fail = 0;
@@ -48,6 +53,11 @@ const cases = [
   { label: "cruise speed -10%",       in: { reserveMinutes: 20 }, vScale: 0.9, minutes: 20 },
   { label: "tiltrotor, 0 min",        in: { configType: "tiltrotor", reserveMinutes: 0 }, minutes: 0 },
   { label: "marketing basis, reserve unset", in: { missionBasis: "marketing" }, unset: ["reserveMinutes"], minutes: 0 },
+  { label: "reserve at cruise speed, 20 min", in: { reserveMinutes: 20, reserveAtCruiseSpeed: true }, minutes: 20 },
+  { label: "reserve at cruise speed, 45 min", in: { reserveMinutes: 45, reserveAtCruiseSpeed: true }, minutes: 45 },
+  { label: "reserve at cruise speed, lift + cruise", in: { configType: "liftcruise", reserveAtCruiseSpeed: true }, minutes: 20 },
+  { label: "reserve at cruise speed, cruise speed +10%", in: { reserveAtCruiseSpeed: true }, vScale: 1.1, minutes: 20 },
+  { label: "reserve at cruise speed, distance basis 60 km", in: { reserveBasis: "distance", reserveDistanceKm: 60, reserveAtCruiseSpeed: true } },
 ];
 for (const c of cases) {
   const p = resolveInputs(c.in);
@@ -63,6 +73,9 @@ for (const c of cases) {
     check(`${c.label}: the engine flies the reserve asked for`,
           Math.abs(R.reserveMinutesUsed - c.minutes) <= 0.01,
           `asked ${c.minutes} min, engine ${R.reserveMinutesUsed} min`);
+  check(`${c.label}: reserveSpeedFactor() is the engine's reserve speed`,
+        Math.abs(reserveSpeedFactor(p) * p.vCruise - R.reserveSpeedMS) <= 0.006,
+        `${reserveSpeedFactor(p)} x ${+p.vCruise.toFixed(2)} m/s against the engine's ${R.reserveSpeedMS} m/s`);
 }
 
 /* ── 3. nobody else builds the total ────────────────────────────────── */
@@ -95,6 +108,19 @@ check("no source defaults reserveMinutes with || (0 is a real reserve)",
       orDefault.length === 0, orDefault.join(", "));
 check("only engineInputs() adds the reserve distance to the range",
       builders.length === 0, builders.join(", "));
+
+/* ── 4. one reserve speed factor ────────────────────────────────────── */
+const factorCopies = [];
+for (const f of files) {
+  const rel = relative(ROOT, f).replace(/\\/g, "/");
+  if (rel === SELF || rel === "src/engine.js" || rel === "src/lib/designfile.js") continue;
+  readFileSync(f, "utf8").split(/\r?\n/).forEach((line, i) => {
+    if (/0\.76\s*\*[^;\n]*(vCruise|\bV\b)/.test(line) || /\?\s*1(\.0)?\s*:\s*0\.76\b/.test(line))
+      factorCopies.push(`${rel}:${i + 1}`);
+  });
+}
+check("no file but engine.js and designfile.js writes the reserve speed factor",
+      factorCopies.length === 0, factorCopies.join(", ") || "none");
 
 console.log("");
 console.log(fail ? `TOTAL-RANGE GATE FAILED: ${fail} check(s)` : `TOTAL-RANGE GATE PASSED (${pass} checks)`);

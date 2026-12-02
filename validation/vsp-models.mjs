@@ -21,6 +21,7 @@
    here and is reported, never scored.
    ===================================================================== */
 import { runSizing } from "../src/engine.js";
+import { reserveSpeedFactor } from "../src/lib/designfile.js";
 import { VSP_MODELS, VSP_META, derived, paramsFromModel,
          wingLoadingForMTOW, compareToModel, replicateModel } from "../src/data/vsp-models.js";
 
@@ -49,7 +50,7 @@ function replicate(key) {
   return replicateModel(key, runSizing,
     (M, V) => ({ ...paramsFromModel(key, BASE), payload: mi.payload, vCruise: V,
       wingLoadingNm2: wingLoadingForMTOW(key, M),
-      range: mi.range + 0.76 * V * (BASE.reserveMinutes * 60) / 1000 }),
+      range: mi.range + reserveSpeedFactor(BASE) * V * (BASE.reserveMinutes * 60) / 1000 }),
     { payload: mi.payload, vCruiseMin: BASE.vCruise, clCruiseMax: BASE.clCruiseMax });
 }
 

@@ -301,7 +301,7 @@ Phase 13 scores 30 requirements, **0 implemented, 0 executed**; Phase 24 scores 
 
 What exists: 10 recorded reference cases (`CASE-EVTOL-001`…), the NASA concept-vehicle
 comparison set (`nasa-configs.mjs`, 39 published comparisons, mean |error| 10.2 %), the
-commercial fleet comparison (`validate.mjs`, 10 scored metrics, buildup MAE 10.4 %), and the
+commercial fleet comparison (`validate.mjs`, 10 scored metrics, buildup MAE 11.1 %), and the
 NASA Table 12 component set (`components.mjs`).
 
 **The limitation `BENCHMARKS.md` states about itself is the important finding:** scoring output

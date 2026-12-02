@@ -87,9 +87,18 @@ export function reserveDistanceKm(params) {
      20 minutes of reserve distance that the engine, reading `?? 20`, then
      flew as cruise (validation/total-range.mjs). */
   if (params.reserveBasis === "distance") return params.reserveDistanceKm ?? 60;
-  // Vres = 0.76 × vCruise (best-endurance speed for electric)
-  return 0.76 * params.vCruise * reserveMinutesOf(params) * 60 / 1000;
+  // Vres as the engine flies it (engine.js l.405): see reserveSpeedFactor below
+  return reserveSpeedFactor(params) * params.vCruise * reserveMinutesOf(params) * 60 / 1000;
 }
+
+/* The reserve speed as a fraction of cruise, as the engine sets it (engine.js
+   l.405; l.2790 for the reference-mission check): 1.0 with
+   reserveAtCruiseSpeed, else 0.76, best endurance. The total range must be
+   built with the factor the engine subtracts. Built with 0.76 while the
+   engine flew the reserve at cruise speed, the cruise leg came out short by
+   a quarter of the reserve distance (100 km asked, 80.7 km flown; CHG-042).
+   Every caller that folds the reserve into the range reads it here. */
+export const reserveSpeedFactor = (params) => (params?.reserveAtCruiseSpeed === true ? 1.0 : 0.76);
 
 /* The engine applies the mission basis before it reads the reserve, so an
    unset reserve under the marketing basis is 0 there; it must be 0 here. */

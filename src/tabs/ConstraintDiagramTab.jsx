@@ -69,7 +69,7 @@ export function ConstraintDiagramTab(ctx) {
   const kPL = U.massK / U.powerK, plU = `${U.massU}/${U.powerU}`;      // kg/kW, or lb/hp
   const pl = (v) => (Number.isFinite(v) ? (v * kPL).toFixed(2) : "—");
   const NAME = { cruise: `Cruise at ${U.speed(params.vCruise ?? 67)} ${U.speedU}`,
-                 climb: `Climb at ${U.speed(params.rateOfClimb ?? 5.08)} ${U.speedU}` };
+                 climb: `Climb at ${U.roc(params.rateOfClimb ?? 5.08)} ${U.rocU}` };   // N-162: ft/min, not kts
   const xLo = data[0]?.WS, xHi = data.at(-1)?.WS;
   /* The cruise curve climbs out of sight at low wing loading; the axis ends
      where the largest curve stands at the design and at the corner. */

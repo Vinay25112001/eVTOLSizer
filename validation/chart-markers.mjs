@@ -565,6 +565,11 @@ function constraintFindings(M) {
     const band = `${(it.slowMS * kV).toFixed(0)}–${(it.fastMS * kV).toFixed(0)} ${uV}`, trans = `the ~${(41 * kV).toFixed(0)} ${uV} transition speed`;
     if (!t.includes(`¦${band}¦`)) out.push(`${w}: the speeds the wing carries the aircraft at are not stated as ${band}`);
     if (!t.includes(trans)) out.push(`${w}: the fitted transition speed is not stated as "${trans}"`);
+    /* N-162 (CHG-054): the climb line names a rate of climb, a vertical speed: ft/min on the US page, from the foot's
+       definition (0.3048 m), never knots */
+    const climbName = c.series.find((s) => s.dataKey === "climb")?.name ?? "";
+    const rocSays = imp ? `Climb at ${Math.round((p.rateOfClimb / 0.3048) * 60)} ft/min` : `Climb at ${+p.rateOfClimb.toFixed(1)} m/s`;
+    if (climbName !== rocSays) out.push(`${w}: the climb line is named "${climbName}", not "${rocSays}"`);
     const ms = t.search(/\bm\/s\b/);
     if (imp && ms >= 0) out.push(`${w}: m/s on the US page: "…${t.slice(Math.max(0, ms - 40), ms + 3)}"`);
     const lines = layer(c.svg, "recharts-reference-line").map((s) => ({ x: at((s.match(/<line[^>]*>/) || [""])[0], "x1"), label: unesc([...s.matchAll(/<tspan[^>]*>([^<]*)/g)].map((k) => k[1]).join(" ")) }));
@@ -977,6 +982,7 @@ const CD = "src/tabs/ConstraintDiagramTab.jsx", CN = "src/engine/constraints.js"
 const VP = "src/lib/vtail-plots.js", VV = "src/tabs/VTailTab.jsx";
 const X = ' ifOverflow="extendDomain"';
 const MUT = [
+  ["a rate of climb in knots (N-162)", CD, "U.roc(params.rateOfClimb ?? 5.08)} ${U.rocU}", "U.speed(params.rateOfClimb ?? 5.08)} ${U.speedU}", constraintFindings],
   ["the hover line without the coaxial and overlap factor", CN, "kappa: opts.hoverKappa ?? 1,", "kappa: 1,", constraintFindings],
   ["the hover line without the download", CN, "Math.sqrt(DL / (2 * rhoHover)) / (1 - k);", "Math.sqrt(DL / (2 * rhoHover));", constraintFindings],
   ["the download counted twice in the disk loading", CN, "const DL = diskLoadingNm2; ", "const DL = diskLoadingNm2 / (1 - k); ", constraintFindings],

@@ -69,6 +69,8 @@ export function makeUnits(useImperial) {
     power:   nd_((kw)  => sig3(kw * KW_HP)),           powerU: "hp",  powerK: KW_HP,
     area:    nd_((m2)  => +(m2 * M2_FT2).toFixed(1)),  areaU:  "ft²", areaK:  M2_FT2,
     len:     nd_((m)   => +(m  * M_FT).toFixed(2)),    lenU:   "ft",  lenK:   M_FT,
+    /* a rate of climb is a vertical speed: ft/min, never an airspeed in knots (N-162, CHG-054) */
+    roc:     nd_((ms)  => Math.round(ms * M_FT * 60)), rocU:   "ft/min",
     sed:     nd_((whkg)=> +(whkg*WHKG_WHLB).toFixed(1)),  sedU: "Wh/lb",
     wl:      nd_((npm2)=> +(npm2*NM2_LBFFT2).toFixed(2)), wlU:  "lbf/ft²", wlK: NM2_LBFFT2,
     energy:  nd_((kwh) => sig3(kwh)),                  energyU:"kWh",
@@ -81,6 +83,7 @@ export function makeUnits(useImperial) {
     power:   nd_((kw)  => sig3(kw)),         powerU: "kW",  powerK: 1,
     area:    nd_((m2)  => +m2.toFixed(2)),   areaU:  "m²",  areaK:  1,
     len:     nd_((m)   => +m.toFixed(3)),    lenU:   "m",   lenK:   1,
+    roc:     nd_((ms)  => +ms.toFixed(1)),   rocU:   "m/s",
     sed:     nd_((whkg)=> +whkg.toFixed(1)), sedU:   "Wh/kg",
     wl:      nd_((npm2)=> +npm2.toFixed(1)), wlU:    "N/m²", wlK: 1,
     energy:  nd_((kwh) => sig3(kwh)),        energyU:"kWh",

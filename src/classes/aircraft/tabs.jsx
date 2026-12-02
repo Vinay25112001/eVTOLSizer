@@ -225,17 +225,20 @@ export function StructureTab({ type, result }) {
           <>
             <VnDiagram env={env} />
             <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, marginTop: S.md }}>
-              <Kpi label="Manoeuvre limit" value={fmt(env.manoeuvreN, 2)} unit="g" sub="25.337(b)" />
-              <Kpi label="Gust at V_C" value={fmt(env.nGustMax, 2)} unit="g"
+              {/* N-170 (CHG-054): a load factor, not grams; converted, the US page read "0.09 oz" */}
+              <Kpi label="Manoeuvre limit" value={fmt(env.manoeuvreN, 2)} unit="g" convert={false} sub="25.337(b)" />
+              <Kpi label="Gust at V_C" value={fmt(env.nGustMax, 2)} unit="g" convert={false}
                    sub={`Pratt estimate · K_g ${fmt(env.gustModel.kg, 3)} · U_ds ${fmt(env.gustModel.uDsFtS, 1)} ft/s`} />
+              {/* N-163 (CHG-054): every number in a sub-line goes through Q, so it is in the page's units. "V_C / V_D"
+                  was one string, which no conversion could read, and V_S1 and V_B had no unit at all. */}
               <Kpi label="V_A" value={fmt(env.speeds.vaKt, 0)} unit="kt EAS"
-                   sub={`V_S1 ${fmt(env.speeds.vs1Kt, 0)} · V_B ${fmt(env.speeds.vbKt, 0)}`} />
-              <Kpi label="V_C / V_D" value={`${fmt(env.speeds.vcKt, 0)} / ${fmt(env.speeds.vdKt, 0)}`} unit="kt"
-                   sub={env.speeds.vcIsAssumed ? "at the 25.335(a)(2) minimum — not a real V_C" : "as entered"} />
+                   sub={<>V_S1 <Q v={fmt(env.speeds.vs1Kt, 0)} u="kt" /> · V_B <Q v={fmt(env.speeds.vbKt, 0)} u="kt" /></>} />
+              <Kpi label="V_C" value={fmt(env.speeds.vcKt, 0)} unit="kt EAS"
+                   sub={<>V_D <Q v={fmt(env.speeds.vdKt, 0)} u="kt" /> · {env.speeds.vcIsAssumed ? "at the 25.335(a)(2) minimum — not a real V_C" : "as entered"}</>} />
               <Kpi label="V_B / V_A" value={fmt(env.speeds.vbOverVa, 3)} unit=""
                    sub={env.speeds.vbOverVa > 1 ? "above 1 — the gust case is closing in" : "below 1 — manoeuvre governs"} />
               <Kpi label="Wing loading" value={fmt(env.wingLoadingLbFt2, 1)} unit="lbf/ft²"
-                   sub="the gust case crosses over near 50" />
+                   sub={<>the gust case crosses over near <Q v="50" u="lbf/ft²" /></>} />
             </div>
             <Note>
               <strong>The gust case does not govern here, and on a transport it never will.</strong> Δn from a

@@ -132,9 +132,11 @@ export function Q({ v, u }) {
   return <>{c.value} {c.unit}</>;
 }
 
-export function Kpi({ label, value, unit, sub }) {
+export function Kpi({ label, value, unit, sub, convert = true }) {
   const { system } = useUnitSystem();
-  const conv = convertDisplay(value, unit, system);
+  /* convert={false} for a unit name the table reads as something else: a load factor's "g" is not grams, and the
+     US page showed a 2.50 g manoeuvre limit as "0.09 oz" (N-170, CHG-054). Readout and Cell take the same switch. */
+  const conv = convert ? convertDisplay(value, unit, system) : { value, unit };
   value = conv.value; unit = conv.unit;
   return (
     <div style={{ minWidth: 130, padding: `${S.sm}px ${S.md}px`, borderLeft: `2px solid ${SC.border}` }}>

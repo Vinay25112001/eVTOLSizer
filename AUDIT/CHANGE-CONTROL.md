@@ -6440,3 +6440,178 @@ built-in cards has every field, so none of them changes on screen.
   - The E-811 (Pipistrel) and Magni500 (Magnix) cards fall under none of them, and no card names its own document.
   - "Pack SED estimated at 80% of cell SED" is an assumption with no source.
   - Not verified card by card here. Goes with N-168.
+---
+
+## CHG-054 — Quantities in running text in the page's units: the climb line, and the Structure tab's speeds and load factors
+
+**Findings:** N-162 (found in CHG-045) and N-163 (found in CHG-048), fixed here. N-170 found here, fixed here. N-169 and
+N-171 found here, not fixed here.
+**Files:**
+- `src/lib/display-units.js`: a rate-of-climb unit, `roc`/`rocU`, on both pages.
+- `src/tabs/ConstraintDiagramTab.jsx`: the climb line's name.
+- `src/classes/ui-kit.jsx`: `Kpi` takes a `convert` switch, on by default.
+- `src/classes/aircraft/tabs.jsx`: the Structure tab's envelope tiles.
+- `validation/chart-markers.mjs`: one check and one mutant.
+- `validation/studio-render.mjs`: a third section, which renders the Structure tab on both pages.
+
+**Register rows:** none move. No engine file changes.
+
+### BEFORE
+
+- **N-162.** The constraint diagram named its climb line with the rate of climb in the page's speed unit: "Climb at 9.9
+  kts" on the US page for the default 5.08 m/s. The conversion was right, but a vertical rate in knots reads as an
+  airspeed.
+- **N-163.** On the SI page, the aircraft Structure tab mixed unit systems. `Kpi` converts its headline figure, but its
+  sub-line is free text:
+  - "V_A 129 m/s EAS" sat over "V_S1 159 · V_B 216", which are knots with no unit;
+  - the "V_C / V_D" tile stayed "261 / 327 kt", because its value was one string, which the converter passes through;
+  - "Wing loading 5913.2 N/m²" sat over "the gust case crosses over near 50", which is lbf/ft² with no unit.
+- **N-170 (found here).** On the US page, the same tab's two load-factor tiles were in ounces: "Manoeuvre limit 0.09 oz"
+  and "Gust at V_C 0.07 oz" on the turboprop, whose figures are 2.50 g and 1.94 g.
+  - `Kpi` converts every headline through the unit table, and "g" there is the gram.
+  - The units gate warns of exactly this hazard ("g ultimate", a load factor, not grams), but it scans only sub-lines,
+    and only for an interpolated value followed by a unit. So it could not see this, nor any of N-163: a unitless
+    "V_S1 159", a "261 / 327" string passed as a value, or a literal "near 50".
+  - Found by rendering the tab on both pages for this change's moved-text table.
+
+### AFTER
+
+- **The climb line.** `makeUnits` gains `roc`: ft/min on the US page, and m/s to one decimal on the SI page, which is what
+  the speed formatter printed there, so the SI text is unchanged. The line now reads "Climb at 1000 ft/min" on the US page
+  for 5.08 m/s.
+- **The Structure tab:**
+  - V_A's sub-line gives V_S1 and V_B through `Q`, in the page's speed unit.
+  - The "V_C / V_D" tile is now "V_C", in kt EAS like V_A. V_D moves to its sub-line, through `Q`, ahead of the existing
+    "at the 25.335(a)(2) minimum — not a real V_C" or "as entered". V_C is an equivalent airspeed: `flight-envelope.js`
+    l.216 divides it by √σ to reach the Mach number.
+  - The wing-loading sub-line gives the crossover through `Q`, as 50 lbf/ft², which is 2394 N/m² on the SI page. The claim
+    itself is N-169, below.
+  - The two load-factor tiles pass `convert={false}`, so they read in g on both pages.
+- **`Kpi`'s default is unchanged.** Every other call site converts as before. The drone tiles that give a mass in grams
+  keep converting to ounces, which is right for a mass. `Readout` and `Cell` in pilot training already take the same
+  switch, defaulting to off.
+- **Not changed: "U_ds 37.4 ft/s" stays in ft/s on both pages.**
+  - It is a parameter of the Pratt formula, whose constant 498 holds only in ft/s, kt and lb/ft² (`flight-envelope.js`
+    l.36, l.126-127).
+  - "ft/s" also cannot join the unit table, because m/s already pairs with kt, and the units gate allows two units to
+    share a counterpart only when they differ by a decimal prefix.
+  - Recorded as a decision, not as a defect.
+
+### MOVED NUMBERS
+
+- **No engine number moves.** No engine file changes, and the golden master is untouched.
+- **On screen** (aircraft defaults; the trainer has no envelope tiles):
+
+  | Where | Page | Before | After |
+  |---|---|---|---|
+  | Constraint diagram, climb line (default 5.08 m/s) | US | Climb at 9.9 kts | Climb at 1000 ft/min |
+  | Structure, Manoeuvre limit (turboprop / bizjet / transport) | US | 0.09 / 0.10 / 0.09 oz | 2.50 / 2.74 / 2.50 g |
+  | Structure, Gust at V_C | US | 0.07 / 0.07 / 0.06 oz | 1.94 / 1.96 / 1.60 g |
+  | Structure, V_A sub-line, turboprop | SI | V_S1 125 · V_B 194 | V_S1 64 m/s · V_B 100 m/s |
+  | the same, bizjet | SI | V_S1 112 · V_B 179 | V_S1 58 m/s · V_B 92 m/s |
+  | the same, transport | SI | V_S1 159 · V_B 216 | V_S1 82 m/s · V_B 111 m/s |
+  | the same, every type | US | V_S1 125 · V_B 194 (turboprop) | V_S1 125 kt · V_B 194 kt (unit added) |
+  | Structure, V_C tile, turboprop | SI | V_C / V_D 239 / 299 kt | V_C 123 m/s EAS; sub-line V_D 154 m/s |
+  | the same, bizjet | SI | V_C / V_D 223 / 279 kt | V_C 115 m/s EAS; sub-line V_D 144 m/s |
+  | the same, transport | SI | V_C / V_D 261 / 327 kt | V_C 134 m/s EAS; sub-line V_D 168 m/s |
+  | the same, every type | US | V_C / V_D 261 / 327 kt (transport) | V_C 261 kt EAS; sub-line V_D 327 kt |
+  | Structure, wing-loading sub-line | SI | crosses over near 50 | crosses over near 2394 N/m² |
+  | the same | US | crosses over near 50 | crosses over near 50 lbf/ft² |
+
+- The SI speeds are converted from the knots as rounded on screen, as `Kpi` converts its own headline.
+
+### FORMULA / SOURCE
+
+- No formula. The conversions use the unit table's exact definitions (1 ft = 0.3048 m, 1 kt = 1852 m per hour, 1 lbf =
+  4.4482216152605 N, 1 ft² = 0.09290304 m²). 5.08 m/s is exactly 1000 ft/min.
+- `roc` uses the file's own `M_FT` = 3.28084 ft/m, as its other lengths do; the gate checks against 1/0.3048.
+- That V_C is an equivalent airspeed rests on the module's own use of it (l.216), not on a new source.
+- No external source was read for this change.
+
+### VALIDATION
+
+- **`chart-markers`:** PASSED, 185 checks (184 before).
+  - The constraint-diagram check now reads the climb line's name on every layout and both pages. It wants "Climb at N
+    ft/min" on the US page, with N from the foot's definition, and "Climb at R m/s" to one decimal on the SI page.
+  - A new mutant puts the rate of climb back through the speed formatter. It is caught: "liftcruise, imperial: the climb
+    line is named "Climb at 9.9 kts", not "Climb at 1000 ft/min"".
+- **`studio-render`:** PASSED, 10 checks (9 before). The new section renders the Structure tab for every aircraft type on
+  both pages, under the app's own unit-system provider. That gives six renders with an envelope; the trainer has none. It
+  reads:
+  - V_S1, V_B and V_D against the envelope's own knots, rounded as the screen rounds them, and converted by the knot's
+    definition on the SI page;
+  - the crossover in the page's unit;
+  - both load factors in g;
+  - no "V_C / V_D" pair in knots on the SI page, and no ounces anywhere on the tab.
+- **`units`:** PASSED, 26 checks, as before. Its check that `Q` converts through the same table as `Kpi` still holds.
+- **Can fail.** Each plant FAILed, and the restored tree passed both gates:
+  - the ft/min factor without its 60: `chart-markers`, the constraint-diagram check;
+  - the climb line named through the speed formatter again: `chart-markers`, the constraint-diagram check and the N-162
+    mutant;
+  - V_S1 without `Q`: `studio-render`, on both pages (no unit);
+  - V_D typed in knots: `studio-render`, on the SI page for every type;
+  - the "V_C / V_D" string tile back: `studio-render`, "a V_C / V_D pair still in knots" on the SI page;
+  - a load-factor tile without `convert={false}`: `studio-render`, ounces on the US page;
+  - `Kpi` ignoring its switch: `studio-render`, both load factors in ounces on the US page;
+  - the crossover typed as "50 lbf/ft²": `studio-render`, on the SI page for every type.
+- **Limits.** The new section reads the Structure tab only. A load-factor tile added elsewhere with unit "g" and no
+  `convert={false}` would be converted again, and the units gate would not see it, since it scans sub-lines only.
+- **Looked at**, in Edge (headless, 1260 px wide), built from this change's tree:
+  - the transport's Structure tab on the US page: "Manoeuvre limit 2.50 g", "Gust at V_C 1.60 g", "V_A 251 kt EAS" over
+    "V_S1 159 kt · V_B 216 kt", "V_C 261 kt EAS" over "V_D 327 kt · at the 25.335(a)(2) minimum — not a real V_C", and
+    "the gust case crosses over near 50 lbf/ft²". The tiles fit their row, and nothing overlaps.
+  - the same tab on the SI page: "V_A 129 m/s EAS" over "V_S1 82 m/s · V_B 111 m/s", "V_C 134 m/s EAS" over "V_D 168 m/s ·
+    …", and "near 2394 N/m²";
+  - the constraint diagram on the US page: the legend reads "Climb at 1000 ft/min". It is still drawn over the x-axis title
+    (N-161).
+  - The before figures in the moved-text table come from the same tab rendered server-side on the tree before this
+    change, not from a screenshot.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-engine`, `aircraft-polar`, `api`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `constants`, `convergence-history`, `cost-model`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-169.** The Structure tab says that the gust case "crosses over near 50 lb/ft²", in a sub-line and again in the
+  note, and that on a transport the gust case "never will" govern. No source states either.
+  - The number comes from `flight-envelope.js`'s header comment, which tabulates the tool's own n_gust / n_man at four
+    aircraft:
+    - 737-400: 145 lb/ft², 0.68;
+    - CRM widebody: 158.8 lb/ft², 0.63;
+    - ATR 72-600: 77.2 lb/ft², 0.86;
+    - PC-24: 56.3 lb/ft², 0.85.
+  - None of the four reaches 1, so "near 50" is an extrapolation below the lowest point.
+  - The ratio depends on V_C, the lift-curve slope, the mean chord and the altitude as well as on W/S, so one crossover
+    wing loading is not general.
+  - The tab computes the design's own gust and manoeuvre load factors, and could state their ratio instead.
+  - Goes to A3, or the claim is cut (say less).
+- **N-171.** The look above found more of N-163's kind on the same tab, all outside this change:
+  - US page:
+    - "Root bending moment 6129141.46 lbf·ft". The tile converts 8.31 MN·m and keeps its two decimals, which gives nine
+      figures from three, and no thousands separator.
+    - "torsion 311989 lbf·ft", also with no separator.
+    - "Cover thickness 9.4 mm" over "web 2.7 mm · skin 4.4 mm": the value is a string with its unit inside, so it stays in
+      millimetres.
+    - "Box mass 6,188 lb" over "wing 4,603 kg vs 7,090 kg from the mass model".
+    - The fuel load cases table is in kg and MN·m.
+  - SI page: the V-n diagram's x-axis title is "equivalent airspeed (kt)", over tiles in m/s.
+  - The units gate missed the box-mass sub-line because it scans only the source line that holds `sub={`, and this
+    sub-line's templates are on the next lines (`tabs.jsx` l.286-288).
+  - **Scale.** It is not one tab. In the aircraft studio only `Kpi` headlines, the header strip and `Q` sub-lines follow the
+    toggle; table cells, string-valued tiles, prose and charts do not. Rendering every aircraft tab for every type on the
+    US page, server-side, and matching an SI-unit pattern gave about 570 matches across 17 of the 28 tabs:
+    - balance 190, structure 89, controls 60, overview 55, validation 35, methods 27, regs 24, fuselage 19;
+    - eight more tabs with 3 to 15 each.
+  - Some matches are false ("27N"), and some quote a source and may rightly stay as printed. Charts draw nothing
+    server-side, so no axis is in the count.
+  - This needs its own batch, and the user's choice between converting all of it and saying on the toggle what it
+    converts.
+- **Not in this change:** N-161, the constraint diagram's legend drawn over its x-axis title. It needs a look in a
+  browser, with the layout batch.

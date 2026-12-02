@@ -35,6 +35,8 @@ writeFileSync(entry, [
   `export * as E from ${src("src/classes/aircraft/engine.js")};`,
   `export { REFERENCE_AIRCRAFT } from ${src("src/classes/aircraft/reference-aircraft.js")};`,
   `export { applyTheme } from ${src("src/lib/theme.js")};`,
+  `export { UnitSystemProvider } from ${src("src/lib/unit-system.jsx")};`,
+  `export { flightEnvelope } from ${src("src/classes/aircraft/flight-envelope.js")};`,
 ].join("\n"));
 const outfile = join(dir, "bundle.mjs");
 let MOD;
@@ -92,6 +94,43 @@ for (const type of MOD.E.TYPE_IDS) {
 }
 check(`${tabs.length} tabs × ${MOD.E.TYPE_IDS.length} types × 2 jobs render without errors or bad values`,
       problems.length === 0, problems.length ? problems.slice(0, 6).join(" | ") : `${rendered} renders`);
+
+/* N-163 (CHG-054). The Structure tab's tiles convert their headline figure, but their sub-lines were free text: on the
+   SI page V_A read in m/s over "V_S1 159 · V_B 216" in unitless knots, "V_C / V_D" stayed "261 / 327 kt" because one
+   string cannot be converted, and the wing loading's "crosses over near 50" was in lbf/ft² without saying so. Each
+   speed is checked against the envelope's own knots, rounded as the screen rounds them, then converted by the knot's
+   definition (1852 m per hour). */
+console.log("\n3. The Structure tab's speeds and wing loading in the page's units");
+const structure = tabs.find(([id]) => id === "structure")?.[2];
+const unitProblems = [];
+let tiles = 0;
+for (const type of MOD.E.TYPE_IDS) {
+  const params = { ...MOD.E.typeOf(type).defaults };
+  const result = MOD.E.designAircraft({ type, mode: "size", params });
+  const env = MOD.flightEnvelope(result);
+  for (const sys of ["SI", "IMP"]) {
+    globalThis.window.location.search = `?units=${sys}`;
+    const html = renderToStaticMarkup(React.createElement(MOD.UnitSystemProvider, null,
+      React.createElement(structure, { type, mode: "size", params, result, analysis: {}, reference: MOD.REFERENCE_AIRCRAFT })));
+    const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    if (!/V_S1 /.test(text)) continue;                       // no envelope on this type
+    tiles++;
+    const kt = (v) => Math.round(v), si = (v) => Math.round((Math.round(v) * 1852) / 3600);
+    const spd = (v) => (sys === "SI" ? `${si(v)} m/s` : `${kt(v)} kt`);
+    const S = env?.speeds;
+    const want = S ? [`V_S1 ${spd(S.vs1Kt)} · V_B ${spd(S.vbKt)}`, `V_D ${spd(S.vdKt)} ·`] : ["(the envelope did not compute)"];
+    want.push(`crosses over near ${sys === "SI" ? `${Math.round(50 * 4.4482216152605 / 0.09290304)} N/m²` : "50 lbf/ft²"}`);
+    /* N-170: the load factors are in g on both pages; the US page read "0.09 oz", the "g" taken for grams */
+    if (S) want.push(`Manoeuvre limit ${env.manoeuvreN.toFixed(2)} g`, `Gust at V_C ${env.nGustMax.toFixed(2)} g`);
+    for (const w of want) if (!text.includes(w)) unitProblems.push(`${type} ${sys}: lacks "${w}"`);
+    if (sys === "SI" && / \d+ \/ \d+ kt\b/.test(text)) unitProblems.push(`${type} SI: a "V_C / V_D" pair still in knots`);
+    if (/ oz\b/.test(text)) unitProblems.push(`${type} ${sys}: ounces on the Structure tab`);
+  }
+}
+check("the Structure tab's speeds, wing loading and load factors are in the page's units, SI and imperial (N-163, N-170)",
+      tiles > 0 && unitProblems.length === 0,
+      unitProblems.length ? unitProblems.slice(0, 6).join(" | ")
+        : `${tiles} renders with an envelope: each speed and the crossover converted, the load factors in g`);
 
 rmSync(dir, { recursive: true, force: true });
 console.log("");

@@ -75,11 +75,11 @@ function cylinder(base, radiusM, heightM, v, samples) {
 export function buildDroneScene({
   frame, propellerDiameterM, tipGapFraction = 0.10,
   stator = null, cells = null,
-  W = 720, H = 540, viewYawDeg = 38, viewPitchDeg = 34,
+  W = 720, H = 540, viewYawDeg = 38, viewPitchDeg = 64,
   spinDeg = 0, failed = new Set(), samples = 48,
 } = {}) {
   const air = buildAirframe({ frame, propellerDiameterM, tipGapFraction });
-  const scale = (W * 0.40) / (air.armLengthM + air.propRadiusM);
+  const scale = Math.min(W * 0.40, H * 0.44) / (air.armLengthM + air.propRadiusM);
   const v = { scale, cx: W / 2, cy: H / 2 + 6, viewYawDeg, viewPitchDeg };
   const origin = project({ x: 0, y: 0, z: 0 }, v);
   const groundZ = air.propRadiusM * SCENE_STYLE.groundDropFraction;

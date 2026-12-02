@@ -190,15 +190,15 @@ export function rotate({ x, y, z }, { yawDeg = 0, pitchDeg = 0, rollDeg = 0 }) {
   return { x: X, y: Y2, z: Z3 };
 }
 
-/* Orthographic projection to screen. z is DOWN in the body frame, so a
-   positive z moves DOWN the screen, and screen y is negated once for the
-   SVG convention rather than twice by accident. */
+/* Orthographic projection to screen: right is r.y, down is r.z (z is DOWN in
+   the body frame, as screen y is), and r.x points INTO the screen, so depth,
+   which sorts back to front, is -r.x. (F-G14: this was 0.85 r.z - 0.5 r.x; N-102) */
 export function project(p, { scale = 1, cx = 0, cy = 0, viewYawDeg = 35, viewPitchDeg = 22 }) {
   const r = rotate(p, { yawDeg: viewYawDeg, pitchDeg: viewPitchDeg });
   return {
     sx: cx + scale * r.y,
-    sy: cy + scale * (r.z * 0.85 - r.x * 0.5),
-    depth: r.x,
+    sy: cy + scale * r.z,
+    depth: -r.x,
   };
 }
 

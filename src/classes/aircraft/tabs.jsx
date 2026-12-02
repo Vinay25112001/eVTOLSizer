@@ -28,6 +28,7 @@ import { FuselageProfile, FuselageSection } from "./FuselageViews.jsx";
 import { balanceOf, BALANCE_DEFAULTS } from "./balance.js";
 import { LoadingDiagram, StationDiagram } from "./BalanceViews.jsx";
 import { gearOf } from "./gear.js";
+import { fuselageClosure } from "./geometry.js";
 import { TyreMargins, PavementBars } from "./GearViews.jsx";
 import { flightEnvelope } from "./flight-envelope.js";
 import { controlSurfaces } from "./control-surfaces.js";
@@ -579,7 +580,12 @@ export function LandingGearTab({ type, result }) {
           aeroplane may be before it turns over, and a real one is wider. Nothing in this
           tool sets a track, so nothing else is claimed. The tail-strike angle is only the
           geometric half of 25.481(c); the regulation takes the lesser of it and the stalling
-          angle, which this module does not supply.
+          angle, which this module does not supply. It is taken to the drawn keel. The body's depth
+          is sized; the height of the tail tip is {fuselageClosure(type).measured
+            ? "measured on published aircraft of this class"
+            : "a drawing convention, because no dimensioned side view of this class is on disk"};
+          and how early the keel rises between them is a drawing convention with no source. The
+          angle moves with both.
           {g.porpoising && !g.porpoising.clears
             && ` The nose load is below SR-63's 0.08 porpoising figure, which is a warning and not a failure — real aircraft fly at and below it.`}
         </Note>

@@ -108,9 +108,12 @@ function liftingSurface(sf, side) {
 }
 function finSurface(vt) {
   const tanS = Math.tan(vt.sweepLE);
+  /* The fin's own edges, continued down until the trailing edge is in the
+     body, so the fin above the crown is the sized trapezoid and no gap shows. */
+  const sink = vt.sink || 0;
   return surfaceGeometry((f) => {
-    const h = f * vt.semi;
-    return { le: [vt.rootLE + h * tanS, 0, vt.z + h], chord: vt.root + (vt.tip - vt.root) * f, tc: vt.tc, vertical: true };
+    const h = -sink + f * (vt.semi + sink);
+    return { le: [vt.rootLE + h * tanS, 0, vt.z + h], chord: vt.root + (vt.tip - vt.root) * (h / vt.semi), tc: vt.tc, vertical: true };
   });
 }
 

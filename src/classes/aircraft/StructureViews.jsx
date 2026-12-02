@@ -177,8 +177,11 @@ export function BoxSection({ box, stationIndex = 0, height = 210 }) {
   const s = box.stations[Math.min(stationIndex, box.stations.length - 1)];
   const w = s.boxWidthM, h = s.boxDepthM;
   const tc = Math.max(s.capThickM, w / 400), tw = Math.max(s.webThickM, w / 500);
-  const pad = w * 0.26, W = w + 2 * pad, H = h + 2 * pad * (h / w) + w * 0.12;
-  const x0 = pad, y0 = pad * (h / w);
+  /* To scale on the whole chord, with the box between the spars the analysis
+     read. The envelope used to be 1.2 box widths whatever the chord was, which
+     is 60 % of the chord it stood for (audit F-G13). */
+  const c = s.chordM, pad = c * 0.11, W = c + 2 * pad, H = h + W * 0.20;
+  const xLE = pad, x0 = xLE + c * (box.geometry.sparFront + box.geometry.sparRear) / 2 - w / 2, y0 = W * 0.05;
   const u = W / 800;
   const txt = { fill: SC.subtle, fontFamily: MONO, fontSize: u * 13 };
   const dimc = { stroke: SC.subtle, strokeWidth: u * 0.9, fill: "none" };
@@ -186,8 +189,8 @@ export function BoxSection({ box, stationIndex = 0, height = 210 }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height, display: "block" }} role="img"
          aria-label={`Wing box section at y = ${s.yM.toFixed(1)} m`}>
-      {/* aerofoil thickness envelope, for context */}
-      <rect x={x0 - w * 0.10} y={y0} width={w * 1.20} height={h} rx={h * 0.28}
+      {/* the section's chord and maximum thickness, for context */}
+      <rect data-part="section-envelope" x={xLE} y={y0} width={c} height={h} rx={h * 0.28}
             fill="none" stroke={SC.dim} strokeWidth={u * 0.9} strokeDasharray={`${u * 5} ${u * 4}`} />
       {/* skin/covers */}
       <rect x={x0} y={y0} width={w} height={tc} fill={SC.advisory} fillOpacity={0.55} stroke={SC.primary} strokeWidth={u} />
@@ -196,16 +199,18 @@ export function BoxSection({ box, stationIndex = 0, height = 210 }) {
       <rect x={x0} y={y0} width={tw} height={h} fill={SC.caution} fillOpacity={0.5} stroke={SC.primary} strokeWidth={u} />
       <rect x={x0 + w - tw} y={y0} width={tw} height={h} fill={SC.caution} fillOpacity={0.5} stroke={SC.primary} strokeWidth={u} />
       {/* dimensions */}
-      <line x1={x0} y1={y0 + h + pad * 0.42} x2={x0 + w} y2={y0 + h + pad * 0.42} {...dimc} />
-      <text x={x0 + w / 2} y={y0 + h + pad * 0.42 - u * 5} {...txt} textAnchor="middle">
+      <line x1={x0} y1={y0 + h + u * 30} x2={x0 + w} y2={y0 + h + u * 30} {...dimc} />
+      <text x={x0 + w / 2} y={y0 + h + u * 25} {...txt} textAnchor="middle">
         box width {w.toFixed(2)} m ({(box.geometry.boxWidthRatio * 100).toFixed(0)} % chord)
       </text>
-      <line x1={x0 - pad * 0.45} y1={y0} x2={x0 - pad * 0.45} y2={y0 + h} {...dimc} />
-      <text x={x0 - pad * 0.45} y={y0 + h / 2} {...txt} textAnchor="middle"
-            transform={`rotate(-90 ${x0 - pad * 0.45} ${y0 + h / 2})`}>depth {h.toFixed(2)} m</text>
-      <text x={x0 + w + u * 8} y={y0 + tc * 0.5 + u * 4} {...txt} fill={SC.primary}>cover {mm(s.capThickM)}</text>
-      <text x={x0 + w + u * 8} y={y0 + h * 0.55} {...txt} fill={SC.caution}>web {mm(s.webThickM)}</text>
-      <text x={x0} y={H - u * 4} {...txt}>
+      <line x1={xLE} y1={y0 + h + u * 62} x2={xLE + c} y2={y0 + h + u * 62} {...dimc} strokeDasharray={`${u * 5} ${u * 4}`} />
+      <text x={xLE + c / 2} y={y0 + h + u * 57} {...txt} textAnchor="middle">chord {c.toFixed(2)} m</text>
+      <line x1={xLE - u * 14} y1={y0} x2={xLE - u * 14} y2={y0 + h} {...dimc} />
+      <text x={xLE - u * 20} y={y0 + h / 2} {...txt} textAnchor="middle"
+            transform={`rotate(-90 ${xLE - u * 20} ${y0 + h / 2})`}>depth {h.toFixed(2)} m</text>
+      <text x={x0 + w + u * 8} y={y0 + u * 20} {...txt} fill={SC.primary}>cover {mm(s.capThickM)}</text>
+      <text x={x0 + w + u * 8} y={y0 + u * 40} {...txt} fill={SC.caution}>web {mm(s.webThickM)}</text>
+      <text x={xLE} y={H - u * 4} {...txt}>
         y = {s.yM.toFixed(1)} m · σ {(s.sigmaUltPa / 1e6).toFixed(0)} MPa at ultimate · {(s.strainUlt * 1e6).toFixed(0)} µε · {s.governedBy}
       </text>
     </svg>

@@ -183,7 +183,7 @@ export function verticalStations({ ga, fuselageHeightM, assumed = ASSUMED }) {
   const groundZ = ga.stance.z;
 
   /* The fin's own centroid, from its root at the crown. */
-  const vtRootZ = H / 2;
+  const vtRootZ = val(ga.vt.rootZ);
   /* The GA does not republish the fin's taper, but it publishes its root
      and tip chords, and taper IS tip/root. Deriving it is exact and
      avoids carrying a second, possibly stale, copy of the number. */

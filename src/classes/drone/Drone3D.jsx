@@ -99,7 +99,7 @@ const VIEW = Object.freeze({
 });
 
 export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipGapFraction = 0.10 }) {
-  const [view, setView] = useState({ yaw: 38, pitch: 34 });
+  const [view, setView] = useState({ yaw: 38, pitch: 64 });
   const [failed, setFailed] = useState(() => new Set());
   const [spin, setSpin] = useState(0);
   const [spinning, setSpinning] = useState(true);
@@ -205,7 +205,7 @@ export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipG
     if (!drag.current) return;
     setView({
       yaw: drag.current.yaw + (e.clientX - drag.current.x) * 0.5,
-      pitch: Math.max(-85, Math.min(85, drag.current.pitch + (e.clientY - drag.current.y) * 0.4)),
+      pitch: Math.max(-89, Math.min(89, drag.current.pitch + (e.clientY - drag.current.y) * 0.4)),
     });
   };
   const onUp = () => { drag.current = null; };

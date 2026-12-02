@@ -4008,3 +4008,112 @@ straight member's faces is its outline from above, because the member is convex.
   the account has no name (`CommunityFeatures.jsx`).
 - Rows published before CHG-029 with a count the layout does not have open, and are drawn, as they were
   stored.
+
+---
+
+## CHG-031 — The aircraft and drone drawings measure from the quantity's own datum
+
+**Findings:** F-G08(a) and (b) of the geometry audit, F-G13, F-G14, N-102, N-104; F-G15's statement on screen.
+Closed earlier: N-42 (it is N-89, fixed by CHG-028). Raised and left: N-101, N-103.
+**Files:** new `src/classes/aircraft/fuselage-crown.js`; `src/classes/aircraft/geometry.js`, `vertical-cg.js`,
+`GeneralArrangement.jsx`, `StructureViews.jsx`, `tabs.jsx`, `build-fly/plan.js`, `build-fly/scene.js`;
+`src/classes/drone/geometry3d.js`, `scene3d.js`, `Drone3D.jsx`, `FlightPanel.jsx`; `tools/render-drone.mjs`; gate
+`drawing-datums` (new), its entry in `harness-manifest.mjs` and its place in `package.json`'s `test`; the six drone
+pictures of `render-freeze`. Registered lines edited in place: `geometry.js`, `vertical-cg.js`, `geometry3d.js`,
+`scene3d.js`.
+**Register rows:** FORMULA-GEOM-045, FORMULA-GEOM-094, FORMULA-WEIGHT-091 (text; the last one's duplicate cell is
+now `geometry.js`, which it reads). None of the three is in the ledger. Classes and counts unchanged.
+
+### BEFORE
+
+- **F-G08(a).** The T-tail's height was 0.92 of the fin's height above the body's centre line, and the fin stood
+  on half the body's depth. The text said 92 % up the fin. On the sheet it was 58 % up the sized turboprop's and
+  66 % up the sized bizjet's. `vertical-cg.js` read the same height, so the loaded vertical CG, the minimum track and the
+  tip-back angle did too.
+- **F-G08(b).** The fin's root was written as H/2 in three modules. The crown has already fallen there, so the
+  fin hung off the body and the dimensioned height was 0.17 % long. Behind the root it had no lower edge.
+- **F-G13.** The wing-box section's dashed envelope was 1.2 box widths wide: 60 % of the chord it stood for.
+- **F-G14.** The drone view's map was called orthographic. It was 0.986 of an orthographic view at 30.5 degrees
+  less pitch than the one set, with the vertical 1.4 % short. (The audit's "a vertical reads 44 % of a
+  horizontal" is mostly the true foreshortening of a view from 64 degrees.)
+- **N-102.** Its depth axis pointed away from the viewer, and so did the flight panel's. Parts were drawn in the
+  reverse order: the lower rotor of a coaxial pair over the upper one, far cells over near ones.
+  `drone-airframe`'s depth check sorted by the same axis and passed.
+- **N-104.** The general arrangement's statement of what is sized, sourced and drawn was one line of text in
+  the drawing, longer than the sheet is wide: nearly all of it was outside. The sheet ended at the tail cone,
+  so a swept fin or a T-tail ran into the front view and across the span dimension. The height, aileron and
+  wheelbase labels ran off the sheet, and the length and mean-chord labels were drawn over the wing.
+- **F-G15.** The tail-strike angle is taken to the drawn keel. The text did not say that the keel's shape
+  between the cylinder and the tail tip has no source.
+
+### AFTER
+
+- One crown, read from the outline's own points. The fin's root is on it, its lower edge follows it to where
+  the trailing edge meets the body, and the T-tail is 0.92 of the fin's height above that root. Every reader
+  (sheet, vertical CG, Build tab, 3-D scene) takes `ga.vt.rootZ` and `ga.ht.z`.
+- The section's envelope is the chord, to scale, with the box between the spars the analysis used.
+- The drone view is an orthographic frame; depth rises toward the viewer. Its default pitch is 64 degrees, the
+  pitch the old picture had the look of. From straight above it is a top view.
+- The sheet is as long as the aeroplane. The statement is text under it. No text or part is outside it, and
+  the two labels beside the wing are clear of its outline.
+- The tail-strike note says what is sized, what is measured on published aircraft of the class and that the
+  keel's rise between them is a drawing convention with no source.
+
+### MOVED NUMBERS
+
+No sized mass, power or performance moves. Default designs, sizing job:
+
+| | Trainer | Turboprop | Bizjet | Transport |
+|---|---|---|---|---|
+| Fin root above the centre line, m | 0.6858 → 0.6631 | 1.4996 → 1.4799 | 1.1506 → 1.1125 | 1.9844 → 1.9583 |
+| Tailplane above the centre line, m | unchanged | 4.017 → 5.497 | 4.133 → 5.246 | unchanged |
+| Loaded CG above the ground, m | 0.7695 → 0.7692 | 2.2537 → 2.2682 | 1.4836 → 1.4942 | 2.7735 → 2.7733 |
+| Minimum track, m | not resolved | 4.0450 → 4.0722 | 2.6217 → 2.6408 | 4.9831 → 4.9828 |
+| Tip-back angle, deg | not resolved | 20.1468 → 20.0283 | 25.1167 → 24.9607 | 24.8871 → 24.8884 |
+| Tail-strike angle, deg | not resolved | 6.7677 | 8.1250 | 6.2083 |
+
+In the analysis job: tailplane 3.802 → 5.282 m (turboprop), 4.760 → 5.872 m (bizjet); CG above the ground 0.7738 →
+0.7735, 2.1882 → 2.2024, 1.4497 → 1.4626, 2.7712 → 2.7711 m; track 3.9134 → 3.9398, 2.5612 → 2.5845, 4.9735 →
+4.9732 m; tip-back 20.0490 → 19.9304, 25.3439 → 25.1483, 24.5868 → 24.5880 degrees.
+
+The transport's dimensioned height is 13.08 → 13.05 m. Compared value by value on the eight designs, nothing in the
+sizing result or the balance model moves, and no verdict or text of the gear model does.
+
+### FORMULA / SOURCE
+
+- The crown is the outline's own curve; nothing new is assumed. 0.92 and 0.16 H stay the drawing conventions
+  they were. The frame of the drone view is yaw about the vertical, then pitch: rows orthonormal, depth the
+  third row.
+
+### VALIDATION
+
+- `drawing-datums` (52 checks, 25 mutants): the crown worked out from the outline's curve in closed form, not
+  through the module; the four classes in both jobs; sheet, vertical CG, plan and 3-D faces against it; text
+  and parts inside the sheet; the box section against chord and spars; the drone and flight views as one
+  right-handed frame on seven views, nothing off the canvas, near over far.
+- The sheet of every class, the box sections, the 3-D fin and the six drone pictures were looked at, before
+  and after.
+
+- Gates run on this tree, all exit 0 (66): `aircraft-build-fly`, `aircraft-classes`, `aircraft-engine`,
+  `aircraft-free-flight`, `analysis-layers`, `bizjet`, `cabin-geometry`, `chart-markers`, `citations`,
+  `constants`, `control-surface-stations`, `control-surfaces`, `drawing-datums`, `drone-airframe`,
+  `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-worker`, `drone-frames`, `drone-motor`, `drone-obstacles`,
+  `drone-playback`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gear`, `gear-geometry`, `general-arrangement`, `golden-master`, `ground-line`,
+  `harness-manifest`, `lifting-surface-consistency`, `loading-diagram`, `pavement`, `phase2-ledger`,
+  `render-freeze`, `report-manifest`, `scope-check`, `stowage`, `strut`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `test-flight`, `trainer`, `transport`,
+  `transport-mission`, `turboprop`, `unit-system`, `units`, `vertical-cg`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-101** (LOW, A3). The T-tail's station is taken from the tail arm, the fin's from its own: the bizjet's
+  tailplane leading edge is at 16.413 m where the fin's at that height is at 17.755 m, so it stands ahead of
+  the fin that carries it.
+- **N-103** (LOW, A3). The wing box is 0.50 of the chord wide on every class, while the spars are at 0.15 and
+  0.62 (turboprop, bizjet), 0.25 and 0.65 (trainer, no source) and 0.10 and 0.60 (transport, sourced).
+- **F-G15**, the shape itself (A3): the crown's and keel's control points are shared by the four classes and
+  have no source. The tail cone's length has one (Torenbeek), contrary to the audit's text.

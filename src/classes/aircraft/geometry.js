@@ -29,7 +29,7 @@
    ===================================================================== */
 
 import { selectMainTyre, selectLightAircraftTyre } from "../../engine/gear/tyre-select.js";
-import { nacelleEtas } from "./control-surface-stations.js";
+import { nacelleEtas } from "./control-surface-stations.js"; import { crownZAt } from "./fuselage-crown.js";
 
 const FT = 0.3048, IN = 0.0254, LB_PER_KG = 2.20462262;
 
@@ -762,9 +762,9 @@ export function generalArrangement(result) {
      so the aspect ratio is defined on that single surface. */
   const vtHeight = spanOf(raw.vt.area, raw.vt.ar), vtC = chords(raw.vt.area, vtHeight, raw.vt.taper);
 
-  const vtRootLE = L - val(tailLen) * 0.72;
+  const vtRootLE = L - val(tailLen) * 0.72; const vtRootZ = crownZAt(fuselageOutlinePoints({ length: L, height: val(fusH), noseLength: val(noseLen), tailLength: val(tailLen), closure: fuselageClosure(type) }, 400), vtRootLE);
   const htRootLE = raw.tTail ? vtRootLE + vtC.root * 0.62 : L - htC.root * 1.45;
-  const htZ = raw.tTail ? vtHeight * 0.92 : val(fusH) * 0.16;
+  const htZ = raw.tTail ? vtRootZ + vtHeight * 0.92 : val(fusH) * 0.16;
 
   /* Nacelles. Wing-mounted engines sit on spanwise stations; aft-fuselage
      engines sit beside the tail cone; a single propeller sits on the nose. */
@@ -818,7 +818,7 @@ export function generalArrangement(result) {
             dihedralDeg: drawn(type === "trainer" ? 2 : 5, "dihedral is not sized") },
     ht: { area: raw.ht.area, span: htSpan, ...htC, rootLE: htRootLE, z: htZ,
           sweepDeg: drawn(wing.sweepDeg + 4, "tail sweep is not sized") },
-    vt: { area: raw.vt.area, height: vtHeight, ...vtC, rootLE: vtRootLE,
+    vt: { area: raw.vt.area, height: vtHeight, ...vtC, rootLE: vtRootLE, rootZ: vtRootZ,
           sweepDeg: drawn(wing.sweepDeg + 12, "fin sweep is not sized") },
     nacelles, props, groundZ, stance, tTail: raw.tTail, engines: raw.engines,
     engineLocation: raw.engineLocation,

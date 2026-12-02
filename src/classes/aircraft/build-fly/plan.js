@@ -27,6 +27,7 @@
    fuselage centreline, x aft, y starboard, z up.
    ===================================================================== */
 import { generalArrangement, val, fuselageOutlinePoints, fuselagePlanOutline, leSweepRad } from "../geometry.js";
+import { finTrailingFoot } from "../fuselage-crown.js";
 import { placedArrangement } from "../placed-arrangement.js";
 import { balanceOf } from "../balance.js";
 import { gearOf } from "../gear.js";
@@ -193,8 +194,14 @@ export function buildPlanOf(result) {
   const vt = surface({
     rootLE: g.vt.rootLE, root: g.vt.root, tip: g.vt.tip, semi: g.vt.height,
     sweepLE: leSweepRad(val(g.vt.sweepDeg), vtAr, g.vt.tip / Math.max(g.vt.root, 1e-9)),
-    z: H / 2, tc: 0.10,
+    z: g.vt.rootZ, tc: 0.10,
   });
+  /* How far the fin has to go down into the body for its trailing edge to
+     reach the skin: the crown falls behind the root leading edge. */
+  vt.sink = vt.z - finTrailingFoot(
+    fuselageOutlinePoints({ length: L, height: H, noseLength: val(g.fuselage.noseLength),
+                            tailLength: val(g.fuselage.tailLength), closure: g.fuselage.closure }, 100),
+    { rootLE: vt.rootLE, root: vt.root, tip: vt.tip, height: vt.semi, rootZ: vt.z, sweepLE: vt.sweepLE }).z;
 
   /* Wheels: the stations balance.js places and the tyres gear.js picks.
      The track is not computed anywhere, so the main wheels go at a drawn

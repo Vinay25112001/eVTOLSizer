@@ -149,7 +149,7 @@ export function rasterise(scene, bg = "#0a111b") {
    where a dead rotor changes what is drawn. */
 const PROP_DIAMETER_M = 0.356;         // APC 14x7, the studio default
 const VIEWS = {
-  iso: { viewYawDeg: 38, viewPitchDeg: 34 },
+  iso: { viewYawDeg: 38, viewPitchDeg: 64 },
   top: { viewYawDeg: 0, viewPitchDeg: 88 },
 };
 

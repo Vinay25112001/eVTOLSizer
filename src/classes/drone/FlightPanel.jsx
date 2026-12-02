@@ -187,7 +187,7 @@ const TRAIL_POINTS = 1500;
 /* World -> screen. Orthographic, z DOWN, so a positive z is lower on
    screen. The camera orbits the FOLLOW POINT rather than the origin, so
    the aircraft stays in frame as it moves. */
-function makeView({ yaw, pitch, scale, cx, cy, follow }) {
+export function makeView({ yaw, pitch, scale, cx, cy, follow }) {
   const cy_ = Math.cos(yaw * DEG), sy = Math.sin(yaw * DEG);
   const cp = Math.cos(pitch * DEG), sp = Math.sin(pitch * DEG);
   return (p) => {
@@ -196,7 +196,7 @@ function makeView({ yaw, pitch, scale, cx, cy, follow }) {
     return {
       sx: cx + scale * Y,
       sy: cy + scale * (z * cp - X * sp),
-      depth: X * cp + z * sp,
+      depth: -(X * cp + z * sp),   // into the screen is +(…), and the rotors sort back to front (N-102)
     };
   };
 }

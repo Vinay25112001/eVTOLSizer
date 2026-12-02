@@ -31,9 +31,10 @@ import { MONO, SANS } from "../../ui/tokens.js";
 import { placedArrangement } from "./placed-arrangement.js";
 import {
   val, leSweepRad,
-  fuselageSideOutline, fuselagePlanOutline, outlinePath,
+  fuselageSideOutline, fuselagePlanOutline, fuselageOutlinePoints, outlinePath,
   surfacePanelPlan, trailingEdgeRun,
 } from "./geometry.js";
+import { finLowerEdge } from "./fuselage-crown.js";
 import { tailThickness } from "../../engine/control-surfaces.js";
 import { SURFACE_CONVENTIONS } from "./control-surfaces.js";
 import { surfaceStations, TAIL_SURFACE_SPAN_IMPLIED } from "./control-surface-stations.js";
@@ -129,18 +130,29 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
   const noseL = val(g.fuselage.noseLength), tailL = val(g.fuselage.tailLength);
   const b = g.wing.span, semi = b / 2;
   const wingLE = val(g.wing.rootLE);
-  const vtTop = H / 2 + g.vt.height;
+  const vtRootZ = g.vt.rootZ, vtTop = vtRootZ + g.vt.height;
   const zTop = vtTop, zBot = g.groundZ;
 
   /* Sheet layout, in metres. */
-  const m = Math.max(L, b) * 0.045, gap = Math.max(L, b) * 0.055;
-  const sheetW = m + L + gap + b + m;
+  const gap = Math.max(L, b) * 0.055;
+  /* The aeroplane ends where its tail does, which a swept fin or a T-tail puts
+     behind the body. Ending it at the tail cone drew the fin across the front
+     view and the tailplane across the span dimension. */
+  const taperOf = (s) => (s.root > 0 ? s.tip / s.root : 1);
+  const tipAft = (s, len, ar) => s.rootLE + len * Math.tan(leSweep(val(s.sweepDeg), ar, taperOf(s))) + s.tip;
+  const xEnd = Math.max(L, g.vt.rootLE + g.vt.root, tipAft(g.vt, g.vt.height, g.vt.height ** 2 / Math.max(g.vt.area, 1e-6)),
+                        g.ht.rootLE + g.ht.root, tipAft(g.ht, g.ht.span / 2, g.ht.span ** 2 / Math.max(g.ht.area, 1e-6)));
+  /* Room to the left for the height dimension and to the right of the tail for
+     the span and aileron ones, in drawing units: they were outside the sheet
+     and across the tail. */
+  const sheetW = (xEnd + gap + b + Math.max(L, b) * 0.045) / (1 - 0.058 - 0.052);
+  const m = Math.max(L, b) * 0.045, mL = sheetW * 0.058, dimR = sheetW * 0.052;
   /* Each view carries a two-line label above it, so the band is reserved
      rather than borrowed from the margin — otherwise the first label clips. */
   const labelH = (sheetW / 1000) * 36;
   const planTop = m + labelH, planH = b;
   const sideTop = planTop + planH + gap + labelH, sideH = zTop - zBot;
-  const frontLeft = m + L + gap;
+  const frontLeft = mL + xEnd + dimR + gap;
   const titleH = showTitleBlock ? Math.max(L, b) * 0.14 : 0;
   /* The CG range and the wheelbase are dimensioned BELOW the ground line,
      where nothing else on the sheet runs. The band is reserved rather than
@@ -151,8 +163,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
   const dimBand = dimRows * (sheetW / 1000) * 30;
   const sheetH = sideTop + sideH + dimBand + m + titleH;
 
-  const pX = (x) => m + x, pY = (y) => planTop + planH / 2 - y;
-  const sX = (x) => m + x, sZ = (z) => sideTop + (zTop - z);
+  const pX = (x) => mL + x, pY = (y) => planTop + planH / 2 - y;
+  const sX = (x) => mL + x, sZ = (z) => sideTop + (zTop - z);
   const fY = (y) => frontLeft + b / 2 + y, fZ = (z) => sZ(z);
 
   const u = sheetW / 1000;                              // one drawing unit, relative to the sheet
@@ -194,19 +206,22 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
      a turboprop), so the leading edge this helper returned did not bound
      the planform drawn beside it. That is the same drift the sweep helper
      was hoisted to fix, one argument to the left of it. */
-  const taperOf = (s) => (s.root > 0 ? s.tip / s.root : 1);
-
   const htSemi = g.ht.span / 2, htSweepLE = leSweep(val(g.ht.sweepDeg), g.ht.span ** 2 / Math.max(g.ht.area, 1e-6), taperOf(g.ht));
   const htHalves = [1, -1].map((s) => halfPlanform({
     rootLE: g.ht.rootLE, root: g.ht.root, tip: g.ht.tip, semi: htSemi, sweepLE: htSweepLE, side: s,
     y0: g.tTail ? 0 : W / 2 * 0.6 }));
 
   const vtSweepLE = leSweep(val(g.vt.sweepDeg), g.vt.height ** 2 / Math.max(g.vt.area, 1e-6), taperOf(g.vt));
+  /* The fin stands on the crown: its lower edge is the body's own outline,
+     so no gap opens behind the root leading edge where the crown falls. */
+  const vtFoot = finLowerEdge(
+    fuselageOutlinePoints({ length: L, height: H, noseLength: noseL, tailLength: tailL, closure: g.fuselage.closure }),
+    { rootLE: g.vt.rootLE, root: g.vt.root, tip: g.vt.tip, height: g.vt.height, rootZ: vtRootZ, sweepLE: vtSweepLE });
   const vtProfile = [
-    [sX(g.vt.rootLE), sZ(H / 2)],
+    [sX(g.vt.rootLE), sZ(vtRootZ)],
     [sX(g.vt.rootLE + g.vt.height * Math.tan(vtSweepLE)), sZ(vtTop)],
     [sX(g.vt.rootLE + g.vt.height * Math.tan(vtSweepLE) + g.vt.tip), sZ(vtTop)],
-    [sX(g.vt.rootLE + g.vt.root), sZ(H / 2)],
+    ...vtFoot.slice(0, -1).map(([x, z]) => [sX(x), sZ(z)]),
   ];
 
   const dih = rad(val(g.wing.dihedralDeg));
@@ -243,8 +258,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
      second idea of where the fin is. */
   const vtTipLE = g.vt.rootLE + g.vt.height * Math.tan(vtSweepLE);
   const rudderProfile = [
-    [sX(g.vt.rootLE + g.vt.root - rudC * g.vt.root), sZ(H / 2)],
-    [sX(g.vt.rootLE + g.vt.root), sZ(H / 2)],
+    [sX(g.vt.rootLE + g.vt.root - rudC * g.vt.root), sZ(vtRootZ)],
+    [sX(g.vt.rootLE + g.vt.root), sZ(vtRootZ)],
     [sX(vtTipLE + g.vt.tip), sZ(vtTop)],
     [sX(vtTipLE + g.vt.tip - rudC * g.vt.tip), sZ(vtTop)],
   ];
@@ -280,7 +295,10 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
   const cgZ = cgZsourced ? zBot + gear.verticalCg.eM : 0;
 
   /* ── dimension helper: extension lines, arrows, metric over imperial ── */
-  const Dim = ({ x1, y1, x2, y2, label, off = 0, vertical = false, tick = u * 7 }) => {
+  const Dim = ({ x1, y1, x2, y2, label, off = 0, vertical = false, tick = u * 7, fromTop = false }) => {
+    /* A label longer than its dimension is set down from the top of it, or it
+       runs off the sheet. */
+    const lx = vertical ? (x1 + x2) / 2 - u * 4 : Math.max((x1 + x2) / 2, (label.length * 3.4 + 4) * u), ly = fromTop ? Math.min(y1, y2) : (y1 + y2) / 2;
     const a = u * 5;
     const head = (x, y, dir) => vertical
       ? `${x},${y} ${x - a * 0.45},${y + dir * a} ${x + a * 0.45},${y + dir * a}`
@@ -294,8 +312,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         <line x1={x1} y1={y1} x2={x2} y2={y2} {...dim} />
         <polygon points={head(x1, y1, 1)} fill={SC.subtle} />
         <polygon points={head(x2, y2, -1)} fill={SC.subtle} />
-        <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - (vertical ? 0 : u * 6)} {...txt}
-              textAnchor="middle" transform={vertical ? `rotate(-90 ${(x1 + x2) / 2} ${(y1 + y2) / 2})` : undefined}>
+        <text x={lx} y={ly - (vertical ? 0 : u * 9)} {...txt}
+              textAnchor={fromTop ? "end" : "middle"} transform={vertical ? `rotate(-90 ${lx} ${ly})` : undefined}>
           {label}
         </text>
       </g>
@@ -326,6 +344,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
   );
 
   return (
+    <>
     <svg viewBox={`0 0 ${sheetW} ${sheetH}`} preserveAspectRatio="xMidYMid meet"
          style={{ width: "100%", height: "auto", maxHeight: height, display: "block" }} role="img"
          aria-label={`General arrangement: span ${b.toFixed(1)} m, length ${L.toFixed(1)} m, `
@@ -394,8 +413,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                   stroke={SC.primary} strokeWidth={u * 2.4} />
             <line x1={pX(cg.lemac)} y1={pY(cg.yMac) - u * 7} x2={pX(cg.lemac)} y2={pY(cg.yMac) + u * 7}
                   stroke={SC.primary} strokeWidth={u * 1.5} />
-            <text x={pX(cg.lemac + cg.mac / 2)} y={pY(cg.yMac) - u * 10} {...txt} fill={SC.primary}
-                  textAnchor="middle" fontSize={u * 10}>
+            <text x={pX(cg.lemac + cg.mac) + u * 12} y={pY(cg.yMac) + u * 3.5} {...txt} fill={SC.primary}
+                  textAnchor="start" fontSize={u * 10}>
               MAC {cg.mac.toFixed(2)} m
             </text>
           </g>
@@ -419,9 +438,9 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                   textAnchor="middle" fontSize={u * 9.5}>{w.kind}</text>
           </g>
         ))}
-        <Dim x1={pX(0)} y1={pY(0) + planH / 2 + u * 16} x2={pX(L)} y2={pY(0) + planH / 2 + u * 16}
+        <Dim x1={pX(0)} y1={pY(0) + planH / 2 + u * 22} x2={pX(L)} y2={pY(0) + planH / 2 + u * 22}
              label={`length  ${both(L)}`} />
-        <Dim x1={pX(L) + u * 26} y1={pY(semi)} x2={pX(L) + u * 26} y2={pY(-semi)} vertical
+        <Dim x1={pX(xEnd) + u * 26} y1={pY(semi)} x2={pX(xEnd) + u * 26} y2={pY(-semi)} vertical
              label={`span  ${both(b)}`} />
         {/* The outboard aileron carries a span dimension ONLY where its
             station was measured off a drawing. On a class that falls back
@@ -431,7 +450,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         {stations?.measured && (() => {
           const [e0, e1] = stations.aileron[stations.aileron.length - 1];
           return (
-            <Dim x1={pX(L) + u * 52} y1={pY(e1 * semi)} x2={pX(L) + u * 52} y2={pY(e0 * semi)} vertical
+            <Dim x1={pX(xEnd) + u * 52} y1={pY(e1 * semi)} x2={pX(xEnd) + u * 52} y2={pY(e0 * semi)} vertical fromTop
                  label={`outboard aileron  ${both((e1 - e0) * semi)}`} />
           );
         })()}
@@ -441,12 +460,12 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
       {/* ── SIDE ──────────────────────────────────────────────────────── */}
       <g>
         <line x1={sX(-m * 0.4)} y1={sZ(0)} x2={sX(L + m * 0.4)} y2={sZ(0)} {...centre} />
-        <polygon points={pts(vtProfile)} {...fillS} {...line} />
+        <polygon data-part="side-fin" points={pts(vtProfile)} {...fillS} {...line} />
         <polygon points={pts(rudderProfile)} {...surf} />
         <path d={sideFus} {...fillS} {...line} />
         <path d={sliver(sX(wingLE + sob * Math.tan(wingSweepLE)), sobChord, sZ(wingZ + sob * Math.tan(dih)), sobChord * g.wing.tc)}
               {...fillS} stroke={SC.primary} strokeWidth={u * 1.3} />
-        <path d={sliver(sX(g.ht.rootLE), g.ht.root, sZ(g.ht.z), g.ht.root * tailTC)}
+        <path data-part="side-tailplane" d={sliver(sX(g.ht.rootLE), g.ht.root, sZ(g.ht.z), g.ht.root * tailTC)}
               fill={SC.inset} fillOpacity={0.9} stroke={SC.primary} strokeWidth={u * 1.6} />
         {g.nacelles.map((n, i) => (
           <rect key={`sn${i}`} x={sX(n.x)} y={sZ(n.z + n.d / 2)} width={n.l} height={n.d} rx={n.d * 0.42}
@@ -523,21 +542,21 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
       <g>
         <line x1={fY(0)} y1={sZ(zTop + m * 0.2)} x2={fY(0)} y2={sZ(zBot - m * 0.2)} {...centre} />
         {[1, -1].map((s) => (
-          <polygon key={`fw${s}`} {...fillS} {...line}
+          <polygon key={`fw${s}`} data-part="front-wing" {...fillS} {...line}
             points={pts([[fY(s * sob), fZ(wingZ + sob * Math.tan(dih))],
                          [fY(s * semi), fZ(wingZ + semi * Math.tan(dih))],
                          [fY(s * semi), fZ(wingZ + semi * Math.tan(dih) - g.wing.tip * g.wing.tc)],
                          [fY(s * sob), fZ(wingZ + sob * Math.tan(dih) - sobChord * g.wing.tc)]])} />
         ))}
-        <polygon key="fht" {...fillS} {...line}
+        <polygon key="fht" data-part="front-tailplane" {...fillS} {...line}
           points={pts([[fY(-g.ht.span / 2), fZ(g.ht.z)], [fY(g.ht.span / 2), fZ(g.ht.z)],
                        [fY(g.ht.span / 2), fZ(g.ht.z - g.ht.root * tailTC)], [fY(-g.ht.span / 2), fZ(g.ht.z - g.ht.root * tailTC)]])} />
         {/* The fin seen head-on is a section half-width either side of the
             centreline, so it is tailTC/2 — the same thickness the plan view
             draws it at, not a second number. */}
-        <polygon key="fvt" {...fillS} {...line}
-          points={pts([[fY(-g.vt.root * tailTC / 2), fZ(H / 2)], [fY(-g.vt.tip * tailTC / 2), fZ(vtTop)],
-                       [fY(g.vt.tip * tailTC / 2), fZ(vtTop)], [fY(g.vt.root * tailTC / 2), fZ(H / 2)]])} />
+        <polygon key="fvt" data-part="front-fin" {...fillS} {...line}
+          points={pts([[fY(-g.vt.root * tailTC / 2), fZ(vtRootZ)], [fY(-g.vt.tip * tailTC / 2), fZ(vtTop)],
+                       [fY(g.vt.tip * tailTC / 2), fZ(vtTop)], [fY(g.vt.root * tailTC / 2), fZ(vtRootZ)]])} />
         <ellipse cx={fY(0)} cy={fZ(0)} rx={W / 2} ry={H / 2} {...fillS} {...line} />
         {g.nacelles.filter((n) => n.kind !== "nose").map((n, i) => (
           <ellipse key={`fn${i}`} cx={fY(n.y)} cy={fZ(n.z)}
@@ -554,8 +573,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
 
       {/* ── title block ───────────────────────────────────────────────── */}
       {showTitleBlock && (() => {
-        const tY = sideTop + sideH + dimBand + m * 0.55, tH = titleH * 0.72, tW = sheetW - 2 * m;
-        const cols = [0.30, 0.22, 0.24, 0.24];
+        const tY = sideTop + sideH + dimBand + m * 0.55, tH = titleH * 0.72, tW = sheetW - mL - m;
+        const cols = [0.26, 0.23, 0.24, 0.27];
         const cells = [
           ["designation", g.label],
           ["wing area · aspect ratio", `${g.wing.area.toFixed(1)} m²  ·  ${(b * b / g.wing.area).toFixed(2)}`],
@@ -567,10 +586,10 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
              that the three views share one scale and can be compared. */
           ["drawn to", "one scale, all three views"],
         ];
-        let x = m;
+        let x = mL;
         return (
           <g>
-            <rect x={m} y={tY} width={tW} height={tH} fill="none" stroke={SC.border} strokeWidth={u * 1.4} />
+            <rect x={mL} y={tY} width={tW} height={tH} fill="none" stroke={SC.border} strokeWidth={u * 1.4} />
             {cells.map(([k, v], i) => {
               const w = tW * cols[i], cx = x; x += w;
               return (
@@ -581,62 +600,68 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                 </g>
               );
             })}
-            <text x={m} y={tY + tH + u * 22} {...txt} fontSize={u * 9.5} fill={SC.subtle} opacity={0.75}>
-              Dimensioned features are sized, except where the dimension's own label names the source it rests on —
-              the wheelbase is the only one that does. Tail section thickness {(tailTC * 100).toFixed(1)} % is computed off the
-              wing (Scholz ch.9). Tail-cone closure: {g.fuselage.closure.measured
-                ? `keel ${g.fuselage.closure.keelTipZ.toFixed(3)} H above the centreline, measured from ${g.fuselage.closure.aircraft.join(" and ")} airport-planning drawings`
-                  + (g.fuselage.closure.crownMeasured ? `; crown ${g.fuselage.closure.crownTipZ.toFixed(3)} H measured` : `; crown ${g.fuselage.closure.crownTipZ} H is a convention (the fin hides it)`)
-                : `a drawing convention (no dimensioned side view of this class is on disk; its keel value sits below every measured aircraft)`}.
-              Control surfaces: {stations
-                ? (stations.measured
-                    ? `aileron, flap, spoiler and nacelle stations measured off ${stations.drawing}, `
-                      + `both wings, ±${stations.etaUncertainty} of semispan`
-                    : `aileron station is a convention (${stations.row.label}, Howe 2000 Table 8.2 via Coene 2008 — `
-                      + `third-hand), so it is drawn but not dimensioned; no flap or spoiler station is sourced for this class`)
-                : "no station is sourced for this class, so none is drawn"}.
-              Flaps and spoilers are drawn as the run they occupy along the trailing edge and no deeper, because their
-              span is measured and their chord is not sourced anywhere. Elevator and rudder are drawn full span at their
-              sourced chord ratios ({(elevC * 100).toFixed(0)} % and {(rudC * 100).toFixed(0)} % of local chord), which
-              makes them {(elevC * 100).toFixed(0)} % and {(rudC * 100).toFixed(0)} % of the surfaces they sit on —
-              not the {(TAIL_SURFACE_SPAN_IMPLIED.elevator.areaFraction * 100).toFixed(0)} % and
-              {" "}{(TAIL_SURFACE_SPAN_IMPLIED.rudder.areaFraction * 100).toFixed(0)} % the separate area convention
-              states, because the two conventions come from different samples and together imply a surface
-              {" "}{TAIL_SURFACE_SPAN_IMPLIED.elevator.impliedSpanFraction.toFixed(2)}× and
-              {" "}{TAIL_SURFACE_SPAN_IMPLIED.rudder.impliedSpanFraction.toFixed(2)}× longer than its parent.
-              Nose and tail-cone fineness, wing station longitudinal and vertical, dihedral, tail
-              sweep and the tailplane and fin root stations are drawing conventions, not results, and carry no dimension.
-              {g.stance.zProvenance.sourced
-                ? ` Overall height is measured to the ground line, which is not sized either: it is the wing station
-                    less the oleo length less the tyre static loaded radius, and it is dimensioned here only because
-                    that construction is ${g.stance.zProvenance.cite}.`
-                : " The ground line is a construction on the wing station and has no published range for this class, so"
-                  + " overall height carries no dimension."}
-              {cg
-                ? ` Centre of gravity: the bar is the loading sweep's full range, ${(100 * cg.fwdPct).toFixed(1)} to `
-                  + `${(100 * cg.aftPct).toFixed(1)} % MAC, and the symbol is the take-off CG at `
-                  + `${(100 * cg.toPct).toFixed(1)} % MAC, both measured from the leading edge of the mean `
-                  + `aerodynamic chord drawn in plan. That range is the UNRESTRICTED extreme — every seat forward `
-                  + `against every seat aft, passengers only, at zero fuel — so it is wider than a published `
-                  + `loading range and is not a certificated limit.`
-                  + (cgZsourced
-                      ? ` It is drawn at the loaded vertical centroid, ${gear.verticalCg.eM.toFixed(2)} m above the ground.`
-                      : ` No vertical centroid is computed for this class, so the bar sits on the body centre line and`
-                        + ` its height means nothing.`)
-                : " No centre of gravity is drawn: the balance model returns no envelope for this class."}
-              {gear.resolved
-                ? ` Landing gear: nose and main stations are the TASOPT 737-800 deck's layout as fractions of `
-                  + `fuselage length, so they are drawn in the convention colour; the wheels are circles of the `
-                  + `static loaded radius of the tyres G7 selected (${wheels.map((w) => `${w.kind} ${w.size}`).join(", ")}), `
-                  + `tangent to the ground line as a loaded tyre is. The TRACK is not drawn and not dimensioned: `
-                  + `the only track this tool has is the ${gear.geometry.turnover.minimumTrackM.toFixed(2)} m turnover `
-                  + `MINIMUM from NACA SR-63 eq. (25), and a minimum is not a layout, so the gear appears in plan as `
-                  + `station lines rather than wheels at a semi-track nobody sourced.`
-                : ` Landing gear: none is drawn — ${gear.why}.`}
-            </text>
           </g>
         );
       })()}
     </svg>
+    {/* What is sized, sourced or drawn. It was one line of text in the drawing,
+        a hundred times longer than the sheet is wide, so nearly all of it was
+        outside the picture. */}
+    {showTitleBlock && (
+      <p style={{ margin: "8px 0 0", color: SC.subtle, fontFamily: MONO, fontSize: 11, lineHeight: 1.55 }}>
+          Dimensioned features are sized, except where the dimension's own label names the source it rests on —
+          the wheelbase is the only one that does. Tail section thickness {(tailTC * 100).toFixed(1)} % is computed off the
+          wing (Scholz ch.9). Tail-cone closure: {g.fuselage.closure.measured
+            ? `keel ${g.fuselage.closure.keelTipZ.toFixed(3)} H above the centreline, measured from ${g.fuselage.closure.aircraft.join(" and ")} airport-planning drawings`
+              + (g.fuselage.closure.crownMeasured ? `; crown ${g.fuselage.closure.crownTipZ.toFixed(3)} H measured` : `; crown ${g.fuselage.closure.crownTipZ} H is a convention (the fin hides it)`)
+            : `a drawing convention (no dimensioned side view of this class is on disk; its keel value sits below every measured aircraft)`}.
+          Control surfaces: {stations
+            ? (stations.measured
+                ? `aileron, flap, spoiler and nacelle stations measured off ${stations.drawing}, `
+                  + `both wings, ±${stations.etaUncertainty} of semispan`
+                : `aileron station is a convention (${stations.row.label}, Howe 2000 Table 8.2 via Coene 2008 — `
+                  + `third-hand), so it is drawn but not dimensioned; no flap or spoiler station is sourced for this class`)
+            : "no station is sourced for this class, so none is drawn"}.
+          Flaps and spoilers are drawn as the run they occupy along the trailing edge and no deeper, because their
+          span is measured and their chord is not sourced anywhere. Elevator and rudder are drawn full span at their
+          sourced chord ratios ({(elevC * 100).toFixed(0)} % and {(rudC * 100).toFixed(0)} % of local chord), which
+          makes them {(elevC * 100).toFixed(0)} % and {(rudC * 100).toFixed(0)} % of the surfaces they sit on —
+          not the {(TAIL_SURFACE_SPAN_IMPLIED.elevator.areaFraction * 100).toFixed(0)} % and
+          {" "}{(TAIL_SURFACE_SPAN_IMPLIED.rudder.areaFraction * 100).toFixed(0)} % the separate area convention
+          states, because the two conventions come from different samples and together imply a surface
+          {" "}{TAIL_SURFACE_SPAN_IMPLIED.elevator.impliedSpanFraction.toFixed(2)}× and
+          {" "}{TAIL_SURFACE_SPAN_IMPLIED.rudder.impliedSpanFraction.toFixed(2)}× longer than its parent.
+          Nose and tail-cone fineness, wing station longitudinal and vertical, dihedral, tail
+          sweep and the tailplane and fin root stations are drawing conventions, not results, and carry no dimension.
+          {g.stance.zProvenance.sourced
+            ? ` Overall height is measured to the ground line, which is not sized either: it is the wing station
+                less the oleo length less the tyre static loaded radius, and it is dimensioned here only because
+                that construction is ${g.stance.zProvenance.cite}.`
+            : " The ground line is a construction on the wing station and has no published range for this class, so"
+              + " overall height carries no dimension."}
+          {cg
+            ? ` Centre of gravity: the bar is the loading sweep's full range, ${(100 * cg.fwdPct).toFixed(1)} to `
+              + `${(100 * cg.aftPct).toFixed(1)} % MAC, and the symbol is the take-off CG at `
+              + `${(100 * cg.toPct).toFixed(1)} % MAC, both measured from the leading edge of the mean `
+              + `aerodynamic chord drawn in plan. That range is the UNRESTRICTED extreme — every seat forward `
+              + `against every seat aft, passengers only, at zero fuel — so it is wider than a published `
+              + `loading range and is not a certificated limit.`
+              + (cgZsourced
+                  ? ` It is drawn at the loaded vertical centroid, ${gear.verticalCg.eM.toFixed(2)} m above the ground.`
+                  : ` No vertical centroid is computed for this class, so the bar sits on the body centre line and`
+                    + ` its height means nothing.`)
+            : " No centre of gravity is drawn: the balance model returns no envelope for this class."}
+          {gear.resolved
+            ? ` Landing gear: nose and main stations are the TASOPT 737-800 deck's layout as fractions of `
+              + `fuselage length, so they are drawn in the convention colour; the wheels are circles of the `
+              + `static loaded radius of the tyres G7 selected (${wheels.map((w) => `${w.kind} ${w.size}`).join(", ")}), `
+              + `tangent to the ground line as a loaded tyre is. The TRACK is not drawn and not dimensioned: `
+              + `the only track this tool has is the ${gear.geometry.turnover.minimumTrackM.toFixed(2)} m turnover `
+              + `MINIMUM from NACA SR-63 eq. (25), and a minimum is not a layout, so the gear appears in plan as `
+              + `station lines rather than wheels at a semi-track nobody sourced.`
+            : ` Landing gear: none is drawn — ${gear.why}.`}
+      </p>
+    )}
+    </>
   );
 }

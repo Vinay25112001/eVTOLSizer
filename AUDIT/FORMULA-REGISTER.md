@@ -1829,7 +1829,7 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-WEIGHT-084 | `src/classes/aircraft/loading-diagram.js` | `cargoKg` | 459 | `const boxAft = xWingRootLE + spars.rear * rootChord;` | C7 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
 | FORMULA-WEIGHT-085 | `src/classes/aircraft/loading-diagram.js` | `cargoKg` | 473 | `const holdMassKg = bagKgTotal + cargoKg;` | C7 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
 | FORMULA-WEIGHT-087 | `src/classes/aircraft/loading-diagram.js` | `gaspConditions` | 762 | `const minFuelKg = GASP_FIGURES.minFuelTurbineFracOfWingCapacity * fuelCapacityKg;` | C7 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
-| FORMULA-WEIGHT-091 | `src/classes/aircraft/vertical-cg.js` | `val` | 186 | `const vtRootZ = H / 2;` | C7 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
+| FORMULA-WEIGHT-091 | `src/classes/aircraft/vertical-cg.js` | `val` | 186 | `const vtRootZ = val(ga.vt.rootZ);` | C7 | src/classes/aircraft/geometry.js |
 | FORMULA-WEIGHT-094 | `src/classes/aircraft/vertical-cg.js` | `val` | 207 | `const floorBottomZ = floorTopZ - FLOOR.thicknessM;` | C7 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
 | FORMULA-WEIGHT-096 | `src/classes/aircraft/vertical-cg.js` | `holdZ` | 216 | `const occZ = floorTopZ + assumed.occupantCgAboveFloorM.value;` | C7 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
 | FORMULA-WEIGHT-101 | `src/classes/drone/sizing.js` | `evaluateAtMass` | 187 | `const thrustPerRotorN = massKg * G / N;` | C7 | src/classes/aircraft/engine.js, src/classes/transport/size.js |
@@ -1909,7 +1909,7 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-GEOM-042 | `src/classes/aircraft/geometry.js` | `conePart` | 758 | `const wingZ = drawn(-val(fusH) * 0.16, "");` | C5 | — |
 | FORMULA-GEOM-043 | `src/classes/aircraft/geometry.js` | `conePart` | 765 | `const vtRootLE = L - val(tailLen) * 0.72;` | C5 | — |
 | FORMULA-GEOM-044 | `src/classes/aircraft/geometry.js` | `conePart` | 766 | `const htRootLE = raw.tTail ? vtRootLE + vtC.root * 0.62 : L - htC.root * 1.45;` | C5 | — |
-| FORMULA-GEOM-045 | `src/classes/aircraft/geometry.js` | `conePart` | 767 | `const htZ = raw.tTail ? vtHeight * 0.92 : val(fusH) * 0.16;` | C5 | — |
+| FORMULA-GEOM-045 | `src/classes/aircraft/geometry.js` | `conePart` | 767 | `const htZ = raw.tTail ? vtRootZ + vtHeight * 0.92 : val(fusH) * 0.16;` | C5 | — |
 | FORMULA-GEOM-046 | `src/classes/aircraft/geometry.js` | `conePart` | 773 | `const perSide = Math.max(1, Math.round(raw.engines / 2));` | C5 | — |
 | FORMULA-GEOM-047 | `src/classes/aircraft/geometry.js` | `conePart` | 789 | `const y = s * eta * wing.span / 2;` | C5 | src/classes/aircraft/wing-structure.js |
 | FORMULA-GEOM-048 | `src/classes/aircraft/geometry.js` | `conePart` | 790 | `const leAt = val(wingRootLE) + Math.abs(y) * Math.tan(wing.sweepDeg * Math.PI / 180);` | C5 | — |
@@ -2598,7 +2598,7 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 
 | ID | file | function | line | equation as coded | class | duplicate of |
 |---|---|---|---|---|---|---|
-| FORMULA-GEOM-094 | `src/classes/drone/scene3d.js` | `scale` | 82 | `const scale = (W * 0.40) / (air.armLengthM + air.propRadiusM);` | C6 | — |
+| FORMULA-GEOM-094 | `src/classes/drone/scene3d.js` | `scale` | 82 | `const scale = Math.min(W * 0.40, H * 0.44) / (air.armLengthM + air.propRadiusM);` | C6 | — |
 | FORMULA-GEOM-095 | `src/classes/drone/scene3d.js` | `scale` | 83 | `const v = { scale, cx: W / 2, cy: H / 2 + 6, viewYawDeg, viewPitchDeg };` | C6 | — |
 | FORMULA-GEOM-102 | `src/classes/drone/scene3d.js` | `t` | 131 | `const wRoot = Math.max(2.5, air.propRadiusM * 0.10 * scale);` | C6 | — |
 | FORMULA-GEOM-103 | `src/classes/drone/scene3d.js` | `t` | 132 | `const wTip = Math.max(1.8, air.propRadiusM * 0.055 * scale);` | C6 | — |

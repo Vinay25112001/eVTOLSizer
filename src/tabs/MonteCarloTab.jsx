@@ -1,8 +1,7 @@
-import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip, legend as chartLegend } from "../ui/chart.js";
+import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip } from "../ui/chart.js";
 import {
   AreaChart,
   Area,
-  Line,
   BarChart,
   Bar,
   ComposedChart,
@@ -10,13 +9,69 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   ReferenceLine,
   Cell,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { niceTicks, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
+
+/* THE DISTRIBUTION CHARTS ARE ON NUMBER AXES (CHG-022, audit F-G07, N-44).
+   They were category axes: each bin centre, or each CDF sample, an equally
+   spaced slot. A ReferenceLine at a value that was not exactly one of those
+   slots (every mean, P95, the nominal MTOW, the 5 % and 25 % static-margin
+   limits) was dropped without a word, and the CDF, whose x values are the
+   sorted samples, came out a straight diagonal whatever the distribution.
+   An axis runs over its data (a histogram: the first bin's left edge to
+   the last bin's right edge, from src/lib/mc-stats.js buildHist), widened
+   only for a marker that must show (keep: the nominal MTOW); any other
+   marker is drawn when it falls inside. Ticks are round numbers of the
+   display unit and the marker labels are stacked in rows
+   (src/ui/axis-ticks.js). */
+function spanAxis(lo0, hi0, marks, k = 1) {
+  const keep = marks.filter((m) => m.keep && Number.isFinite(m.x)).map((m) => m.x);
+  const lo = Math.min(lo0, ...keep), hi = Math.max(hi0, ...keep);
+  const t = niceTicks(lo, hi, k);
+  const shown = marks.filter((m) => Number.isFinite(m.x) && m.x >= lo && m.x <= hi);
+  const { rows, n, padR } = labelRows(shown.map((m) => ({ ...m, fontSize: m.fs || 9 })), lo, hi);
+  return { domain: [lo, hi], ticks: t.ticks, fmt: t.fmt, top: rowsMargin(n), padR,
+           marks: shown.map((m, i) => ({ ...m, row: rows[i] })) };
+}
+const histAxis = (h, marks, k) => spanAxis(h[0].x0, h[h.length - 1].x1, marks, k);
+const refLines = (A, yAxisId) => A.marks.map((m) => (
+  <ReferenceLine key={m.text} {...(yAxisId ? { yAxisId } : {})} x={m.x} stroke={m.fill} strokeWidth={m.w || 1}
+    strokeDasharray={m.dash || "4 2"} label={rowLabel(m.text, m.fill, m.fs || 9, m.row)}/>
+));
+/* THE STATIC MARGIN BAND IS THE ENGINE'S (SR.smMin, SR.smMax), as on the
+   Stability tab. The bars were graded against the literals 5 % and 25 %,
+   the band that tab retired; staticMarginCriterion() depends only on
+   stabAugmentation, which no sample varies, so every sample has the
+   nominal design's band. */
+function mcAxes(mc, SR, U) {
+  const mk = U.massK ?? 1, pk = U.powerK ?? 1, S = mc.SM.stats;   // S null: no wing, no static margin
+  const band = Number.isFinite(SR?.smMin) && Number.isFinite(SR?.smMax) ? { lo: SR.smMin * 100, hi: SR.smMax * 100 } : null;
+  const mean = (key, text, fill) => ({ x: mc[key].stats.mean, text, fill });
+  return {
+    band,
+    MTOW: histAxis(mc.MTOW.hist, [
+      { x: mc.MTOW.stats.mean, text: `μ=${U.mass(mc.MTOW.stats.mean)}`, fill: SC.amber, fs: 10, w: 2, dash: "6 3" },
+      { x: mc.MTOW.stats.p95, text: `P95=${U.mass(mc.MTOW.stats.p95)}`, fill: SC.red, fs: 10, w: 2 },
+      { x: SR.MTOW, text: `Nominal=${U.mass(SR.MTOW)}`, fill: SC.green, fs: 10, w: 2, keep: true },
+    ], mk),
+    CDF: spanAxis(mc.MTOW.cdf[0].x, mc.MTOW.cdf[mc.MTOW.cdf.length - 1].x, [
+      { x: SR.MTOW, text: `Nominal ${U.mass(SR.MTOW)} ${U.massU}`, fill: SC.green, keep: true },
+    ], mk),
+    Etot: histAxis(mc.Etot.hist, [mean("Etot", `μ=${mc.Etot.stats.mean.toFixed(1)}`, SC.amber)], 1),
+    SM: S && histAxis(mc.SM.hist, [
+      ...(band ? [{ x: band.lo, text: `${+band.lo.toFixed(1)}%`, fill: SC.green, dash: "3 2" },
+                  { x: band.hi, text: `${+band.hi.toFixed(1)}%`, fill: SC.green, dash: "3 2" }] : []),
+      { x: S.mean, text: `μ=${S.mean.toFixed(1)}%`, fill: SC.amber },
+    ], 1),
+    Phov: histAxis(mc.Phov.hist, [mean("Phov", `μ=${U.power(mc.Phov.stats.mean)}${U.powerU}`, SC.amber)], pk),
+    Wbat: histAxis(mc.Wbat.hist, [mean("Wbat", `μ=${U.mass(mc.Wbat.stats.mean)} ${U.massU}`, SC.green)], mk),
+  };
+}
 
 /* Tab 9 — MonteCarlo.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -24,6 +79,9 @@ import { SC } from "../lib/theme.js";
    dependency on App state is visible in one place. */
 export function MonteCarloTab(ctx) {
   const { SR, TTP, U, mcN, mcRanges, mcResults, mcRunning, runMonteCarlo, setMcN, setMcRanges, tab } = ctx;
+  const AX = mcResults?.MTOW?.hist?.length ? mcAxes(mcResults, SR, U) : null;
+  const smIn = (v) => AX?.band && v >= AX.band.lo && v <= AX.band.hi;
+  const smRaw = mcResults?.SM?.raw;
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -161,14 +219,20 @@ export function MonteCarloTab(ctx) {
                   </div>
                 )}
 
-                {mcResults&&(
+                {mcResults&&!AX&&(
+                  <div data-mc-empty style={{fontSize:11,color:SC.amber,padding:"10px 12px",fontFamily:"'IBM Plex Mono',monospace"}}>
+                    None of the {mcResults.N} samples gave a design between 500 and 6000 kg, so there is no distribution to show.
+                    Narrow the input ranges above.
+                  </div>
+                )}
+                {mcResults&&AX&&(
                   <>
                     {/* Summary KPIs */}
                     <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                       <KPI label="Simulations Run" value={mcResults.N.toLocaleString()} unit="" color={SC.purple} sub={`${mcResults.failCount} failed/invalid`}/>
                       <KPI label="Feasible Designs" value={mcResults.feasRate+"%"} unit="" color={+mcResults.feasRate>70?SC.green:+mcResults.feasRate>40?SC.amber:SC.red} sub="pass all checks"/>
                       <KPI label="Mean MTOW" value={U.mass(mcResults.MTOW.stats.mean)} unit={U.massU} color={SC.amber} sub={`σ = ${U.mass(mcResults.MTOW.stats.std)} ${U.massU}`}/>
-                      <KPI label="P95 MTOW" value={U.mass(mcResults.MTOW.stats.p95)} unit={U.massU} color={SC.red} sub="95% of designs below"/>
+                      <KPI label="P95 MTOW" value={U.mass(mcResults.MTOW.stats.p95)} unit={U.massU} color={SC.red} sub="95% of sampled designs below"/>
                     </div>
                     <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
                       <KPI label="P5 MTOW (best)" value={U.mass(mcResults.MTOW.stats.p5)} unit={U.massU} color={SC.green} sub="5th percentile"/>
@@ -180,29 +244,24 @@ export function MonteCarloTab(ctx) {
                     {/* MTOW Probability Distribution */}
                     <Panel title={`MTOW Probability Distribution — ${mcResults.N.toLocaleString()} Monte Carlo Samples`} ht={320} onSave={true}>
                       <div style={{fontSize:10,color:SC.muted,marginBottom:6,paddingLeft:4,fontFamily:"'IBM Plex Mono',monospace"}}>
-                        Each bar = count of designs in that MTOW bin. Bell shape confirms normal convergence.
-                        <span style={{color:SC.amber}}> Nominal MTOW = {U.mass(SR.MTOW)} {U.massU}</span> (deterministic).
-                        <span style={{color:SC.purple}}> Mean MC = {U.mass(mcResults.MTOW.stats.mean)} {U.massU}</span>.
+                        Each bar = number of sampled designs in that MTOW bin (40 equal bins, smallest to largest sample).
+                        <span style={{color:SC.green}}> Nominal MTOW = {U.mass(SR.MTOW)} {U.massU}</span> (deterministic).
+                        <span style={{color:SC.amber}}> Mean = {U.mass(mcResults.MTOW.stats.mean)} {U.massU}</span>.
+                        <span style={{color:SC.red}}> P95 = {U.mass(mcResults.MTOW.stats.p95)} {U.massU}</span>.
                       </div>
                       <ResponsiveContainer width="100%" height={255}>
-                        <ComposedChart data={mcResults.MTOW.hist} margin={{top:5,right:20,left:5,bottom:20}}>
+                        <ComposedChart data={mcResults.MTOW.hist} margin={{top:AX.MTOW.top,right:Math.max(20,AX.MTOW.padR),left:5,bottom:20}}>
                           <CartesianGrid {...chartGrid()}/>
-                          <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                          <XAxis type="number" dataKey="x" domain={AX.MTOW.domain} ticks={AX.MTOW.ticks} tickFormatter={AX.MTOW.fmt} tick={{fontSize:9,fill:SC.muted}}
                             label={{value:`MTOW (${U.massU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                          {/* One value axis. A second, "% of runs", drew the same counts
+                              again on its own scale, so the line did not meet the bars it
+                              restated; the tooltip gives the share instead (CHG-022). */}
                           <YAxis yAxisId="left" tick={{fontSize:9,fill:SC.muted}}
                             label={{value:"Count",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                          <YAxis yAxisId="right" orientation="right" tick={{fontSize:9,fill:SC.purple}}
-                            label={{value:"% of runs",angle:90,position:"insideRight",fontSize:11,fill:SC.purple}} {...chartAxis()}/>
-                          <Tooltip {...TTP} formatter={(v,n)=>n==="Count"?[v,n]:[`${v}%`,n]}/>
-                          <Legend iconSize={9} wrapperStyle={{fontSize:11,color:SC.muted}} {...chartLegend()}/>
+                          <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n,pr)=>[`${v} (${pr?.payload?.pct}% of runs)`,"Count"]}/>
                           <Bar isAnimationActive={false} yAxisId="left" dataKey="count" fill={SC.purple} opacity={0.8} name="Count" radius={[2,2,0,0]}/>
-                          <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="pct" stroke={SC.amber} strokeWidth={2} dot={false} name="% of runs"/>
-                          <ReferenceLine yAxisId="left" x={mcResults.MTOW.stats.mean.toFixed(1)} stroke={SC.amber} strokeWidth={2} strokeDasharray="6 3"
-                            label={{value:`μ=${U.mass(mcResults.MTOW.stats.mean)}`,fill:SC.amber,fontSize:10,position:"top"}}/>
-                          <ReferenceLine yAxisId="left" x={mcResults.MTOW.stats.p95.toFixed(1)} stroke={SC.red} strokeWidth={2} strokeDasharray="4 2"
-                            label={{value:`P95=${U.mass(mcResults.MTOW.stats.p95)}`,fill:SC.red,fontSize:10,position:"top"}}/>
-                          <ReferenceLine yAxisId="left" x={SR.MTOW.toFixed(1)} stroke={SC.green} strokeWidth={2} strokeDasharray="4 2"
-                            label={{value:`Nominal=${U.mass(SR.MTOW)}`,fill:SC.green,fontSize:10,position:"top"}}/>
+                          {refLines(AX.MTOW,"left")}
                         </ComposedChart>
                       </ResponsiveContainer>
                     </Panel>
@@ -210,27 +269,29 @@ export function MonteCarloTab(ctx) {
                     {/* CDF */}
                     <Panel title="Cumulative Distribution Function (CDF) — MTOW" ht={290} onSave={true}>
                       <div style={{fontSize:10,color:SC.muted,marginBottom:6,paddingLeft:4,fontFamily:"'IBM Plex Mono',monospace"}}>
-                        Read as: <span style={{color:SC.green}}>P(MTOW ≤ x)</span>. The <span style={{color:SC.amber}}>P90 line</span> shows that 90% of all possible designs have MTOW below this value.
-                        This is the key output for design margin decisions.
+                        Read as: <span style={{color:SC.green}}>P(MTOW ≤ x)</span> among the sampled designs. Where the curve crosses the <span style={{color:SC.amber}}>P90 line</span>,
+                        90% of the samples drawn from the input ranges above have a lower MTOW.
                       </div>
                       <ResponsiveContainer width="100%" height={230}>
-                        <AreaChart data={mcResults.MTOW.cdf} margin={{top:5,right:20,left:5,bottom:20}}>
+                        <AreaChart data={mcResults.MTOW.cdf} margin={{top:AX.CDF.top,right:Math.max(30,AX.CDF.padR),left:5,bottom:20}}>
                           <defs><linearGradient id="cdfg" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor={SC.purple} stopOpacity={0.4}/>
                             <stop offset="95%" stopColor={SC.purple} stopOpacity={0.02}/>
                           </linearGradient></defs>
                           <CartesianGrid {...chartGrid()}/>
-                          <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                          <XAxis type="number" dataKey="x" domain={AX.CDF.domain} ticks={AX.CDF.ticks} tickFormatter={AX.CDF.fmt} tick={{fontSize:9,fill:SC.muted}}
                             label={{value:`MTOW (${U.massU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                           <YAxis domain={[0,100]} tick={{fontSize:9,fill:SC.muted}}
                             label={{value:"Probability (%)",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                          <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,"P(MTOW ≤ x)"]}/>
+                          <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${v}%`,"P(MTOW ≤ x)"]}/>
                           <Area isAnimationActive={false} type="monotone" dataKey="cdf" stroke={SC.purple} strokeWidth={2.5} fill="url(#cdfg)" dot={false} name="CDF"/>
                           <ReferenceLine y={50}  stroke={SC.muted}   strokeDasharray="4 2" label={{value:"P50",fill:SC.muted,fontSize:9,position:"right"}}/>
-                          <ReferenceLine y={90}  stroke={SC.amber}   strokeDasharray="4 2" label={{value:"P90",fill:SC.amber,fontSize:9,position:"right"}}/>
-                          <ReferenceLine y={95}  stroke={SC.red}     strokeDasharray="4 2" label={{value:"P95",fill:SC.red,fontSize:9,position:"right"}}/>
-                          <ReferenceLine x={SR.MTOW} stroke={SC.green} strokeDasharray="4 2"
-                            label={{value:`Nominal ${U.mass(SR.MTOW)} ${U.massU}`,fill:SC.green,fontSize:9,position:"top"}}/>
+                          {/* P90 and P95 are 5 % apart, about 8 px on this chart: the labels
+                              go 4 px below and above their lines so they do not overprint.
+                              The right margin (30) holds a label 5 px past the plot. */}
+                          <ReferenceLine y={90}  stroke={SC.amber}   strokeDasharray="4 2" label={{value:"P90",fill:SC.amber,fontSize:9,position:"right",dy:4}}/>
+                          <ReferenceLine y={95}  stroke={SC.red}     strokeDasharray="4 2" label={{value:"P95",fill:SC.red,fontSize:9,position:"right",dy:-4}}/>
+                          {refLines(AX.CDF)}
                         </AreaChart>
                       </ResponsiveContainer>
                     </Panel>
@@ -239,63 +300,67 @@ export function MonteCarloTab(ctx) {
                     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
                       <Panel title="Total Energy Distribution (kWh)" ht={240} onSave={true}>
                         <ResponsiveContainer width="100%" height={195}>
-                          <BarChart data={mcResults.Etot.hist} margin={{top:5,right:10,left:-10,bottom:16}}>
+                          <BarChart data={mcResults.Etot.hist} margin={{top:AX.Etot.top,right:Math.max(10,AX.Etot.padR),left:-10,bottom:16}}>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                            <XAxis type="number" dataKey="x" domain={AX.Etot.domain} ticks={AX.Etot.ticks} tickFormatter={AX.Etot.fmt} tick={{fontSize:9,fill:SC.muted}}
                               label={{value:"Energy (kWh)",position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} {...chartTooltip()}/>
+                            <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${(+v).toFixed(1)} kWh`}/>
                             <Bar isAnimationActive={false} dataKey="count" fill={SC.teal} opacity={0.8} radius={[2,2,0,0]}/>
-                            <ReferenceLine x={mcResults.Etot.stats.mean.toFixed(2)} stroke={SC.amber} strokeDasharray="4 2"
-                              label={{value:`μ=${mcResults.Etot.stats.mean.toFixed(1)}`,fill:SC.amber,fontSize:9,position:"top"}}/>
+                            {refLines(AX.Etot)}
                           </BarChart>
                         </ResponsiveContainer>
                       </Panel>
                       <Panel title="Static Margin Distribution (% MAC)" ht={240} onSave={true}>
-                        <ResponsiveContainer width="100%" height={195}>
-                          <BarChart data={mcResults.SM.hist} margin={{top:5,right:10,left:-10,bottom:16}}>
+                        {!AX.SM&&(
+                          <div data-sm-none style={{fontSize:11,color:SC.muted,padding:"14px 4px",fontFamily:"'IBM Plex Mono',monospace"}}>
+                            No static margin: this configuration has no wing, so the engine computes no neutral point.
+                          </div>
+                        )}
+                        {AX.SM&&AX.band&&Array.isArray(smRaw)&&(
+                          <div data-sm-band style={{fontSize:10,color:SC.muted,paddingLeft:4,fontFamily:"'IBM Plex Mono',monospace"}}>
+                            {smRaw.filter(smIn).length} of {smRaw.length} samples inside the {SR.smCriterionLabel} band, {+AX.band.lo.toFixed(1)} to {+AX.band.hi.toFixed(1)}% MAC{SR.smAdvisory?" (advisory)":""}.
+                          </div>
+                        )}
+                        {AX.SM&&<ResponsiveContainer width="100%" height={180}>
+                          <BarChart data={mcResults.SM.hist} margin={{top:AX.SM.top,right:Math.max(10,AX.SM.padR),left:-10,bottom:16}}>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                            <XAxis type="number" dataKey="x" domain={AX.SM.domain} ticks={AX.SM.ticks} tickFormatter={AX.SM.fmt} tick={{fontSize:9,fill:SC.muted}}
                               label={{value:"SM (% MAC)",position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} {...chartTooltip()}/>
+                            <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${(+v).toFixed(2)} % MAC`}/>
                             <Bar isAnimationActive={false} dataKey="count" radius={[2,2,0,0]}>
                               {mcResults.SM.hist.map((d,i)=>(
-                                <Cell key={i} fill={d.x>=5&&d.x<=25?SC.green:SC.red} opacity={0.8}/>
+                                <Cell key={i} fill={!AX.band?SC.teal:smIn(d.x)?SC.green:SC.red} opacity={0.8}/>
                               ))}
                             </Bar>
-                            <ReferenceLine x={5}  stroke={SC.green} strokeDasharray="3 2" label={{value:"5%",fill:SC.green,fontSize:9}}/>
-                            <ReferenceLine x={25} stroke={SC.green} strokeDasharray="3 2" label={{value:"25%",fill:SC.green,fontSize:9}}/>
-                            <ReferenceLine x={mcResults.SM.stats.mean.toFixed(1)} stroke={SC.amber} strokeDasharray="4 2"
-                              label={{value:`μ=${mcResults.SM.stats.mean.toFixed(1)}%`,fill:SC.amber,fontSize:9,position:"top"}}/>
+                            {refLines(AX.SM)}
                           </BarChart>
-                        </ResponsiveContainer>
+                        </ResponsiveContainer>}
                       </Panel>
                       <Panel title={`Hover Power Distribution (${U.powerU})`} ht={240} onSave={true}>
                         <ResponsiveContainer width="100%" height={195}>
-                          <BarChart data={mcResults.Phov.hist} margin={{top:5,right:10,left:-10,bottom:16}}>
+                          <BarChart data={mcResults.Phov.hist} margin={{top:AX.Phov.top,right:Math.max(10,AX.Phov.padR),left:-10,bottom:16}}>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                            <XAxis type="number" dataKey="x" domain={AX.Phov.domain} ticks={AX.Phov.ticks} tickFormatter={AX.Phov.fmt} tick={{fontSize:9,fill:SC.muted}}
                               label={{value:`Hover Power (${U.powerU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} {...chartTooltip()}/>
+                            <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${U.power(v)} ${U.powerU}`}/>
                             <Bar isAnimationActive={false} dataKey="count" fill={SC.blue} opacity={0.8} radius={[2,2,0,0]}/>
-                            <ReferenceLine x={mcResults.Phov.stats.mean.toFixed(1)} stroke={SC.amber} strokeDasharray="4 2"
-                              label={{value:`μ=${U.power(mcResults.Phov.stats.mean)}${U.powerU}`,fill:SC.amber,fontSize:9,position:"top"}}/>
+                            {refLines(AX.Phov)}
                           </BarChart>
                         </ResponsiveContainer>
                       </Panel>
                       <Panel title={`Battery Mass Distribution (${U.massU})`} ht={240} onSave={true}>
                         <ResponsiveContainer width="100%" height={195}>
-                          <BarChart data={mcResults.Wbat.hist} margin={{top:5,right:10,left:-10,bottom:16}}>
+                          <BarChart data={mcResults.Wbat.hist} margin={{top:AX.Wbat.top,right:Math.max(10,AX.Wbat.padR),left:-10,bottom:16}}>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="x" tick={{fontSize:9,fill:SC.muted}}
+                            <XAxis type="number" dataKey="x" domain={AX.Wbat.domain} ticks={AX.Wbat.ticks} tickFormatter={AX.Wbat.fmt} tick={{fontSize:9,fill:SC.muted}}
                               label={{value:`Battery Mass (${U.massU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                             <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} {...chartTooltip()}/>
+                            <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${U.mass(v)} ${U.massU}`}/>
                             <Bar isAnimationActive={false} dataKey="count" fill={SC.amber} opacity={0.8} radius={[2,2,0,0]}/>
-                            <ReferenceLine x={mcResults.Wbat.stats.mean.toFixed(1)} stroke={SC.green} strokeDasharray="4 2"
-                              label={{value:`μ=${U.mass(mcResults.Wbat.stats.mean)} ${U.massU}`,fill:SC.green,fontSize:9,position:"top"}}/>
+                            {refLines(AX.Wbat)}
                           </BarChart>
                         </ResponsiveContainer>
                       </Panel>
@@ -318,13 +383,13 @@ export function MonteCarloTab(ctx) {
                           </thead>
                           <tbody>
                             {[
-                              ["MTOW",U.massU,mcResults.MTOW.stats,SC.amber],
-                              ["Total Energy","kWh",mcResults.Etot.stats,SC.teal],
-                              ["Hover Power",U.powerU,mcResults.Phov.stats,SC.blue],
-                              ["Battery Mass",U.massU,mcResults.Wbat.stats,SC.amber],
-                              ["Actual L/D","",mcResults.LDact.stats,SC.green],
-                              ["Static Margin","%",mcResults.SM.stats,SC.green],
-                            ].map(([name,unit,s,col],i)=>{
+                              ["MTOW",U.massU,mcResults.MTOW.stats,SC.amber,U.massK??1],
+                              ["Total Energy","kWh",mcResults.Etot.stats,SC.teal,1],
+                              ["Hover Power",U.powerU,mcResults.Phov.stats,SC.blue,U.powerK??1],
+                              ["Battery Mass",U.massU,mcResults.Wbat.stats,SC.amber,U.massK??1],
+                              ["Actual L/D","",mcResults.LDact.stats,SC.green,1],
+                              ["Static Margin","%",mcResults.SM.stats,SC.green,1],
+                            ].filter(([,,s])=>s).map(([name,unit,s,col,k],i)=>{
                               const cv=(s.std/Math.abs(s.mean)*100);
                               return(
                                 <tr key={i} style={{borderTop:`1px solid ${SC.border}`,background:i%2?SC.inset:SC.bg}}>
@@ -332,7 +397,7 @@ export function MonteCarloTab(ctx) {
                                   <td style={{padding:"5px 8px",color:SC.muted,textAlign:"right"}}>{unit}</td>
                                   {[s.min,s.p5,s.p25,s.p50,s.p75,s.p95,s.max,s.mean,s.std].map((statVal,j)=>(
                                     <td key={j} style={{padding:"5px 8px",color:j===7?col:SC.text,
-                                      fontWeight:j===7?700:400,textAlign:"right"}}>{statVal?.toFixed(j>=7?2:1)}</td>
+                                      fontWeight:j===7?700:400,textAlign:"right"}}>{Number.isFinite(statVal)?(statVal*k).toFixed(j>=7?2:1):"—"}</td>
                                   ))}
                                   <td style={{padding:"5px 8px",textAlign:"right",
                                     color:cv<5?SC.green:cv<15?SC.amber:SC.red,fontWeight:700}}>
@@ -347,9 +412,9 @@ export function MonteCarloTab(ctx) {
                       <div style={{marginTop:10,padding:"8px 12px",background:`${"#a78bfa"}11`,
                         border:`1px solid ${"#a78bfa"}44`,borderRadius:6,fontSize:10,
                         color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
-                         <strong>Key insight:</strong> There is a <strong>{(mcResults.MTOW.stats.p95/mcResults.MTOW.stats.mean*100-100).toFixed(1)}% mass growth risk</strong> from
-                        P50→P95. Design your structure and battery for the <strong>P90 MTOW = {U.mass(mcResults.MTOW.stats.p95)} {U.massU}</strong> to cover
-                        95% of all possible technology combinations within the given uncertainty bounds.
+                         <strong>Key insight:</strong> There is a <strong>{(mcResults.MTOW.stats.p95/mcResults.MTOW.stats.p50*100-100).toFixed(1)}% mass growth risk</strong> from
+                        P50→P95. Sizing the structure and battery for the <strong>P95 MTOW = {U.mass(mcResults.MTOW.stats.p95)} {U.massU}</strong> covers
+                        95% of the sampled technology combinations, under the uncertainty ranges set above.
                         Feasibility rate: <strong style={{color:+mcResults.feasRate>70?SC.green:SC.red}}>{mcResults.feasRate}%</strong> of designs pass all constraints.
                       </div>
                     </Panel>

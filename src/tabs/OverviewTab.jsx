@@ -52,19 +52,19 @@ export function OverviewTab(ctx) {
                     <div style={{fontSize:9,color:SC.purple,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.14em",marginBottom:8}}>MC UNCERTAINTY BANDS — {mcResults.N.toLocaleString()} SAMPLES</div>
                     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
                       {[
-                        ["MTOW",SR.MTOW,mcResults.MTOW.stats,"kg",SC.amber],
-                        ["Total Energy",SR.Etot,mcResults.Etot.stats,"kWh",SC.teal],
-                        ["Hover Power",SR.Phov,mcResults.Phov.stats,"kW",SC.blue],
-                        ["Static Margin",(SR.SM_vt*100).toFixed(1),mcResults.SM?.stats||null,"%",SC.purple],
-                      ].map(([label,nominal,stats,unit,col])=>(
+                        ["MTOW",U.mass(SR.MTOW),mcResults.MTOW.stats,U.massU,SC.amber,U.massK??1],
+                        ["Total Energy",SR.Etot,mcResults.Etot.stats,"kWh",SC.teal,1],
+                        ["Hover Power",U.power(SR.Phov),mcResults.Phov.stats,U.powerU,SC.blue,U.powerK??1],
+                        ["Static Margin",(SR.SM_vt*100).toFixed(1),mcResults.SM?.stats||null,"%",SC.purple,1],
+                      ].filter(([,,stats])=>stats).map(([label,nominal,stats,unit,col,k])=>(
                         <div key={label} style={{background:SC.bg,border:`1px solid ${col}33`,borderRadius:6,padding:"8px 10px"}}>
                           <div style={{fontSize:9,color:col,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700,marginBottom:4}}>{label}</div>
                           <div style={{fontSize:13,fontWeight:800,color:SC.text,fontFamily:"'IBM Plex Mono',monospace"}}>{nominal} <span style={{fontSize:9,color:SC.muted}}>{unit}</span></div>
                           <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginTop:3}}>
-                            μ={typeof stats.mean==="number"?stats.mean.toFixed(1):stats.mean} ± {typeof stats.std==="number"?stats.std.toFixed(1):stats.std} {unit}
+                            {`μ=${(stats.mean*k).toFixed(1)} ± ${(stats.std*k).toFixed(1)} ${unit}`}
                           </div>
                           <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>
-                            P5={typeof stats.p5==="number"?stats.p5.toFixed(1):stats.p5} — P95={typeof stats.p95==="number"?stats.p95.toFixed(1):stats.p95} {unit}
+                            {`P5=${(stats.p5*k).toFixed(1)} — P95=${(stats.p95*k).toFixed(1)} ${unit}`}
                           </div>
                         </div>
                       ))}

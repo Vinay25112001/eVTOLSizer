@@ -283,7 +283,7 @@ for (const mu of MUTANTS) {
   try {
     const res = runAll(await loadExporter(mu.m)).filter(([, f]) => f.length);
     caught = res.length > 0; why = caught ? `${res[0][0]}: ${res[0][1][0]}` : "nothing failed";
-  } catch (e) { caught = true; why = `threw: ${e.message}`; }
+  } catch (e) { caught = false; why = `the mutant did not run: ${e.message}`; }
   check(caught, `mutant caught: ${mu.name}`, why);
 }
 

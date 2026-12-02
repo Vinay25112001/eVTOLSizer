@@ -277,7 +277,7 @@ for (const mu of MUTANTS) {
     const bad = r.filter(([, f]) => f.length);
     caught = bad.length > 0;
     why = bad.length ? `${bad[0][0]}: ${bad[0][1][0]}` : "every case passed";
-  } catch (e) { caught = true; why = `threw: ${e.message}`; }
+  } catch (e) { caught = false; why = `the mutant did not run: ${e.message}`; }
   check(caught, `mutant caught: ${mu.name}`, why);
 }
 

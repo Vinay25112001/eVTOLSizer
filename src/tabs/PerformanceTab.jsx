@@ -15,6 +15,7 @@ import {
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
+import { niceTicks, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 
 /* Tab 5 — Performance.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -22,34 +23,47 @@ import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
    dependency on App state is visible in one place. */
 export function PerformanceTab(ctx) {
   const { SR, TTP, U, params, tab } = ctx;
+  /* V-n axis (CHG-022): ticks on round display speeds, and the four speed
+     labels in rows, since Va and Vc can coincide (the engine caps VA at VC:
+     both 67 m/s by default) and printed one over the other. A design with
+     no wing has no stall and so no manoeuvre speed; the engine's zeros for
+     them are not speeds, and are neither drawn nor printed. */
+  const pos = (v) => (v > 0 ? v : null);
+  const vnHi = Math.max(1, ...(SR?.vnData ?? []).map(d => d.v), ...[SR?.VD, params.vCruise].filter(Number.isFinite));
+  const vnT = niceTicks(0, vnHi, U.speedK ?? 1);
+  const vnMarks = [["Vs", pos(SR?.Vstall), SC.amber], ["Va", pos(SR?.VA), SC.green], ["Vc", params.vCruise, SC.teal], ["Vd", SR?.VD, SC.red]]
+    .filter(([, x]) => Number.isFinite(x)).map(([k, x, fill]) => ({ x, fill, fontSize: 9, text: `${k} ${U.speed(x)}${U.speedU}` }));
+  const vnRows = labelRows(vnMarks, 0, vnHi);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
-                  <KPI label="Stall Speed Vs" value={U.speed(SR.Vstall)} unit={U.speedU}/>
-                  <KPI label="Corner Speed Va" value={U.speed(SR.VA)} unit={U.speedU}/>
+                  <KPI label="Stall Speed Vs" value={U.speed(pos(SR.Vstall))} unit={U.speedU}/>
+                  <KPI label="Corner Speed Va" value={U.speed(pos(SR.VA))} unit={U.speedU}/>
                   <KPI label="Cruise Speed" value={U.speed(params.vCruise)} unit={U.speedU}/>
                   <KPI label="Dive Speed Vd" value={U.speed(SR.VD)} unit={U.speedU}/>
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
                   <Panel title="V-n Structural Envelope" ht={310} onSave={true}>
                     <ResponsiveContainer width="100%" height={260}>
-                      <LineChart data={SR.vnData} margin={{top:10,right:30,left:10,bottom:20}}>
+                      <LineChart data={SR.vnData} margin={{top:rowsMargin(vnRows.n),right:Math.max(30,vnRows.padR),left:10,bottom:20}}>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="v" tick={{fontSize:11,fill:SC.muted}}
-                          tickFormatter={v=>U.speed(v)}
+                        {/* A NUMBER axis (CHG-022, F-G07): on the category axis this was,
+                            the Vs, Va, Vc and Vd lines below sat at values that are not
+                            sample points of vnData, and Recharts dropped all four. */}
+                        <XAxis type="number" dataKey="v" domain={[0,vnHi]} ticks={vnT.ticks} tick={{fontSize:11,fill:SC.muted}}
+                          tickFormatter={vnT.fmt}
                           label={{value:`Airspeed (${U.speedU})`,position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                         <YAxis domain={[Math.min(-2.5,(SR.vnBasis?.capNeg??0)-0.5),Math.max(4.5,(SR.vnBasis?.capPos??0)+1)]} tick={{fontSize:11,fill:SC.muted}} label={{value:"Load factor n",angle:-90,position:"insideLeft",offset:10,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} {...chartTooltip()}/>
+                        <Tooltip {...TTP} {...chartTooltip()} labelFormatter={v=>`${U.speed(v)} ${U.speedU}`}/>
                         <ReferenceLine y={0} stroke={SC.muted}/>
                         {/* The design's own manoeuvre limits (engine vnBasis), not the
                             literals 3.5 / -1.5 this chart used to draw for every design. */}
                         <ReferenceLine y={SR.vnBasis?.capPos} stroke={SC.blue} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capPos}`,fill:SC.blue,fontSize:11,fontWeight:600}}/>
                         <ReferenceLine y={SR.vnBasis?.capNeg} stroke={SC.red} strokeDasharray="4 3" label={{value:`n=${SR.vnBasis?.capNeg}`,fill:SC.red,fontSize:11,fontWeight:600}}/>
-                        <ReferenceLine x={SR.Vstall} stroke={SC.amber} strokeDasharray="4 3" label={{value:`Vs ${U.speed(SR.Vstall)}${U.speedU}`,fill:SC.amber,fontSize:9,fontWeight:600,position:"top"}}/>
-                        <ReferenceLine x={SR.VA} stroke={SC.green} strokeDasharray="4 3" label={{value:`Va ${U.speed(SR.VA)}${U.speedU}`,fill:SC.green,fontSize:9,fontWeight:600,position:"top"}}/>
-                        <ReferenceLine x={params.vCruise} stroke={SC.teal} strokeDasharray="4 3" label={{value:`Vc ${U.speed(params.vCruise)}${U.speedU}`,fill:SC.teal,fontSize:9,fontWeight:600,position:"top"}}/>
-                        <ReferenceLine x={SR.VD} stroke={SC.red} strokeDasharray="4 3" label={{value:`Vd ${U.speed(SR.VD)}${U.speedU}`,fill:SC.red,fontSize:9,fontWeight:600,position:"top"}}/>
+                        {vnMarks.map((m,i)=>(
+                          <ReferenceLine key={m.text} x={m.x} stroke={m.fill} strokeDasharray="4 3" label={{...rowLabel(m.text,m.fill,9,vnRows.rows[i]),fontWeight:600}}/>
+                        ))}
                         <Line isAnimationActive={false} type="monotone" dataKey="nPos" stroke={SC.blue} strokeWidth={2.5} dot={false} name="+n limit"/>
                         <Line isAnimationActive={false} type="monotone" dataKey="nNeg" stroke={SC.red} strokeWidth={2.5} dot={false} name="-n limit"/>
                         <Legend iconSize={10} wrapperStyle={{fontSize:12,color:SC.muted,paddingTop:4}} {...chartLegend()}/>
@@ -62,8 +76,8 @@ export function PerformanceTab(ctx) {
                     <div style={{display:"flex",flexDirection:"column",gap:10,paddingTop:6}}>
                       {/* Speed tape */}
                       {[
-                        {lbl:"Stall Speed Vs",val:SR.Vstall,col:SC.red,note:"CLmax limit · structural stall"},
-                        {lbl:"Corner Speed Va",val:SR.VA,col:SC.green,note:"Full deflection without damage"},
+                        {lbl:"Stall Speed Vs",val:pos(SR.Vstall),col:SC.red,note:SR.Vstall>0?"CLmax limit":"No wing: no stall speed"},
+                        {lbl:"Corner Speed Va",val:pos(SR.VA),col:SC.green,note:SR.VA>0?"Full deflection without damage":"No wing: no manoeuvre speed"},
                         {lbl:"Cruise Speed Vc",val:params.vCruise,col:SC.teal,note:"Design cruise · Mach "+SR.Mach},
                         {lbl:"Dive Speed Vd",val:SR.VD,col:SC.blue,note:"1.25 × Vc · structural limit"},
                       ].map(({lbl,val,col,note})=>(

@@ -174,7 +174,7 @@ for (const mu of MUTANTS) {
     const res = await runAll(await bundleTab(mu.m));
     const bad = res.filter(([, f]) => f.out.length);
     caught = bad.length > 0; why = caught ? `${bad[0][0]}: ${bad[0][1].out[0]}` : "nothing failed";
-  } catch (e) { caught = true; why = `threw: ${e.message}`; }
+  } catch (e) { caught = false; why = `the mutant did not run: ${e.message}`; }
   check(caught, `mutant caught: ${mu.name}`, why);
 }
 

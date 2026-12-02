@@ -3021,3 +3021,130 @@ Five mutants, each caught:
 
 Also passing: tab-render, scope-check, report-manifest, and import-resolution on the snapshot. No
 engine file changed, so golden-master, formula-register and phase2-ledger are not affected.
+
+---
+
+## CHG-022 — The V-n and Monte Carlo charts place everything at its value
+
+**Finding:** F-G07 (markers that were never drawn), with N-44 to N-51, found on the same charts.
+**Files:** `src/tabs/PerformanceTab.jsx`, `src/tabs/MonteCarloTab.jsx`, `src/tabs/OverviewTab.jsx`,
+`src/App.jsx`; new `src/lib/mc-stats.js`, `src/lib/display-units.js`, `src/ui/axis-ticks.js`; new gate
+`validation/chart-axes.mjs`. The mutant loops of `aircraft-polar`, `noise-map`, `vsp-export` and
+`wing-planform` are tightened. **No engine file.**
+
+### BEFORE
+
+- **F-G07.** A Recharts x axis without `type="number"` is a category axis, and a reference line at a
+  value that is not exactly one of its categories is dropped without a word.
+  - V-n: the Vs, Va, Vc and Vd lines (40.28, 67, 67 and 83.75 m/s on the default) were all missing.
+    `vnData` samples 60 speeds and none of them is exactly one of these.
+  - Monte Carlo: every mean, P95, nominal MTOW and static-margin limit line was missing. The means
+    were passed as `toFixed` strings, which no category ever equals.
+- **N-44.** The Monte Carlo CDF put its sorted samples in equal slots, so it was a straight diagonal
+  whatever the distribution. On the gate's 60-sample set a sample stood up to 65 px from its value.
+- **N-45.** The MTOW, hover power and battery mass axes printed kg and kW tick values under a label in
+  the display unit. The summary table printed kg and kW under "lb" and "hp". The Overview tab's
+  uncertainty bands printed kg and kW in either unit system.
+- **N-46.** The MTOW histogram drew the same counts twice, as bars on one axis and as a "% of runs"
+  line on a second. Its caption gave the lines' colours wrongly and said the bell shape "confirms
+  normal convergence", which a histogram of sampled inputs does not show.
+- **N-47.** The static margin bars and the header SM chip were graded against the literals 5 % and
+  25 %, the band the Stability tab retired for the engine's criterion (`SR.smMin`, `SR.smMax`:
+  −10 to 25 % on the default).
+- **N-48.** Histogram bin centres were rounded to 0.1, so a narrow distribution's bars collided: static
+  margins of 14.56 to 14.60 % all stood at 14.6. A set whose samples were all equal gave a bin width of
+  0, NaN bin indices and forty empty bins.
+- **N-49.** The "Key insight" box called P95 / mean "P50 to P95", printed the P95 MTOW as "P90", and
+  said "all possible technology combinations" of a sampled set.
+- **N-50 (part).** On a design with no wing the engine's static margin is null, and `null * 100 = 0`
+  was collected as a sample: a multicopter run reported a static margin of 0 %, P5 to P95. The header
+  chip read "0.0%", and the V-n chart and its panels gave a stall and a manoeuvre speed of 0 m/s. The
+  other tabs, the CSV file and the report print the same zero. They are CHG-023.
+- **N-51.** When every sample failed, the Monte Carlo tab drew nothing and said nothing.
+- The imperial energy formatter was a bare `(kwh) => kwh`, with neither the missing-quantity guard
+  nor the 3 s.f. rounding of the SI one.
+
+### AFTER
+
+- The axes are number axes over their data, widened only for the nominal MTOW, which must always show.
+  Any other marker is drawn when its value is on the axis.
+- `src/ui/axis-ticks.js`: ticks on multiples of a 1-2-5 step of the display unit, each printed with
+  the decimals of its step, so a tick's text is its position. Marker labels stack in rows where they
+  would overprint (Va and Vc are both 67 m/s on the default: the engine caps VA at VC).
+- `src/lib/mc-stats.js`: the collector, statistics, bins and CDF, moved out of `App.jsx
+  runMonteCarlo`, so the app and the gate use the same code. The 500 to 6000 kg bounds, the statistics
+  and the CDF are unchanged. Bins are at full precision. A static margin that does not exist is not
+  collected.
+- `src/lib/display-units.js`: `App.jsx`'s formatters, moved, with the display factor of each linear
+  unit. The imperial energy formatter is now the SI one.
+- The static margin band is the engine's. Its limits are drawn when they are on the axis, each bar is
+  green inside it and red outside, and a line counts the samples inside.
+- The MTOW histogram has one value axis. The captions name the lines by their own colours and speak
+  of the sampled designs.
+- The growth risk is P95 / P50, and the P95 MTOW is called P95.
+- With no wing: no Vs or Va line, "—" for both with the reason; no static margin chart, row or band,
+  and a line that says why; the header chip reads "—" in the muted colour. With no sample sized, a
+  line says so.
+- The summary table and the Overview bands are in the display unit. The Overview bands' nominal MTOW
+  and hover power use the app's 3 s.f. formatters, like every other mass and power on that tab.
+
+### WHY
+
+These are the charts a reader uses to judge the manoeuvre envelope and the uncertainty of a design.
+The marks that carry the answer were missing, and the CDF could not show a distribution.
+
+### FORMULA / SOURCE
+
+- No engineering formula is added or changed.
+- V-n: VA = min(VS √n, VC) and VD = 1.25 VC are the engine's (`engine.js` Performance block). The
+  chart only places them.
+- Growth risk: P95 / P50 − 1, as its own label said.
+- Assumed: a label's width, 0.62 font sizes a character, and the narrowest plot, 300 px, for stacking
+  labels in rows. A layout choice; no number depends on it.
+
+### EXPECTED EFFECT
+
+Display only. No engine output moves.
+
+### ACTUAL EFFECT
+
+Moved display numbers, all of them:
+
+| Where | Before | After |
+|---|---|---|
+| Growth risk, gate's 60-sample set | 13.0 % (P95 / mean) | 13.5 % (P95 / P50) |
+| Label of the P95 MTOW | P90 | P95 |
+| Imperial energy | unrounded kWh | 3 s.f. kWh, as in SI |
+| Imperial summary table, MTOW minimum of that set | 2141.1 under "lb" | 4720.2 lb |
+| Imperial Overview band, hover power of that set | 515.5 ± 65.4 under "kW" | 691.2 ± 87.7 hp |
+| Multicopter: static margin of the run | 0 % | none |
+| Multicopter: Vs, Va | 0 m/s | — |
+| Header SM chip and Monte Carlo bars | green for 5 to 25 % | green for SR.smMin to SR.smMax |
+
+The old and new charts were drawn side by side, in SI and imperial units, and looked at.
+
+### REGRESSION RESULT
+
+New gate `validation/chart-axes.mjs` (54 checks), in `npm test` and the harness manifest
+(report-manifest: runner 136, report 91). It renders the Performance, Monte Carlo and Overview tabs
+with the real Recharts and reads the SVG back. Sets: the default, payload 600 kg and a multicopter for
+V-n; for Monte Carlo a 60-sample spread, 40 samples all heavier than the nominal design, SYNTHETIC
+static margins of 18 to 32 %, a multicopter, and a set with no sample in 500 to 6000 kg. Each is read
+in SI and imperial units.
+
+Twenty-three mutants, each caught, each for its own defect. A mutant counts as caught only by a
+finding the unmutated run does not have. That rule was added when one failing baseline case made all
+23 look caught.
+
+**The same audit of the batch's other gates.** In `aircraft-polar`, `noise-map`, `vsp-export` and
+`wing-planform` (and here) a mutant that could not run, its pattern gone from the source, threw and was
+counted as caught. It is now a failure. All four were re-run: 34, 13, 19 and 11 checks, 0 failed, so no
+mutant had been passing that way.
+
+**Known, not fixed here.** `tab-render`, `aircraft-polar`, `weather-effects`, `wing-planform` and
+`noise-map` still restate the display formatters, without the new factors, and the tabs fall back to 1.
+They can drift from `display-units.js`.
+
+Also passing: tab-render, scope-check, tab-registry, constants (23), units (26), unit-system,
+report-manifest, harness-manifest, and import-resolution on the snapshot. No engine file changed, so
+golden-master, formula-register and phase2-ledger are not affected.

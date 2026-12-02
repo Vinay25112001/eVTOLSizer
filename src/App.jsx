@@ -125,6 +125,8 @@ import { generateVSP3File } from "./export/vsp3.js";
    ═══════════════════════════════════════════════════════════════════════ */
 
 import { DEFAULT_PARAMS } from "./lib/defaults.js";
+import { newSamples, addSample, mcSummary } from "./lib/mc-stats.js";
+import { makeUnits } from "./lib/display-units.js";
 export { DEFAULT_PARAMS };
 
 export default function App(){
@@ -376,74 +378,9 @@ export default function App(){
      not here on every render: with three engines mounted, the one that
      rendered last used to choose the colours for the other two. */
 
-  /* ── SIGNIFICANT FIGURES: DO NOT CLAIM PRECISION THE MODEL HAS NOT GOT ──
-     Masses, powers and energies were displayed to one decimal place, so MTOW
-     read "3752.0 kg" — five significant figures, implying the answer is good
-     to fifty grams. It is not. The measured mean absolute error against NASA's
-     documentation-grade reference vehicles is ~14% (validation/nasa-configs),
-     and ~62% against brochure-grade industrial aircraft
-     (validation/validate). At 14% the honest precision on 3752 kg is roughly
-     +/- 500 kg, i.e. THREE significant figures is already generous and two
-     would be strictly defensible.
-
-     Six-figure output on a two-figure answer is what makes a conceptual sizing
-     tool look invented rather than computed — the reader cannot tell the model
-     from the arithmetic. Rounding to 3 s.f. does not lose anything real; it
-     stops the display asserting something the validation does not support.
-
-     Applied to the SCALING quantities only. Ratios, coefficients and
-     dimensionless values keep their own formatting, and the underlying engine
-     values are untouched — this is a display layer. */
-  const sig3 = (v, min = 0.01) => {
-    if (!isFinite(v)) return v;
-    if (v === 0) return 0;
-    const a = Math.abs(v);
-    const dp = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
-    const r = +v.toFixed(dp);
-    return Math.abs(r) < min ? +v.toPrecision(3) : r;
-  };
-
-  /* ── FORMATTERS MUST SURVIVE A QUANTITY THAT DOES NOT EXIST ──────────
-     Every U.* formatter called `.toFixed()` on its argument directly. That is
-     fine for a winged aircraft, where every geometric quantity is defined —
-     and fatal for a ROTOR-BORNE one, where the engine CORRECTLY returns null
-     for wing area, neutral point, static margin, V-tail dimensions and the
-     rest, because those things do not exist on an aircraft with no wing.
-
-     `U.len(SR.xNP)` on a multicopter therefore threw "Cannot read properties
-     of null", during render, which took the whole OpenVSP tab down and showed
-     the user a blank panel with no error at all.
-
-     Guarding here rather than at each of the ~200 call sites: a formatter is
-     exactly the right place to decide how a missing quantity is displayed, and
-     "—" is the honest rendering of "this aircraft has no such dimension". */
-  const nd_ = (fn) => (v) => (v == null || !isFinite(v) ? "—" : fn(v));
-
-  // ── Unit conversion utility — physics always in SI, display layer converts ──
-  const U = useImperial ? {
-    mass:    nd_((kg)  => sig3(kg  * 2.20462)),     massU:  "lb",
-    dist:    nd_((km)  => +(km * 0.539957).toFixed(1)), distU: "nm",
-    speed:   nd_((ms)  => +(ms * 1.94384).toFixed(1)),  speedU:"kts",
-    power:   nd_((kw)  => sig3(kw * 1.34102)),      powerU: "hp",
-    area:    nd_((m2)  => +(m2 * 10.7639).toFixed(1)),  areaU: "ft²",
-    len:     nd_((m)   => +(m  * 3.28084).toFixed(2)),  lenU:  "ft",
-    sed:     nd_((whkg)=> +(whkg*0.453592).toFixed(1)), sedU: "Wh/lb",
-    wl:      nd_((npm2)=> +(npm2*0.020885).toFixed(2)), wlU:  "lbf/ft²",
-    energy:  (kwh) => kwh,                            energyU:"kWh",
-    // dimensionless — no conversion
-    nd:      (v)   => v,                              ndU:    "",
-  } : {
-    mass:    nd_((kg)  => sig3(kg)),    massU:  "kg",
-    dist:    nd_((km)  => +km.toFixed(1)), distU: "km",
-    speed:   nd_((ms)  => +ms.toFixed(1)), speedU:"m/s",
-    power:   nd_((kw)  => sig3(kw)),    powerU: "kW",
-    area:    nd_((m2)  => +m2.toFixed(2)), areaU: "m²",
-    len:     nd_((m)   => +m.toFixed(3)),  lenU:  "m",
-    sed:     nd_((whkg)=> +whkg.toFixed(1)), sedU:"Wh/kg",
-    wl:      nd_((npm2)=> +npm2.toFixed(1)), wlU: "N/m²",
-    energy:  nd_((kwh) => sig3(kwh)),   energyU:"kWh",
-    nd:      (v)   => v,                ndU:    "",
-  };
+  /* Display units: src/lib/display-units.js (moved there in CHG-022 so the chart
+     gates format exactly as the app does). Physics stays in SI. */
+  const U = makeUnits(useImperial);
 
   // ── Convert raw SI check val strings from runSizing → display units ──
   // runSizing produces val strings like "2968.3 kg", "185.8 km cruise | ..."
@@ -779,7 +716,7 @@ export default function App(){
     setMcResults(null);
     setTimeout(()=>{
       const N=mcN;
-      const MTOWs=[],Etots=[],Phovs=[],LDacts=[],SMs=[],Wbats=[],PackkWhs=[],feasibles=[];
+      const samples=newSamples();
       let failCount=0;
       for(let i=0;i<N;i++){
         try{
@@ -801,59 +738,12 @@ export default function App(){
           };
           // Same totalRange logic as the main sizer
           const Rs=runSizing(engineInputs(pSample));
-          if(!Rs||!isFinite(Rs.MTOW)||Rs.MTOW>6000||Rs.MTOW<500) { failCount++; continue; }
-          MTOWs.push(Rs.MTOW);
-          Etots.push(Rs.Etot);
-          Phovs.push(Rs.Phov);
-          LDacts.push(Rs.LDact);
-          SMs.push(Rs.SM_vt*100);
-          Wbats.push(Rs.Wbat);
-          PackkWhs.push(Rs.PackkWh);
-          feasibles.push(Rs.feasible?1:0);
+          if(!addSample(samples,Rs)) failCount++;
         }catch{ failCount++; }
       }
-      // Compute statistics
-      const stats=(arr)=>{
-        if(!arr.length) return null;
-        const sorted=[...arr].sort((a,b)=>a-b);
-        const mean=arr.reduce((s,v)=>s+v,0)/arr.length;
-        const variance=arr.reduce((s,v)=>s+(v-mean)**2,0)/arr.length;
-        const std=Math.sqrt(variance);
-        const p5=sorted[Math.floor(0.05*sorted.length)];
-        const p25=sorted[Math.floor(0.25*sorted.length)];
-        const p50=sorted[Math.floor(0.50*sorted.length)];
-        const p75=sorted[Math.floor(0.75*sorted.length)];
-        const p95=sorted[Math.floor(0.95*sorted.length)];
-        return{mean,std,p5,p25,p50,p75,p95,min:sorted[0],max:sorted[sorted.length-1],n:arr.length};
-      };
-      // Build histogram bins for MTOW
-      const buildHist=(arr,bins=40)=>{
-        if(!arr.length) return [];
-        const mn=Math.min(...arr),mx=Math.max(...arr);
-        const w=(mx-mn)/bins;
-        const counts=Array(bins).fill(0);
-        arr.forEach(val=>{ const b=Math.min(bins-1,Math.floor((val-mn)/w)); counts[b]++; });
-        return counts.map((cnt,i)=>({
-          x:+(mn+i*w+w/2).toFixed(1), count:cnt,
-          pct:+(cnt/arr.length*100).toFixed(2)
-        }));
-      };
-      // CDF for MTOW
-      const buildCDF=(arr)=>{
-        const sorted=[...arr].sort((a,b)=>a-b);
-        return sorted.filter((_,i)=>i%Math.max(1,Math.floor(sorted.length/200))===0)
-          .map((cdfVal,cdfIdx,cdfArr)=>({x:+cdfVal.toFixed(1),cdf:+((cdfIdx+1)/cdfArr.length*100).toFixed(1)}));
-      };
-      setMcResults({
-        N, failCount,
-        MTOW:{stats:stats(MTOWs),hist:buildHist(MTOWs),cdf:buildCDF(MTOWs),raw:MTOWs},
-        Etot:{stats:stats(Etots),hist:buildHist(Etots)},
-        Phov:{stats:stats(Phovs),hist:buildHist(Phovs)},
-        LDact:{stats:stats(LDacts),hist:buildHist(LDacts)},
-        SM:{stats:stats(SMs),hist:buildHist(SMs)},
-        Wbat:{stats:stats(Wbats),hist:buildHist(Wbats)},
-        feasRate:(feasibles.reduce((s,v)=>s+v,0)/feasibles.length*100).toFixed(1),
-      });
+      /* Samples, statistics, bins and the CDF: src/lib/mc-stats.js, shared
+         with validation/chart-axes.mjs (CHG-022). */
+      setMcResults(mcSummary(samples,N,failCount));
       setMcRunning(false);
     },50); // defer to allow UI to update
   };
@@ -1223,7 +1113,7 @@ export default function App(){
               ["E_total","Etot",  SR.Etot,           U.energyU,SC.teal,                                             "Etot",  5,1],
               ["P_hover","Phov",  U.power(SR.Phov),  U.powerU, SC.blue,                                             "Phov",  5,1],
               ["  L/D",  "LDact", SR.LDact,          "",        SR.LDact>12?SC.green:SC.amber,                       "LDact", 2,0],
-              [" SM",    "SM_vt", (SR.SM_vt*100).toFixed(1)+"%","",SR.SM_vt>0.05&&SR.SM_vt<0.25?SC.green:SC.red,   "SM_vt", 6,1],
+              [" SM",    "SM_vt", Number.isFinite(SR.SM_vt)?(SR.SM_vt*100).toFixed(1)+"%":"—","",!Number.isFinite(SR.SM_vt)?SC.muted:SR.SM_vt>=SR.smMin&&SR.SM_vt<=SR.smMax?SC.green:SC.red,   "SM_vt", 6,1],
             ].map(([l,dkey,v,u,col,deltaKey,tabIdx,grpIdx])=>{
               const d=deltaMap[deltaKey];
               const isNum=typeof v==="number";

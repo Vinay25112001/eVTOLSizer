@@ -324,7 +324,7 @@ for (const mu of MUTANTS) {
     const moved = mu.layer === "data" ? r.moves : [];
     caught = all.length > 0 || moved.length > 0;
     why = all.length ? `${all[0][0]}: ${all[0][1][0]}` : moved[0] || "nothing failed in this layer";
-  } catch (e) { caught = true; why = `threw: ${e.message}`; }
+  } catch (e) { caught = false; why = `the mutant did not run: ${e.message}`; }
   check(caught, `mutant caught: ${mu.name}`, why);
 }
 

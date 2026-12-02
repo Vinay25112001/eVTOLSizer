@@ -25,6 +25,7 @@
 import { scVtolApplicability, faaApplicability, GATE } from "./regdb.js";
 import { eptsText, eptsScope, EPTS_HOVER_HEIGHT_M } from "./noise-limits.js";
 import { smText, smBandText } from "./wing-borne.js";
+import { checkWord } from "./check-words.js";
 import { atmosphereSet } from "../engine/atmosphere.js";
 import { capabilitiesFor } from "../engine/configuration.js";
 import { SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR, ULTIMATE_FACTOR_OF_SAFETY } from "../engine/loadcases.js";
@@ -106,10 +107,9 @@ export function ownChecks(SR) {
     const n = c ? null : (SR?.checksNotApplicable ?? []).find((x) => x.label.startsWith(start));
     if (n) return { label: n.label, value: "—", verdict: "not applicable", note: "The check is wing-borne and this layout has no wing." };
     if (!c) return null;
-    if (/^not applicable/.test(String(c.val))) return { label: c.label, value: String(c.val).replace(/^not applicable\s*—\s*/, ""), note: "", verdict: "not applicable" };
-    const word = c.ok ? "met" : "not met";
-    return { label: c.label, value: c.val, note,
-             verdict: c.kind === "omission" ? "not modelled" : constructed && c.ok ? STATUS.CONSTRUCTION : c.kind === "advisory" ? `advisory, ${word}` : word };
+    if (/^not applicable/.test(String(c.val))) return { label: c.label, value: String(c.val).replace(/^not applicable\s*—\s*/, ""), note: "", verdict: checkWord(c) };
+    /* The word is the report's and the V-n page's (check-words.js, CHG-044). */
+    return { label: c.label, value: c.val, note, verdict: constructed && c.ok ? STATUS.CONSTRUCTION : checkWord(c) };
   }).filter(Boolean);
 }
 

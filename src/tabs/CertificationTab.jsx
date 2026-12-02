@@ -10,9 +10,9 @@ import { certificationView, STATUS } from "../lib/certification-view.js";
 const MONO = "'IBM Plex Mono',monospace";
 
 const tone = (s) =>
-  s === STATUS.MET || s === STATUS.MET_POINT || s === "met" || s === "advisory, met" ? SC.green
+  s === STATUS.MET || s === STATUS.MET_POINT || s === "met" || s === "met (advisory)" ? SC.green
   : s === STATUS.NOT_MET || s === STATUS.NOT_MET_POINT || s === "not met" ? SC.red
-  : s === STATUS.NOT_CONVERGED || s === "advisory, not met" || s === "not modelled" ? SC.amber
+  : s === STATUS.NOT_CONVERGED || s === "not met (advisory)" || s === "not modelled" || s === "cannot be judged" ? SC.amber
   : SC.muted;
 
 const gateTone = (s) => (s === GATE.OUT ? SC.red : s === GATE.UNKNOWN ? SC.amber : SC.green);

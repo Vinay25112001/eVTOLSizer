@@ -5480,3 +5480,74 @@ shown is the note's minutes at cruise power, which the Certification tab already
   `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-044 — The Certification tab words the engine's checks as the report does
+
+**Findings:** N-157 (found here, fixed here).
+**Files:** `src/lib/certification-view.js` (`ownChecks` takes its word from `checkWord`); `src/tabs/CertificationTab.jsx`
+(the colours of the new words, same lines); `validation/certification-view.mjs` (the rule transcribed, one value check,
+two mutants retargeted, two added).
+
+**Register rows:** none.
+
+### BEFORE
+
+- **N-157.** The card "This tool's own checks" on the Certification tab worded the engine's checks with its own rule:
+  - "advisory, met" and "advisory, not met", where the report (`report.js` l.80, l.348, l.714) and the V-n page
+    (`VnDiagramTab.jsx` l.165) say "met (advisory)" and "not met (advisory)" through `checkWord` (`check-words.js`,
+    CHG-036);
+  - any omission called "not modelled", even one whose physics is in the run;
+  - an indeterminate check, where nobody has published a criterion, called met or not met.
+
+  On the default design four rows used the other wording: Residual SoC, Cruise L/D, Fus/Span, and "Controllable after
+  a single rotor failure". None of the twelve checks the card lists is at present an omission or indeterminate, so only
+  the wording differed, but the rule could mislabel the next check added to the card.
+- A check whose value begins "not applicable" had its verdict set twice, by `ownChecks`' own branch and by the rule.
+  Neither of the gate's mutants could fail it alone.
+
+### AFTER
+
+- `ownChecks` returns `checkWord(c)`, or "by construction" for a check the tool sizes to its rule and meets. The card,
+  the report and the V-n page now give each check the same word. Default design: "met (advisory)" on the four rows
+  above.
+- The "not applicable" branch now only strips the engine's prefix from the value; the word comes from `checkWord`.
+- The tab colours "met (advisory)" green as before, "not met (advisory)" amber as before, and "cannot be judged" amber.
+
+### MOVED NUMBERS
+
+None. Words only: "advisory, met" → "met (advisory)" (four rows on the default
+design, two on the multicopter), "advisory, not met" → "not met (advisory)".
+
+### FORMULA / SOURCE
+
+None.
+
+### VALIDATION
+
+- `certification-view`: PASSED, 93 checks, against 91 after CHG-043.
+  - The gate transcribes `check-words.js`' rule rather than calling it, and compares every own-check row on every
+    design.
+  - New: the value of a "not applicable" row is the engine's reason without its prefix.
+  - Mutants on `check-words.js`, now that it decides: "own checks all met" (turbo-electric "Cell peak": met, not "not
+    met"); "advisories shown as requirements"; "a check that does not apply shown as met" (turbo-electric "Residual SoC":
+    "met (advisory)", not "not applicable").
+  - Mutants on `certification-view.js`: "the tab's own words, not the report's" (the old rule put back: "advisory, met",
+    not "met (advisory)"); "a check that does not apply shown with its prefix".
+- The first version of this change kept the old branch's verdict. That mutant then reported "nothing failed", which is
+  how the two paths were found.
+- Looked at: the Certification tab rendered on this tree, default design, SI, 1300 px wide. The card "This tool's own
+  checks" reads "met (advisory)", in green, on Residual SoC at mission end, Cruise L/D >= 9.5, Fus/Span proportion and
+  Controllable after a single rotor failure; "by construction" on V-tail pitch and yaw authority and Hover T/W; "met"
+  on the rest. The static-margin row reads "met" under a label ending "— advisory": that is N-130 (CHG-036), a check
+  the engine scores while its label calls it advisory, left for A3.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

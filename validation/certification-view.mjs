@@ -209,10 +209,12 @@ function rowFindings(V, d) {
     if (!c) { if (r.length) bad(`own check "${s}" is not one of the engine's`); continue; }
     if (r.length !== 1) { bad(`${r.length} rows for the engine's check "${s}"`); continue; }
     const na = !SR.checks.includes(c) || /^not applicable/.test(String(c.val));
-    const word = c.ok ? "met" : "not met";
-    const want = na ? "not applicable" : c.kind === "omission" ? "not modelled" : SET.includes(s) && c.ok ? "by construction" : c.kind === "advisory" ? `advisory, ${word}` : word;
+    /* the rule of check-words.js, transcribed: the report and the V-n page say these words (CHG-044) */
+    const want = na ? "not applicable" : SET.includes(s) && c.ok ? "by construction" : c.kind === "indeterminate" ? "cannot be judged"
+      : c.kind === "omission" ? (c.ok ? "modelled (disclosure)" : "not modelled") : c.kind === "advisory" ? (c.ok ? "met (advisory)" : "not met (advisory)") : c.ok ? "met" : "not met";
     if (r[0].verdict !== want) bad(`own check "${c.label}": "${r[0].verdict}", not "${want}"`);
     if (!na && r[0].value !== c.val) bad(`own check "${c.label}": another value`);
+    if (na && SR.checks.includes(c) && r[0].value !== String(c.val).replace(/^not applicable\s*—\s*/, "")) bad(`own check "${c.label}": "${r[0].value}", not the engine's reason`);
     if (r[0].label !== c.label) bad(`own check "${c.label}" is labelled "${r[0].label}"`);
   }
   if (v.own.length !== OWN.filter((s) => all.some((x) => x.label.startsWith(s))).length) bad(`${v.own.length} own checks`);
@@ -364,11 +366,11 @@ const V0 = await load();
   for (const s of ["met", "not met", "met at the design point", "not met at the design point", "by construction", "not evaluated", "design not converged", "document does not apply"])
     check(st.has(s), `the designs reach the status "${s}"`);
   const own = new Set(DESIGNS.flatMap((d) => V(d).own.map((r) => r.verdict)));
-  for (const s of ["met", "not met", "advisory, met", "advisory, not met", "by construction", "not applicable"]) check(own.has(s), `the designs reach an own check that is "${s}"`);
+  for (const s of ["met", "not met", "met (advisory)", "not met (advisory)", "by construction", "not applicable"]) check(own.has(s), `the designs reach an own check that is "${s}"`);
 }
 
 /* ── mutants ─────────────────────────────────────────────────────────── */
-const CVF = "src/lib/certification-view.js", NLF = "src/lib/noise-limits.js", REGF = "src/lib/regdb.js", PAN = "src/panels/RegTrackerPanel.jsx", TAB = "src/tabs/CertificationTab.jsx";
+const CVF = "src/lib/certification-view.js", WORDS = "src/lib/check-words.js", NLF = "src/lib/noise-limits.js", REGF = "src/lib/regdb.js", PAN = "src/panels/RegTrackerPanel.jsx", TAB = "src/tabs/CertificationTab.jsx";
 const MUTANTS = [
   ["the reserve in minutes as flown, not at cruise power", CVF, "(SR.Eres / SR.Pcr) * 60", "SR.tres / 60"],
   ["every climb gradient met", CVF, "SR?.certClimbPass === true ? STATUS.MET_POINT", "SR?.certClimbPass != null ? STATUS.MET_POINT"],
@@ -380,11 +382,13 @@ const MUTANTS = [
   ["a floor shown as a requirement met", CVF, 'title: "Positive limit manoeuvring load factor", status: STATUS.CONSTRUCTION', 'title: "Positive limit manoeuvring load factor", status: STATUS.MET'],
   ["the ultimate factor 1.4", CVF, "const FS = ULTIMATE_FACTOR_OF_SAFETY;", "const FS = 1.4;", (V) => DESIGNS.slice(0, 1).flatMap((d) => { const r = V.CV.certificationView(d.p, d.SR, V.makeUnits(false)).easa.rows.find((x) => x.para === "VTOL.2230(a)(2)"); return r.says.includes("1.5") ? [] : [r.says]; })],
   ["a static margin printed without a wing", CVF, 'Number.isFinite(SR?.SM_vt) ? `static margin ${smText(SR.SM_vt, 1, " % MAC")}`', 'true ? `static margin ${((SR.SM_vt ?? 0) * 100).toFixed(1)} % MAC`'],
-  ["own checks all met", CVF, 'const word = c.ok ? "met" : "not met";', 'const word = "met";'],
-  ["advisories shown as requirements", CVF, 'c.kind === "advisory" ? `advisory, ${word}` : word', "word"],
+  ["own checks all met", WORDS, ': c.ok ? "met" : "not met";', ': "met";'],
+  ["advisories shown as requirements", WORDS, '(c.ok ? "met (advisory)" : "not met (advisory)")', '(c.ok ? "met" : "not met")'],
+  ["the tab's own words, not the report's", CVF, "STATUS.CONSTRUCTION : checkWord(c) };", 'STATUS.CONSTRUCTION : c.kind === "advisory" ? `advisory, ${c.ok ? "met" : "not met"}` : c.ok ? "met" : "not met" };'],
   ["a quantity set from the rule shown as met", CVF, "constructed && c.ok ? STATUS.CONSTRUCTION : ", ""],
   ["checks of a wingless layout left out", CVF, "if (n) return {", "if (false) return {"],
-  ["a check that does not apply shown as met", CVF, 'if (/^not applicable/.test(String(c.val)))', "if (false)"],
+  ["a check that does not apply shown as met", WORDS, '/^not applicable/.test(String(c?.val ?? ""))', "false"],
+  ["a check that does not apply shown with its prefix", CVF, 'if (/^not applicable/.test(String(c.val)))', "if (false)"],
   ["true airspeed for equivalent", CVF, "V * Math.sqrt(rho / rho0)", "V"],
   ["the Basic wording on Enhanced", CVF, 'says: enhanced ? "Enhanced, (a)', 'says: !enhanced ? "Enhanced, (a)'],
   ["the tilting rotors not named", CVF, "capabilitiesFor(p?.configType, p?.nPropHover).rotorsTilt === true", "false"],

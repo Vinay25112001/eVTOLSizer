@@ -492,7 +492,7 @@ const MUTANTS = [
   ["V-n tab: VS drawn at 0", m1("src/tabs/VnDiagramTab.jsx", '["VS",Vstall,SC.amber]', '["VS",Vstall??0,SC.amber]')],
   ["V-n tab: VA drawn at 0", m1("src/tabs/VnDiagramTab.jsx", '["VA",VA,SC.purple]', '["VA",VA??0,SC.purple]')],
   ["V-n tab: 0/0 at v = 0", m1("src/tabs/VnDiagramTab.jsx", "Math.min(WL>0?0.5*rhoCr_vn*v*v*CLmax_vn/WL:Infinity,", "Math.min(0.5*rhoCr_vn*v*v*CLmax_vn/WL,")],
-  ["V-n tab: equivalent airspeed title", m1("src/tabs/VnDiagramTab.jsx", "True airspeed at cruise height (m/s)", "EAS (m/s)")],
+  ["V-n tab: equivalent airspeed title", m1("src/tabs/VnDiagramTab.jsx", "True airspeed at cruise height (${U.speedU})", "EAS (${U.speedU})")],
   ["engine: nPos 0/0 at v = 0", m1("src/engine.js", "Math.min(WL>0?0.5*rhoCr*v**2*CLmax/WL:Infinity,nManPos)", "Math.min(0.5*rhoCr*v**2*CLmax/WL,nManPos)")],
   ["engine: nNeg 0/0 at v = 0", m1("src/engine.js", "Math.max(WL>0?-0.5*rhoCr*v**2*0.8*CLmax/WL:-Infinity,nManNeg)", "Math.max(-0.5*rhoCr*v**2*0.8*CLmax/WL,nManNeg)")],
   ["engine: no wing taken as a wing that gives no lift", m1("src/engine.js", "Math.min(WL>0?0.5*rhoCr*v**2*CLmax/WL:Infinity,nManPos)", "Math.min(WL>0?0.5*rhoCr*v**2*CLmax/WL:0,nManPos)")],

@@ -345,7 +345,7 @@ check(offenders.length === 0,
     for (const m of measured) {
       const html = String(generateReport(m.p, m.S));
       const a = html.indexOf("11. V-n Diagram");
-      const sec = html.slice(a, html.indexOf("One-Engine-Inoperative Analysis</h3>", a));
+      const sec = html.slice(a, html.indexOf("One Rotor Stopped in Hover</h3>", a));
       const f0 = html.indexOf('<svg viewBox="0 0 480 197"');
       const fig = html.slice(f0, html.indexOf("</svg>", f0));
       const want = 2 * (m.S.vnBasis.gustLines || []).length;

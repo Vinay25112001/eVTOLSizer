@@ -18,6 +18,7 @@ import { SC } from "../lib/theme.js";
 import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
 import { niceTicks, numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 import { wingSpeed } from "../lib/wing-borne.js";
+import { rotorOut } from "../lib/rotor-out-view.js";
 
 /* Tab 5 — Performance.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -35,6 +36,7 @@ export function PerformanceTab(ctx) {
   const vnMarks = [["Vs", wingSpeed(SR?.Vstall), SC.amber], ["Va", wingSpeed(SR?.VA), SC.green], ["Vc", params.vCruise, SC.teal], ["Vd", SR?.VD, SC.red]]
     .filter(([, x]) => Number.isFinite(x)).map(([k, x, fill]) => ({ x, fill, fontSize: 9, text: `${k} ${U.speed(x)}${U.speedU}` }));
   const vnRows = labelRows(vnMarks, 0, vnHi, 220);
+  const out = rotorOut(SR);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -99,7 +101,7 @@ export function PerformanceTab(ctx) {
                         {[
                           {lbl:"Pos. Load Limit",val:`+${SR.nLimit} g`,col:SC.blue},
                           {lbl:"Neg. Load Limit",val:`${SR.nLimitNeg} g`,col:SC.red},
-                          {lbl:"OEI Status",val:SR.oeiSurvivable?"✓ Survivable":"⚠ Check",col:SR.oeiSurvivable?SC.green:SC.red},
+                          {lbl:"Thrust, one rotor stopped",val:out.margin??"not evaluated",col:{ok:SC.green,low:SC.red,none:SC.muted}[out.tone]},
                           {lbl:"Design Margin Vd/Vc",val:(SR.VD/params.vCruise).toFixed(2)+"×",col:SC.amber},
                         ].map(({lbl,val,col})=>(
                           <div key={lbl} style={{background:SC.bg,borderRadius:5,padding:"6px 9px",border:`1px solid ${col}33`}}>

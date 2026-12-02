@@ -7,6 +7,7 @@ import { SC } from "../lib/theme.js";
 import { Panel } from "../ui/primitives.jsx";
 import { SCHLEGEL_K2_SI } from "../engine/noise.js";
 import { absorptionPerKm, contourDistances, harmonicsAt150, propagationCurve, reportedLevels, NOISE_LIMIT_TEXT, NOISE_MEASURED_TEXT, NOISE_RANGE_TEXT, NOISE_STATUS } from "../lib/noise-view.js";
+import { checkWord, rotorOut, rowText } from "../lib/rotor-out-view.js";
 import { resultWarnings, uncertaintyStatement, CATEGORIES } from "../lib/warnings.js";
 import { appVersionLabel, reserveMinutesOf } from "../lib/designfile.js";
 import { reportDerivations } from "./report-derivations.js";
@@ -307,18 +308,9 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const vnB=SR.vnBasis||{};
   const gustRows=(vnB.gustLines||[]).map(gl=>
     row(`Gust ${gl.label}`,"n<sub>g</sub>",`${gl.nPos.toFixed(3)} / ${gl.nNeg.toFixed(3)} at ${R.speed(gl.V)} ${R.speedU}`,"g"));
-  // OEI
-  const N_oei=p.nPropHover;
-  // CORRECT: motor design thrust uses T/W ratio, not T/W=1
-  const T_each=(SR.MTOW*g0d_vn*(p.twRatio||1.2))/N_oei;  // actual design thrust per motor
-  const T_oei=(N_oei-1)*T_each;                            // OEI: (N-1) motors at full thrust
-  const OEI_margin=((T_oei-SR.MTOW*g0d_vn)/(SR.MTOW*g0d_vn)*100);
-  const P_mot_nom=SR.Phov*1000/N_oei;
-  const P_mot_oei=SR.Phov*1000/(N_oei-1);
-  const motorOK=P_mot_oei<=(SR.PpeakKW*1000);
-
-  const s_vn = sec("vn-oei","11. V-n Diagram & One-Engine-Inoperative Analysis",`
-  <p>Manoeuvring envelope capped at this design's limit manoeuvring load factors, floored per EASA MOC SC-VTOL VTOL.2200(f). Gust load factors are the MOC VTOL.2215(f) set (sharp-edged gust with alleviation factor) that sizes the structure. OEI analysis per CS-VTOL AMC 27.65.</p>
+  const out=rotorOut(SR);
+  const s_vn = sec("vn-oei","11. V-n Diagram & One Rotor Stopped",`
+  <p>Manoeuvring envelope capped at this design's limit manoeuvring load factors, floored per EASA MOC SC-VTOL VTOL.2200(f). Gust load factors are the MOC VTOL.2215(f) set (sharp-edged gust with alleviation factor) that sizes the structure.</p>
   ${table(["Parameter","Symbol","Value","Unit"],[
     ...[["Stall Speed","V<sub>S</sub>",SR.Vstall],["Manoeuvre Speed","V<sub>A</sub>",SR.VA]].map(([n,s,v])=>wingSpeed(v)==null?row(n,s,`${NO_VALUE} (no wing)`,""):row(n,s,R.speed(v),R.speedU)),
     row("Cruise Speed","V<sub>C</sub>",R.speed(p.vCruise),R.speedU),
@@ -331,18 +323,10 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Gust Alleviation","K<sub>g</sub>",SR.gustAlleviationKg==null?"—":SR.gustAlleviationKg.toFixed(3),""),
     ...gustRows,
   ])}
-  <h3 style="font-size:11pt;font-weight:700;color:#1e3a5f;margin:16px 0 8px">One-Engine-Inoperative Analysis</h3>
-  ${table(["Parameter","Symbol","Value","Unit"],[
-    row("Number of Rotors","N",N_oei,""),
-    row("Total Hover Thrust","T<sub>tot</sub>",fmt(SR.MTOW*g0d_vn/1000,3),"kN"),
-    row("OEI Thrust Available","T<sub>OEI</sub>",fmt(T_oei/1000,3),"kN"),
-    row("OEI Thrust Margin","ΔT",fmt(OEI_margin,2),"%"),
-    row("Nominal Motor Power","P<sub>mot,nom</sub>",R.power(P_mot_nom/1000),R.powerU),
-    row("OEI Motor Power","P<sub>mot,OEI</sub>",R.power(P_mot_oei/1000),R.powerU),
-    row("Peak Motor Rating","P<sub>peak</sub>",R.power(SR.PpeakKW),R.powerU),
-    row("Motor Survivable","",motorOK?"YES ✅":"NO ❌",""),
-    row("OEI Verdict","",OEI_margin>0?"SURVIVABLE ✅":"CRITICAL ❌",""),
-  ])}
+  <h3 style="font-size:11pt;font-weight:700;color:#1e3a5f;margin:16px 0 8px">One Rotor Stopped in Hover</h3>
+  <p><strong>${out.head}.</strong> ${out.text}</p>
+  ${table(["Parameter","Value"],out.rows.length?out.rows.map(r=>`<tr><td>${r.name}</td><td>${rowText(r,v=>R.power(v)+" "+R.powerU,useImperial)}</td></tr>`):["<tr><td>Evaluated</td><td>no, as stated above</td></tr>"])}
+  ${out.checks.map(c=>`<p><strong>${c.label}: ${checkWord(c)}.</strong> ${String(c.val).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</p>`).join("")}
   `);
 
   // ══════════════════════════════════════════════════════════════════════
@@ -592,7 +576,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["5","Wing Design & Aerodynamics","5"],["6","Hover Propulsion Sizing","7"],
     ["7","Battery System Sizing","8"],["8","Longitudinal Stability","9"],
     ["9","Tail Sizing","10"],["10","Feasibility Checks","11"],
-    ["11","V-n Diagram & OEI Analysis","12"],["12","Community Design Benchmarks","14"],
+    ["11","V-n Diagram & One Rotor Stopped","12"],["12","Community Design Benchmarks","14"],
     ["A","D1: Round 1 Initial MTOW Estimate","15"],["A","D2: Round 2 Coupled Convergence","16"],
     ["A","D3: Mission Phase Timing","17"],["A","D4: Phase Power & Energy","18"],
     ["A","D5: Wing Sizing Detail","19"],["A","D6: Drag Buildup (Raymer)","20"],
@@ -607,7 +591,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["4","Mission energy breakdown by phase (kWh)","§4"],
     ["5","Aircraft drag polar — C<sub>L</sub> vs C<sub>D</sub> with the cruise point","§5"],
     ["6","Battery state-of-health degradation — NREL power-law","D8"],
-    ["7","V-n envelope — CS-23 Amendment 5 / FAR Part 23","§11"],
+    ["7","V-n envelope — MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f)","§11"],
     ["8","Hover noise level against distance (not validated)","D10"],
   ];
   const lotRows=[
@@ -623,7 +607,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["10","Tail Sizing Parameters","§9"],
     ["11","Feasibility Check Results","§10"],
     ["12","V-n Load Factor Envelope","§11"],
-    ["13","OEI Survivability Analysis","§11"],
+    ["13","One Rotor Stopped in Hover","§11"],
     ["14","Community Design Benchmarks","§12"],
     ["15","Hover Noise Level — dBA vs Distance","D10"],
     ["16","DOC Component Breakdown","D11"],
@@ -876,7 +860,7 @@ ${s3}${fig(2,`Weight breakdown showing Payload, Empty Weight and Battery mass fr
 ${sd3}${sd4}${s4}${fig(3,`Mission power profile for each flight phase. Bar width proportional to phase duration; label shows power in ${R.powerU}.`,svg_fig1)}${fig(4,`Mission energy breakdown by phase (kWh). Reserve constitutes `+_resPct+`% of total mission energy.`,svg_fig3)}
 ${sd5}${s5}${fig(5,"Aircraft drag polar the sizing flies, C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub><sup>2</sup>/(&pi;&middot;AR&middot;e), with C<sub>D0</sub> from the Raymer component build-up. Amber circle = the cruise point, at the sizing's L/D.",svg_fig4)}
 ${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state-of-health degradation model (NREL 2023 power-law). Red dashed line = 80% SoH end-of-life replacement threshold.",svg_fig7)}
-${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope diagram per CS-23 Amendment 5 / FAR Part 23. Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
+${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope, with the load factors of MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f). Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
 ${sd10}${fig(8,"Hover noise level against distance: spherical spreading, one absorption rate and the model’s ground term, which is the step at "+at(10)+". Red dashed = the 65 dBA contour level, which is no limit. Not validated.",svg_fig6)}
 ${sd11}${sd12}
 ${benchmarks_sec}

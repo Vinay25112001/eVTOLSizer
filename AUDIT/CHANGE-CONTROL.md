@@ -4375,3 +4375,111 @@ equation is 0.4259 → 0.039566, the one the engine uses. "Validated" outputs: 1
 
 - **N-117.** `engine/noise.js` still computes `noise_sensitivity`. No page shows it. It goes with F-87 and F-88 (A3).
 - `defaults.js:198` (a dated note of 26 August 2026 on the choice of tip speed) argues from this model's levels.
+---
+
+## CHG-035 — One rotor stopped: the pages show the engine's answer, and the V-n tab's checks become definitions
+
+**Findings:** N-119, N-120, N-121, N-122 (found here, fixed here); the V-n rows of F-R05 ("CS-VTOL AMC 27.65"); the
+figure 7 caption. N-123 found here, not fixed here.
+**Files:** `src/lib/rotor-out-view.js` (new); `src/tabs/VnDiagramTab.jsx`; `src/export/report.js` (section 11, the lists
+of sections, tables and figures, the caption of figure 7); `src/tabs/PerformanceTab.jsx` (one tile); `src/lib/provenance.js`
+(four entries); `src/engine.js` line 3597 (a comment, in place); gates `rotor-out-view` (new), `wing-borne-display` (one
+mutant's pattern), `load-factor-source` (the heading it cuts the section at); `harness-manifest.mjs`; `package.json`.
+
+**Register rows:** none. engine.js keeps its line count; the one line edited is a comment.
+
+### BEFORE
+
+- The engine works out one rotor stopped in hover once (engine.js 3596-3645) and returns it: the thrust per rotor at the
+  installed T/W, the thrust of the rest, the margin over the weight, the hover power in equal shares, and, for a layout
+  whose rotors are joined by a shaft, `oeiRotorLossApplies` false with the reason in `oeiBasis`. Its checks list holds
+  the transient requirement (NASA Table 4) and the controllability after a rotor failure (ACAI), each with its kind.
+- The V-n tab and the report's section 11 each worked the case out a second time, with `params.twRatio || 1.2`, and passed
+  a verdict under the name of "CS-VTOL AMC 27.65", which is in no document (F-R05): "✓ OEI SURVIVABLE" or "✗ OEI NOT
+  SURVIVABLE ... Increase rotor count or T/W ratio" on the tab, "SURVIVABLE ✅" or "CRITICAL ❌" in the report.
+- **N-119.** They did so on the side-by-side too. As the application sets that layout (two rotors, T/W 1.30, the rotor
+  solved with the mass: 1,796 kg) both pages said NOT SURVIVABLE at −35 %. The engine returns null there: the rotors share a shaft, so a motor failure does not stop a
+  rotor, and the case that binds (drive power after a motor loss) is not modelled. The Performance tab's tile showed the
+  null as a red "⚠ Check".
+- **N-120.** The tab's "Yaw controllable" compared one motor's thrust times the rotor diameter with the fin's force at the
+  CRUISE dynamic pressure (½ · 1.225 · VC² · S_v · l_v · 0.3), for a case in hover, where the fin has no airspeed. On the
+  default design it said "NO ✗" (5,880 against 6,219 N·m) where the engine's ACAI check says controllable after any one of
+  the 12 rotors fails. The 0.3 has no source.
+- **N-121.** "Motor survivable" compared the hover share P_hov/(N−1) with `PpeakKW`, shown as "Peak motor rating". PpeakKW is
+  the Table 4 transient REQUIREMENT, 2.5 to 3.8 times the hover power per rotor, and the share is at most twice it (N = 2),
+  so the requirement is at least 1.25 times the share and the row could not say NO; over 48 designs (four layouts, 2 to 20
+  rotors, rpm and collective control) the least is 1.30. The engine's own `oeiMotorOK` is the same comparison. The "Motor Overload" tile
+  coloured N/(N−1) − 1 by an unsourced 50 %.
+- The tab's "Structural Checks (CS-VTOL)": "VA = VS×√n+" FAILED, in red, on every winged layout at the default inputs. The
+  engine holds VA at VC when VS √n+ is above it (VA 67 m/s = VC; VS √3.5 = 75.4 m/s), so the row tested the formula the
+  engine does not use. "VD ≥ 1.25 VC" and "n+ ≥ 2 g, n− ≤ −0.5 g" could not fail: VD is 1.25 VC and the limits are the
+  greater of the floor and the proposal, both by construction.
+- **N-122.** On the imperial page the tab gave every speed in m/s with knots beside it, titled the speed axis "(m/s)" with
+  ticks round in m/s, and gave the gust speeds in m/s.
+- Figure 7 was credited to "CS-23 Amendment 5 / FAR Part 23", and the tab's negative stall line to "CS-23". The report's
+  lists named the section "One-Engine-Inoperative Analysis" and table 13 "OEI Survivability Analysis".
+- `provenance.js`: `oeiSurvivable` "sourced" to the "CS-VTOL AMC 27.65 method"; `OEI_margin_pct` "sourced" for an
+  arithmetic; `oeiMotorOK` "sourced" as tested against the Table 4 requirement (it passes by construction); `oeiBasis`
+  described as the rule that sized T/W, which it is not. engine.js 3597 headed the block "CS-VTOL AMC 27.65 / FAA AC 21.17-4".
+
+### AFTER
+
+- The V-n tab, section 11 and the Performance tab read `lib/rotor-out-view.js`, which computes nothing but the number of
+  rotors (the ratio of two of the result's thrusts) and units. It shows the engine's count, weight, thrust per rotor,
+  thrust of the rest, margin, the hover power per motor with all turning and with one stopped, and the motor's continuous
+  rating as sized (`PmotInstalledKW`), and the engine's two checks with their kind ("met (advisory)", "cannot be judged").
+- Each page says what the test is: this tool's own, not a paragraph of a regulation, a steady hover; and that the equal
+  shares are a lower bound, since a rotor carrying more thrust needs more than its share (P ∝ T^1.5).
+- A layout the engine does not evaluate is said to be one, in the engine's words, with no number and no colour.
+- The tab's checks become "How the Envelope Is Defined": the floors and this design's limits, VD = 1.25 VC, VA as the engine
+  sets it (VS √n+, or VC when that is above it), and the negative stall line at 0.8 CLmax, assumed.
+- Speeds, gusts and the speed axis in the display unit; forces in kN, or lbf beside pounds; figure 7 credited to the MOC
+  SC-VTOL load factors the engine uses.
+- `provenance.js`: `oeiSurvivable` and `oeiMotorOK` "unverified" with the reason, `OEI_margin_pct` "derived", `oeiBasis`
+  described. engine.js 3597 heads the block as this tool's own test.
+
+### MOVED NUMBERS
+
+No sized number and no golden-master value. On the pages: the side-by-side's −35 % and its verdict become "not evaluated";
+the margin is printed to two decimals (the tab printed one); the report's forces follow the unit system (they were kN in
+both); the report's "Peak Motor Rating" row (158.95 kW on the default) gives way to the continuous rating as sized
+(62.00 kW); the "Motor Overload" tile (+9.1 % on the default) and the yaw row leave.
+
+### FORMULA / SOURCE
+
+- Margin, from the result: ((N − 1) T_each − W) / W, with T_each = W · (T/W) / N; transcribed in the gate and held to the
+  engine's `OEI_margin_pct` to 0.011 %.
+- Why equal shares are a lower bound: momentum theory, ideal power P = T^(3/2) / √(2ρA) per rotor. With the weight on N − 1
+  equal rotors the power per rotor is P_hov/N · (N/(N−1))^(3/2), which is the equal share P_hov/(N−1) times √(N/(N−1)):
+  4.4 % more at N = 12, 41 % at N = 2. Derived; the engine is not changed here.
+- MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f): the floors and gusts the engine already uses (engine/loadcases.js).
+
+### VALIDATION
+
+- `rotor-out-view` (new): the sweep that shows the motor comparison cannot fail; on nine designs (the default, lift and
+  cruise, tiltrotor, multicopter, the side-by-side as the application sets it, six rotors, 80 m/s cruise where VA is VS √n+,
+  six rotors short of thrust, and the multicopter as the application sets it, four rotors at 1.333; "as the application
+  sets it" is the layout switch in App.jsx transcribed, with the rotor diameter solved) the count and margin, the V-n tab and section 11 in both unit systems, the
+  Performance tile, the provenance record, and no file under src naming AMC 27.65; 19 source mutants.
+- `wing-borne-display`: its equivalent-airspeed mutant quotes the axis title as now written. `load-factor-source`: cuts
+  section 11 at the new heading.
+
+- Gates run on this tree, all exit 0 (44): `acoustics`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `constants`, `convergence-history`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`,
+  `release`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-out-view`,
+  `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`,
+  `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-123.** `oeiThrustMarginFor` (configuration.js 1113) returns `+(N/(N−1)).toFixed(3)`, so for four rotors the floor is
+  1.333, below 4/3. Both four-rotor layouts as the application sets them are short of their weight with one rotor stopped
+  (multicopter 2,698 kg −0.03 %, lift and cruise 2,827 kg −0.02 %; oeiSurvivable false), and the engine, and both pages before and after this change, say so. A floor of exactly N/(N−1)
+  leaves no margin either. Live. It moves sized numbers: A3.
+- The engine's P_mot_oei = P_hov/(N−1) leaves out P ∝ T^1.5 (above): A3. `oeiMotorOK` stays in the result; no page shows it.
+- The side-by-side has no drive-system failure case, as the engine says: A3.
+- The engine's check sentences carry SI units inside the string ("needs 125 kW/motor ... delivers 98 kW"), so the
+  imperial page shows them in kW beside rows in hp. The text is built in engine.js: A3 (with the other engine strings).

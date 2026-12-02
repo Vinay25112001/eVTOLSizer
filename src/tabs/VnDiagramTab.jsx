@@ -1,4 +1,3 @@
-import { mark } from "../ui/marks.jsx";
 import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip, legend as chartLegend } from "../ui/chart.js";
 import {
   Line,
@@ -13,6 +12,7 @@ import {
 import { SC } from "../lib/theme.js";
 import { ULTIMATE_FACTOR_OF_SAFETY } from "../engine/loadcases.js";
 import { wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
+import { checkWord, rotorOut, rowText } from "../lib/rotor-out-view.js";
 import { numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 
 /* Tab 18 — VnDiagram.
@@ -22,13 +22,13 @@ import { numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js
 export function VnDiagramTab(ctx) {
   const { SR, TTP, U, params, tab } = ctx;
 
-              const g0=9.80665,rhoMSL=1.225;
-              const MTOW=SR.MTOW,WL=SR.WL,g=g0;
+              const WL=SR.WL;
               const Vstall=wingSpeed(SR.Vstall),VA=wingSpeed(SR.VA),VD=SR.VD,VC=params.vCruise;   // no wing: no VS, no VA
               /* VS, VA, VC and VD above the plot, apart from one another */
               const speeds=[["VS",Vstall,SC.amber],["VA",VA,SC.purple],["VC",VC,SC.teal],["VD",VD,SC.red]].filter(s=>s[1]!=null).map(([text,x,col])=>({text,x,col,fontSize:9}));
-              const vAxis=numberAxis(0,VD*1.15,1,6), spRows=labelRows(speeds,0,vAxis.domain[1]);
-              const spd=(v)=>v==null?`${NO_VALUE} (no wing)`:`${v.toFixed(1)} m/s (${(v*1.944).toFixed(0)} kt)`;
+              const vAxis=numberAxis(0,VD*1.15,U.speedK,6), spRows=labelRows(speeds,0,vAxis.domain[1]);
+              const speedText=(v)=>U.speedU==="m/s"?`${v.toFixed(1)} m/s (${(v*1.94384).toFixed(0)} kt)`:`${U.speed(v)} ${U.speedU}`;
+              const spd=(v)=>v==null?`${NO_VALUE} (no wing)`:speedText(v);
               /* ── EVERY LOAD FACTOR ON THIS TAB COMES FROM THE ENGINE ──────
                  This block used to be a private structural model:
                    nPosLimit = 3.5, nNegLimit = -1.5     (literals, any design)
@@ -52,9 +52,9 @@ export function VnDiagramTab(ctx) {
               const worstGust=gustLines.reduce((a,b)=>(!a||b.nPos>a.nPos)?b:a,null);
               const Kg=SR.gustAlleviationKg, mu=SR.massRatioMu;
               // Build V-n envelope
-              const rhoCr_vn=SR.rhoCr||rhoMSL; // use cruise density, not MSL
+              const rhoCr_vn=SR.rhoCr; // the engine's cruise density
               const CLmax_vn=SR.selAF?.CLmax||1.6;      // positive stall CL
-              const CLneg_vn=0.8*CLmax_vn;              // CS-23: neg stall ≈ 0.8×CLmax
+              const CLneg_vn=0.8*CLmax_vn;              // assumed, as engine.js vnData
               const pts=[];
               for(let i=0;i<=80;i++){
                 const v=VD*1.15*i/80;
@@ -70,39 +70,21 @@ export function VnDiagramTab(ctx) {
               }
               const yMax=Math.max(5,Math.ceil((worstGust?.nPos??0)+0.5),Math.ceil(nPosLimit+0.5));
               const yMin=Math.min(-2.5,Math.floor((gustLines.reduce((m,gl)=>Math.min(m,gl.nNeg),0))-0.5));
-              // OEI hover analysis — CS-VTOL SC.VTOL AMC 27.65
-              const N=params.nPropHover,Phov_tot=SR.Phov*1000; // W total hover power
-              const P_per_motor=Phov_tot/N;         // nominal power per motor (W)
-              // CORRECT: each motor is designed for T/W thrust, NOT T/W=1 thrust
-              // T_nom_per_motor = MTOW×g×TW / N  (design thrust at T/W ratio)
-              const TW_oei = params.twRatio || 1.2;
-              const T_per_motor = MTOW*g*TW_oei/N; // actual motor design thrust (N)
-              const T_remaining = (N-1)*T_per_motor; // OEI: (N-1) motors at full thrust
-              const T_required  = MTOW*g;            // must support aircraft weight
-              const OEI_margin_pct = ((T_remaining-T_required)/T_required*100);
-              // OEI power: remaining motors must each produce W/(N-1) thrust
-              // Power scales with thrust (actuator disk: P ∝ T^1.5), but for display
-              // use equal power-sharing: P_oei = Phov_tot/(N-1)
-              const P_per_motor_OEI = Phov_tot/(N-1);  // each remaining motor (W)
-              const P_overhead_pct  = ((P_per_motor_OEI-P_per_motor)/P_per_motor*100);
-              const motorSurvivable=P_per_motor_OEI<=(SR.PpeakKW*1000); // within peak rating?
-              // Yaw moment from OEI (assume symmetric layout, worst-case arm = propDiam)
-              const Larm=params.propDiam;             // moment arm (m) — conservative
-              const Myaw_OEI=T_per_motor*Larm;        // yaw moment (N·m)
-              const Myaw_avail=SR.Sv_eff*(0.5*rhoMSL*VC*VC)*SR.lv*0.3; // available yaw authority
-              const yawControllable=Myaw_avail>=Myaw_OEI;
-              // Structural margins
-              const nLimitCheck=nPosLimit>=VB.limitPosMin&&nNegLimit<=VB.limitNegMin; // MOC VTOL.2200(f)
+              /* One rotor stopped: read from the result (lib/rotor-out-view.js). It was worked
+                 out again here, with a verdict on layouts the engine does not evaluate. */
+              const out=rotorOut(SR), tone={ok:SC.green,low:SC.red,none:SC.muted}[out.tone];
+              const kW=(v)=>`${U.power(v)} ${U.powerU}`, lb=U.massU==="lb";
               const manoeuvreGoverns=!SR.gustGoverns;
+              const vaCapped=VA!=null&&SR.Vstall*Math.sqrt(nPosLimit)>SR.VA+0.05;   // the engine holds VA at VC
               return(
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{background:`linear-gradient(135deg,${SC.bg},#0f1a2e)`,border:`1px solid #3b82f644`,borderRadius:10,padding:"16px 20px"}}>
                   <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"0.18em",marginBottom:4}}>MOC SC-VTOL VTOL.2200(f) · VTOL.2215(f)</div>
                   <div style={{fontSize:18,fontWeight:800,color:SC.text,marginBottom:6}}>
-                    <span style={{color:"#60a5fa"}}>V-n Diagram</span> & One-Engine-Inoperative Analysis
+                    <span style={{color:"#60a5fa"}}>V-n Diagram</span> & One Rotor Stopped
                   </div>
                   <div style={{fontSize:11,color:SC.muted,lineHeight:1.7,maxWidth:760}}>
-                    Manoeuvring envelope capped at this design's limit manoeuvring load factors, floored per MOC VTOL.2200(f). Gust lines are the SC-VTOL MOC VTOL.2215(f) set — the same load cases that size the wing and fuselage — as sharp-edged gusts with the alleviation factor. OEI control authority per CS-VTOL AMC 27.65 — survivability requires remaining motors to absorb load within peak power rating.
+                    Manoeuvring envelope capped at this design's limit manoeuvring load factors, floored per MOC VTOL.2200(f). Gust lines are the SC-VTOL MOC VTOL.2215(f) set — the same load cases that size the wing and fuselage — as sharp-edged gusts with the alleviation factor.
                   </div>
                 </div>
                 {/* V-n Chart */}
@@ -112,9 +94,9 @@ export function VnDiagramTab(ctx) {
                     <ResponsiveContainer width="100%" height={280}>
                       <ComposedChart data={pts} margin={{top:rowsMargin(spRows.n)+4,right:20,left:0,bottom:20}}>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="v" {...vAxis} tick={{fontSize:9,fill:SC.muted}} label={{value:"True airspeed at cruise height (m/s)",position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
+                        <XAxis dataKey="v" {...vAxis} tick={{fontSize:9,fill:SC.muted}} label={{value:`True airspeed at cruise height (${U.speedU})`,position:"insideBottom",offset:-8,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                         <YAxis {...numberAxis(yMin,yMax,1,8)} tick={{fontSize:9,fill:SC.muted}} label={{value:"Load Factor n",angle:-90,position:"insideLeft",style:{textAnchor:"middle"},fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} formatter={(v,n)=>[+v.toFixed(3),n]}/>
+                        <Tooltip {...TTP} labelFormatter={speedText} formatter={(v,n)=>[+v.toFixed(3),n]}/>
                         <ReferenceLine y={0} stroke={SC.border} strokeWidth={1}/>
                         <ReferenceLine y={nPosLimit} stroke={SC.green} strokeDasharray="5 3" label={{value:`n+lim ${nPosLimit}`,fill:SC.green,fontSize:9,position:"insideBottomLeft"}}/>
                         <ReferenceLine y={nNegLimit} stroke={SC.red} strokeDasharray="5 3" label={{value:`n-lim ${nNegLimit}`,fill:SC.red,fontSize:9,position:"insideTopLeft"}}/>
@@ -135,11 +117,11 @@ export function VnDiagramTab(ctx) {
                       <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10}}>Envelope Speeds</div>
                       {[["Stall Speed VS",spd(Vstall),SC.amber],
                         ["Manoeuvre Speed VA",spd(VA),SC.green],
-                        ["Cruise Speed VC",`${VC.toFixed(1)} m/s (${(VC*1.944).toFixed(0)} kt)`,SC.teal],
-                        ["Dive Speed VD",`${SR.VD.toFixed(1)} m/s (${(SR.VD*1.944).toFixed(0)} kt)`,SC.red],
+                        ["Cruise Speed VC",speedText(VC),SC.teal],
+                        ["Dive Speed VD",speedText(SR.VD),SC.red],
                         ["Manoeuvre limit n+",`${nPosLimit} g`,SC.green],
                         ["Manoeuvre limit n−",`${nNegLimit} g (ult. ${nUltNeg})`,SC.red],
-                        ...gustLines.map(gl=>[`Gust ${gl.label}`,`${gl.nPos.toFixed(3)} g at ${gl.V.toFixed(1)} m/s`,SC.amber]),
+                        ...gustLines.map(gl=>[`Gust ${gl.label}`,`${gl.nPos.toFixed(3)} g at ${U.speed(gl.V)} ${U.speedU}`,SC.amber]),
                         ["Governing limit n",`${SR.nLimit} g (ult. ${nUltPos}) — ${SR.loadGoverningCase}`,manoeuvreGoverns?SC.green:SC.amber],
                         ["Gust alleviation Kg",Kg==null?"—":`${Kg.toFixed(3)} (mass ratio μ ${mu})`,SC.muted],
                       ].map(([k,v,col])=>(
@@ -150,62 +132,41 @@ export function VnDiagramTab(ctx) {
                       ))}
                     </div>
                     <div style={{background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:"12px 14px"}}>
-                      <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10}}>Structural Checks (CS-VTOL)</div>
+                      <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10}}>How the Envelope Is Defined</div>
                       {[
-                        [`n+ ≥ ${VB.limitPosMin} g, n− ≤ ${VB.limitNegMin} g (MOC VTOL.2200(f))`,nLimitCheck,"PASS","FAIL"],
-                        ["VD ≥ 1.25 VC",SR.VD>=VC*1.25,"PASS","FAIL"],
-                        ["VA = VS×√n+",Math.abs(SR.VA-SR.Vstall*Math.sqrt(nPosLimit))<0.5,"PASS","FAIL"],
-                      ].map(([label,ok,p,f])=>(
-                        <div key={label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"5px 0",borderBottom:`1px solid ${SC.border}22`}}>
+                        [`Floors of MOC VTOL.2200(f): n+ ${VB.limitPosMin} g, n− ${VB.limitNegMin} g`,`this design ${nPosLimit} and ${nNegLimit} g`],
+                        ["VD",`1.25 VC`],
+                        ["VA",VA==null?`${NO_VALUE} (no wing)`:vaCapped?"VC, because VS √n+ is above it":"VS √n+"],
+                        ["Negative stall line","0.8 CLmax, assumed"],
+                      ].map(([label,how])=>(
+                        <div key={label} style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",padding:"5px 0",borderBottom:`1px solid ${SC.border}22`}}>
                           <span style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>{label}</span>
-                          <span style={{fontSize:10,fontWeight:800,fontFamily:"'IBM Plex Mono',monospace",color:ok?SC.green:SC.red}}>{ok?`✓ ${p}`:`✗ ${f}`}</span>
+                          <span style={{fontSize:10,fontWeight:700,fontFamily:"'IBM Plex Mono',monospace",color:SC.text,textAlign:"right"}}>{how}</span>
                         </div>
                       ))}
+                      <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.6,marginTop:6}}>How the engine builds the envelope, not checks of it: none of them can fail.</div>
                     </div>
                   </div>
                 </div>
-                {/* OEI Analysis */}
-                <div style={{background:SC.panel,border:`2px solid ${OEI_margin_pct>0?SC.green:SC.red}`,borderRadius:8,padding:"14px 16px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:OEI_margin_pct>0?SC.green:SC.red,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10}}>
-                    {mark(OEI_margin_pct>0)} One-Engine-Inoperative (OEI) — CS-VTOL AMC 27.65
-                  </div>
-                  <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:12}}>
-                    {[["Rotors",N,""],["OEI Thrust Margin",`${OEI_margin_pct.toFixed(1)}%`,OEI_margin_pct>0?SC.green:SC.red],["Power per Motor (OEI)",`${U.power(P_per_motor_OEI/1000)} ${U.powerU}`,motorSurvivable?SC.green:SC.red],["Motor Overload",`+${P_overhead_pct.toFixed(1)}%`,P_overhead_pct<50?SC.green:SC.red],
-                    ].map(([k,v,col])=>(
-                      <div key={k} style={{background:SC.bg,borderRadius:6,padding:"10px 12px",border:`1px solid ${SC.border}`}}>
-                        <div style={{fontSize:8,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:4}}>{k}</div>
-                        <div style={{fontSize:14,fontWeight:800,color:col||SC.text,fontFamily:"'IBM Plex Mono',monospace"}}>{v}</div>
+                {/* One rotor stopped */}
+                <div style={{background:SC.panel,border:`1px solid ${tone}`,borderRadius:8,padding:"14px 16px"}}>
+                  <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:6}}>One Rotor Stopped in Hover</div>
+                  <div style={{fontSize:12,fontWeight:700,color:tone,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>{out.head}</div>
+                  <div style={{fontSize:10,color:SC.muted,lineHeight:1.7,maxWidth:900,marginBottom:10}}>{out.text}</div>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))",columnGap:24}}>
+                    {out.rows.map(r=>(
+                      <div key={r.key} style={{display:"flex",justifyContent:"space-between",gap:10,padding:"4px 0",borderBottom:`1px solid ${SC.border}22`,fontSize:10,fontFamily:"'IBM Plex Mono',monospace"}}>
+                        <span style={{color:SC.muted}}>{r.name}</span><span style={{color:SC.text,fontWeight:700,whiteSpace:"nowrap"}}>{rowText(r,kW,lb)}</span>
                       </div>
                     ))}
                   </div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-                    <div>
-                      <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6}}>Thrust Analysis</div>
-                      {[["Total hover thrust req.",`${(T_required/1000).toFixed(2)} kN`],["OEI thrust available",`${(T_remaining/1000).toFixed(2)} kN`],["Thrust margin",`${OEI_margin_pct.toFixed(2)}%`],["Each motor thrust",`${(T_per_motor/1000).toFixed(2)} kN`],
-                      ].map(([k,v])=>(
-                        <div key={k} style={{display:"flex",justifyContent:"space-between",padding:"3px 0",borderBottom:`1px solid ${SC.border}22`,fontSize:9,fontFamily:"'IBM Plex Mono',monospace"}}>
-                          <span style={{color:SC.muted}}>{k}</span><span style={{color:SC.text,fontWeight:700}}>{v}</span>
-                        </div>
-                      ))}
+                  {out.checks.map(c=>(
+                    <div key={c.label} style={{marginTop:10,fontSize:10,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.6}}>
+                      <span style={{color:SC.text,fontWeight:700}}>{c.label}: {checkWord(c)}. </span><span style={{color:SC.muted}}>{c.val}</span>
                     </div>
-                    <div>
-                      <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:6}}>Power & Control</div>
-                      {[["Nominal motor power",`${U.power(P_per_motor/1000)} ${U.powerU}`],["OEI motor power",`${U.power(P_per_motor_OEI/1000)} ${U.powerU}`],["Peak motor rating",`${U.power(SR.PpeakKW)} ${U.powerU}`],["Motor survivable",motorSurvivable?"YES":"NO ✗"],["Yaw controllable",yawControllable?"YES":"NO ✗"],["OEI yaw moment",`${(Myaw_OEI/1000).toFixed(2)} kN·m`],
-                      ].map(([k,v])=>(
-                        <div key={k} style={{display:"flex",justifyContent:"space-between",padding:"3px 0",borderBottom:`1px solid ${SC.border}22`,fontSize:9,fontFamily:"'IBM Plex Mono',monospace"}}>
-                          <span style={{color:SC.muted}}>{k}</span><span style={{color:SC.text,fontWeight:700}}>{v}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div style={{marginTop:10,padding:"8px 12px",background:OEI_margin_pct>0?`${SC.green}11`:`${SC.red}11`,borderRadius:6,fontSize:10,color:OEI_margin_pct>0?SC.green:SC.red,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
-                    {OEI_margin_pct>0
-                      ?`✓ OEI SURVIVABLE: With ${N-1} of ${N} motors operating, thrust margin is +${OEI_margin_pct.toFixed(1)}%. Each remaining motor needs ${U.power(P_per_motor_OEI/1000)} ${U.powerU} (${P_overhead_pct.toFixed(0)}% overload vs nominal, ${motorSurvivable?"within":"EXCEEDS"} ${U.power(SR.PpeakKW)} ${U.powerU} peak rating).`
-                      :`✗ OEI NOT SURVIVABLE: With 1 motor failed, remaining thrust (${(T_remaining/1000).toFixed(1)} kN) < weight (${(T_required/1000).toFixed(1)} kN). Increase rotor count or T/W ratio. Consider adding a ${Math.ceil(N*1.15)}-rotor configuration.`
-                    }
-                  </div>
+                  ))}
                 </div>
               </div>
               );
-            
+
 }

@@ -3594,7 +3594,7 @@ function runSizingCore(p0) {
 
 
   /* ══════════════════════════════════════════════════════════════
-     ONE-ENGINE-INOPERATIVE (OEI) — CS-VTOL AMC 27.65 / FAA AC 21.17-4
+     ONE ROTOR STOPPED IN HOVER — this tool's own test (F-R05, CHG-035)
      Computed here (single source of truth) because three separate UI
      panels previously each re-derived it and could disagree.
      Motors are sized for the installed T/W, so each unit's design

@@ -20,11 +20,8 @@ const LBF_N = 0.2248089;        // lbf per newton
 export const forceText = (N, imperial) => (!Number.isFinite(N) ? "—"
   : imperial ? `${Math.round(N * LBF_N).toLocaleString("en-US")} lbf` : `${(N / 1000).toFixed(2)} kN`);
 
-/** The word for one of the engine's checks, by its kind. */
-export const checkWord = (c) =>
-  c.kind === "indeterminate" ? "cannot be judged"
-    : c.kind === "advisory" ? (c.ok ? "met (advisory)" : "not met (advisory)")
-      : c.ok ? "met" : "not met";
+/** The word for one of the engine's checks: one function, in check-words.js (CHG-036). */
+export { checkWord } from "./check-words.js";
 
 const CHECKS = ["Motor peak capability ≥ OEI transient requirement", "Controllable after a single rotor failure"];
 

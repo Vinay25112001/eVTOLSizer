@@ -7,15 +7,17 @@ import { SC } from "../lib/theme.js";
 import { Panel } from "../ui/primitives.jsx";
 import { SCHLEGEL_K2_SI } from "../engine/noise.js";
 import { absorptionPerKm, contourDistances, harmonicsAt150, propagationCurve, reportedLevels, NOISE_LIMIT_TEXT, NOISE_MEASURED_TEXT, NOISE_RANGE_TEXT, NOISE_STATUS } from "../lib/noise-view.js";
-import { checkWord, rotorOut, rowText } from "../lib/rotor-out-view.js";
+import { rotorOut, rowText } from "../lib/rotor-out-view.js";
+import { checkWord, failedScored, isScored } from "../lib/check-words.js";
 import { resultWarnings, uncertaintyStatement, CATEGORIES } from "../lib/warnings.js";
-import { appVersionLabel, reserveMinutesOf } from "../lib/designfile.js";
+import { appVersionLabel } from "../lib/designfile.js";
 import { reportDerivations } from "./report-derivations.js";
 import { smText, smBandText, smStatus, wingSpeed, NO_VALUE } from "../lib/wing-borne.js";
 import { niceTicks } from "../ui/axis-ticks.js";
 
 export function generateReport(p, SR, branding={}, useImperial=false) {
   const fmt = (v, d=3) => (typeof v==="number" && isFinite(v)) ? v.toFixed(d) : "—";
+  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const now = new Date().toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"});
 
   // ── Unit conversion for report display ──────────────────────────────
@@ -40,9 +42,18 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     wl:    (npm2)=> fmt(npm2,1),wlU:    "N/m²",
     note:  "(values shown in SI units)"
   };
+  /* The engine scores only the checks with no kind; SR.feasible is the AND over
+     them. The cover said "CHECK DESIGN" and the abstract "MARGINAL" for a design
+     that fails one: it fails, and the report names what (CHG-036). */
+  const failedChecks = failedScored(SR);
+  /* Ratios that carry units, in the page's units: section 12 and the abstract printed them in SI on the
+     imperial page (CHG-036). Energy per distance is over the MISSION range. */
+  const missionKm = SR.missionRange??p.range;
+  const ePerDist = useImperial ? fmt(SR.Etot*1000/(missionKm*0.539957),1)+" Wh/nm" : fmt(SR.Etot*1000/missionKm,1)+" Wh/km";
+  const pLoad = useImperial ? fmt(SR.Phov*1.34102/(SR.MTOW*2.20462),3)+" hp/lb" : fmt(SR.Phov*1000/SR.MTOW,1)+" W/kg";
   const feasBadge = SR.feasible
-    ? `<span class="badge green">✓ FEASIBLE</span>`
-    : `<span class="badge amber">⚠ CHECK DESIGN</span>`;
+    ? `<span class="badge green">✓ All ${SR.checksTotal} scored checks met</span>`
+    : `<span class="badge red">✗ Fails ${failedChecks.length} of ${SR.checksTotal} scored checks</span>`;
 
   // ── Section builder helpers ──────────────────────────────────────────
   const sec = (id, title, content) =>
@@ -60,8 +71,13 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const table = (headers, rows) =>
     `<table class="data-table"><thead><tr>${headers.map(hdr=>`<th>${hdr}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
 
-  const check = (ok, label, val) =>
-    `<tr class="${ok?"ok":"fail"}"><td>${ok?"✓":"✗"}</td><td>${label}</td><td>${val}</td></tr>`;
+  /* One row of section 10. Only a scored check is a pass or a fail; an advisory,
+     an omission, a criterion nobody has published and a check that does not
+     apply to the layout say so in words (lib/check-words.js, CHG-036). */
+  const check = (c) => {
+    const word = checkWord(c), info = !isScored(c) || word === "not applicable";
+    return `<tr class="${info?"info":c.ok?"ok":"fail"}"><td>${info?word:(c.ok?"✓ ":"✗ ")+word}</td><td>${c.label}</td><td>${c.val}</td></tr>`;
+  };
 
   /* Worked equations from the engine's own trace — see report-derivations.js (CHG-013). */
   const DV = reportDerivations(SR, { eq, sec, row, table, R });
@@ -135,7 +151,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     row("Design Range","SR",R.dist(p.range),R.distU),
     row("Cruise Speed","V<sub>cr</sub>",R.speed(p.vCruise),R.speedU),
     row("Cruise Altitude"+(DV.B.pe.cruiseAlt!==p.cruiseAlt?" (sizing day)":""),"h<sub>cr</sub>",R.len(DV.B.pe.cruiseAlt??p.cruiseAlt),R.lenU),
-    row("Reserve Time","t<sub>res,min</sub>",reserveMinutesOf(p),"min"),
+    row("Reserve Time","t<sub>res,min</sub>",fmt(SR.reserveMinutesUsed,2),"min"),
     row("Hover Height","h<sub>hov</sub>",R.len(p.hoverHeight),R.lenU),
     row("L/D (design)","(L/D)<sub>des</sub>",p.LD,""),
     ...(!DV.B.hasWing?[]:[row("Wing AR","AR",p.AR,""),
@@ -285,8 +301,9 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
 
   // ── 10. FEASIBILITY ──────────────────────────────────────────────────
   const s10 = sec("feasibility","10. Feasibility Checks",`
-  <table class="check-table"><thead><tr><th>Pass</th><th>Criterion</th><th>Value</th></tr></thead><tbody>
-    ${(SR.checks||[]).map(chk=>check(chk.ok,chk.label,chk.val)).join("")}
+  <p>The engine scores ${SR.checksTotal} of these checks and the design meets ${SR.checksPassed}. Advisories, disclosures about physics the tool leaves out or takes from a default, and criteria nobody has published for this layout are listed and not scored. These are this tool's own checks; meeting them is not a finding of compliance with any regulation.</p>
+  <table class="check-table"><thead><tr><th>Result</th><th>Criterion</th><th>Value</th></tr></thead><tbody>
+    ${(SR.checks||[]).map(chk=>check(chk)).join("")}
   </tbody></table>
   `);
 
@@ -576,7 +593,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["5","Wing Design & Aerodynamics","5"],["6","Hover Propulsion Sizing","7"],
     ["7","Battery System Sizing","8"],["8","Longitudinal Stability","9"],
     ["9","Tail Sizing","10"],["10","Feasibility Checks","11"],
-    ["11","V-n Diagram & One Rotor Stopped","12"],["12","Community Design Benchmarks","14"],
+    ["11","V-n Diagram & One Rotor Stopped","12"],["12","Design Ratios","14"],
     ["A","D1: Round 1 Initial MTOW Estimate","15"],["A","D2: Round 2 Coupled Convergence","16"],
     ["A","D3: Mission Phase Timing","17"],["A","D4: Phase Power & Energy","18"],
     ["A","D5: Wing Sizing Detail","19"],["A","D6: Drag Buildup (Raymer)","20"],
@@ -590,7 +607,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["3","Mission power profile by phase — bar chart (kW)","§4"],
     ["4","Mission energy breakdown by phase (kWh)","§4"],
     ["5","Aircraft drag polar — C<sub>L</sub> vs C<sub>D</sub> with the cruise point","§5"],
-    ["6","Battery state-of-health degradation — NREL power-law","D8"],
+    ["6","Battery state of health against cycles — an assumed curve","D8"],
     ["7","V-n envelope — MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f)","§11"],
     ["8","Hover noise level against distance (not validated)","D10"],
   ];
@@ -608,7 +625,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     ["11","Feasibility Check Results","§10"],
     ["12","V-n Load Factor Envelope","§11"],
     ["13","One Rotor Stopped in Hover","§11"],
-    ["14","Community Design Benchmarks","§12"],
+    ["14","Design Ratios","§12"],
     ["15","Hover Noise Level — dBA vs Distance","D10"],
     ["16","DOC Component Breakdown","D11"],
     ["17","BEM Rotor & Motor Sizing","D12"],
@@ -617,24 +634,24 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const abstract_pg=`<div class="fm-page">
   <h1 class="fm-heading">Abstract</h1>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e">
-  This report documents a parametric conceptual sizing study for a lift-and-cruise electric Vertical Take-Off and Landing (eVTOL) aircraft designated <em>Trail 1</em>.
+  This report documents a parametric conceptual sizing study for a ${SR.powertrain==="turboelectric"?"turboelectric":"battery-electric"} Vertical Take-Off and Landing (eVTOL) aircraft. Layout: <em>${esc(SR.configLabel??"not reported")}</em>.
   The sizing methodology employs a dual-loop convergence algorithm ported from MATLAB (<code>eVTOL_Full_Analysis_v2.m</code>) to an interactive JavaScript implementation,
   integrating actuator disk theory, Raymer component drag buildup, International Standard Atmosphere (ISA) modelling, and iterative weight–energy coupling.
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
-  The baseline mission specifies a range of <strong>${R.dist(p.range)} ${R.distU}</strong> carrying a payload of <strong>${R.mass(p.payload)} ${R.massU}</strong>
-  at a cruise speed of <strong>${R.speed(p.vCruise)} ${R.speedU}</strong> at <strong>${R.len(DV.B.pe.cruiseAlt??p.cruiseAlt)} ${R.lenU}</strong> altitude with a <strong>${p.reserveMinutes}-minute</strong> regulatory reserve.
+  The baseline mission specifies a range of <strong>${R.dist(SR.missionRange??p.range)} ${R.distU}</strong> carrying a payload of <strong>${R.mass(p.payload)} ${R.massU}</strong>
+  at a cruise speed of <strong>${R.speed(p.vCruise)} ${R.speedU}</strong> at <strong>${R.len(DV.B.pe.cruiseAlt??p.cruiseAlt)} ${R.lenU}</strong> altitude. The reserve energy is the larger of <strong>${fmt(SR.reserveMinutesUsed,1)} minutes</strong> of flight at the reserve speed${SR.reserveBasisUsed==="distance"?` (${R.dist(SR.reserveDistanceKmUsed)} ${R.distU} to an alternate)`:""} and ${fmt(100*(p.reservePctMission??0.10),0)} % of the mission energy.
   The converged design yields a Maximum Take-Off Weight (MTOW) of <strong>${R.mass(SR.MTOW)} ${R.massU}</strong>,
-  total mission energy of <strong>${fmt(SR.Etot,2)} kWh</strong>${Number.isFinite(SR.SM_vt)
+  total energy, reserve included, of <strong>${fmt(SR.Etot,2)} kWh</strong>${Number.isFinite(SR.SM_vt)
     ? `, actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>,
   and a static margin of <strong>${smText(SR.SM_vt,1,"% MAC")}</strong> with the sized tail.`
     : ` and an actual lift-to-drag ratio of <strong>${fmt(SR.LDact,2)}</strong>. With no wing it has no static margin.`}
-  The hover power loading is <strong>${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</strong> and tip Mach number is <strong>${fmt(SR.TipMach,4)}</strong>.
+  The hover power loading is <strong>${pLoad}</strong> and tip Mach number is <strong>${fmt(SR.TipMach,4)}</strong>.
   </p>
   <p style="text-align:justify;line-height:1.75;font-size:10pt;color:#1a1a2e;margin-top:12px">
   The hover noise model gives <strong>${fmt(SR.dBA_150m,1)} dBA</strong> at ${at(150)}. It is not validated (appendix D10), and no authority states a limit in this quantity.
   Direct operating cost is estimated at <strong>$${(totalDOC_c||0).toFixed(0)} per flight</strong> ($${((totalDOC_c||0)/Math.max(1,useImperial?(p.range*0.539957):p.range)).toFixed(2)}/${useImperial?"nm":"km"}).
-  The design is assessed as <strong>${SR.feasible?"FEASIBLE":"MARGINAL"}</strong> against all primary engineering constraints.
+  ${SR.feasible?`It meets all <strong>${SR.checksTotal}</strong> of the tool's scored checks (section 10).`:`It fails <strong>${failedChecks.length}</strong> of the tool's ${SR.checksTotal} scored checks (section 10): ${failedChecks.map(c=>esc(c.label)).join("; ")}.`} These are the tool's own checks, not a finding of compliance with any regulation.
   All derivations, intermediate calculations, source equation references, and validation notes are reproduced in full in Appendices D1–D12.
   </p>
   <div style="margin-top:24px;padding:14px 18px;background:#f8faff;border:1px solid #dbeafe;border-radius:6px">
@@ -648,7 +665,7 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
     </div>
   </div>
   <p style="margin-top:16px;font-size:8.5pt;color:#64748b;font-style:italic">
-    <strong>Keywords:</strong> eVTOL, urban air mobility, parametric sizing, actuator disk theory, lift-and-cruise, battery-electric propulsion, aeroacoustics, direct operating cost.
+    <strong>Keywords:</strong> eVTOL, urban air mobility, parametric sizing, actuator disk theory, ${SR.powertrain==="turboelectric"?"turboelectric":"battery-electric"} propulsion, aeroacoustics, direct operating cost.
   </p>
 </div>`;
 
@@ -688,19 +705,24 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   </table>
 </div>`;
 
+  /* A ratio row: judged only by one of the engine's own checks, named, in that check's word. The targets
+     this section printed before (L/D >= 12, MTOW/payload <= 6, 300 + 1.4 R Wh/km over the input range,
+     150 Wh/kg, 250 W/kg) had no source and were credited to a NASA hazards analysis (CHG-036). */
+  const ratioCheck=(start)=>(SR.checks||[]).find(c=>c.label.startsWith(start))??null;
+  const ratioRow=(name,val,c)=>`<tr><td class="td-label">${name}</td><td class="td-value">${val}</td><td>${c?esc(c.label):"no target"}</td><td style="color:${!c?"#64748b":!isScored(c)?(c.ok?"#64748b":"#d97706"):c.ok?"#16a34a":"#dc2626"};font-weight:700">${c?checkWord(c):"not judged"}</td></tr>`;
   const benchmarks_sec=`<section id="benchmarks">
-  <h2>12. Community Design Benchmarks</h2>
-  <p>This section benchmarks the converged design against published UAM aeronautical targets. Sources: NASA/CR-2019-220217, EASA SC-VTOL Issue 2, Joby S-4 S-1 (2021), Archer Midnight S-1 (2021).</p>
+  <h2>12. Design Ratios</h2>
+  <p>Ratios of the converged design that are often compared between designs. A ratio is judged only where one of the tool's own checks (section 10) covers it, and the row names that check; the others are shown without a target, because no target for them is sourced here. The static margin is judged against the band of section 8.</p>
   <table class="data-table">
-    <thead><tr><th>Metric</th><th>This Design</th><th>Community Target</th><th>Status</th></tr></thead>
+    <thead><tr><th>Metric</th><th>This Design</th><th>Judged against</th><th>Status</th></tr></thead>
     <tbody>
-      <tr><td class="td-label">Actual L/D</td><td class="td-value">${fmt(SR.LDact,2)}</td><td class="td-value">≥ 12.0</td><td style="color:${SR.LDact>=12?"#16a34a":"#dc2626"};font-weight:700">${SR.LDact>=12?"✓ Above target":"✗ Below target"}</td></tr>
-      <tr><td class="td-label">MTOW / Payload</td><td class="td-value">${fmt(SR.MTOW/p.payload,2)}</td><td class="td-value">≤ 6.0</td><td style="color:${SR.MTOW/p.payload<=6?"#16a34a":"#dc2626"};font-weight:700">${SR.MTOW/p.payload<=6?"✓ Efficient":"✗ Review weight"}</td></tr>
-      <tr><td class="td-label">Energy / Range</td><td class="td-value">${fmt(SR.Etot*1000/p.range,1)} Wh/km</td><td class="td-value">≤ ${Math.round(300+p.range*1.4)} Wh/km</td><td style="color:${SR.Etot*1000/p.range<=(300+p.range*1.4)?"#16a34a":"#dc2626"};font-weight:700">${SR.Etot*1000/p.range<=(300+p.range*1.4)?"✓ Efficient":"✗ High"}</td></tr>
-      <tr><td class="td-label">Pack SED</td><td class="td-value">${fmt(SR.SEDpack,1)} Wh/kg</td><td class="td-value">≥ 150 Wh/kg</td><td style="color:${SR.SEDpack>=150?"#16a34a":"#d97706"};font-weight:700">${SR.SEDpack>=150?"✓ Good":"⚠ Marginal"}</td></tr>
-      <tr><td class="td-label">Static Margin</td><td class="td-value">${smText(SR.SM_vt,1,"% MAC")}</td><td class="td-value">${smBandText(SR)} MAC (this tool's ${SR.smCriterionLabel} band${SR.smAdvisory?", advisory":""})</td><td style="color:${{none:"#64748b",ok:"#16a34a",low:"#dc2626",high:"#dc2626"}[smStatus(SR.SM_vt,SR)]};font-weight:700">${{none:"n/a, no wing",ok:"✓ Inside",low:"✗ Below",high:"✗ Above"}[smStatus(SR.SM_vt,SR)]}</td></tr>
-      <tr><td class="td-label">Hover P/MTOW</td><td class="td-value">${fmt(SR.Phov*1000/SR.MTOW,1)} W/kg</td><td class="td-value">≤ 250 W/kg</td><td style="color:${SR.Phov*1000/SR.MTOW<=250?"#16a34a":SR.Phov*1000/SR.MTOW<=300?"#d97706":"#dc2626"};font-weight:700">${SR.Phov*1000/SR.MTOW<=250?"✓ Good":SR.Phov*1000/SR.MTOW<=300?"⚠ High":"✗ Very high"}</td></tr>
-      <tr><td class="td-label">Tip Mach</td><td class="td-value">${fmt(SR.TipMach,4)}</td><td class="td-value">≤ 0.70</td><td style="color:${SR.TipMach<0.70?"#16a34a":"#dc2626"};font-weight:700">${SR.TipMach<0.70?"✓ Subsonic":"✗ Compressibility"}</td></tr>
+      ${ratioRow("Actual L/D",fmt(SR.LDact,2),ratioCheck("Cruise L/D >="))}
+      ${ratioRow("MTOW / Payload",fmt(SR.MTOW/p.payload,2),null)}
+      ${ratioRow("Total energy, reserve included / mission range",ePerDist,null)}
+      ${ratioRow("Pack SED",R.sed(SR.SEDpack)+" "+R.sedU,null)}
+      <tr><td class="td-label">Static Margin</td><td class="td-value">${smText(SR.SM_vt,1,"% MAC")}</td><td>${smBandText(SR)} MAC (this tool's ${SR.smCriterionLabel} band${SR.smAdvisory?", advisory":""})</td><td style="color:${{none:"#64748b",ok:"#16a34a",low:"#dc2626",high:"#dc2626"}[smStatus(SR.SM_vt,SR)]};font-weight:700">${{none:"n/a, no wing",ok:"✓ Inside",low:"✗ Below",high:"✗ Above"}[smStatus(SR.SM_vt,SR)]}</td></tr>
+      ${ratioRow("Hover P/MTOW",pLoad,null)}
+      ${ratioRow("Tip Mach",fmt(SR.TipMach,4),ratioCheck("Tip Mach <"))}
     </tbody>
   </table>
 </section>`;
@@ -709,7 +731,6 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
      A report is how results reach a decision maker, which is exactly where
      [M&S 32]-[M&S 34] apply. Built by lib/warnings.js, the same function the
      app's warning panel uses, so the two cannot say different things. */
-  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const warn = resultWarnings({ params: p, R: SR });
   const uMTOW = uncertaintyStatement("MTOW", { params: p });
   const warnings_sec = `<section id="warnings">
@@ -729,19 +750,17 @@ export function generateReport(p, SR, branding={}, useImperial=false) {
   const references_sec=`<section id="references">
   <h2>References</h2>
   <ol class="ref-list">
-    <li>Raymer, D.P., <em>Aircraft Design: A Conceptual Approach</em>, 6th ed., AIAA, 2018.</li>
-    <li>Abbott, I.H. and von Doenhoff, A.E., <em>Theory of Wing Sections</em>, Dover, 1959.</li>
-    <li>NREL, "Battery Lifetime Study," NREL/TP-5400-73548, 2023.</li>
+    <li>Raymer, D.P., <em>Aircraft Design: A Conceptual Approach</em>, 6th ed., AIAA, Reston, VA, 2018. doi:10.2514/4.104909.</li>
+    <li>Abbott, I.H. and von Doenhoff, A.E., <em>Theory of Wing Sections, Including a Summary of Airfoil Data</em>, Dover, New York, 1959.</li>
     <li>Vascik, P.D., "Systems-Level Analysis of On-Demand Mobility," MIT SM Thesis, 2020.</li>
     <li>NASA/CR-2019-220217, <em>UAM Market Study</em>, Oliver Wyman, 2019.</li>
     <li>BNEF, <em>Electric Vehicle Outlook 2024</em>, Bloomberg NEF, 2024.</li>
-    <li>Brooks, T.F., Pope, D.S. and Marcolini, M.A., "Airfoil Self-Noise and Prediction," NASA RP-1218, 1989.</li>
-    <li>ISO 9613-1:1993, <em>Acoustics — Attenuation of Sound During Propagation Outdoors</em>.</li>
-    <li>Gutin, L., "On the Sound Field of a Rotating Propeller," NACA TM-1195, 1948.</li>
+    <li>Brooks, T.F., Pope, D.S. and Marcolini, M.A., "Airfoil Self-Noise and Prediction," NASA RP-1218, July 1989.</li>
+    <li>ISO 9613-1:1993, <em>Acoustics — Attenuation of sound during propagation outdoors — Part 1: Calculation of the absorption of sound by the atmosphere</em>.</li>
+    <li>Gutin, L., "On the Sound Field of a Rotating Propeller," NACA TM-1195, October 1948.</li>
     <li>EASA, <em>Special Condition for small-category VTOL-capable aircraft, Issue 2</em>, Doc. No. SC-VTOL-02, 10 June 2024.</li>
-    <li>Joby Aviation, <em>S-1 Registration Statement</em>, SEC Filing, 2021.</li>
-    <li>FAA, <em>AC 21.17-4: Type Certification — Powered-Lift</em>, 2023.</li>
-    <li>Selig, M.S. et al., <em>UIUC Airfoil Data Site</em>, University of Illinois, 1995–2024.</li>
+    <li>FAA, <em>Advisory Circular 21.17-4, Type Certification—Powered-lift</em>, 18 July 2025.</li>
+    <li>Selig, M.S., <em>UIUC Airfoil Data Site</em>, UIUC Applied Aerodynamics Group, University of Illinois at Urbana-Champaign, m-selig.ae.illinois.edu/ads.html.</li>
     <li>Fraunhofer ISE, <em>Current and Future Cost of Lithium-Ion Batteries</em>, 2023.</li>
     <li>GAMA, <em>Statistical Databook and Industry Outlook</em>, 2023.</li>
   </ol>
@@ -834,6 +853,8 @@ p{color:#374151;margin-bottom:9px;font-size:9.5pt;text-align:justify}
 .check-table tr.fail td:first-child{color:#dc2626;font-weight:800;font-size:10pt}
 .check-table tr.ok{background:#f0fdf4}
 .check-table tr.fail{background:#fef2f2}
+.check-table tr.info td:first-child{color:#64748b;font-weight:700;font-size:8.5pt}
+.check-table tr.info{background:#f8fafc}
 /* ── Figures ──────────────────────────────────────────────────── */
 .report-figure{margin:14px 0 18px;text-align:center;page-break-inside:avoid}
 .fig-inner{display:block;width:100%;background:#fafbff;border:0.75px solid #dde3ef;border-radius:5px;padding:10px 14px;overflow:hidden}
@@ -859,7 +880,7 @@ ${s1}${s2}${sd1}${sd2}${fig(1,`MTOW convergence history — Round 2 iterative lo
 ${s3}${fig(2,`Weight breakdown showing Payload, Empty Weight and Battery mass fractions at converged MTOW = `+_mtowFmt+` ${R.massU}.`,svg_fig2)}
 ${sd3}${sd4}${s4}${fig(3,`Mission power profile for each flight phase. Bar width proportional to phase duration; label shows power in ${R.powerU}.`,svg_fig1)}${fig(4,`Mission energy breakdown by phase (kWh). Reserve constitutes `+_resPct+`% of total mission energy.`,svg_fig3)}
 ${sd5}${s5}${fig(5,"Aircraft drag polar the sizing flies, C<sub>D</sub> = C<sub>D0</sub> + C<sub>L</sub><sup>2</sup>/(&pi;&middot;AR&middot;e), with C<sub>D0</sub> from the Raymer component build-up. Amber circle = the cruise point, at the sizing's L/D.",svg_fig4)}
-${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state-of-health degradation model (NREL 2023 power-law). Red dashed line = 80% SoH end-of-life replacement threshold.",svg_fig7)}
+${sd6}${s6}${sd7}${s7}${sd8}${fig(6,"Battery state of health against full cycles: an assumed curve, SoH = 100 − 20 (N/900)^0.8 %, not below 60 %. No source is known for it. Red dashed line = 80 % SoH.",svg_fig7)}
 ${s8}${sd9}${s9}${s10}${s_vn}${fig(7,"V-n envelope, with the load factors of MOC SC-VTOL VTOL.2200(f) and VTOL.2215(f). Blue = positive maneuver envelope; red dashed = negative load limit.",svg_fig5)}
 ${sd10}${fig(8,"Hover noise level against distance: spherical spreading, one absorption rate and the model’s ground term, which is the step at "+at(10)+". Red dashed = the 65 dBA contour level, which is no limit. Not validated.",svg_fig6)}
 ${sd11}${sd12}
@@ -867,7 +888,7 @@ ${benchmarks_sec}
 ${references_sec}
 <footer style="text-align:center;padding:18px 0 10px;font-size:7.5pt;color:#94a3b8;border-top:1px solid #e5e7eb;margin-top:8px">
   Generated by eVTOL Sizer ${appVersionLabel()} — Wright State University — ${now} &nbsp;|&nbsp; Advisor: Dr. Darryl K. Ahner &nbsp;|&nbsp;
-  Raymer (2018), Abbott &amp; von Doenhoff (1959), NASA/CR-2019-220217
+  Raymer (2018), Abbott &amp; von Doenhoff (1959)
 </footer>
 <script>
 export function renderKatex(){

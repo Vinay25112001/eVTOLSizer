@@ -278,7 +278,7 @@ const MUTANTS = [
   ["newtons under lbf", VIEW, "Math.round(N * LBF_N)", "Math.round(N)"],
   ["the all-rotor power for the stopped case", VIEW, "v: SR.P_mot_oei_kW", "v: SR.P_mot_nom_kW"],
   ["the transient requirement as the rating (the old row)", VIEW, "SR.PmotInstalledKW > 0 ? SR.PmotInstalledKW", "SR.PpeakKW > 0 ? SR.PpeakKW"],
-  ["an unjudgeable check called met", VIEW, 'c.kind === "indeterminate" ? "cannot be judged"', 'c.kind === "indeterminate" ? (c.ok ? "met" : "not met")'],
+  ["an unjudgeable check called met", "src/lib/check-words.js", 'c.kind === "indeterminate" ? "cannot be judged"', 'c.kind === "indeterminate" ? (c.ok ? "met" : "not met")'],
   ["the equal shares not called a lower bound", VIEW, "so the number is a lower bound", "so the number is exact"],
   ["the old verdict on the tab", TAB, "marginBottom:8}}>{out.head}</div>", "marginBottom:8}}>{out.tone===\"ok\"?\"OEI SURVIVABLE\":out.head}</div>"],
   ["the engine's checks left off the tab", TAB, "{out.checks.map(c=>(", "{[].map(c=>("],

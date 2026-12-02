@@ -4483,3 +4483,132 @@ both); the report's "Peak Motor Rating" row (158.95 kW on the default) gives way
 - The side-by-side has no drive-system failure case, as the engine says: A3.
 - The engine's check sentences carry SI units inside the string ("needs 125 kW/motor ... delivers 98 kW"), so the
   imperial page shows them in kW beside rows in hp. The text is built in engine.js: A3 (with the other engine strings).
+---
+
+## CHG-036 — The report says what the engine found: its layout, its reserve, its checks by kind, and sources that exist
+
+**Findings:** N-124 (found in CHG-035's scoping, fixed here), N-125, N-126, N-127, N-128, N-129 (found here, fixed here).
+N-130 found here, not fixed here. The cost references and the cost section go with CHG-037.
+**Files:** `src/lib/check-words.js` (new); `src/lib/rotor-out-view.js` (its `checkWord` moves to check-words.js and is
+re-exported); `src/export/report.js` (cover badge, abstract, keywords, section 10, the reserve row, section 12 and its units, the lists of
+sections and tables, figure 6 and its list entry, the reference list, the footer); gates `report-claims` (new),
+`rotor-out-view` (one mutant follows `checkWord` to its new file); `harness-manifest.mjs`; `package.json`.
+
+**Register rows:** none. No registered file is touched.
+
+### BEFORE
+
+- **N-125.** The abstract called every design "a lift-and-cruise electric Vertical Take-Off and Landing (eVTOL) aircraft
+  designated Trail 1", and the keywords "lift-and-cruise, battery-electric propulsion", whatever the layout and the
+  powertrain: the default design is the hybrid tilt-and-lift layout, and a turboelectric design was called battery-electric.
+- **N-124.** The abstract gave the reserve as "a ${p.reserveMinutes}-minute regulatory reserve" and the input table's
+  "Reserve Time" row read `reserveMinutesOf(p)`: both the input box. With the reserve given as a distance the engine flies
+  the minutes that distance takes (30 km: 9.82 min, not 20), and on either basis it reserves the larger of that time's
+  energy and 10 % of the mission energy (engine.js 1216). "Regulatory" named no rule.
+- **N-126.** The cover badge said "⚠ CHECK DESIGN" and the abstract "assessed as MARGINAL against all primary engineering
+  constraints" for a design whose `feasible` is false, which means it fails at least one of the checks the engine scores.
+  Of the six layouts as the application sets them, lift and cruise fails "Climb gradient >= 2.5% (MOC VTOL.2120, Category
+  enhanced)" and the multicopter "Cruise duty < 80% of continuous rating"; neither was named.
+- **N-127.** Section 10 printed every check as ✓ or ✗ whatever its kind. The engine scores only the checks with no kind;
+  an advisory, a disclosure about physics the tool leaves out or takes from a default (kind "omission": ok when that
+  physics is in the run) and a criterion nobody has published for the layout (kind "indeterminate") are listed beside them.
+  On the default design, scored 35 of 35 and badged FEASIBLE, section 10 showed two ✗ rows, both advisories (Motor peak
+  capability ≥ OEI transient requirement; Hover load factor n_z >= 1.35).
+- **N-128.** Section 12, "Community Design Benchmarks", judged the design against "published UAM aeronautical targets"
+  credited to "NASA/CR-2019-220217, EASA SC-VTOL Issue 2, Joby S-4 S-1 (2021), Archer Midnight S-1 (2021)". None of the
+  targets is in any of them, nor anywhere in the tool: L/D ≥ 12, MTOW/payload ≤ 6, energy ≤ 300 + 1.4 R Wh/km over the INPUT
+  range, pack ≥ 150 Wh/kg, hover ≤ 250 W/kg (≤ 300 amber). 220217 is a Boeing hazards analysis and FMECA of four NASA concept
+  propulsion systems (NTRS 20190026443), not a market study. The energy target failed on the default design and every layout as the application sets it (1,166
+  to 2,261 Wh/km against 440); the L/D target said "✗ Below target" on the default design (11.86), which meets the engine's own L/D check
+  (≥ 9.5, NASA lift+cruise class). Only tip Mach (≤ 0.70) matched an engine check, and it was judged again by the page.
+- **N-129.** Figure 6 and its list entry credited the battery state-of-health curve to "NREL 2023 power-law" and the
+  reference list to "NREL, Battery Lifetime Study, NREL/TP-5400-73548, 2023", which cannot be found under that title.
+   The curve, SoH = max(60, 100 − 20 (N/900)^0.8) %, has no source in the code. The reference list also gave FAA
+  AC 21.17-4 as "Type Certification — Powered-Lift, 2023" (it is "Type Certification--Powered-lift", 07/18/2025, read from the
+  FAA PDF), ISO 9613-1 without its part title, and listed the Joby S-1, cited only by section 12. The footer cited 220217.
+
+### AFTER
+
+- `lib/check-words.js` holds the word for a check by its kind: "met" / "not met" for a scored check, "met (advisory)" /
+  "not met (advisory)", "modelled (disclosure)" / "not modelled" by the disclosure's ok, "cannot be judged", and "not
+  applicable" when the engine's value says so; and the
+  scored checks the design fails. rotor-out-view.js re-exports the same function, so the V-n tab, section 11 and section 10
+  say the same word for the same check.
+- The cover badge: "✓ All N scored checks met" or "✗ Fails k of N scored checks". The abstract: the engine's powertrain and
+  layout label; the mission range from the result; "The reserve energy is the larger of X minutes of flight at the reserve
+  speed [(d to an alternate)] and 10 % of the mission energy", X as flown; the total energy "reserve included"; "It meets all
+  N of the tool's scored checks" or "It fails k of the tool's N scored checks: <their labels>", with "These are the tool's
+  own checks, not a finding of compliance with any regulation." Keywords follow the powertrain. The Reserve Time row is the
+  minutes flown, to two decimals.
+- Section 10 opens with the scored count and says what is not scored. Scored rows read "✓ met" / "✗ not met"; the others,
+  and a scored check the engine marks not applicable, read their word on a grey row.
+- Section 12 is "Design Ratios". A ratio is judged only where an engine check covers it, and the row names that check and
+  gives its word: L/D by "Cruise L/D >= 9.5 (NASA lift+cruise class)" (advisory), tip Mach by "Tip Mach < 0.70". MTOW/payload,
+  energy per km (now total energy over the MISSION range), pack SED and hover power loading read "no target", "not judged".
+  The static margin row's values are unchanged. The cited sources leave. The "Judged against" column is set as text, not
+  as a right-aligned number.
+- **Units.** Section 12 printed energy per distance in Wh/km, pack energy in Wh/kg and hover power in W/kg on the imperial
+  page too, beside a range in nm, and so did the abstract's hover power loading. They now follow the page: Wh/nm, Wh/lb
+  (the report's own conversion, used in section 2) and hp/lb.
+- Figure 6: "an assumed curve, SoH = 100 − 20 (N/900)^0.8 %, not below 60 %. No source is known for it." The NREL entry and
+  the Joby S-1 leave the list; Raymer gains its DOI, Abbott & von Doenhoff their full title, Brooks et al. July 1989, Gutin
+  October 1948, ISO 9613-1 its Part 1 title, AC 21.17-4 its title and date, Selig his group and address. 220217 leaves the
+  footer. The cost references (Vascik, 220217, BNEF, Fraunhofer, GAMA) are left for CHG-037 with the section that cites them.
+
+### MOVED NUMBERS
+
+No sized number and no golden-master value. On the report:
+- Reserve Time with a 30 km distance reserve: 20 → 9.82 min (abstract 9.8); on the time basis 20 → 20.00.
+- Verdict, layouts as the application sets them: hybrid, hybrid with pusher, tiltrotor, side-by-side FEASIBLE → "meets all
+  35 / 35 / 34 / 24"; lift and cruise MARGINAL → "fails 1 of 35: Climb gradient >= 2.5% (MOC VTOL.2120, Category enhanced)";
+  multicopter MARGINAL → "fails 1 of 24: Cruise duty < 80% of continuous rating". Default design FEASIBLE → "meets all 35".
+- Section 12, default design: L/D 11.86 "✗ Below target" → "met (advisory)" against ≥ 9.5; Energy/Range 1,222.4 Wh/km
+  "✗ High" (≤ 440) → 1,222.4 "not judged" (the mission range is the input range on the default, so the value does not move);
+  MTOW/payload 5.43, SED 224.8 Wh/kg, 203.2 W/kg lose their "✓"; tip Mach 0.4983 "✓ Subsonic" → "met".
+- Section 10, default design: the two ✗ rows (Motor peak capability, Hover load factor) become "not met (advisory)"; the
+  ✓ on Hover download (kind omission, "modelled at 7.3% of thrust") becomes "modelled (disclosure)".
+- Imperial page, default design: section 12 energy 1,222.4 Wh/km → 2,263.9 Wh/nm, pack 224.8 Wh/kg → 102.0 Wh/lb, hover
+  203.2 W/kg → 0.124 hp/lb, and the abstract's hover power loading 203.2 W/kg → 0.124 hp/lb. Same quantities, other units.
+
+### FORMULA / SOURCE
+
+- No formula. The reserve sentence states the engine's rule as coded (engine.js 1210-1217: E_res = max(P_res · t_res,
+  0.10 · E_mission)), with the fraction read from the same input the engine reads.
+- References checked at the source: AC 21.17-4 title page (faa.gov PDF, 07/18/2025, AIR-600); NTRS records 19890016302
+  (RP-1218, July 1989) and 20030068996 (TM-1195, October 1948); Crossref 10.2514/4.104909 (Raymer 6th ed., AIAA, 2018);
+  NTRS 20190026443 (220217 = Boeing FMECA). What 73548 is was not checked here; the report no longer cites it.
+
+### VALIDATION
+
+- `report-claims` (new), never through check-words.js: on eleven designs (the default; a 30 km distance reserve; a
+  turboelectric; a 25 % energy reserve floor; tips at 250 m/s, past the tip-Mach check; the six layouts as the application
+  sets them) the engine's identity (`feasible` is the AND over the checks with no kind, `checksPassed`/`checksTotal` count
+  them), and that the cases hold a scored pass and fail, an advisory, a disclosure modelled and one not modelled, an
+  indeterminate and a not-applicable check, and a failed label HTML must escape. In both unit systems: the abstract's powertrain, layout, range, reserve,
+  verdict with the failed labels (escaped), keywords; the cover badge; section 10 row by row; the reserve row; section 12
+  row by row and no old target; the ratios and the abstract's hover power loading in the page's units, and no Wh/km, Wh/kg
+  or W/kg on the imperial page; figure 6, its list entry, the references and the footer; 25 source mutants, one of them
+  "not modelled" for every disclosure, which this change first wrote and the default design's Hover download refutes.
+- `rotor-out-view`: the mutant "an unjudgeable check called met" follows `checkWord` to check-words.js.
+
+- Gates run on this tree, all exit 0 (46): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `constants`, `convergence-history`,
+  `deploy-env`, `economics`, `formula-register`, `golden-master`, `harness-manifest`, `identities`,
+  `load-cases`, `load-factor-source`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`,
+  `provenance-drift`, `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `wb-plan`,
+  `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-130.** Two checks the engine scores are marked advisory another way: "SM … MAC (…) — advisory" says so in its label
+  and "Hover trim: CG inside rotor array" carries `advisory: true` (when the rotor stations are not measured), but neither
+  has `kind`, so both count in `feasible` and `checksTotal`. Both pass on all six layouts as the application sets them,
+  but not everywhere: lift and cruise with four rotors at T/W 1.333 and the other inputs at their defaults runs to 10,296 kg
+  and fails the SM check, and the abstract now lists "SM -10–25% MAC (Full-authority fly-by-wire) — advisory" among the
+  scored checks it fails. The report states what the engine scores; the label and the scoring disagree. Engine: A3.
+- The abstract's direct operating cost and its $/km, and section D11, are the cost model's: CHG-037.
+- certification-view.js words the same kinds its own way ("advisory, met") and calls every disclosure "not modelled"; none
+  of the checks it lists is a disclosure, so nothing it shows is wrong today. One wording for all pages goes with CHG-039.

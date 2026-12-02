@@ -29,8 +29,14 @@
    ===================================================================== */
 import { DESIGN_CT_SIGMA_BY_CONFIG } from "../src/engine/rotorgroup.js";
 import * as P from "../src/lib/provenance.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { NASA_VEHICLES } from "./nasa-vehicles.js";
+import { runSizing } from "../src/engine.js";
+import { engineInputs } from "../src/lib/designfile.js";
+import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const fails = [];
 const check = (ok, label, detail) => {
@@ -89,6 +95,39 @@ check(/tiltrotor/.test(trSrc) && !/tw-te/.test(trSrc),
   trSrc.includes("tr6-e")
     ? "TR6-E, a six-rotor all-electric tiltrotor — the configuration this row sizes"
     : "source reads: " + (tr?.src || "(none)").slice(0, 120));
+
+/* ── 4. the V-tail decomposition is credited to the source that gives it (CHG-041) ──
+   It was credited to "Ruscheweyh / Raymer §6.3": no Ruscheweyh work is in the corpus, and no Raymer text
+   is, so the section was never checked. NDARC's theory manual gives the decomposition and names its own
+   sources. The text is checked in the corpus when it is beside the repository; the engine is checked
+   against it on every run: at the minimum-area angle S_V = S_ht + S_vt. */
+const vg = P.INPUTS?.vtGamma?.src || "";
+check(/NASA\/TP-20250010468/.test(vg) && /14-4/.test(vg) && !/Ruscheweyh|6\.3/.test(vg),
+  "the V-tail dihedral is credited to NDARC sec.14-4, not to Ruscheweyh / Raymer sec.6.3", vg.slice(0, 120));
+const credited = [["src/engine.js", readFileSync(join(ROOT, "src/engine.js"), "utf8")], ["docs/THEORY.md", readFileSync(join(ROOT, "docs/THEORY.md"), "utf8")]]
+  .filter(([, t]) => /Ruscheweyh/.test(t)).map(([f]) => f);
+check(credited.length === 0, "no file credits Ruscheweyh", credited.join(", ") || "none");
+const NDARC = join(ROOT, "..", "eVTOL_Sizing_Research", "extracted", "auto", "S0230_NDARC__NASA_Design_and_Analysis_of_Rotorcraft__Theory.txt");
+if (existsSync(NDARC)) {
+  const t = readFileSync(NDARC, "utf8"), a = t.indexOf("14-4 V-Tail"), b = t.indexOf("14-5 Weights", a), r = t.indexOf("14-6 References", b);
+  const sec = a >= 0 && b > a ? t.slice(a, b) : "", refs = r > b ? t.slice(r, r + 600) : "";
+  const want = ["Sht = SV cos2", "Svt = SV sin2", "SV = Sht + Svt", "follows references 1 and 2"], miss = want.filter((w) => !sec.includes(w));
+  check(t.slice(0, 200).includes("NASA/TP-20250010468") && !miss.length && /Raymer, D\.P\. Aircraft Design/.test(refs) && /NACA Report 823/.test(refs),
+    "NDARC TP-20250010468 sec.14-4 says what the credit says, with Raymer and NACA Report 823 as its references",
+    miss.length ? `missing: ${miss.join("; ")}` : "found in the corpus text");
+} else console.log("  NOTE  the corpus is not beside the repository: NDARC sec.14-4's text not checked here");
+for (const [name, p] of [["default (hybrid)", DEFAULT_PARAMS], ["lift + cruise", { ...DEFAULT_PARAMS, configType: "liftcruise" }]]) {
+  const R = runSizing(engineInputs(p)), g = (Math.atan(Math.sqrt(R.Sv_req / R.Sh_req)) * 180) / Math.PI;
+  check(Math.abs(R.vtGamma_opt - g) <= 0.051 && Math.abs(R.Svt_total - (R.Sh_req + R.Sv_req)) <= 0.002,
+    `${name}: the engine's angle is atan(sqrt(Sv/Sh)) and its V-tail area Sh + Sv, as NDARC sec.14-4`,
+    `Γ ${R.vtGamma_opt}° (by hand ${g.toFixed(3)}°); S_vt ${R.Svt_total} m² against ${R.Sh_req} + ${R.Sv_req}`);
+}
+{
+  const R = runSizing(engineInputs({ ...DEFAULT_PARAMS, autoVtGamma: false })), want = 2 * Math.max(R.Sh_req, R.Sv_req);
+  check(DEFAULT_PARAMS.vtGamma === 45 && Math.abs(R.Svt_total - want) <= 0.002 && R.Svt_total > R.Sh_req + R.Sv_req + 0.1,
+    "with the angle fixed at the default 45°, the area is 2·max(Sh, Sv), above the source's minimum",
+    `S_vt ${R.Svt_total} m² against 2·max = ${want.toFixed(3)} and Sh + Sv = ${(R.Sh_req + R.Sv_req).toFixed(3)}`);
+}
 
 console.log("");
 console.log(fails.length ? `PROVENANCE DRIFT GATE FAILED: ${fails.length} check(s)`

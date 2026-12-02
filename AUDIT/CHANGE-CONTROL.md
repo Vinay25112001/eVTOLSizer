@@ -5170,3 +5170,87 @@ No row changes state on these designs: their margins are 13.5 % to 15.8 %, insid
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
   `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
   `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-041 — The V-tail decomposition is credited to the source that gives it
+
+**Findings:** N-151 (found here, fixed here). N-152 and N-153 found here, not fixed here.
+**Files:** `src/lib/provenance.js` (the V-tail dihedral's source); `src/engine.js` (two comment lines, in place: no line
+added or removed, no code changed); `docs/THEORY.md` (the V-tail paragraph); gate `provenance-drift` (section 4).
+
+**Register rows:** none. The two engine.js lines are comments, in no Register or ledger row; the formula rows of the
+V-tail (FORMULA-SIZING-321, -325, -326) keep their lines and their code.
+
+### BEFORE
+
+- **N-151.** The provenance entry of the V-tail dihedral, status "sourced": "Ruscheweyh / Raymer §6.3 cos^2/sin^2
+  decomposition". The engine's two comments over the V-tail sizing: "V-TAIL SIZING (Ruscheweyh / Raymer method)" and
+  "Correct V-tail aerodynamics (Ruscheweyh / Raymer §6.3)" (engine.js l.1894, l.1914). `docs/THEORY.md`: "The comment
+  cites Ruscheweyh / Raymer §6.3 (`:1663-1678`)", under the heading `src/engine.js:1682-1706`. No work by Ruscheweyh is
+  named anywhere, and none is in the corpus; no Raymer text is in the corpus or on this machine, so the section was
+  never checked (CHG-027 removed the same credit from the report, N-69). THEORY.md's line references for the V-tail
+  were stale: the code is at l.1933-1957, the switch at l.1949-1950, the comment at l.1914-1932.
+
+### AFTER
+
+- The provenance entry, status unchanged: "V-tail dihedral, deg. The decomposition and the angle are sourced; the
+  DEFAULT 45 is not, and is used only with autoVtGamma false: otherwise the sizing takes the minimum-area angle
+  atan(sqrt(Sv_req/Sh_req)) from the tail volume coefficients (38.0 deg on the default design). [SRC] NDARC Theory,
+  NASA/TP-20250010468 (Nov 2025) ch.14 sec.14-4 'V-Tail' p.160: …, Sht = SV cos^2(Gamma), Svt = SV sin^2(Gamma), so
+  Gamma = atan(sqrt(Svt/Sht)) and SV = Sht + Svt; it follows Raymer, Aircraft Design 4th ed. (2006, no section given)
+  and Purser & Campbell, NACA Report 823 (1945)."
+- engine.js: "V-TAIL SIZING (NDARC TP-20250010468 sec.14-4)" and "V-tail decomposition: NDARC TP-20250010468 sec.14-4
+  (after Raymer; NACA Rep. 823)", on the same two lines.
+- THEORY.md: the heading's lines `src/engine.js:1933-1957`, the switch's `:1949-1950`, and the source in place of the
+  comment, with what it gives and that at Γ_opt the V-tail area is S_h,req + S_v,req.
+
+### MOVED NUMBERS
+
+None. No code changes; the provenance entry's status is unchanged, so the Uncertainty tab's band for this input
+(`engine/uncertainty.js` widens a band by status) is unchanged.
+
+### FORMULA / SOURCE
+
+- NDARC Theory, Wayne Johnson, NASA/TP-20250010468, November 2025, chapter 14 "Empennage", section 14-4 "V-Tail",
+  p. 160 (the corpus's S0230 text): "A V-tail is modeled as a pair of horizontal and vertical tails, each sized by area
+  or tail volume. This model follows references 1 and 2." It gives Sht = SV cos²Γ and Svt = SV sin²Γ, the dihedral
+  Γ = tan⁻¹√(Svt/Sht) (the root sign is lost in the extracted text; it follows from the two before it), and
+  SV = Sht + Svt. Its references 1 and 2 (section 14-6): Raymer, Aircraft Design: A Conceptual Approach, 4th ed., AIAA
+  2006, with no section; Purser & Campbell, "Experimental Verification of a Simplified Vee-Tail Theory and Analysis of
+  Available Data on Complete Models with Vee Tails", NACA Report 823, 1945. Neither was read for this record.
+- The engine sizes each panel to the harder of pitch and yaw at the angle used, S_panel = max(Sh_req/(2cos²Γ),
+  Sv_req/(2sin²Γ)), and by default uses the angle at which the two are equal, which is NDARC's: there its V-tail area
+  is Sh_req + Sv_req, NDARC's SV = Sht + Svt (default design: 3.077 + 1.879 = 4.956 m² at 38.0°; lift + cruise: 5.854 +
+  3.575 = 9.429 m²). With `autoVtGamma` false at the default 45°, the area is 2·max(Sh_req, Sv_req) = 6.153 m², above
+  the source's minimum; the max over two constraints at an angle away from the optimum is the engine's, not NDARC's.
+
+### VALIDATION
+
+- `provenance-drift`, section 4 (new): the entry names NASA/TP-20250010468 and 14-4 and neither Ruscheweyh nor 6.3; no
+  Ruscheweyh in engine.js or THEORY.md; with the corpus beside the repository, the S0230 text's report number and
+  section 14-4 hold "Sht = SV cos2", "Svt = SV sin2", "SV = Sht + Svt" and "follows references 1 and 2", and its
+  references are Raymer and NACA Report 823 (without the corpus it says it did not check); on the default design and on
+  lift + cruise the engine's angle is atan(√(Sv_req/Sh_req)) to its rounding and its V-tail area Sh_req + Sv_req to
+  0.002 m²; at the fixed 45° the area is 2·max(Sh_req, Sv_req). Run on a copy with the old entry, the gate fails on the
+  credit check only; with the new entry it passes; the corpus check was run with the corpus beside that copy (a
+  junction) and passes.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-152 (A5).** The status of an input describes two things at once. `vtGamma` is "sourced" for the method, while its
+  value, the default 45°, has no source and is used only with `autoVtGamma` false. `engine/uncertainty.js` sets an
+  input's band from its status, so a status that means the method gives the value the band of a sourced number.
+  Settling what a status describes moves the Uncertainty tab's bands: A5, with the other provenance statuses.
+- **N-153 (A6, docs).** `docs/THEORY.md`'s line references are stale beyond the paragraph fixed here: the paragraph
+  before it gives the volume coefficients at `src/lib/defaults.js:308-309`; they are at l.382-383. The others were not
+  checked.
+
+- Gates run on this tree, all exit 0 (50): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

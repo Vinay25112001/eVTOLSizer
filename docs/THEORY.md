@@ -1545,7 +1545,7 @@ S_v,req = C_v·S·b / l_v
 The volume coefficients default to C_h = 0.45 and C_v = 0.032
 (`src/lib/defaults.js:308-309`).
 
-**V-tail** (`src/engine.js:1682-1706`):
+**V-tail** (`src/engine.js:1933-1957`):
 
 ```
 Γ_opt   = atan( sqrt(S_v,req/S_h,req) )
@@ -1553,8 +1553,10 @@ S_panel = max( S_h,req/(2cos²Γ) , S_v,req/(2sin²Γ) )
 S_vt    = 2·S_panel
 ```
 
-Γ is `Γ_opt` unless `p.autoVtGamma === false` (`:1698-1699`). The comment
-cites Ruscheweyh / Raymer §6.3 (`:1663-1678`).
+Γ is `Γ_opt` unless `p.autoVtGamma === false` (`:1949-1950`). The decomposition is
+NDARC's, NASA/TP-20250010468 §14-4 "V-Tail" (p. 160): S_ht = S_V·cos²Γ, S_vt = S_V·sin²Γ,
+Γ = atan(sqrt(S_vt/S_ht)), S_V = S_ht + S_vt, after Raymer (4th ed.) and Purser & Campbell,
+NACA Report 823 (1945). At Γ_opt the two arguments of the max are equal and S_vt = S_h,req + S_v,req.
 
 **Conventional tail.** Used when `tailType` is `"conventional"`, as for the
 hybrid (`src/engine/configuration.js:469`):

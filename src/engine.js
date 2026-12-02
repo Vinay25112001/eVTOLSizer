@@ -1891,7 +1891,7 @@ function runSizingCore(p0) {
     ? +smAtWingStation(wingLEfracForTargetSM).sm.toFixed(4) : null;
 
   /* ══════════════════════════════════════════════════
-     V-TAIL SIZING  (Ruscheweyh / Raymer method)
+     V-TAIL SIZING  (NDARC TP-20250010468 sec.14-4)
      Each panel set at dihedral angle Γ from horizontal.
      Two panels replace H-stab + V-stab.
      Longitudinal (pitch) control  →  ruddervators act as elevator
@@ -1911,7 +1911,7 @@ function runSizingCore(p0) {
   const Sh_req=Ch*Swing*MAC/lv;                    // required H-tail area (m²)
   const Sv_req=Cv*Swing*bv_est/lv;                 // required V-tail area (m²)
 
-  // ── Correct V-tail aerodynamics (Ruscheweyh / Raymer §6.3) ──────────────
+  // ── V-tail decomposition: NDARC TP-20250010468 sec.14-4 (after Raymer; NACA Rep. 823) ──
   // A V-tail panel inclined at dihedral Γ generates a force NORMAL to its surface.
   // With TWO panels (left + right), combined pitch and yaw stiffness:
   //   Pitch: 2 × S_panel × cos²Γ × lv = Sh_req × lv  → S_panel = Sh_req / (2·cos²Γ)

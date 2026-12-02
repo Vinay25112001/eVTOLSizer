@@ -801,8 +801,8 @@ function runSizingCore(p0) {
      tells a caller the design did not close; it does not tell them the number
      in front of them never came from the coupled loop at all. This does. */
   let r2WroteMtow=false;
-  /* [SRC] EASA SC-VTOL-01 small-category applicability: MCTOM 3,175 kg
-     (7,000 lb) and 9 passengers or fewer. */
+  /* [SRC] EASA SC-VTOL-02 Issue 2, VTOL.2005(a): MCTOM 5,700 kg and 9 passengers
+     or fewer, the default; Issue 1's 3,175 kg (7,000 lb) is a choice (certification.js). */
   const mtomLimit   = mtomLimitFor(p);
   /* The NUMERICAL runaway guard is deliberately looser than the DESIGN
      constraint. They answer different questions: the constraint says "this is
@@ -1500,18 +1500,18 @@ function runSizingCore(p0) {
        for this class of aircraft, and a guard set out there lets the spiral
        grind through a dozen meaningless iterations before admitting defeat.
 
-       The class HAS a defined ceiling. EASA SC-VTOL-01 applies to a
-       person-carrying VTOL aircraft in the SMALL CATEGORY: a passenger seating
-       configuration of 9 or fewer and a maximum certificated take-off mass of
-       3,175 kg (7,000 lb) or less. [SRC] For scale, the heaviest all-electric
-       vehicle in NASA's published UAM concept set is the lift+cruise at
-       ~4,300 kg. [SRC NASA/TM-20210017971 Table 12]
+       The class HAS a defined ceiling. EASA SC-VTOL-02 Issue 2, VTOL.2005(a):
+       "a passenger seating configuration of 9 or less and a maximum certified
+       take-off mass of 5 700 kg or less" (Issue 1 said 3,175 kg). [SRC] For
+       scale, the heaviest all-electric vehicle in NASA's UAM concept set is
+       the lift+cruise at 9,482 lb = 4,301 kg. [SRC Johnson & Silva 2022,
+       Aeronautical Journal 126, Table 3]
 
-       So the guard trips at TWICE the certification ceiling. A design past
-       6,350 kg is not merely a heavy eVTOL — it has left the regulatory
-       category it was being sized for, and every further iterate is noise.
-       Raise p.mtowCeilingKg deliberately to size something outside the class;
-       it is a parameter, not a wall. */
+       So the guard trips at TWICE the certification ceiling, 11,400 kg on the
+       default basis. A design past that is not merely a heavy eVTOL — it has
+       left the regulatory category it was being sized for, and every further
+       iterate is noise. Raise p.mtowCeilingKg deliberately to size something
+       outside the class; it is a parameter, not a wall. */
     if(!isFinite(mn)||mn>mtowCeiling){ r2Diverged=true; mtowCeilingHit=true; break; }
     /* ── RELAXATION ON THE MASS ITERATION ────────────────────────────────
        This loop is a plain successive substitution, MTOW_{n+1} = G(MTOW_n),
@@ -1554,10 +1554,10 @@ function runSizingCore(p0) {
        parameters because a solution would conform to the desired bounds, for
        example, sizing an aircraft within the bounds of a regulatory limit such
        as the maximum mass for the aircraft category". This engine already has
-       exactly that bound. (That bound is SC-VTOL-01's 3,175 kg MCTOM; an
-       earlier version of this note called it "the SC-VTOL 5,700 kg check",
-       which was wrong on both counts — 5,700 kg is the CS-23 aeroplane
-       boundary, not SC-VTOL, and SC-VTOL small category is 3,175 kg.)
+       exactly that bound: the certification basis's MCTOM, 5,700 kg by
+       default (SC-VTOL-02 Issue 2, VTOL.2005(a); Issue 1's 3,175 kg can be
+       chosen). An earlier version of this note called 5,700 kg the CS-23
+       aeroplane boundary and not SC-VTOL; Issue 2 raised SC-VTOL to it.
        A bracketed search over [payload, ceiling] PROVES non-closure and says so,
        instead of spending 200 iterations climbing to a number that means
        nothing. IMPLEMENTED BELOW as the fixed-point -> secant hybrid. */
@@ -2739,13 +2739,13 @@ function runSizingCore(p0) {
 
   const checks=[
     /* ── THE CERTIFICATION BASIS, NOT A ROUND NUMBER ──────────────────
-       This read "MTOW < 5700 kg" with no source anywhere in the file. 5,700 kg
-       is the CS-23 aeroplane boundary; it is not the rule this aircraft class
-       is certified under. EASA SC-VTOL-01 applies to a person-carrying VTOL in
-       the SMALL CATEGORY — 9 passengers or fewer and a maximum certificated
-       take-off mass of 3,175 kg (7,000 lb) or less. That is the number a
-       4-passenger urban air taxi is actually designed against, and Joby (2,404
-       kg) and Archer (3,175 kg exactly) both sit at or under it. */
+       This read "MTOW < 5700 kg" with no source anywhere in the file. The
+       limit is mtomLimitFor(p) (certification.js), by default 5,700 kg: EASA
+       SC-VTOL-02 Issue 2, VTOL.2005(a), "a passenger seating configuration
+       of 9 or less and a maximum certified take-off mass of 5 700 kg or
+       less". Issue 1 (2019) said 3,175 kg (7,000 lb); it can be chosen with
+       p.certBasis. Joby (2,404 kg) sits under both, and Archer (3,175 kg) is
+       exactly at Issue 1's. */
     {label:`MTOW within certification limit (${isFinite(mtomLimit)?mtomLimit.toFixed(0)+" kg":"none"})`,
      ok:MTOW<=mtomLimit,
      val:isFinite(mtomLimit)
@@ -3016,8 +3016,8 @@ function runSizingCore(p0) {
                 + `reverts to rotor-borne flight, and a centreline pusher leaves no asymmetry`
               : "") }];
     })(),
-    /* Scoped: absent on rotor-borne layouts rather than reported as zero,
-       because MOC VTOL.2120 is a wing-borne gradient. */
+    /* Absent on rotor-borne layouts rather than reported as zero: this tool models the
+       MOC VTOL.2120 gradient for a wing-borne cruise only; the MOC itself is not so limited. */
     ...(certClimbOut.applicable ? [{
       label:`Climb gradient >= 2.5% (MOC VTOL.2120, Category ${certClimbOut.category})`,
       ok: certClimbOut.pass,

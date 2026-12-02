@@ -5627,3 +5627,87 @@ None. The 41 m/s is `constraints.js` l.181's default (`p.vStall ?? p.vTransition
 - **N-162.** The climb line's legend gives the rate of climb as a speed in the page's speed unit: "Climb at 9.9 kts" on the
   US page for the default 5.08 m/s, which `provenance.js` calls "exactly 1000 ft/min". The conversion is right; a vertical
   rate in knots reads as an airspeed. Unit texts.
+---
+
+## CHG-046 — The certification limit's texts say what the engine uses
+
+**Findings:** N-108 (the rest: `engine.js` l.3019's comment); N-159 (found here, fixed here).
+**Files:** `src/engine.js` (comments at l.804-805, l.1503-1508, l.1510-1514, l.1557-1560, l.2742-2748 and l.3019-3020,
+in place); `src/lib/provenance.js` (`mtomLimitKg`, same line, same status); `validation/citations.mjs` (the name of a
+document, l.7-8 and l.53, same lines); `validation/provenance-drift.mjs` (two checks).
+
+**Register rows:** none. Every `engine.js` edit is a comment, on its own lines; no Register or ledger row moves.
+
+### BEFORE
+
+- **N-159.** The engine has checked the default design against 5,700 kg since the certification limit was corrected:
+  `mtomLimitFor` (`certification.js`), SC-VTOL-02 Issue 2, VTOL.2005(a). Five texts still gave Issue 1's 3,175 kg as the
+  limit in use:
+  - `provenance.js`, `mtomLimitKg`: "Default 3,175 kg (7,000 lb) — EASA SC-VTOL-01". No page shows this note; the API
+    does, through `provenanceOf` and `OUTPUTS`.
+  - `engine.js` l.804, above `mtomLimitFor(p)`: "MCTOM 3,175 kg".
+  - `engine.js` l.1503-1514, the runaway guard: "3,175 kg", so "a design past 6,350 kg" trips it. The guard is
+    `2 * mtomLimit`, 11,400 kg by default. The same note credited NASA's heaviest all-electric concept, "~4,300 kg", to
+    NASA/TM-20210017971 Table 12. That table's all-electric lift+cruise is 8,210 lb, 3,724 kg (`nasa-vehicles.js`); the
+    4,301 kg aircraft is Johnson & Silva 2022, Table 3, DGW 9,482 lb.
+  - `engine.js` l.1557-1560: "SC-VTOL small category is 3,175 kg", and 5,700 kg "is the CS-23 aeroplane boundary, not
+    SC-VTOL".
+  - `engine.js` l.2742-2748, above the "MTOW within certification limit" check: the same two claims.
+- **N-108 (rest).** `engine.js` l.3019-3020: the climb-gradient row is absent on rotor-borne layouts "because MOC
+  VTOL.2120 is a wing-borne gradient". MOC VTOL.2120 asks for 2.5 % at 305 m "with ... the aircraft in cruise
+  configuration" and "at the speed selected by the applicant", for every VTOL-capable aircraft. It is this tool that
+  models the gradient for a wing-borne cruise only (`certification-climb.js` l.165), as that module's own note says.
+- `citations.mjs` l.7 and l.53 named the Special Condition "SC-VTOL-01 Issue 2". The document is SC-VTOL-02 Issue 2.
+
+### AFTER
+
+- `mtomLimitKg`: "Default 5,700 kg — EASA SC-VTOL-02 Issue 2 (10 June 2024), VTOL.2005(a): 'a passenger seating
+  configuration of 9 or less and a maximum certified take-off mass of 5 700 kg or less'". It goes on to say that Issue 1
+  (2019) said 3,175 kg, which `p.certBasis` can choose, and that NASA's all-electric lift+cruise, 3,724 kg, sat above
+  Issue 1's ceiling. The status stays "sourced".
+- The four `engine.js` comments give 5,700 kg by default and 3,175 kg as Issue 1's, which can be chosen. The guard note
+  gives 11,400 kg and cites Johnson & Silva 2022, Table 3, for the 4,301 kg.
+- l.3019-3020: "this tool models the MOC VTOL.2120 gradient for a wing-borne cruise only; the MOC itself is not so
+  limited."
+- `citations.mjs`: "SC-VTOL-02 Issue 2, the MOC documents held". `VTOL.1035` is still in none of them; checked again
+  here, it is in no text in the corpus.
+
+### MOVED NUMBERS
+
+None. Comments and one provenance text; no status changes, so the Uncertainty bands do not move. `golden-master`
+bit-identical.
+
+### FORMULA / SOURCE
+
+No formula. Sources, read in the corpus 2026-12-02:
+- EASA SC-VTOL-02 Issue 2, 10 June 2024, `extracted/SC-VTOL-02_issue2.txt` l.249-250, VTOL.2005(a): "a passenger seating
+  configuration of 9 or less and a maximum certified take-off mass of 5 700 kg or less"; l.130-131: Issue 1's "3 175 kg
+  (7 000 lbs) ... is modified to 5 700 kg".
+- EASA MOC-2 SC-VTOL Issue 3, 22 Dec 2022, `extracted/MOC-2_SC-VTOL_issue3.txt` l.667-686, MOC VTOL.2120.
+- Johnson & Silva 2022, Aeronautical Journal 126, `extracted/hybrid/aj2022.txt` l.486, Table 3: Lift+Cruise, electric,
+  DGW 9,482 lb.
+
+### VALIDATION
+
+- `provenance-drift`: PASSED, with two new checks.
+  - The default limit the provenance names is the one the default design is checked against. The note's "Default
+    5,700 kg" is compared with `mtomLimitFor({})` and with the default design's check row, "MTOW within certification
+    limit (5700 kg)".
+  - The quotation is SC-VTOL-02 Issue 2's VTOL.2005(a) word for word, when the corpus is beside the repository.
+- Can fail. Each plant FAILed its own check, and the other check still passed:
+  - the old note put back ("Default 3,175 kg (7,000 lb) — EASA SC-VTOL-01");
+  - the quotation reworded, "9 or fewer";
+  - a corpus copy whose VTOL.2005(a) says 3 175 kg.
+- `citations`, `formula-register`, `phase2-ledger`, `unverified-triage`, `golden-master` and `identities` all pass on the
+  changed tree.
+
+- Gates run on this tree, all exit 0 (57): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `drone-components`, `drone-playback`, `economics`,
+  `formula-register`, `fuselage-pressure`, `gear-drag`, `golden-master`, `harness-manifest`, `identities`,
+  `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`,
+  `phase2-ledger`, `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-group`, `rotor-out-view`,
+  `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`,
+  `test-flight`, `turboelectric`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

@@ -36,6 +36,7 @@ import { NASA_VEHICLES } from "./nasa-vehicles.js";
 import { runSizing } from "../src/engine.js";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { mtomLimitFor } from "../src/engine/certification.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const fails = [];
@@ -127,6 +128,24 @@ for (const [name, p] of [["default (hybrid)", DEFAULT_PARAMS], ["lift + cruise",
   check(DEFAULT_PARAMS.vtGamma === 45 && Math.abs(R.Svt_total - want) <= 0.002 && R.Svt_total > R.Sh_req + R.Sv_req + 0.1,
     "with the angle fixed at the default 45°, the area is 2·max(Sh, Sv), above the source's minimum",
     `S_vt ${R.Svt_total} m² against 2·max = ${want.toFixed(3)} and Sh + Sv = ${(R.Sh_req + R.Sv_req).toFixed(3)}`);
+}
+
+/* ── the certification limit (CHG-046) ───────────────────────────────
+   The engine moved to SC-VTOL-02 Issue 2's 5,700 kg; the provenance shown in the app went on saying "Default 3,175 kg
+   — EASA SC-VTOL-01". The default the note names must be the limit the default design is checked against, and the
+   paragraph it quotes must say that number when the corpus is beside the repository. */
+{
+  const kg = mtomLimitFor({}), src = P.provenanceOf("mtomLimitKg")?.src || "", want = `Default ${kg.toLocaleString("en-US")} kg`;
+  const R = runSizing(engineInputs(DEFAULT_PARAMS)), row = (R.checks || []).find((c) => /^MTOW within certification limit/.test(c.label));
+  check(src.includes(want) && /SC-VTOL-02 Issue 2/.test(src) && /VTOL\.2005\(a\)/.test(src) && row?.label.includes(`(${kg.toFixed(0)} kg)`),
+    "the default certification limit the provenance names is the one the default design is checked against",
+    `engine ${kg} kg; check row "${row?.label}"; note "${src.slice(0, 110)}…"`);
+  const SC = join(ROOT, "..", "eVTOL_Sizing_Research", "extracted", "SC-VTOL-02_issue2.txt");
+  if (existsSync(SC)) {
+    const t = readFileSync(SC, "utf8").replace(/\s+/g, " "), q = src.match(/'([^']+)'/)?.[1] ?? "";
+    check(q.length > 40 && t.includes(q) && t.includes("VTOL.2005 Certification of small-category VTOL-capable aircraft"),
+      "the provenance quotes SC-VTOL-02 Issue 2's VTOL.2005(a) word for word", q ? `"${q}"` : "no quotation");
+  } else console.log("  NOTE  the corpus is not beside the repository: SC-VTOL-02's text not checked here");
 }
 
 console.log("");

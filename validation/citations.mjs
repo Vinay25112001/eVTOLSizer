@@ -4,8 +4,8 @@
    THE DEFECT THIS EXISTS FOR. A paragraph number, VTOL.1035, was cited in
    eleven places across the engine, the provenance matrix, the UI, the report
    exporter and the certification checklist, as the authority for the 20-minute
-   energy reserve. It appears in NO primary document: not in SC-VTOL-01 Issue 2,
-   not in MOC SC-VTOL Issue 2, not in any of the corpus's extracted texts. The
+   energy reserve. It appears in NO primary document: not in SC-VTOL-02 Issue 2,
+   not in the MOC documents held, not in any of the corpus's extracted texts. The
    only files on the machine containing the string were this tool's own source
    and its built bundle. The citation's sole source was the tool citing itself.
 
@@ -50,7 +50,7 @@ const FABRICATED = [
   { ref: "VTOL.1035",
     found: "2026-09-15",
     note: "cited 11x as the 20-min reserve authority. Zero occurrences in "
-        + "SC-VTOL-01 Issue 2, MOC SC-VTOL Issue 2, or any corpus text. The real "
+        + "SC-VTOL-02 Issue 2, the MOC documents held, or any corpus text. The real "
         + "paragraph is VTOL.2430(b)(4), which states the requirement and NO "
         + "value; the 20 min is 91.151(b)'s, which 194.302 lets a powered-lift "
         + "use only with a vertical landing possible along the route, and NASA's sizing "

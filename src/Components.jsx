@@ -11,6 +11,8 @@ import { bodySectionAt } from "./panels/geometry-preview.js";
    Pipistrel/Textron, Molicel datasheet INR21700P45B-01,
    Samsung SDI, LG Energy Solution, CATL, Amprius, QuantumScape,
    Cascadia Motion, Unitek, Parker Hannifin
+   Joby publishes no datasheet: its card carries Joby's figures as the trade
+   press reported them, and applies nothing (N-146, CHG-053).
    ═══════════════════════════════════════════════════════════════════════ */
 const DB = {
   motors: [
@@ -78,13 +80,17 @@ const DB = {
       apply:{ etaSys:0.90, label:"Magnix Magni500 — η_sys=0.90" }
     },
     {
-      id:"joby-est", name:"Joby S-4 Motor (est.)", mfr:"Joby Aviation", badge:"Production 2025",
-      type:"Axial Flux PMSM", peakKW:235, contKW:100, massKg:7.5,
-      spKWkg:13.3, effPct:96, maxRPM:8000, voltage:"Proprietary",
-      cooling:"Liquid", year:2024,
-      notes:"Estimated from S-1 SEC filing. 6 motors per aircraft, 3 forward + 3 aft tiltrotors. Not commercially available — included as design benchmark.",
-      url:"https://www.jobyaviation.com",
-      apply:{ etaSys:0.94, label:"Joby S-4 class — η_sys=0.94" }
+      /* N-146 (CHG-053). This card said "Estimated from S-1 SEC filing": 235 kW peak, 100 kW continuous, 7.5 kg, 96 %,
+         8,000 rpm, six motors three forward and three aft, and its button set η_sys to 0.94. None of those motor figures
+         was found in Joby's filings. It now carries Joby's own figures as Flying reported them, shows the ones Joby has
+         not published as a dash, and applies nothing: with no published efficiency there is no η_sys to set. */
+      id:"joby-s4", name:"Joby S4 propeller motor", mfr:"Joby Aviation", badge:"Not for sale",
+      type:"Dual-wound electric motor", peakKW:236, contKW:null, massKg:28, massWithInverter:true,
+      spKWkg:8.4, effPct:null, maxRPM:null, voltage:"Not published",
+      cooling:"Not published", year:2023,
+      notes:"Joby's figures as Flying reported them at the production-line roll-out (J. Boatman, 28 June 2023; republished by CalChamber, 11 Aug 2023): peak power 236 kW; 28 kg for the dual-wound motor plus its inverter, so the 8.4 kW/kg here counts the inverter, which the other motors' masses do not; peak torque 1,800 N·m, continuous 1,380 N·m. Continuous power, efficiency and speed are not published. Six propellers; Joby's Form 10-K for 2025: each is powered by two independent electric motors. Not sold: a benchmark, with nothing to apply to a design.",
+      url:"https://advocacy.calchamber.com/alert/2023/08/joby-rolls-out-first-aircraft-from-production-line",
+      noApply:"No published efficiency to apply",
     },
   ],
 
@@ -894,31 +900,33 @@ Return ONLY the raw JSON array starting with [ and ending with ].`;
     setAiLoading(false);
   };
 
-  // Spec key/value pairs per category
+  // Spec key/value pairs per category. A figure the maker has not published (or an AI suggestion left out) shows as a
+  // dash, never as "null%", "undefined Wh/kg" or "— kW" (N-146, CHG-053).
+  const pub = (v, s) => (v == null || v === "" || !Number.isFinite(+v) ? "—" : s());
   const specPairs = (c) => {
     if (cat === "motors") return [
-      ["Peak Power", `${uc.power(c.peakKW)} ${uc.powerU}`],
-      ["Continuous", `${uc.power(c.contKW)} ${uc.powerU}`],
-      ["Mass", `${uc.mass(c.massKg)} ${uc.massU}`],
-      ["Sp. Power", `${c.spKWkg} kW/kg`],
-      ["Efficiency", `${c.effPct}%`],
+      ["Peak Power", pub(c.peakKW, () => `${uc.power(c.peakKW)} ${uc.powerU}`)],
+      ["Continuous", pub(c.contKW, () => `${uc.power(c.contKW)} ${uc.powerU}`)],
+      [c.massWithInverter ? "Mass + inverter" : "Mass", pub(c.massKg, () => `${uc.mass(c.massKg)} ${uc.massU}`)],
+      [c.massWithInverter ? "kW/kg + inverter" : "Sp. Power", pub(c.spKWkg, () => `${c.spKWkg} kW/kg`)],
+      ["Efficiency", pub(c.effPct, () => `${c.effPct}%`)],
       ["Max RPM", c.maxRPM ? c.maxRPM.toLocaleString() : "—"],
     ];
     if (cat === "batteries") return [
-      ["Cell SED", `${c.sedCellWhkg} Wh/kg`],
-      ["Pack SED", `${c.sedPackWhkg} Wh/kg`],
+      ["Cell SED", pub(c.sedCellWhkg, () => `${c.sedCellWhkg} Wh/kg`)],
+      ["Pack SED", pub(c.sedPackWhkg, () => `${c.sedPackWhkg} Wh/kg`)],
       ["Capacity", c.capAh ? `${c.capAh} Ah` : "—"],
-      ["Max C-rate", `${c.maxCRate}C`],
+      ["Max C-rate", pub(c.maxCRate, () => `${c.maxCRate}C`)],
       ["Cycle life", c.cycleLife ? `${c.cycleLife} cyc` : "—"],
-      ["Voltage", `${c.voltV} V`],
+      ["Voltage", pub(c.voltV, () => `${c.voltV} V`)],
     ];
     return [
-      ["Peak Power", `${uc.power(c.peakKW)} ${uc.powerU}`],
-      ["Continuous", `${uc.power(c.contKW)} ${uc.powerU}`],
-      ["Mass", `${uc.mass(c.massKg)} ${uc.massU}`],
-      ["Efficiency", `${c.effPct}%`],
-      ["Voltage", c.voltage],
-      ["Cooling", c.cooling],
+      ["Peak Power", pub(c.peakKW, () => `${uc.power(c.peakKW)} ${uc.powerU}`)],
+      ["Continuous", pub(c.contKW, () => `${uc.power(c.contKW)} ${uc.powerU}`)],
+      ["Mass", pub(c.massKg, () => `${uc.mass(c.massKg)} ${uc.massU}`)],
+      ["Efficiency", pub(c.effPct, () => `${c.effPct}%`)],
+      ["Voltage", c.voltage || "—"],
+      ["Cooling", c.cooling || "—"],
     ];
   };
 
@@ -1076,7 +1084,7 @@ Return ONLY the raw JSON array starting with [ and ending with ].`;
                     fontSize:10,color:isApplied?SC.green:comp.apply?SC.amber:SC.dim,
                     fontFamily:"'IBM Plex Sans',system-ui,sans-serif",fontWeight:600,
                     transition:"all 0.2s"}}>
-                  {isApplied ? "✓ Applied to design" : "Apply to design"}
+                  {isApplied ? "✓ Applied to design" : comp.apply ? "Apply to design" : (comp.noApply ?? "Apply to design")}
                 </button>
                 <button type="button"
                   onClick={()=>setExpandedId(isExpanded?null:comp.id)}
@@ -1095,7 +1103,8 @@ Return ONLY the raw JSON array starting with [ and ending with ].`;
       <div style={{padding:"10px 14px",background:`${SC.blue}0a`,border:`1px solid ${SC.blue}22`,
         borderRadius:6,fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
         <span style={{color:SC.blue,fontWeight:700}}>ⓘ Sources: </span>
-        Specs from official manufacturer datasheets (EMRAX v1.5 2024, H3X Oct 2024, Molicel INR21700P45B-01, MDPI WEVJ 2025).
+        Specs from official manufacturer datasheets (EMRAX v1.5 2024, H3X Oct 2024, Molicel INR21700P45B-01, MDPI WEVJ 2025),
+        except the Joby card, which carries Joby's figures as the trade press reported them (its note gives the source).
         Pack SED estimated at 80% of cell SED (BMS + cooling + structure overhead).
         Click <span style={{color:SC.purple}}>Fetch Latest via AI</span> to query Groq for 2024–2025 additions not yet in the curated database.
         "Apply to design" updates efficiency and battery sliders; re-run sizing automatically.

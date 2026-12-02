@@ -50,6 +50,8 @@ import * as CFG from "../src/engine/configuration.js";
 import { hiddenTabs, TAB, tailTabLabel } from "../src/lib/tabvisibility.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { makeUnits } from "../src/lib/display-units.js";
+import { SC } from "../src/lib/theme.js";
+import { readFileSync } from "node:fs";
 
 let fails = 0;
 const check = (ok, what, detail) => {
@@ -81,6 +83,10 @@ const TABS = [
   { file: "VnDiagramTab",         export: "VnDiagramTab",         idx: TAB.VN_DIAGRAM },
   { file: "OpenVSPTab",           export: "OpenVSPTab",           idx: TAB.OPENVSP },
   { file: "UncertaintyTab",       export: "UncertaintyTab",       idx: TAB.UNCERTAINTY },
+  /* The component library (CHG-053, N-146). It lives in src/Components.jsx, not src/tabs, and takes the theme and a
+     curried setter as props, as App.jsx passes them. It opens on the motors. */
+  { file: "Components", dir: "", export: "ComponentDBPanel", idx: TAB.COMPONENTS,
+    props: { SC, onParamChange: () => () => {} } },
 ];
 
 /* ── Bundle the real components. No stand-ins: the gate must render what
@@ -92,7 +98,7 @@ const dir = mkdtempSync(join(process.cwd(), "node_modules", ".tabrender-"));
 const entry = join(dir, "entry.jsx");
 writeFileSync(entry,
   TABS.map(t => `export { ${t.export} } from ${JSON.stringify(
-    join(process.cwd(), "src", "tabs", t.file + ".jsx").replace(/\\/g, "/"))};`).join("\n"));
+    join(process.cwd(), "src", t.dir ?? "tabs", t.file + ".jsx").replace(/\\/g, "/"))};`).join("\n"));
 const outfile = join(dir, "bundle.mjs");
 await build({
   entryPoints: [entry], outfile, bundle: true, format: "esm", platform: "node",
@@ -140,6 +146,7 @@ const ctxFor = (params, SR) => ({
    scan looked for NaN and undefined and walked straight past it. */
 const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\bnull\b/;
 const nanHits = [], crashes = [], verdicts = [], tailWording = [], falseCross = [], phantom = [], unread = [];
+const library = []; let libraryRead = false;
 /* V-tail quantities PRESENTED AS THIS AIRCRAFT'S. Matching any mention of
    the word was the first attempt and it was wrong: the conventional panel
    explains, correctly and usefully, that this layout has no ruddervators,
@@ -169,7 +176,7 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
     const Comp = MOD[t.export];
     if (!Comp) { crashes.push(`${tag}/${t.file}: not exported`); continue; }
     let html;
-    try { html = renderToStaticMarkup(React.createElement(Comp, ctx)); rendered++; }
+    try { html = renderToStaticMarkup(React.createElement(Comp, t.props ? { ...ctx, ...t.props } : ctx)); rendered++; }
     catch (e) { crashes.push(`${tag}/${t.file}: ${String(e.message).slice(0, 90)}`); continue; }
 
     const m = html.match(BAD);
@@ -177,6 +184,30 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
       const at = html.indexOf(m[0]);
       nanHits.push(`${tag}/${t.file}: "${m[0]}" near ...`
         + html.slice(Math.max(0, at - 60), at + 20).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+    }
+    /* N-146 (CHG-053). The library's Joby card said "Estimated from S-1 SEC filing" over motor figures no filing gives,
+       and its button set η_sys to 0.94. It now shows what Joby published, as Flying reported it, a dash for what Joby
+       did not, and a disabled button that says why. Read once: the library does not depend on the layout. */
+    if (t.idx === TAB.COMPONENTS && !libraryRead) {
+      libraryRead = true;
+      const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+      const i = text.indexOf("Joby S4 propeller motor"), j = text.indexOf("No published efficiency to apply", i);
+      const card = i >= 0 && j > i ? text.slice(i, j) : "";
+      if (!card) library.push("no Joby card ending in its no-apply reason");
+      for (const want of ["Not for sale", "Peak Power 236 kW", "Continuous —", "Mass + inverter 28 kg",
+                          "kW/kg + inverter 8.4 kW/kg", "Efficiency —", "Max RPM —"])
+        if (card && !card.includes(want)) library.push(`the card lacks "${want}"`);
+      if (!/<button[^>]*disabled=""[^>]*>No published efficiency to apply<\/button>/.test(html))
+        library.push("its button is not disabled, or does not say why");
+      if (/Joby S-4|S-1 SEC/.test(html)) library.push("the old card's name or attribution is still on screen");
+      if (!text.includes("except the Joby card, which carries") || !text.includes("figures as the trade press reported them"))
+        library.push("the sources line still credits the Joby card to a manufacturer datasheet");
+      const src = readFileSync(join(process.cwd(), "src", "Components.jsx"), "utf8");
+      if (/notes:"Estimated from S-1 SEC filing|etaSys:0\.94, label:"Joby/.test(src))
+        library.push("the old attribution or η_sys 0.94 is still in the library");
+      const notes = (src.match(/id:"joby-s4"[\s\S]*?notes:"([^"]*)"/) || [])[1] || "";
+      for (const want of ["Flying", "28 June 2023", "not published", "two independent electric motors"])
+        if (!notes.includes(want)) library.push(`the card's notes lack "${want}"`);
     }
     /* A verdict about static margin on an aircraft that has none. */
     if (!cap.hasWing && /Too large|Too small/.test(html))
@@ -301,6 +332,12 @@ check(falseCross.length === 0,
   "a clearance row is red exactly when it names a disc and the surface it cuts",
   falseCross.length ? falseCross.join("; ")
     : "measured on the drawn bodies, and red wherever the geometry's own list has the pusher in the V-tail");
+check(libraryRead && library.length === 0,
+  "the component library's Joby card shows what Joby published, and applies nothing (N-146)",
+  !libraryRead ? "the component library was not rendered"
+    : library.length ? library.join("; ")
+    : "236 kW peak and 28 kg with the inverter, as Flying reported them; continuous power, efficiency and speed shown "
+    + "as not published; the button disabled and saying why");
 check(tailWording.length === 0, "tail content matches the tail the layout actually carries",
   tailWording.length ? tailWording.join("; ")
     : "no dihedral or ruddervator wording on a fin-and-stabilator aircraft — the tab LABEL "

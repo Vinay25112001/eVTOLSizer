@@ -6293,3 +6293,150 @@ otherwise: 43 relations, and the diverged-design check on 60 points.
   `test-flight`, `turboelectric`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
   `validate`, `validation-domain`, `volocity`, `vsp-export`, `vsp-open`, `vsp-tab`, `vtol-autopilot`,
   `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`.
+---
+
+## CHG-053 — The component library's Joby motor shows what Joby published, and applies nothing
+
+**Findings:** N-146 (found in CHG-038, fixed here). N-168 and N-172 found here, not fixed here.
+**Files:**
+- `src/Components.jsx`: the Joby entry; the card's spec rows; the apply button's label; the sources line under the
+  library; two lines in the header comment.
+- `validation/tab-render.mjs`: renders the component library, and one check.
+
+**Register rows:** none move. `Components.jsx` has no Register row, and no engine file changes.
+
+### BEFORE
+
+- **N-146.** The component library (tab 24, Components) listed "Joby S-4 Motor (est.)", with these fields:
+  - badge "Production 2025", type "Axial Flux PMSM";
+  - 235 kW peak, 100 kW continuous, 7.5 kg, 13.3 kW/kg, 96 %, 8,000 rpm, liquid cooled;
+  - the note "Estimated from S-1 SEC filing. 6 motors per aircraft, 3 forward + 3 aft tiltrotors";
+  - a link to Joby's home page.
+
+  Its button "Apply to design" set the system efficiency `etaSys` to 0.94, a model input.
+- CHG-038 read Joby's filings and found none of those motor figures in them:
+  - the Form 10-K for 2025 says "Each of our six propellers is powered by two independent electric motors";
+  - the FAA's airworthiness criteria describe "six tilting electric engines with 5-blade propellers attached to a
+    conventional wing and V-tail".
+
+  So the note's attribution was not supported and its count was wrong, and the 0.94 the button applied rested on a 96 %
+  that no source gives.
+
+### AFTER
+
+**What was found.** Joby's own figures appear in the spec list of the trade-press report of the production-line roll-out:
+Flying, J. Boatman, "Joby Rolls Out First Aircraft From Production Line", 28 June 2023.
+- Flying's page gives the byline and the date. The list itself sits behind its paywall, so it was read in CalChamber's
+  republication of 11 August 2023, which credits Flying.
+- The list gives these figures:
+  - "Peak Power: 236 kW";
+  - "Weight of Dual-Wound Motor Plus Inverter: 28 kg";
+  - "Peak Torque: 1,800 N m";
+  - "Continuous Torque: 1,380 N m".
+- It gives no continuous power, no efficiency and no speed.
+- Caveat: the list gives the 236 kW as "Peak Power", beside the motor-plus-inverter mass. It does not say in so many words
+  that the figure is one motor's.
+
+**The card now:**
+- "Joby S4 propeller motor", badge "Not for sale", type "Dual-wound electric motor", 2023.
+- Figures: 236 kW peak, and "Mass + inverter" 28 kg. "kW/kg + inverter" is 8.4, derived as 236 / 28.
+- Continuous power, efficiency and maximum speed show as a dash. Voltage and cooling, which a motor card does not
+  display, are set to "Not published" in the data.
+- The note names the source and the torques. It says that the 8.4 kW/kg counts the inverter, which the other motors'
+  masses do not, and that continuous power, efficiency and speed are not published. It gives the propeller count with the
+  10-K's wording, and calls the card a benchmark with nothing to apply.
+- The link goes to the page where the figures were read.
+- **The button is disabled** and reads "No published efficiency to apply". With no published efficiency there is no
+  `etaSys` to set.
+
+**The sources line** under the library said that every spec comes from official manufacturer datasheets. It now adds
+"except the Joby card, which carries Joby's figures as the trade press reported them (its note gives the source)".
+
+**Every card's spec rows:** a figure that is absent shows as a dash, never as "null%", "undefined Wh/kg" or "— kW". That
+covers the Joby card's unpublished figures and an AI-suggested component that leaves a field out. Each of the 20 other
+built-in cards has every field, so none of them changes on screen.
+
+### MOVED NUMBERS
+
+- **No engine number moves.** No engine file changes, and the golden master is untouched.
+- **What the app can no longer do.** The Joby card's button used to set `etaSys` to 0.94. It now sets nothing. A design
+  that took 0.94 from it keeps the 0.94 it saved.
+- **On screen, the Joby card only:**
+
+  | Field | Before | After |
+  |---|---|---|
+  | Peak power | 235 kW | 236 kW |
+  | Continuous power | 100 kW | — |
+  | Mass | 7.5 kg | 28 kg, motor plus inverter |
+  | Specific power | 13.3 kW/kg | 8.4 kW/kg, with the inverter |
+  | Efficiency | 96 % | — |
+  | Max RPM | 8,000 | — |
+
+### FORMULA / SOURCE
+
+- No formula. One derived number: 8.4 kW/kg = 236 kW / 28 kg, and the card labels it as including the inverter.
+- **Sources:**
+  - Flying, 28 June 2023 (byline and date read there);
+  - CalChamber's republication, 11 August 2023 (spec list read there);
+  - Joby's Form 10-K for 2025 and the FAA's criteria, both as CHG-038 quotes them.
+- No other source was read for this change.
+
+### VALIDATION
+
+- **`tab-render`:** PASSED. The gate now renders the component library on every configuration, with the props App.jsx
+  passes (the theme and a curried setter): 180 tab × configuration renders, 168 before.
+  - The library goes through the gate's NaN/undefined/null check like every other tab.
+  - **One new check reads the Joby card as rendered:**
+    - "Not for sale", "Peak Power 236 kW", "Continuous —", "Mass + inverter 28 kg", "kW/kg + inverter 8.4 kW/kg",
+      "Efficiency —" and "Max RPM —";
+    - the button `disabled` with its reason;
+    - neither the old name nor its attribution on screen;
+    - no old attribution and no `etaSys:0.94` for Joby in the library's data;
+    - the note naming Flying, the date, "not published" and the 10-K's wording;
+    - the sources line naming the Joby card as the exception to the datasheets.
+- **Can fail.** Each plant FAILed, and the restored tree passed:
+  - the old attribution back in the card's note: the Joby check;
+  - the motors' efficiency row unguarded: the NaN/undefined/null check ("null" on the library) and the Joby check
+    ("Efficiency —");
+  - the button label without its reason: the Joby check;
+  - `etaSys` 0.94 applied again: the Joby check (button enabled);
+  - the inverter left out of the mass label: the Joby check;
+  - peak power back at 235 kW: the Joby check;
+  - the sources line back to crediting every card to a datasheet: the Joby check.
+- **Looked at:** the component library, motors, in Edge (headless, 1260 px wide), built from this change's tree before
+  the sources-line clause was added.
+  - The Joby card reads as listed above: "Not for sale", 236 kW, "Mass + inverter 28 kg", "kW/kg + inverter 8.4 kW/kg",
+    and dashes for continuous power, efficiency and speed.
+  - The button is greyed out and gives its reason.
+  - The label "kW/kg + inverter" wraps onto two lines in the card's narrow column; nothing overlaps.
+  - The sources-line clause was checked by the gate on the rendered text, not looked at.
+
+- Gates run on this tree, all exit 0 (50): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-168.** An AI-suggested component gets an apply button that writes a model input from defaults no source gives:
+  - a motor with no efficiency is taken as 94 %, and an inverter as 97 %;
+  - a cell with no specific energy is taken as 250 Wh/kg;
+  - the system efficiency is set to the motor's efficiency × 0.97, or the inverter's × 0.98 (`Components.jsx`, the
+    `withApply` map).
+
+  The built-in cards' buttons also map a motor's efficiency to `etaSys`, but card by card, with no common rule:
+  - EMRAX 188 and EMRAX 228, both 96 %, give 0.92 and 0.93;
+  - Magni500, 93 %, gives 0.90;
+  - H3X HPDM-250, 92.9 %, gives 0.93, above the motor's own efficiency.
+
+  None of these mappings has a source. All of them go with the system-efficiency item, `etaSys` 0.80, in A3.
+- **N-172.** The sources line credits the library's specs to four named documents: EMRAX v1.5 2024, H3X Oct 2024,
+  Molicel INR21700P45B-01 and MDPI WEVJ 2025.
+  - The E-811 (Pipistrel) and Magni500 (Magnix) cards fall under none of them, and no card names its own document.
+  - "Pack SED estimated at 80% of cell SED" is an assumption with no source.
+  - Not verified card by card here. Goes with N-168.

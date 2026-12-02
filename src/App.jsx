@@ -361,7 +361,6 @@ export default function App(){
   const[wxData,setWxData]=useState(null);
   const[wxLoading,setWxLoading]=useState(false);
   const[wxError,setWxError]=useState("");
-  const[wxResults,setWxResults]=useState(null);
   const WX_PRESETS=[
     {name:"Denver, CO",   lat:39.7392,lon:-104.9903,alt:1609,flag:""},
     {name:"Miami, FL",    lat:25.7617,lon:-80.1918, alt:1,   flag:""},
@@ -709,75 +708,32 @@ export default function App(){
   useEffect(()=>{ computeCustomMission(); },[computeCustomMission]);
 
   /* ── Weather fetch — Open-Meteo (no API key needed) ── */
-  const fetchWeather=async(lat,lon,cityName,elevation=0)=>{
-    setWxLoading(true); setWxError(""); setWxData(null); setWxResults(null);
+  const fetchWeather=async(lat,lon,cityName,elevation)=>{
+    setWxLoading(true); setWxError(""); setWxData(null);
     try{
-      // Fetch current weather — request wind in m/s explicitly with wind_speed_unit=ms
+      /* The raw measurement only. What it does to the design is worked out in
+         the Weather tab from the engine's own results (src/lib/weather-effects.js),
+         so it follows the design when inputs change after the fetch. This used to
+         carry its own hover-power formula that dropped download and the rotor
+         interference factors (audit F-11). The city's elevation is sent so
+         Open-Meteo downscales its surface values to that height; the response
+         echoes the elevation it used, and that is the one kept. */
+      const elevQ=Number.isFinite(elevation)?`&elevation=${elevation}`:"";
       const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
         +`&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,weather_code`
         +`&wind_speed_unit=ms`   // ← explicitly request m/s (default is km/h!)
-        +`&forecast_days=1&timezone=auto`;
+        +elevQ+`&forecast_days=1&timezone=auto`;
       const res=await fetch(url);
       if(!res.ok) throw new Error(`HTTP ${res.status}`);
       const data=await res.json();
       const cur=data.current;
-      const T_C=cur.temperature_2m;
-      const P_hPa=cur.surface_pressure;
-      const wind_ms=cur.wind_speed_10m;  // already m/s — requested with wind_speed_unit=ms
-      const wind_dir=cur.wind_direction_10m;
-      const humidity=cur.relative_humidity_2m;
-      // ISA calculations with actual weather
-      const T_K=T_C+273.15;
-      const T_std=288.15-0.0065*elevation; // ISA temperature at this altitude
-      const P_Pa=P_hPa*100;
-      const rho_actual=P_Pa/(287.05287*T_K);
-      // Correct ISA density at elevation using full ISA formula (not just temperature ratio)
-      const rho_ISA_elev=1.225*Math.pow((288.15-0.0065*elevation)/288.15,(-9.80665/(-0.0065*287.05287))-1);
-      const sigma=rho_actual/1.225; // density ratio vs MSL
-      const a_actual=Math.sqrt(1.4*287.05287*T_K);
-      const deltaT=T_C-(T_std-273.15); // temp deviation from ISA
-      // Run sizing with actual atmospheric conditions
-      const MTOW=SR.MTOW,W=MTOW*9.80665;
-      // ── Hover power — matches runSizing exactly (no twRatio in steady hover) ──
-      // runSizing line: Phov=(W/p.etaHov)*Math.sqrt(DL/(2*rhoMSL))
-      // DL uses W only (not W×TW) — TW is a structural margin, not applied in steady hover
-      const DL_actual=(W)/(Math.PI*Math.pow(params.propDiam/2,2)*params.nPropHover);
-      const P_hov_ISA=SR.Phov; // baseline at rhoMSL=1.225
-      const P_hov_wx=(W/params.etaHov)*Math.sqrt(DL_actual/(2*rho_actual))/1000;
-      // Physics check: P_hov_wx/P_hov_ISA = sqrt(rhoMSL/rho_actual) = 1/sqrt(sigma)
-      const P_hov_delta_pct=((P_hov_wx/P_hov_ISA)-1)*100;
-      // Cruise power: at lower density aircraft must fly faster to maintain lift (v ∝ 1/√ρ)
-      // P_cruise = W/etaSys × v/LD, v_wx = vCruise × √(rhoMSL/rho_actual)
-      // → P_cr_wx = SR.Pcr × √(rhoMSL/rho_actual)
-      const P_cr_wx=SR.Pcr*Math.sqrt(1.225/rho_actual);
-      const P_cr_delta_pct=((P_cr_wx/SR.Pcr)-1)*100;
-      // Stall speed: Vstall ∝ 1/√ρ — lower density → higher stall speed
-      const V_stall_wx=SR.Vstall*Math.sqrt(1/sigma);
-      const V_stall_delta=V_stall_wx-SR.Vstall;
-      // Range impact (Breguet — higher density = less drag = more range)
-      const range_delta_pct=-P_hov_delta_pct*0.3; // approx
-      // Mach change with temperature
-      const Mach_wx=params.vCruise/a_actual;
-      // Wind impact on range
-      const headwind_component=wind_ms*Math.cos((wind_dir||0)*Math.PI/180);
-      const Vg=params.vCruise-headwind_component; // ground speed
-      const range_wind_pct=((Vg/params.vCruise)-1)*100;
-      // Weather code description
       const WX_CODES={0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",
         45:"Foggy",48:"Icy fog",51:"Light drizzle",61:"Light rain",71:"Light snow",
         80:"Rain showers",95:"Thunderstorm",99:"Heavy thunderstorm"};
       const wx_desc=WX_CODES[cur.weather_code]||`Code ${cur.weather_code}`;
-      setWxData({cityName,lat,lon,elevation,T_C,P_hPa,wind_ms,wind_dir,humidity,wx_desc,
-        rho_actual:+rho_actual.toFixed(4),sigma:+sigma.toFixed(4),deltaT:+deltaT.toFixed(1),a_actual:+a_actual.toFixed(1)});
-      setWxResults({
-        P_hov_wx:+P_hov_wx.toFixed(2),P_hov_delta_pct:+P_hov_delta_pct.toFixed(1),
-        P_cr_wx:+P_cr_wx.toFixed(2),P_cr_delta_pct:+P_cr_delta_pct.toFixed(1),
-        V_stall_wx:+V_stall_wx.toFixed(2),V_stall_delta:+V_stall_delta.toFixed(2),
-        Mach_wx:+Mach_wx.toFixed(4),
-        headwind_component:+headwind_component.toFixed(1),
-        Vg:+Vg.toFixed(1),range_wind_pct:+range_wind_pct.toFixed(1),
-        rho_actual:+rho_actual.toFixed(4),sigma:+sigma.toFixed(4),
-      });
+      const elev=Number.isFinite(data.elevation)?data.elevation:(Number.isFinite(elevation)?elevation:0);
+      setWxData({cityName,lat,lon,elevation:elev,T_C:cur.temperature_2m,P_hPa:cur.surface_pressure,
+        wind_ms:cur.wind_speed_10m,wind_dir:cur.wind_direction_10m,humidity:cur.relative_humidity_2m,wx_desc});
       setWxLoading(false);
     }catch(e){
       setWxError(`Failed to fetch weather: ${e.message}`);
@@ -793,7 +749,7 @@ export default function App(){
       const gd=await geo.json();
       if(!gd.results?.length){ setWxError("City not found. Try a different name."); setWxLoading(false); return; }
       const loc=gd.results[0];
-      await fetchWeather(loc.latitude,loc.longitude,`${loc.name}, ${loc.country}`,loc.elevation||0);
+      await fetchWeather(loc.latitude,loc.longitude,`${loc.name}, ${loc.country}`,loc.elevation);
     }catch(e){
       setWxError(`Geocoding failed: ${e.message}`);
       setWxLoading(false);
@@ -1078,7 +1034,7 @@ export default function App(){
     setCostElecRate, setCostFlightsPerDay, setCostMotorPerKw, setCustomAFData, setCustomAFError, setCustomAirfoilInput,
     setCustomPhases, setDragIdx, setDragOverIdx, setMbResults, setMcN, setMcRanges,
     setParams, setWxSearch, tab, uid2, user, wxData,
-    wxError, wxLoading, wxResults, wxSearch,
+    wxError, wxLoading, wxSearch,
   };
 
   const stTxt=!SR?"ERROR":SR.feasible?"FEASIBLE":"CHECK DESIGN";

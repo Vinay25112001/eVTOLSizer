@@ -1592,3 +1592,108 @@ cannot be trusted in either direction.** Three of the four findings in this pass
 are defects in the audit's own instruments rather than in the repository, which is what happens the
 first time those instruments are used to make a decision.
 
+
+---
+
+# PASS B, CONTINUED — 2026-11-30, THE HOLDER'S "FIX EVERYTHING" PROGRAMME
+
+The holder authorised, on 2026-11-30, full PASS B for every remaining fix: a CHG record for each,
+updates to only the register and ledger rows a fix changes, and a golden-master re-record where a
+fix moves a stored output, with every moved number reported. Each fix is its own commit, each
+committed only on the holder's word. The records below follow the Phase 32 fields.
+
+---
+
+## CHG-011 — The Weather tab reports the engine's aircraft, not a copy of it
+
+**Closes:** F-11 (HIGH), F-26 (LOW), F-27 (LOW), F-28 (LOW)
+**Files:** `src/lib/weather-effects.js` (new), `src/tabs/WeatherTab.jsx`, `src/App.jsx`,
+`validation/weather-effects.mjs` (new), `validation/harness-manifest.mjs`, `package.json`
+**Baseline:** `2fdd013`
+**Register / ledger rows changed:** none. Every file touched has zero rows.
+
+### BEFORE
+
+`src/App.jsx` carried its own hover-power formula under *"Hover power — matches runSizing exactly"*:
+`(W/etaHov)*sqrt(DL_W/(2*rho_actual))/1000`. It dropped `kCoax`, `kTwin` and the download
+(the engine uses `T_hov = W/(1-download)`), and compared against `SR.Phov` labelled *"baseline at
+rhoMSL=1.225"*, while the engine sizes at `rhoHov = isa(fieldElev + hoverHeight)`. Measured at
+identical density, on this commit's designs, the copy against the engine:
+
+| layout | download | old copy vs engine |
+|---|---|---|
+| hybrid | 0.0735 | **−10.82 %** |
+| hybridPusher | 0.049 | −7.26 % |
+| tiltrotor | 0.1469 | **−21.21 %** |
+| sideBySide | 0 (twin-rotor interference) | −1.89 % |
+| lift+cruise, multicopter | 0 | coincides |
+
+Also: cruise power was scaled on `v ∝ 1/sqrt(rho)` while Mach used the unchanged speed (two cruise
+speeds, F-28); stall speed was scaled from sea-level σ although `SR.Vstall` is at `rhoCr`;
+`rho_ISA_elev` was computed and never read (F-28); humidity was fetched and ignored (F-28);
+`range_delta_pct = -P_hov_delta_pct*0.3` (F-26) was computed and, on this baseline, never displayed;
+the headwind was `wind·cos(wind_from)`, i.e. a due-north course nobody chose (F-27). The results
+were frozen at fetch time, so changing the design afterwards left the panel describing the old one.
+
+### AFTER
+
+`fetchWeather` stores the measurement only. `src/lib/weather-effects.js` scales the ENGINE'S results
+by the one quantity the weather changes, for the same aircraft:
+
+- hover: `Phov_today = SR.Phov · sqrt(SR.rhoHov / rho_hover_today)`
+- cruise, winged: same true airspeed on the engine's polar, `r = rhoCr/rho_today`,
+  `LD_today = CL·r / (CD0 + CDi·r²)`, `Pcr_today = SR.Pcr · LD/LD_today`; CD0 held, the same
+  simplification the engine makes for its climb and descent polar
+- cruise, wingless: unchanged, and the tab says why (NASA's effective L/De has no density term)
+- stall: `SR.Vstall · sqrt(SR.rhoCr / rho_cr_today)`; Mach: the same `vCruise` over today's
+  speed of sound at cruise height
+- today's air: moist-air density from the measured p, T, RH; hover and cruise heights are the
+  sizing mission's heights above the vertiport, placed above the city, through the engine's own
+  `makeISA(deltaT_today)` and anchored on the measured surface density
+- wind: a course input (° true) and the wind triangle with crab; an unholdable course is null
+
+The tab computes this in render, so it follows the design. The city's elevation is sent to
+Open-Meteo for its downscaling, and the elevation it echoes is the one used.
+
+### WHY
+
+A panel that disagrees with the engine by 10–21 % under a comment saying it matches is the most
+damaging kind of display defect: it is believed. No second copy of a sizing formula remains.
+
+### FORMULA
+
+Derived only: each effect is the engine's own formula with every design term held. Moist air
+`rho = (p−e)/(Rd·T) + e/(Rv·T)`; wind triangle `GS = V·cos(asin(cross/V)) − head`.
+
+### SOURCE
+
+- Saturation vapour pressure: Alduchov, O.A. & Eskridge, R.E. (1996), *Improved Magnus form
+  approximation of saturation vapor pressure*, J. Appl. Meteor. 35, 601–609, eq. 21 (over water):
+  `es = 610.94·exp(17.625·t/(t+243.04))` Pa.
+- `Rd = 287.05287` J/(kg·K), ICAO Doc 7488 (the engine's `R_GAS`); `Rv = 8.314462618/0.01801528`
+  = 461.52 J/(kg·K) (CODATA 2018 molar gas constant, molar mass of water).
+- Wind triangle: FAA-H-8083-25, ch. 16.
+- Open-Meteo forecast API documentation: `surface_pressure` is pressure at the surface;
+  `elevation` is the height used for statistical downscaling.
+
+### EXPECTED EFFECT
+
+At the engine's own sizing air the panel shows the engine's numbers exactly; on any other day it
+shows the change for this aircraft. No sizing number moves.
+
+### ACTUAL EFFECT
+
+36 designs (6 layouts × 2 powertrains × 3 sizing days): identity within 1e-4 on hover power,
+cruise power, Mach, stall speed and both densities. Density exponent of hover power measured from
+two engine runs (ISA and ISA+25, weight and download removed): −0.500 on 12 designs; the tab uses
+the same. Hot-day cruise power agrees with drag × speed recomputed from S, CD0, AR and e within
+0.2 % on 24 winged designs. Saturation pressure within 0.25 % of the steam tables at 0–40 °C;
+saturated air at 30 °C is 1.58 % lighter than dry. No sizing output moves; the golden master is
+untouched by this change.
+
+### REGRESSION RESULT
+
+New gate `validation/weather-effects.mjs`, in `npm test`: 13 checks. Mutants: the old hover copy
+fails the identity on all 24 designs where it differs (and coincides, correctly, on the 12 where
+the omitted terms are zero); replacing `sqrt` by the bare ratio passes the identity, as it must,
+and fails the exponent check, which is why that check exists.

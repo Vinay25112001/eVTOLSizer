@@ -5933,3 +5933,110 @@ No formula. 14 CFR 25.25(a) as the module already cites it. Part 23 against Part
   `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-050 — The aerodrome code number comes from the aeroplane's own field length, and its bands say where they come from
+
+**Findings:** F-R22.
+**Files:** `src/classes/aircraft/reference-field.js` (new: `referenceFieldLength`); `src/classes/aircraft/compliance.js`
+(same lines: a blank line takes the import, and l.50, l.68, l.76 and l.78-80 change); `src/classes/aircraft/tabs.jsx` (the
+Regulations tab prints the code's source); `validation/aircraft-engine.mjs` (four checks in section 10).
+
+**Register rows:** none move. FORMULA-REG-001 to 003 keep their lines and their text.
+
+### BEFORE
+
+- **F-R22.** `aerodromeCode` took the code number from `takeoffFieldLengthM`: the take-off field length REQUIRED, an
+  input. Its `source` string said the reference field length is the balanced field length at maximum take-off mass,
+  sea level, standard atmosphere, "which is exactly what this tool's take-off field length is". It is not:
+  - the input is a requirement, quoted at the field's elevation and temperature;
+  - when another case sizes the engines, the aeroplane needs less field than that. The business jet's thrust is set
+    by its initial cruise altitude; its own take-off line gives 936 m against the 1,091 m required. The Regulations
+    tab showed "field 1,091 m".
+- The code is the aeroplane's. Airbus's A320 airport planning document (section 3-3-3, Jun 01/24, held in the corpus)
+  classes the A320-200 code 3C at a take-off weight up to 73,500 kg and 4C above it. Boeing's 737 MAX document (3.3.33,
+  Rev K) says the code "can vary ... based on the airplane takeoff weight".
+- ICAO Annex 14 is not held. The source string cited its Table 1-1, but the bands and the definition came from the
+  corpus note `REGULATORY-MATRIX.md` §3.1, which transcribes the Annex.
+
+### AFTER
+
+- `referenceFieldLength(result)` inverts the class's own take-off line at the design's thrust-to-weight (or
+  power-to-mass) and wing loading, at sea level in a standard atmosphere:
+  - jets on Loftin's line (Scholz 5.10, the default): s = (m/S) k_TO / ((T/W) CLmax,TO);
+  - jets on the 25.109/25.113 run: `takeoffFieldLength()` at field elevation 0 and ISA + 0;
+  - the turboprop (Scholz & Nita): s = s_req ((m/S)/(m/S)_line) ((P/m)_line/(P/m)). That line takes V2 from the
+    landing field, so s goes as (m/S)/(P/m).
+
+  A class with no line to invert falls back to the requirement and says so. None does today; the trainer has no
+  requirement and no code, as before.
+- `aerodromeCode` returns `arflIsOwn` and `requiredFieldM` beside `arflM`. Its `source` now reads, for the business
+  jet: "Code number from this aeroplane's take-off field length, 936 m (1,091 m required): the class's take-off line
+  (Loftin, Scholz 5.10) at this design's thrust-to-weight and wing loading, at sea level in a standard atmosphere.
+  Reference conditions (sea level, standard atmosphere) and both bands as the corpus note REGULATORY-MATRIX.md
+  transcribes ICAO Annex 14 Vol. I (§1.1, Table 1-1); the Annex is not held here. The code-number bands, 800, 1,200
+  and 1,800 m, agree with NASA/TM-20250002858 Table 10 (2,625, 3,937 and 5,906 ft); the code-letter bands, 15 to 80 m
+  of span, are not verified."
+- The Regulations tab prints that text as a note under the table; nothing showed the source before.
+- The comment over the bands names the note and says the Annex is not held.
+
+### MOVED NUMBERS
+
+- Business jet, Regulations tab, the code's field: 1,091 m → 936 m. The code stays 2B.
+- Transport (2,195 m) and turboprop (1,290 m): unchanged. Take-off sizes their engines at a sea-level field, so their
+  own field length is the requirement. Codes 4C and 3C, unchanged.
+- No sizing number moves. `golden-master` is bit-identical.
+
+### FORMULA / SOURCE
+
+- No new formula. Each class's own take-off line is solved for the field length instead of the thrust or power:
+  - Scholz 5.10, as `transport/size.js` l.10 and l.196 state and apply it;
+  - the turboprop line, `turboprop/size.js` l.12 and l.98-99;
+  - `takeoffFieldLength`, `transport/takeoff.js` l.234.
+- NASA/TM-20250002858 Table 10 (held, `classes/transport/extracted`) gives code 1 below 2,625 ft, 2 to 3,937 ft, 3 to
+  5,906 ft, and 4 from 5,906 ft. That is 800.1, 1,200.0 and 1,800.1 m.
+- The note recommends the integrated 25.109/25.113 run over the statistical line. It is not adopted here; the tool
+  uses the line the class was sized with. At the same default designs the integrated run gives:
+  - transport 1,979 m against 2,195;
+  - business jet 767 m against 936;
+  - four-engine transport 1,503 m against 2,195.
+
+  That would put the business jet in code 1 and the four-engine case in code 3, where the real aircraft are 2B and
+  4E. Which take-off model is nearer the aircraft is a question for A3; the user can choose the 25.109/25.113 run as
+  an input, and the code then follows it.
+
+### VALIDATION
+
+- `aircraft-engine`: PASSED, 185 checks, against 181 after CHG-049. Four new checks in section 10:
+  - the business jet's code field is its Loftin line at its own T/W and wing loading, 936 m against 1,091 m
+    required; the transport's is 2,195 m, its requirement, take-off sizing its thrust;
+  - 1.5 times the transport's T/W gives 1,463 m and code 3C instead of 4C. 1.25 times the turboprop's P/m gives
+    1,032 m and 2C instead of 3C. The required field does not move;
+  - on the 25.109/25.113 run at a 5,000 ft, ISA + 15 field, the code's field is the run at sea level, ISA, at the
+    design's thrust: 1,417.1 m against 2,195 m required at the field, recomputed in the gate from `transport/takeoff.js`;
+  - the source names NASA/TM-20250002858 Table 10, says the code-letter bands are not verified, no longer says "exactly
+    what this tool's take-off field length is", and the tab prints it.
+- The existing check "the ICAO aerodrome reference code matches the real aircraft" still passes: 4C, 2B, 4E.
+- `citations`: output identical to CHG-049's. `formula-register`, `phase2-ledger`, `golden-master`: PASSED.
+- Can fail. Each plant FAILed its checks:
+  - the requirement back in `aerodromeCode`: three checks (business jet 1,091 m "own"; 4C stays 4C; the far25 run
+    2,195 m);
+  - the turboprop's line not inverted: the thrust-or-power check;
+  - the run left at the field's elevation and temperature: the far25 check;
+  - the letter bands called "as Annex 14 gives them": the source check;
+  - the tab's note removed: the source check.
+- Looked at: the aircraft Regulations tab, SI page, 1,300 px (scratch harness `lookac.mjs`):
+  - the business jet's code tile reads "2B, field 936 m · span 20.1 m", and the note under the table gives the source as
+    quoted above;
+  - the turboprop's reads "3C, field 1,290 m · span 28.6 m", "1,290 m (1,290 m required)", on the Scholz & Nita line;
+  - the trainer shows no code, as before.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-engine`, `aircraft-polar`, `api`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `constants`, `convergence-history`, `cost-model`, `deploy-env`, `economics`,
+  `formula-register`, `golden-master`, `harness-manifest`, `identities`, `load-cases`, `load-factor-source`,
+  `monte-carlo-text`, `noise-map`, `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

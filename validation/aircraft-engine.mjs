@@ -465,6 +465,44 @@ console.log("\n10. Regulatory compliance");
         `737-class ${codeOf("transport", {})}, bizjet ${codeOf("bizjet", {})}, `
         + `quad ${codeOf("transport", { numEngines: 4, economyClass: 400, designRange: 7000 })}`);
 
+  /* F-R22 (CHG-050). The code number comes from the aeroplane's own take-off field length: the class's take-off line
+     inverted at the design's thrust or power and wing loading, sea level, standard atmosphere. Not the requirement. */
+  {
+    const bzr = E.designAircraft({ type: "bizjet" }), bp = bzr.raw.inputs, bc = C.aerodromeCode(bzr);
+    const loft = bzr.wingLoadingKgM2 * bp.kTakeoff / (bzr.propulsion.toWeight * bp.clMaxTakeoff);
+    const trc = C.aerodromeCode(r);
+    check("the code number is read from the aeroplane's own field length, not the one required",
+          bc.arflIsOwn && Math.abs(bc.arflM - loft) < 1e-6 && bc.arflM < bc.requiredFieldM - 100
+          && trc.arflIsOwn && Math.abs(trc.arflM - trc.requiredFieldM) < 1,
+          `bizjet ${bc.arflM.toFixed(0)} m own against ${bc.requiredFieldM} m required (thrust set by ${bzr.raw.thrustGovernedBy}); `
+          + `transport ${trc.arflM.toFixed(0)} m against ${trc.requiredFieldM} m (take-off sizes its thrust)`);
+    const more = (res, k) => ({ ...res, propulsion: { ...res.propulsion, toWeight: res.propulsion.toWeight * k } });
+    const tpr = E.designAircraft({ type: "turboprop" });
+    const t15 = C.aerodromeCode(more(r, 1.5)), p12 = C.aerodromeCode(more(tpr, 1.25)), tpc = C.aerodromeCode(tpr);
+    check("more thrust or power shortens the field and can lower the code number; the requirement does not move",
+          trc.code === "4C" && t15.code === "3C" && Math.abs(t15.arflM * 1.5 - trc.arflM) < 1e-6
+          && tpc.code === "3C" && p12.code === "2C" && Math.abs(p12.arflM * 1.25 - tpc.arflM) < 1e-6
+          && t15.requiredFieldM === trc.requiredFieldM,
+          `transport ${trc.code} -> ${t15.code} at 1.5 T/W (${t15.arflM.toFixed(0)} m); turboprop ${tpc.code} -> ${p12.code} at 1.25 P/m (${p12.arflM.toFixed(0)} m)`);
+    /* At a 5,000 ft field, ISA + 15, so that a run left at the field's own conditions would show. */
+    const f25 = E.designAircraft({ type: "transport", params: { takeoffMethod: "far25", fieldElevationFt: 5000, fieldDeltaIsaC: 15 } });
+    const f25c = C.aerodromeCode(f25);
+    const TK = await import("../src/classes/transport/takeoff.js");
+    const run25 = TK.takeoffFieldLength({ ...f25.raw.inputs, fieldElevationFt: 0, fieldDeltaIsaC: 0 },
+                                        f25.wingLoadingKgM2, f25.propulsion.toWeight).fieldLengthM;
+    check("on the 25.109/25.113 run the field is that run's, at sea level, at the design's thrust",
+          f25c.arflIsOwn && /25\.109\/25\.113/.test(f25c.source) && Math.abs(f25c.arflM - run25) < 1e-6
+          && f25c.arflM < f25c.requiredFieldM - 100,
+          `${f25c.arflM.toFixed(1)} m at sea level against ${f25c.requiredFieldM} m required at the 5,000 ft, ISA + 15 field, `
+          + `thrust set by ${f25.raw.thrustGovernedBy}`);
+    const tabsC = readFileSync(new URL("../src/classes/aircraft/tabs.jsx", import.meta.url), "utf8");
+    check("the code's source says where each band comes from, and that the letter bands are not verified",
+          /NASA\/TM-20250002858 Table 10/.test(bc.source) && /the code-letter bands, 15 to 80 m of span, are not verified\./.test(bc.source)
+          && !/exactly what this tool's take-off field length is/.test(bc.source)
+          && tabsC.includes("{m.code && <Note>Aerodrome reference code. {m.code.source}</Note>}"),
+          bc.source.slice(0, 150) + " …");
+  }
+
   check("three states, and an unevaluated requirement is never a pass",
         m.rows.every((x) => [C.PASS, C.FAIL, C.NE].includes(x.verdict))
         && m.counts.notEvaluated > 0

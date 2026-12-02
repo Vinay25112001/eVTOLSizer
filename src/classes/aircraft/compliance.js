@@ -32,7 +32,7 @@
    higher pressure-vessel design load under the FAA. That is recorded in
    the research note and listed NOT EVALUATED below.
    ===================================================================== */
-
+import { referenceFieldLength } from "./reference-field.js";
 const G = 9.80665, FT = 0.3048, KG = 0.45359237;
 const PART_23_WHY = "This class is certificated under 14 CFR Part 23, not Part 25. Every row of this matrix is a 14 CFR Part 25 / CS-25 requirement, so none of them applies to it, and no Part 23 requirement is checked here. An empty list is not a pass.";
 /* Gradients that vary with engine count. 14 CFR 25.121 and CS 25.121 carry
@@ -47,7 +47,7 @@ const GRAD = {
 
 const PASS = "PASS", FAIL = "FAIL", NE = "NOT EVALUATED";
 
-/* ICAO Annex 14, Volume I, Table 1-1 — the aerodrome reference code.
+/* ICAO Annex 14, Volume I, Table 1-1 — the aerodrome reference code, as the corpus note REGULATORY-MATRIX.md §3.1 transcribes it (the Annex itself is not held).
    Element 1 is the aeroplane reference field length, element 2 the
    wingspan. NOTE: the outer-main-gear-wheel-span column was REMOVED from
    this table by Amendment 14, applicable 8 November 2018, and re-deployed
@@ -65,7 +65,7 @@ const CODE_LETTER = [
 ];
 
 export function aerodromeCode(result) {
-  const arfl = result.raw?.inputs?.takeoffFieldLengthM;
+  const fl = referenceFieldLength(result), arfl = fl?.m;   // F-R22: the aeroplane's own, not the requirement
   const span = result.spanM;
   if (!(arfl > 0 && span > 0)) return null;
   const num = CODE_NUMBER.find((r) => arfl >= r.lo && arfl < r.hi);
@@ -73,11 +73,11 @@ export function aerodromeCode(result) {
   return {
     code: `${num.n}${let_ ? let_.c : "—"}`,
     number: num, letter: let_ ?? null,
-    arflM: arfl, spanM: span,
+    arflM: arfl, spanM: span, arflIsOwn: fl.own, requiredFieldM: fl.requiredM,
     beyondF: !let_ && span >= 80,
-    source: "ICAO Annex 14 Vol. I, Table 1-1. The reference field length is the balanced field length at "
-          + "maximum certificated take-off mass, sea level, standard atmosphere, still air and zero runway "
-          + "slope — which is exactly what this tool's take-off field length is.",
+    source: `Code number from ${fl.own ? "this aeroplane's" : "the REQUIRED"} take-off field length, ${Math.round(arfl).toLocaleString("en-US")} m (${Math.round(fl.requiredM).toLocaleString("en-US")} m required): ${fl.basis}. `
+          + "Reference conditions (sea level, standard atmosphere) and both bands as the corpus note REGULATORY-MATRIX.md transcribes ICAO Annex 14 Vol. I (§1.1, Table 1-1); the Annex is not held here. "
+          + "The code-number bands, 800, 1,200 and 1,800 m, agree with NASA/TM-20250002858 Table 10 (2,625, 3,937 and 5,906 ft); the code-letter bands, 15 to 80 m of span, are not verified.",
   };
 }
 

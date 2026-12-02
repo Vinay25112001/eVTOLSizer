@@ -1211,6 +1211,7 @@ export function ComplianceTab({ type, result }) {
           </tbody>
         </table>
         <Note>{m.disclaimer}</Note>
+        {m.code && <Note>Aerodrome reference code. {m.code.source}</Note>}
         <Note>Read at {m.amendments.faa}; {m.amendments.easa}.</Note>
       </Card>
 

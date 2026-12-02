@@ -49,7 +49,8 @@ export const API_VERSION = 1;
 
 /**
  * Size one design.
- * @param {object} inputs  App inputs; anything omitted takes DEFAULT_PARAMS.
+ * @param {object} inputs  App inputs; anything omitted takes DEFAULT_PARAMS, except that
+ *                         naming a configType without nRotorsStopped uses the layout's own.
  *                         `range` is the mission range EXCLUDING the reserve,
  *                         exactly as the app's slider.
  * @param {object} [opts]  { customAirfoil }

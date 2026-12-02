@@ -3826,3 +3826,94 @@ seven mission frames re-recorded after being looked at; the eVTOL and drone rend
   whatever the display unit (N-86's line, A3).
 - A tilting rotor without a hinge (the tiltrotor's) turns about its own hub without its stack, in the 3-D
   view and so here (A3, with N-87).
+
+---
+
+## CHG-029 — A saved, published, reopened or shared design is the design on screen
+
+**Finding:** N-98. Raised and left: N-97, N-99, N-100.
+**Files:** `src/lib/designfile.js`, `src/ui/DesignNotice.jsx`, `src/CommunityFeatures.jsx`, `src/api.js`
+(comment), `docs/API.md`, `docs/THEORY.md`; gates `design-file` (section 1b) and `api`, and the first's entry
+in `harness-manifest.mjs`. No registered file, no Register row, no ledger row.
+
+### BEFORE
+
+- **N-98.** Selecting a layout removes the input `nRotorsStopped`, so that the layout's own share of stopped
+  rotors applies (`App.jsx:1491`, with the reason stated there). `resolveInputs`, through which every save,
+  every opened design and the Node API pass, filled it back in from `DEFAULT_PARAMS`, where `nRotorsStopped: 2`
+  belongs to the default hybrid. The record, its outputs and its hash were then those of another aircraft, and
+  so were the published design, the local history entry, the account's copy with its report, and
+  the downloaded file. The continuity check compared the record with itself and said "identical".
+- On the tiltrotor, the multicopter and the side-by-side the app has no control that shows the count, so a
+  reopened design could not show that rotors were stopped, nor clear it.
+- In a collaboration session the same input was lost the other way: the state travels as JSON, which drops an
+  absent input, and the receiver wrote only what arrived. It kept its own last layout's stopped count and body
+  height. A removal was also not counted as a local change.
+- `design-file`'s round trips all carry the default's count, and `api`'s comparison ran `resolveInputs` on
+  both sides, so neither gate could see it.
+
+### AFTER
+
+- A set that names its layout and states no stopped count has none, and the layout's own applies. A set that
+  names no layout takes the layout and the count together from the defaults, as before. A stated count stays.
+- A record the old save wrote opens as it was saved: its outputs belong to its stored inputs. Where the
+  layout stops no rotor and the stored count stops some, the notice on opening says so and how to clear it.
+- A session's receiver clears the two inputs whose absence means something (`nRotorsStopped`, `fusHeight`)
+  unless they arrive, and a removed input counts as a local change.
+
+### MOVED NUMBERS
+
+The engine and the golden master are unchanged; what moved is which inputs a stored or received design has.
+The design on screen right after a layout is selected, against the same design saved and reopened
+(`DEFAULT_PARAMS`, the app's own layout select with its solved rotor diameter):
+
+| Layout | On screen, and now when reopened | Reopened before | Δ MTOW |
+|---|---|---|---|
+| liftcruise | 2793.0 kg, 4 of 4 stopped | 2793.0 kg, 4 of 4 | 0 |
+| hybrid | 2478.2 kg, 6 of 12 | 2478.2 kg, 6 of 12 | 0 |
+| hybridPusher | 2565.8 kg, 4 of 6, not feasible | 2409.1 kg, 3 of 6, feasible | −6.11 % |
+| tiltrotor | 2436.2 kg, 0 of 6 | 2605.5 kg, 2 of 6, all six drawn as fixed lift rotors | +6.95 % |
+| multicopter | 2469.1 kg, 0 of 4, feasible | 2589.3 kg, 2 of 4, not feasible | +4.87 % |
+| sideBySide | 1766.2 kg, 0 of 2 | 1766.2 kg, 0 of 2 | 0 |
+
+The Node API, `size({ configType })` alone, which keeps the default's 12 rotors (kg):
+
+| Layout | Before | After |
+|---|---|---|
+| liftcruise | 3684.29 | 3684.29 |
+| hybrid | 2469.91 | 2469.91 |
+| hybridPusher | 2538.70, not feasible | 2721.91, feasible |
+| tiltrotor | 2141.61 | 2098.51 |
+| multicopter | 3013.97 | 3459.79 |
+| sideBySide | 2171.86 | 2455.03 |
+
+### FORMULA / SOURCE
+
+None: no formula changed. The layout's stopped share is `CONFIGURATIONS[key].stoppedFrac` as it stood.
+
+### VALIDATION
+
+- `design-file` section 1b: six layouts as the app selects them, each against the engine's run of the inputs
+  on screen: stored outputs, file, gallery form, account row, an older bare save, and the receiver of a
+  session; a stated count, a set without a layout, and what the old save wrote. 11 mutants, each naming the
+  finding it must cause. The section also shows that it can fail: the default's count moves MTOW by more than
+  1 % on at least three of the layouts.
+- `api`: each layout's stopped count stated by the gate, and a stated count kept.
+
+- Gates run on this tree, all exit 0 (29): `analysis-layers`, `api`, `citations`, `constants`,
+  `convergence-sweeps`, `cpacs-export`, `deploy-env`, `design-file`, `formula-register`, `golden-master`,
+  `harness-manifest`, `phase2-ledger`, `provenance-drift`, `release`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `sampled-uncertainty`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `test-flight`, `total-range`, `unit-system`, `units`, `validation-domain`,
+  `wing-borne-display`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-97** (A4). A bare set without a layout opens as today's default hybrid, while `configKeyFor` falls back
+  to lift + cruise. The record format documents the first; which of the two an old design was cannot be
+  recovered from it.
+- **N-99** (A4). The engine accepts a stopped count on a layout that stops none, and sizes it: a multicopter
+  of 12 rotors with 2 stopped came out 446 kg lighter than with all turning.
+- **N-100** (A3, with F-19). The layout select solves the rotor diameter with the previous layout's stopped
+  count still in the inputs (`App.jsx:1499` passes `q`, from which it has not been removed), and then sizes
+  the design without it.

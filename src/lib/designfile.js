@@ -37,7 +37,7 @@
 import { DEFAULT_PARAMS } from "./defaults.js";
 import { fingerprint, sameValue } from "./fingerprint.js";
 import { runSizing, applyMissionBasis } from "../engine.js";
-
+import { CONFIGURATIONS, resolveConfiguration } from "../engine/configuration.js";
 export const DESIGN_FORMAT = "evtol-sizer-design";
 export const DESIGN_FORMAT_VERSION = 1;
 
@@ -112,7 +112,34 @@ export function resolveInputs(stored) {
     if (k === "_design") continue;
     if (v !== undefined && typeof v !== "function") clean[k] = v;
   }
-  return { ...DEFAULT_PARAMS, ...clean };
+  const inputs = { ...DEFAULT_PARAMS, ...clean };
+  /* ONE DEFAULT BELONGS TO THE DEFAULT LAYOUT (CHG-029). DEFAULT_PARAMS says
+     how many rotors of ITS hybrid stop in cruise. Selecting a layout removes
+     that input, so that the layout's own count applies; filling it back in
+     here made the saved, published or reopened design a different aircraft:
+     a tiltrotor with two rotors stopped, +6.95 % MTOW. A set that names its
+     layout and states no count has none; a set that names no layout takes
+     both from the defaults, where they belong together. */
+  if (clean.configType != null && clean.nRotorsStopped == null) delete inputs.nRotorsStopped;
+  return inputs;
+}
+
+/* The inputs whose absence means something: the layout's own count, and the
+   fuselage's own height. JSON drops an absent input, so a receiver that only
+   writes what arrives keeps its own value of the last layout. */
+export const LAYOUT_OWN = ["nRotorsStopped", "fusHeight"];
+export const receivedState = (st) => ({ ...Object.fromEntries(LAYOUT_OWN.map((k) => [k, undefined])), ...st });
+
+/* A design saved between a layout change and CHG-029 has the default's count
+   stored in it, and its outputs are that aircraft's. It opens as it was saved.
+   On a layout that stops no rotor the app has no control that shows or clears
+   the count, so the notice says it. */
+export function stoppedNoteOf(inputs) {
+  const c = CONFIGURATIONS[inputs?.configType];
+  if (!c || c.stoppedFrac > 0 || !(inputs.nRotorsStopped > 0)) return null;
+  const n = resolveConfiguration(inputs, inputs.nPropHover).nStopped;
+  if (!(n > 0)) return null;
+  return `This design has ${n} of its ${inputs.nPropHover} rotors stopped in cruise, on a layout that stops none (${c.label.split(" — ")[0]}). Saving a design after changing the layout put that in, until it was corrected; the numbers it was saved with include it. Select the layout again to clear it.`;
 }
 
 export function canonicalJSON(v) {
@@ -222,7 +249,7 @@ export function readDesignRecord(raw) {
   return {
     format: DESIGN_FORMAT, formatVersion: 0, name: "", savedAt: null, engine: null,
     inputs: resolveInputs(obj), customAirfoil: null, inputHash: null, outputs: null,
-    legacy: true, hashOK: null, missingInputs: Object.keys(DEFAULT_PARAMS).filter(k => !(k in obj)),
+    legacy: true, hashOK: null, missingInputs: Object.keys(resolveInputs(obj)).filter(k => !(k in obj)),
   };
 }
 
@@ -272,7 +299,7 @@ export function checkContinuity(record, run = runSizing) {
   const engineNow = buildStamp();
   const base = { engineThen: record.engine || null, engineNow, legacy: !!record.legacy,
                  partial: !!record.partialOutputs, hashOK: record.hashOK ?? null,
-                 missingInputs: record.missingInputs || [] };
+                 missingInputs: record.missingInputs || [], stoppedNote: stoppedNoteOf(record.inputs) };
   let R;
   try { R = run(engineInputs(record.inputs, record.customAirfoil)); }
   catch (e) { return { ...base, status: "unchecked", reason: `the engine could not run this design: ${e.message}`, moved: [], compared: 0 }; }
@@ -327,6 +354,7 @@ export function describeContinuity(c) {
   if (c.legacy) {
     lines.push(`Saved before design files recorded every input. ${c.missingInputs.length} input(s) it lacks were set to today's defaults, not to what was on screen.`);
   }
+  if (c.stoppedNote) lines.push(c.stoppedNote);
   if (c.status === "identical") {
     lines.unshift(c.partial
       ? `Reproduced: the ${c.compared} numbers this older save kept match today's engine (${now}). It kept too few to prove more.`

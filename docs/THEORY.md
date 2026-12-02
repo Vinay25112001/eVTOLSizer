@@ -70,7 +70,8 @@ The app and the Node API do not pass their raw state to the engine.
 
 - `size()` in `src/api.js:58-73`:
   1. resolves the inputs over `DEFAULT_PARAMS` (`resolveInputs`,
-     `src/lib/designfile.js:98-105`);
+     `src/lib/designfile.js`); a set that names its layout without a
+     stopped-rotor count keeps the layout's own (CHG-029);
   2. passes them through `engineInputs` (`src/lib/designfile.js:80-94`);
   3. attaches warnings (`resultWarnings`, section 12).
 - The app calls `runSizing(engineInputs(...))` (`src/App.jsx:573`).

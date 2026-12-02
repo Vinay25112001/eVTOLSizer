@@ -1,7 +1,7 @@
 /* =====================================================================
    DESIGN-FILE GATE — a saved design means the same thing when reopened
    =====================================================================
-   What this gate exists to stop (all four were true before it):
+   What this gate exists to stop (each was true before its check):
      1. every place that reopened a design MERGED it into the on-screen state,
         so an input the record lacked came from the user's session;
      2. a record carried no engine version and nothing checked whether the
@@ -9,13 +9,20 @@
      3. the custom airfoil, an engine input, was never saved;
      4. a failed save was caught, logged and reported to the user as "Saved".
 
+     5. a design whose layout had just been selected was saved, published,
+        shared and reopened as another aircraft: the layout's own stopped-rotor
+        count was replaced by the default hybrid's (N-98, CHG-029).
+
    It checks the module's behaviour AND scans the UI source, because the
    module can be perfect while a new load button goes back to merging.
    ===================================================================== */
 
-import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
+import { build } from "esbuild";
+import { CONFIG_DEFAULTS, resolveConfiguration, solveRotorDiameter } from "../src/engine/configuration.js";
+import { fingerprint, sameValue } from "../src/lib/fingerprint.js";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import {
@@ -70,6 +77,128 @@ check("a record compares the whole fingerprint, not a handful of headline number
   const Rraw = runSizing(p);
   check("…and the transform matters (running the raw state gives a different aircraft)",
         Math.abs(Rraw.MTOW - R.MTOW) > 1, `raw ${Rraw.MTOW} vs transformed ${R.MTOW}`);
+}
+
+/* ── 1b. The design on screen is the design that is saved ────────────
+   The cases above carry the default's `nRotorsStopped`, so they could not
+   see it replaced. These are the inputs the app holds after a layout is
+   selected: that one removed. The reference is the engine run on the inputs
+   as they are on screen, never anything that went through the record. */
+console.log("\n1b. What is saved, published, shared or sized through the API is the design on screen");
+const SEED_MTOW = runSizing(engineInputs(DEFAULT_PARAMS)).MTOW;
+const onScreen = (key) => {       // App.jsx's layout select, as the other gates restate it
+  const q = DEFAULT_PARAMS, d = CONFIG_DEFAULTS[key], p = { ...q, configType: key };
+  delete p.nRotorsStopped;
+  p.nPropHover = d.nRotors;
+  const D = solveRotorDiameter(key, { ...q, configType: key, nPropHover: d.nRotors }, runSizing, { seedMTOW: SEED_MTOW })?.propDiam;
+  if (D && isFinite(D)) p.propDiam = D;
+  if (d.vCruise_ms) p.vCruise = d.vCruise_ms;
+  if (d.LD_target) p.LD = d.LD_target;
+  if (d.tipSpeed_ms) p.tipSpeed = d.tipSpeed_ms;
+  const w = Number(p.fusDiam) || 1.65;
+  if (d.fusFineness) p.fusLen = +(d.fusFineness * w).toFixed(2);
+  if (d.ewf) p.ewf = d.ewf;
+  p.fusHeight = d.fusHeightRatio ? +(d.fusHeightRatio * w).toFixed(2) : undefined;
+  if (d.wingLoadingNm2) p.wingLoadingNm2 = d.wingLoadingNm2;
+  return p;
+};
+const SCREEN = CONFIGS.map((key) => { const p = onScreen(key), R = runSizing(engineInputs(p)); return { key, p, R, fp: R.r2Diverged === true ? { _diverged: true } : fingerprint(R) }; });
+const differs = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter((k) => !sameValue(a?.[k], b?.[k]).same);
+/* the other person's screen: their own last layout's values, then each input that arrives, one by one */
+const collab = (M, p) => {
+  let mine = { ...DEFAULT_PARAMS, nRotorsStopped: 2, fusHeight: 2.31 };
+  for (const [k, v] of Object.entries(M.receivedState(JSON.parse(JSON.stringify(p))))) mine = { ...mine, [k]: v };
+  return mine;
+};
+function screenFindings(M) {
+  const out = [];
+  for (const { key, p, fp } of SCREEN) {
+    const rec = M.makeDesignRecord({ params: p, name: key });
+    const bad = (what, o) => { const d = differs(fp, o); if (d.length) out.push(`${key}: ${what}: ${d.length} outputs differ (${d.slice(0, 2).join(", ")})`); };
+    bad("stored outputs", rec.outputs);
+    const row = M.recordToRow(rec, {});
+    const forms = [["file", M.readDesignRecord(JSON.stringify(rec))], ["gallery", M.readDesignRecord(JSON.stringify(M.embedRecord(rec)))],
+      ["account", M.recordFromRow(JSON.stringify(row.params), JSON.stringify(row.results))], ["older save", M.readDesignRecord(JSON.stringify(p))]];
+    for (const [what, r] of forms) {
+      const again = M.runRecord(r);
+      bad(`reopened from the ${what}`, again.r2Diverged === true ? { _diverged: true } : fingerprint(again));
+      if (r.hashOK === false) out.push(`${key}: ${what}: checksum`);
+      if (resolveConfiguration(r.inputs, r.inputs.nPropHover).nStopped !== resolveConfiguration(p, p.nPropHover).nStopped) out.push(`${key}: ${what}: ${r.inputs.nRotorsStopped} rotors stopped`);
+    }
+    if (forms[3][1].missingInputs.includes("nRotorsStopped")) out.push(`${key}: said to be set to today's default, which it is not`);
+    if (M.describeContinuity(M.checkContinuity(forms[0][1])).some((l) => /stops none/.test(l))) out.push(`${key}: a notice about rotors that are not stopped`);
+    const guest = M.runRecord({ inputs: collab(M, p), customAirfoil: null });
+    bad("shared in a session", guest.r2Diverged === true ? { _diverged: true } : fingerprint(guest));
+  }
+  /* a count the user set is the design's, and stays */
+  if (SCREEN.filter((c) => !c.fp._diverged).length < 5) out.push("fewer than five of the six layouts converge");
+  const own = { ...onScreen("hybrid"), nRotorsStopped: 4 };
+  if (M.readDesignRecord(JSON.stringify(M.makeDesignRecord({ params: own }))).inputs.nRotorsStopped !== 4) out.push("a count the user set is lost");
+  if (M.resolveInputs({ payload: 300 }).nRotorsStopped !== DEFAULT_PARAMS.nRotorsStopped) out.push("a set without a layout does not take the default's layout and count together");
+  /* records the old save wrote: opened as they were saved, and told */
+  for (const [key, n, told] of [["tiltrotor", 2, true], ["multicopter", 2, true], ["sideBySide", 2, false], ["hybrid", 7, false], ["liftcruise", 2, false], ["hybridPusher", 2, false]]) {
+    const r = M.readDesignRecord(JSON.stringify(M.makeDesignRecord({ params: { ...onScreen(key), nRotorsStopped: n } })));
+    const c = M.checkContinuity(r), text = M.describeContinuity(c).join(" ");
+    if (r.inputs.nRotorsStopped !== n || c.status !== "identical") out.push(`${key} with ${n} stored: ${c.status}`);
+    if (/on a layout that stops none/.test(text) !== told || !!c.stoppedNote !== told) out.push(`${key} with ${n} stored: ${told ? "not told" : "told"}`);
+    if (told && !text.includes(`${resolveConfiguration(r.inputs, r.inputs.nPropHover).nStopped} of its ${r.inputs.nPropHover} rotors stopped`)) out.push(`${key}: the notice's numbers`);
+    if (M.continuityNotice(c).tone !== (told ? "warn" : "ok")) out.push(`${key} with ${n} stored: the notice is "${M.continuityNotice(c).tone}"`);
+  }
+  return out;
+}
+{
+  const app = src("src/App.jsx");
+  check("selecting a layout removes the stopped-rotor count (the state these checks size)", app.split("delete next.nRotorsStopped;").length === 2);
+  const alt = SCREEN.filter(({ p, fp }) => { const R = runSizing(engineInputs({ ...p, nRotorsStopped: 2 })); return !fp._diverged && !(R.r2Diverged !== true && Math.abs(R.MTOW / fp.MTOW - 1) < 0.01); });
+  check("the default's count moves MTOW by over 1 % on at least three layouts (these checks can fail)", alt.length >= 3, alt.map((c) => c.key).join(", "));
+  const TMP = mkdtempSync(join(ROOT, "node_modules", ".design-file-"));
+  let n = 0;
+  const load = async (mutate = []) => {
+    const q = (p) => JSON.stringify(join(ROOT, p).replace(/\\/g, "/")), entry = join(TMP, `e${n}.jsx`), outfile = join(TMP, `o${n++}.mjs`), used = new Set();
+    writeFileSync(entry, `export * from ${q("src/lib/designfile.js")};\nexport { continuityNotice } from ${q("src/ui/DesignNotice.jsx")};`);
+    await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "error", jsx: "automatic",
+      external: ["react", "react-dom", "react/jsx-runtime"], define: { "import.meta.env": "{}" },
+      plugins: [{ name: "mutate", setup(b) { b.onLoad({ filter: /\.jsx?$/ }, (a) => {
+        const ms = mutate.filter((m) => a.path.replace(/\\/g, "/").endsWith(m.file));
+        if (!ms.length) return undefined;
+        let s = readFileSync(a.path, "utf8").replace(/\r\n/g, "\n");
+        for (const m of ms) {
+          if (s.split(m.from).length !== 2) throw new Error(`pattern found ${s.split(m.from).length - 1} times: ${m.from.slice(0, 70)}`);
+          s = s.split(m.from).join(m.to); used.add(m);
+        }
+        return { contents: s, loader: a.path.endsWith("x") ? "jsx" : "js" };
+      }); } }] });
+    if (used.size !== mutate.length) throw new Error("a pattern's file was not bundled");
+    return import(pathToFileURL(outfile).href);
+  };
+  const found = screenFindings(await load());
+  check("six layouts: stored outputs, file, gallery, account, older save and shared session are the design on screen", !found.length, found.slice(0, 4).join("; ") || "6 layouts, 6 forms");
+  const DF = "src/lib/designfile.js";
+  /* each names the finding it must cause: one caught by another would prove nothing */
+  for (const [name, want, file, from, to] of [
+    ["the default's count filled back in (the old record)", /^tiltrotor: stored outputs: \d+ outputs differ/, DF, "if (clean.configType != null && clean.nRotorsStopped == null) delete inputs.nRotorsStopped;", ""],
+    ["the same, on reopening", /^multicopter: reopened from the older save: \d+ outputs differ/, DF, "if (clean.configType != null && clean.nRotorsStopped == null) delete inputs.nRotorsStopped;", ""],
+    ["a count the user set thrown away", /^a count the user set is lost/, DF, "clean.configType != null && clean.nRotorsStopped == null", "clean.configType != null"],
+    ["a set without a layout loses the default's count", /^a set without a layout/, DF, "clean.configType != null && clean.nRotorsStopped == null", "clean.nRotorsStopped == null"],
+    ["a session that writes only what arrives (the old receiver)", /^tiltrotor: shared in a session: \d+ outputs differ/, DF, "({ ...Object.fromEntries(LAYOUT_OWN.map((k) => [k, undefined])), ...st })", "({ ...st })"],
+    ["a session that keeps the other layout's body height", /^liftcruise: shared in a session: \d+ outputs differ/, DF, '["nRotorsStopped", "fusHeight"]', '["nRotorsStopped"]'],
+    ["the older save's missing inputs counted over the defaults", /said to be set to today's default/, DF, "Object.keys(resolveInputs(obj)).filter(k => !(k in obj))", "Object.keys(DEFAULT_PARAMS).filter(k => !(k in obj))"],
+    ["a record the old save wrote opened without a word", /^tiltrotor with 2 stored: not told/, DF, "if (c.stoppedNote) lines.push(c.stoppedNote);", ""],
+    ["the notice on layouts that do stop rotors", /^hybrid with 7 stored: told/, DF, "if (!c || c.stoppedFrac > 0 || !(inputs.nRotorsStopped > 0)) return null;", "if (!c || !(inputs.nRotorsStopped > 0)) return null;"],
+    ["the notice where the count has no effect (two rotors, side by side)", /^sideBySide with 2 stored: told/, DF, "  if (!(n > 0)) return null;\n", ""],
+    ["the notice shown as all well", /the notice is "ok"/, "src/ui/DesignNotice.jsx", " && !check.stoppedNote", ""],
+  ]) {
+    try {
+      const r = screenFindings(await load([{ file, from, to }])), hit = r.find((x) => want.test(x));
+      check(`mutant caught: ${name}`, !!hit, hit || r[0] || "nothing failed");
+    } catch (e) { check(`mutant caught: ${name}`, false, `could not run: ${e.message}`); }
+  }
+  rmSync(TMP, { recursive: true, force: true });
+  const cf = src("src/CommunityFeatures.jsx");
+  check("both places a session's state arrives read it through receivedState",
+        cf.split("JSON.parse(row.state_json").length === 2 && cf.split("receivedState(JSON.parse(row.state_json").length === 2
+        && cf.split("JSON.parse(sess.state_json").length === 2 && cf.split("receivedState(JSON.parse(sess.state_json").length === 2);
+  check("an input that was removed counts as a local change", cf.includes("new Set([...Object.keys(prevParams.current), ...Object.keys(params)]).forEach("));
 }
 
 /* ── 2. The session never leaks into a reopened design ─────────────── */

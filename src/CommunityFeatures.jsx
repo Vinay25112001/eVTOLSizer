@@ -16,7 +16,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { AuthModal, SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from "./AuthSystem";
-import { makeDesignRecord, recordToRow } from "./lib/designfile.js";
+import { makeDesignRecord, recordToRow, receivedState } from "./lib/designfile.js";
 
 /* ── HTTP helpers ── */
 const baseHdrs = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
@@ -695,7 +695,7 @@ export function CollabPanel({ user, params, onParamChange, C, onAuth }) {
     // Detect which keys actually changed this render
     const now = Date.now();
     let changed = false;
-    Object.keys(params).forEach(k => {
+    new Set([...Object.keys(prevParams.current), ...Object.keys(params)]).forEach(k => {
       if (params[k] !== prevParams.current[k]) {
         localEdits.current[k] = now;   // mark this key as locally modified
         changed = true;
@@ -727,7 +727,7 @@ export function CollabPanel({ user, params, onParamChange, C, onAuth }) {
         if (row.updated_at === lastSeenUpdatedAt.current) return;
         lastSeenUpdatedAt.current = row.updated_at;
         try {
-          const st = JSON.parse(row.state_json || "{}");
+          const st = receivedState(JSON.parse(row.state_json || "{}"));
           const now = Date.now();
           let appliedCount = 0;
           Object.entries(st).forEach(([k, v]) => {
@@ -845,7 +845,7 @@ export function CollabPanel({ user, params, onParamChange, C, onAuth }) {
           const sess = await getCollabSession(joinId.trim());
           if (sess?.state_json) {
             try {
-              const initSt = JSON.parse(sess.state_json);
+              const initSt = receivedState(JSON.parse(sess.state_json));
               Object.entries(initSt).forEach(([k,v]) => onParamChange(k)(v));
               lastSeenUpdatedAt.current = sess.updated_at || "";
               // Clear local edits on fresh join — start clean

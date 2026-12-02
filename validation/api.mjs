@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { runSizing } from "../src/engine.js";
 import { engineInputs, resolveInputs } from "../src/lib/designfile.js";
+import { resolveConfiguration } from "../src/engine/configuration.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
@@ -41,6 +42,12 @@ if (api) {
     if (a.MTOW !== b.MTOW || a.Etot !== b.Etot) same = false;
   }
   check("size() returns the app's result for the same inputs", same);
+  /* the line above runs resolveInputs on both sides, so it cannot see what
+     resolveInputs does; this one states the layout's own count itself */
+  const counts = api.LAYOUTS.map((k) => [k, api.size({ configType: k }).inputs, api.CONFIGURATIONS[k].stoppedFrac])
+    .map(([k, inp, frac]) => [k, resolveConfiguration(inp, inp.nPropHover).nStopped, Math.round(frac * inp.nPropHover)]);
+  check("size() on a named layout stops the layout's own number of rotors", counts.every(([, a, b]) => a === b), counts.map((c) => c.join(" ")).join(", "));
+  check("size() keeps a stated number", resolveConfiguration(api.size({ configType: "tiltrotor", nRotorsStopped: 2 }).inputs, 6).nStopped === 2);
   const r = api.size({ configType: "hybridPusher" });
   check("size() returns warnings and the domain with the numbers",
         Array.isArray(r.warnings) && r.warnings.length > 0 && r.domain && r.domain.insideValidation === false);

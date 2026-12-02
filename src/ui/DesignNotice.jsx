@@ -11,7 +11,7 @@ const fmt = (v) => typeof v === "number"
   : String(v);
 
 export function continuityNotice(check, { source = "design", name = "" } = {}) {
-  const tone = check.status === "identical" && check.hashOK !== false && !check.legacy ? "ok"
+  const tone = check.status === "identical" && check.hashOK !== false && !check.legacy && !check.stoppedNote ? "ok"
     : check.status === "changed" || check.hashOK === false ? "error" : "warn";
   const labels = Object.fromEntries(HEADLINE_OUTPUTS.map(([k, l, u]) => [k, [l, u]]));
   const moved = (check.moved || []).map(m => {

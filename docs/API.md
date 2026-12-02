@@ -45,7 +45,7 @@ r.domain;             // inside/outside the validated and verified domains, with
 
 | Name | What it is |
 |---|---|
-| `size(inputs, { customAirfoil })` | Size one design. `inputs` are the app's inputs; anything omitted takes `DEFAULT_PARAMS`. `range` is the mission range **excluding** the reserve, as on the app's slider. Returns `{ inputs, result, error, converged, warnings, warningCounts, domain }`. |
+| `size(inputs, { customAirfoil })` | Size one design. `inputs` are the app's inputs; anything omitted takes `DEFAULT_PARAMS`, except that naming a `configType` without `nRotorsStopped` uses that layout's own count. `range` is the mission range **excluding** the reserve, as on the app's slider. Returns `{ inputs, result, error, converged, warnings, warningCounts, domain }`. |
 | `sizeMany(list, opts)` | `size` over an array. |
 | `designRecord(inputs, { customAirfoil, name })` | A design record in the `.evtol.json` format, with the engine stamp and the result fingerprint. |
 | `reopen(recordOrText)` | Re-run a saved design; returns `{ record, continuity, result }`. `continuity.status` is `identical`, `changed` or `unchecked`. |

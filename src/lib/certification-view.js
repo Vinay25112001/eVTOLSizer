@@ -51,7 +51,8 @@ export function cruiseEAS(p) {
   } catch { return null; }
 }
 
-/** 14 CFR 91.151 and 91.167, as 194.302 applies them to powered-lift. */
+/** 14 CFR 91.151 and 91.167, as 194.302 applies them to powered-lift (its
+ *  table 1 rows (l) and (q): AUDIT/data/14CFR-194.302-reserve-rows.txt). */
 export const RESERVE_RULES = [
   { para: "14 CFR 194.302(l)(1)", under: "91.151(b)", min: 20, when: "VFR, if the flight manual shows a vertical landing along the entire route" },
   { para: "14 CFR 194.302(l)(2)", under: "91.151(a)(1)", min: 30, when: "VFR by day, otherwise" },
@@ -65,6 +66,21 @@ export const RESERVE_RULES = [
  *  asks for cruise, so the energy is turned into minutes at cruise power. */
 export function reserveMinutesAtCruise(SR) {
   return SR?.Pcr > 0 && Number.isFinite(SR?.Eres) ? (SR.Eres / SR.Pcr) * 60 : null;
+}
+
+/** The sizing loop closed: neither stopped short nor diverged. */
+const closedRun = (SR) => SR?.r2Converged !== false && !SR?.r2Diverged;
+
+/** The note under the Mission panel's Reserve Time slider (CHG-043). The
+ *  slider sets minutes at the reserve speed; the rules count minutes at
+ *  normal cruising speed. So the note gives the reserve at cruise power, as
+ *  the Certification tab does, and the rules' minutes from RESERVE_RULES. */
+export function reserveTimeNote(SR) {
+  const m = SR && closedRun(SR) ? reserveMinutesAtCruise(SR) : null;
+  const [vfrRoute, vfrDay, vfrNight, ifrCopter, ifr] = RESERVE_RULES.map((r) => r.min);
+  return `${m == null ? "" : `= ${num(m, 1)} min at cruise power · `}FAA 194.302, at normal cruising speed: VFR ${vfrRoute} `
+    + `if the AFM shows a vertical landing possible along the whole route, else ${vfrDay} day / ${vfrNight} night; `
+    + `IFR ${ifrCopter} or ${ifr} · EASA: no number`;
 }
 
 /* The engine's checks the tab used to present as requirements, by the start
@@ -115,7 +131,7 @@ export function certificationView(p, SR, U) {
   const easa = scVtolApplicability(p, SR, cruiseEAS(p));
   const faaGates = faaApplicability(p, SR);
   const faaApplies = !faaGates.some((g) => g.state === GATE.OUT);
-  const closed = SR?.r2Converged !== false && !SR?.r2Diverged;
+  const closed = closedRun(SR);
   const winged = SR?.loadFactorBasis === "wing-borne";
   const enhanced = (p?.vtolCategory ?? "enhanced") !== "basic";
   const FS = ULTIMATE_FACTOR_OF_SAFETY;

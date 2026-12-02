@@ -1,0 +1,31 @@
+14 CFR 194.302 "Provisions under part 91 of this chapter applicable to powered-lift", table 1,
+rows (l) and (q): the fuel and energy reserve rows, verbatim.
+Read 2026-12-02 from the Cornell LII copy of the eCFR: https://www.law.cornell.edu/cfr/text/14/194.302
+(eCFR refuses automated fetches from this machine). US federal regulation, public domain.
+Only the section's opening sentence, rows (l) and (q) and the history line are kept; whitespace is
+normalised and the text wrapped at 100 columns. The table's three columns (regulation, applicability,
+additional requirements) run on in each row.
+
+No person may operate a powered-lift under part 91 of this chapter unless that person complies with
+the regulations listed in the first column of table 1 to this section, notwithstanding their
+applicability to airplanes, helicopters, or rotorcraft, subject to the applicability provisions in
+the second column, and any additional requirements or clarification specified in the third column:
+
+(l) Section 91.151(a) and (b) of this chapter Applies to powered-lift (1) A powered-lift with the
+performance capability, as outlined in the Aircraft Flight Manual, to conduct a landing in the
+vertical-lift flight mode along the entire route of flight may use the VFR fuel requirements
+outlined in § 91.151(b) of this chapter. (2) Powered-lift unable to meet the requirements of
+paragraph (l)(1) of this section must use the rule requirements outlined in § 91.151(a) of this
+chapter.
+
+(q) Section 91.167(a)(3) and (b)(2)(ii) of this chapter The helicopter provisions in § 91.167(a)(3)
+and (b)(2)(ii) of this chapter apply to powered-lift authorized to conduct copter procedures and
+that have the performance capability for the entire flight to conduct a landing in the vertical-lift
+flight mode, as outlined in the Aircraft Flight Manual (1) Powered-lift that meet the requirements
+of paragraph (q) of this section may use the helicopter provisions under § 91.167(a)(3) and
+(b)(2)(ii) of this chapter. (2) Powered-lift that are unable to meet the requirements outlined in
+paragraph (q) of this section must use the 45-minute fuel requirement outlined in § 91.167(a)(3) of
+this chapter and the aircraft requirement outlined in § 91.167(b)(2)(i) of this chapter.
+
+[Docket FAA-2023-1275, Amdt. 194-1, 89 FR 92489, Nov. 21, 2024; Amdt. 194-1A, 90 FR 216, Jan. 3,
+2025]

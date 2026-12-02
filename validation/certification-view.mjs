@@ -24,7 +24,7 @@
    Run:  node validation/certification-view.mjs
    ===================================================================== */
 import { build } from "esbuild";
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import React from "react";
@@ -294,16 +294,64 @@ function appFindings() {
   const a = readFileSync(join(ROOT, "src/App.jsx"), "utf8"), out = [];
   if (!/passengerSeatState\(Number\(raw\),lim\)/.test(a)) out.push("App.jsx does not take the seat note from passengerSeatState");
   if (/Number\(raw\)>(9|6)/.test(a)) out.push("App.jsx compares the total seats with a passenger limit");
+  if (!a.includes("note={reserveTimeNote(SR)}")) out.push("the Reserve Time slider does not take its note from reserveTimeNote");
   return out;
 }
 
-const everything = (V) => [...noiseFindings(V), ...seatFindings(V), ...DESIGNS.flatMap((d) => [...rowFindings(V, d), ...pageFindings(V, d)])];
+/* ── 7: the reserve note and the reserve texts (CHG-043) ──────────────────
+   The Reserve Time slider's note is the Certification tab's: the reserve at
+   cruise power, and the rules' minutes at normal cruising speed. */
+function reserveNoteFindings(V, d) {
+  const out = [], n = V.CV.reserveTimeNote(d.SR), atCr = d.SR.Eres / d.SR.Pcr * 60;
+  const want = [`VFR ${RESERVES[0][2]} if the AFM shows a vertical landing possible along the whole route`,
+    `else ${RESERVES[1][2]} day / ${RESERVES[2][2]} night`, `IFR ${RESERVES[3][2]} or ${RESERVES[4][2]}`,
+    "FAA 194.302, at normal cruising speed", "EASA: no number"];
+  for (const w of want) if (!n.includes(w)) out.push(`${d.name}: the reserve note lacks "${w}": ${n}`);
+  if (closedOf(d) ? !n.startsWith(`= ${atCr.toFixed(1)} min at cruise power · `) : n.includes("min at cruise power"))
+    out.push(`${d.name}: the reserve note gives "${n.slice(0, 40)}", the engine ${atCr.toFixed(1)} min at cruise power${closedOf(d) ? "" : " on a run that did not close"}`);
+  return out;
+}
+/* What the five rows are transcribed from: 194.302's rows (l) and (q), kept in
+   the repository, and 91.151 and 91.167 in the corpus when it is beside it. */
+function sourceFindings() {
+  const out = [], flat = (s) => s.replace(/\s+/g, " ");
+  const t = flat(readFileSync(join(ROOT, "AUDIT/data/14CFR-194.302-reserve-rows.txt"), "utf8"));
+  for (const w of ["along the entire route of flight may use the VFR fuel requirements outlined in § 91.151(b)",
+    "Powered-lift unable to meet the requirements of paragraph (l)(1) of this section must use the rule requirements outlined in § 91.151(a)",
+    "apply to powered-lift authorized to conduct copter procedures and that have the performance capability for the entire flight to conduct a landing in the vertical-lift flight mode",
+    "may use the helicopter provisions under § 91.167(a)(3)", "must use the 45-minute fuel requirement outlined in § 91.167(a)(3)",
+    "Amdt. 194-1, 89 FR 92489, Nov. 21, 2024"])
+    if (!t.includes(w)) out.push(`194.302 text lacks: ${w}`);
+  const C = join(ROOT, "..", "eVTOL_Sizing_Research", "datasets", "mission-methods", "extracted");
+  try {
+    const a = flat(readFileSync(join(C, "regs__14CFR_91.151.txt"), "utf8")), b = flat(readFileSync(join(C, "regs__14CFR_91.167.txt"), "utf8"));
+    for (const w of ["assuming normal cruising speed— (1) During the day, to fly after that for at least 30 minutes", "(2) At night, to fly after that for at least 45 minutes",
+      "rotorcraft under VFR conditions", "assuming normal cruising speed, to fly after that for at least 20 minutes"]) if (!a.includes(w)) out.push(`91.151 lacks: ${w}`);
+    if (!b.includes("Fly after that for 45 minutes at normal cruising speed or, for helicopters, fly after that for 30 minutes at normal cruising speed")) out.push("91.167(a)(3) lacks its 45 and 30 minutes");
+  } catch { console.log("  NOTE  the corpus is not beside the repository: 91.151 and 91.167 not read here"); }
+  return out;
+}
+/* No text repeats the old reading: a flat 20/30, a proposal the record never read, a date it never checked. */
+function textFindings() {
+  const out = [], files = [], walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (/\.(m?js|jsx)$/.test(e.name)) files.push(p); } };
+  walk(join(ROOT, "src")); walk(join(ROOT, "validation"));
+  const BAD = [/SFAR[^"\n]{0,40}\b20 min(utes)?\b[^"\n]{0,30}\bVFR/, /SFAR[^"\n]{0,30}VFR minimum/, /powered-lift SFAR/, /reduced from (the )?30\/45/, /2023 proposal/, /operations(\/training)? final A/];
+  for (const f of files.filter((x) => !x.endsWith("certification-view.mjs"))) readFileSync(f, "utf8").split(/\r?\n/).forEach((l, i) => { if (BAD.some((r) => r.test(l))) out.push(`${f.slice(ROOT.length + 1).replace(/\\/g, "/")}:${i + 1}`); });
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8").replace(/\s+/g, " ");
+  if (BAD.some((r) => r.test(readme))) out.push("README.md");
+  return out;
+}
+
+const everything = (V) => [...noiseFindings(V), ...seatFindings(V), ...DESIGNS.flatMap((d) => [...rowFindings(V, d), ...pageFindings(V, d), ...reserveNoteFindings(V, d)])];
 
 const V0 = await load();
 {
   let x = noiseFindings(V0); check(!x.length, "the noise limits are the document's, at fourteen masses, its slope and both ends", x.slice(0, 3).join(" | "));
   x = seatFindings(V0); check(!x.length, "seat limits: in, out or undecided for every possible number of crew seats; the powertrain gate", x.slice(0, 3).join(" | "));
-  x = appFindings(); check(!x.length, "the seat input's own note comes from the same function", x.join(" | "));
+  x = appFindings(); check(!x.length, "the seat input's and the reserve slider's notes come from the same functions as the tab", x.join(" | "));
+  x = DESIGNS.flatMap((d) => reserveNoteFindings(V0, d)); check(!x.length, "the reserve note: the reserve at cruise power and the rules' minutes at normal cruising speed, on every design", x.slice(0, 3).join(" | "));
+  x = sourceFindings(); check(!x.length, "the five reserve rows are what 194.302's rows (l) and (q), 91.151 and 91.167 say", x.slice(0, 3).join(" | "));
+  x = textFindings(); check(!x.length, "no source says the SFAR sets a flat 20 min VFR, or cites a proposal or date the record never read", x.slice(0, 6).join(", "));
   for (const d of DESIGNS) {
     x = rowFindings(V0, d); check(!x.length, `${d.name}: every row's value is the engine's and every status the verdict worked out here`, x.slice(0, 4).join(" | "));
     x = pageFindings(V0, d); check(!x.length, `${d.name}: the two pages`, x.slice(0, 4).join(" | "));
@@ -343,6 +391,9 @@ const MUTANTS = [
   ["the hover distance in metres whatever the units", CVF, "const at = (m) => (U ? `${U.len(m)} ${U.lenU}` : `${m} m`);", "const at = (m) => `${m} m`;"],
   ["the reserve speed in m/s whatever the units", CVF, "U ? `${U.speed(SR?.reserveSpeedMS)} ${U.speedU}` :", "false ? \"\" :"],
   ["the 45 min rule at 30", CVF, 'under: "91.167(a)(3)", min: 45', 'under: "91.167(a)(3)", min: 30'],
+  ["the reserve note's minutes as flown", CVF, "closedRun(SR) ? reserveMinutesAtCruise(SR) : null", "closedRun(SR) ? SR.tres / 60 : null"],
+  ["the reserve note without the rules' speed", CVF, "194.302, at normal cruising speed: ", "194.302: "],
+  ["the reserve note with a number on a run that did not close", CVF, "SR && closedRun(SR) ? reserveMinutesAtCruise", "SR ? reserveMinutesAtCruise"],
   ["4 EPNdB a halving", NLF, "EPTS_SLOPE = 9.9673", "EPTS_SLOPE = 13.2877"],
   ["no floor below 788 kg", NLF, "M <= EPTS_MASS_T.low ? l.floor", "false ? l.floor"],
   ["the overflight and approach limits exchanged", NLF, "at1t: 85.0314", "at1t: 90.0314"],

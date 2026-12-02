@@ -52,7 +52,8 @@ const FABRICATED = [
     note: "cited 11x as the 20-min reserve authority. Zero occurrences in "
         + "SC-VTOL-01 Issue 2, MOC SC-VTOL Issue 2, or any corpus text. The real "
         + "paragraph is VTOL.2430(b)(4), which states the requirement and NO "
-        + "value; the 20 min is the FAA powered-lift SFAR's, and NASA's sizing "
+        + "value; the 20 min is 91.151(b)'s, which 194.302 lets a powered-lift "
+        + "use only with a vertical landing possible along the route, and NASA's sizing "
         + "convention is what the engine actually implements." },
   { ref: "CS-27.1035",
     found: "2026-09-15",
@@ -70,7 +71,7 @@ const FABRICATED = [
         + "for the 20-minute reserve. Not among the 144 paragraph numbers in "
         + "AC 21.17-4 appendix A. The real energy paragraph is PL.2430, whose "
         + "(a)(4) requires a means to determine total useable energy and states "
-        + "NO value; the 20 minutes is the FAA powered-lift SFAR's." },
+        + "NO value; the 20 minutes is 91.151(b)'s, as 194.302 applies it." },
   { ref: "PL.1353",
     found: "2026-09-15",
     note: "cited twice as the authority for a battery mass fraction and a hover "

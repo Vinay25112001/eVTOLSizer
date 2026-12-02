@@ -95,6 +95,7 @@ import { VTailTab } from "./tabs/VTailTab.jsx";
 import { ConvergenceTab } from "./tabs/ConvergenceTab.jsx";
 import { MonteCarloTab } from "./tabs/MonteCarloTab.jsx";
 import { MC_RANGE_DEFAULTS } from "./lib/mc-ranges.js";
+import { reserveTimeNote } from "./lib/certification-view.js";
 import { CertificationTab } from "./tabs/CertificationTab.jsx";
 import { NoiseTab } from "./tabs/NoiseTab.jsx";
 import { CostTab } from "./tabs/CostTab.jsx";
@@ -1797,9 +1798,9 @@ export default function App(){
               );
             })()}
             <Slider label="Mission Range" unit="km" value={params.range} min={50} max={250} step={5} onChange={set("range")} note="Excludes reserve · total = mission + reserve"/>
-            {/* Reserve: TIME or DISTANCE. The regulation is written in time
-                (FAA powered-lift SFAR 20 min VFR / 30 IFR; EASA VTOL.2430(b)(4) requires a reserve, states no number;
-                14 CFR 91.151), so time is the default and distance is derived.
+            {/* Reserve: TIME or DISTANCE. The rules are written in time, at normal cruising speed
+                (14 CFR 91.151 and 91.167 as 194.302 applies them: RESERVE_RULES in lib/certification-view.js;
+                EASA VTOL.2430(b)(4) states no number), so time is the default and distance is derived.
                 But a DIVERSION to an alternate vertiport is a distance, and a
                 designer siting vertiports thinks in km — so either can drive,
                 and whichever is derived is shown greyed as a read-out. */}
@@ -1833,7 +1834,7 @@ export default function App(){
             </div>
             {(params.reserveBasis??"time")==="distance"
               ? <Slider label="Reserve Range" unit="km" value={params.reserveDistanceKm??60} min={0} max={150} step={5} onChange={set("reserveDistanceKm")} note={`Diversion to alternate${Number.isFinite(SR?.reserveMinutesUsed)&&SR?.reserveSpeedMS>0?` · = ${SR.reserveMinutesUsed.toFixed(1)} min at ${U.speed(SR.reserveSpeedMS)} ${U.speedU}`:""}`}/>
-              : <Slider label="Reserve Time" unit="min" value={reserveMinutesOf(params)} min={0} max={45} step={5} onChange={set("reserveMinutes")} note="FAA powered-lift SFAR: 20 min VFR · 30 min IFR. EASA VTOL.2430(b)(4) requires a reserve but states no number"/>}
+              : <Slider label="Reserve Time" unit="min" value={reserveMinutesOf(params)} min={0} max={45} step={5} onChange={set("reserveMinutes")} note={reserveTimeNote(SR)}/>}
             <Slider label="Cruise Speed" unit="m/s" value={params.vCruise} min={30} max={120} step={1} onChange={set("vCruise")} note={SR?`Mach ${SR.Mach}`:""}/>
             <Slider label="Cruise Altitude" unit="m" value={params.cruiseAlt} min={200} max={3000} step={50} onChange={set("cruiseAlt")}/>
             <Slider label="Vertical Transition Height" unit="m AGL" value={params.hoverHeight} min={10} max={50} step={0.5} onChange={set("hoverHeight")} note="Top of the vertical segment, above the field — NOT an aircraft dimension. Sets hover density (isa(fieldElev+h)) and where the forward climb begins."/>

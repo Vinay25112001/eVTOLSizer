@@ -90,9 +90,13 @@ methods and NASA reference concepts. No validation record of the original
 MATLAB script exists in this repository, so nothing here claims one; the
 engine's validation is what VALIDATION.md reports.
 
-The default energy reserve is 20 minutes. That value is the FAA powered-lift
-SFAR's VFR reserve and NASA's sizing convention (Johnson & Silva 2022). EASA
+The default energy reserve is 20 minutes flown at best-endurance speed, NASA's
+sizing convention (Johnson & Silva 2022). The FAA rules count minutes at normal
+cruising speed: 20 VFR only where the flight manual shows a vertical landing
+possible along the whole route, otherwise 30 by day and 45 by night; IFR 30 or
+45 (14 CFR 91.151 and 91.167 as 194.302 applies them to powered-lift). EASA
 SC-VTOL VTOL.2430(b)(4) requires a "sufficient reserve" and gives no number.
+The Certification tab gives the reserve in minutes at cruise power.
 
 ## Project structure
 

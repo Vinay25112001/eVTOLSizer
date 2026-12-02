@@ -5384,3 +5384,99 @@ Measured with every gate run on the repository before the change and on the chan
 - `validation-domain` failed STALE on the first run, the other 59 having passed. Its file was re-recorded (one
   value, MOVED above) and the gate run again alone. The other 59 ran before that value changed: `domain.js` reads the
   file's envelope and layouts, which did not move, and `release` skips the file by name.
+---
+
+## CHG-043 — The reserve texts say what the operating rules say
+
+**Findings:** N-110 (the rest: every text and the Reserve Time slider's note; the Certification tab's rows were done in
+CHG-034's batch).
+**Files:** `src/lib/certification-view.js` (`reserveTimeNote`, `closedRun`); `src/App.jsx` (the Reserve Time note, a
+comment); `src/lib/provenance.js` (`reserveMinutes`, `tres`, `reserveMinutesUsed`, `reserveBasisUsed`, same lines, same
+status); `src/lib/defaults.js` (a comment, same lines); `src/engine.js` (comments at l.386-387 and l.409-412, in place);
+`README.md`; `validation/citations.mjs` (two denylist notes); `validation/reference-aircraft.js` (l.478, a comment);
+`validation/certification-view.mjs` (section 7, three mutants); `AUDIT/data/14CFR-194.302-reserve-rows.txt` (new).
+
+**Register rows:** none. The engine.js edits are comments, on the same lines; FORMULA-SIZING-167 (l.385) and -168
+(l.405) do not move.
+
+### BEFORE
+
+- **N-110.** Eleven texts gave the reserve rule as "FAA powered-lift SFAR (Integration of Powered-Lift, final rule Oct
+  2024; operations final Apr 2025): 20 min VFR, 30 min IFR", "reduced from 30/45 in the 2023 proposal", with helicopter
+  minima "where the aircraft can land vertically at any point on the route": `App.jsx` l.1801 and the Reserve Time
+  note at l.1836 ("FAA powered-lift SFAR: 20 min VFR · 30 min IFR. EASA VTOL.2430(b)(4) requires a reserve but states no
+  number"), `engine.js` l.386 and l.409, `defaults.js` l.123, `provenance.js` (`reserveMinutes`, `tres`,
+  `reserveMinutesUsed`, `reserveBasisUsed`), `citations.mjs` l.55 and l.73, `reference-aircraft.js` l.478 ("FAA
+  powered-lift SFAR VFR minimum"), and `README.md` l.93.
+- What the rule says. 14 CFR 194.302, table 1 (SFAR No. 120), read 2026-12-02 from the LII copy of the eCFR:
+  - row (l)(1): a powered-lift whose Aircraft Flight Manual shows the capability "to conduct a landing in the
+    vertical-lift flight mode along the entire route of flight may use" 91.151(b), 20 minutes VFR;
+  - row (l)(2): otherwise 91.151(a), 30 minutes by day and 45 by night;
+  - row (q): under IFR, the helicopter provision of 91.167(a)(3), 30 minutes, for one "authorized to conduct copter
+    procedures" with that capability for the entire flight;
+  - row (q)(2): otherwise the 45-minute requirement.
+
+  Both base rules count minutes at normal cruising speed: 91.151, "assuming normal cruising speed"; 91.167(a)(3), "at
+  normal cruising speed". History: Amdt. 194-1, 89 FR 92489, Nov. 21, 2024; Amdt. 194-1A, 90 FR 216, Jan. 3, 2025.
+- So "20 min VFR / 30 IFR" is the conditional case only. The "2023 proposal" and "operations final Apr 2025" were never
+  read by this record. The default 20 minutes is flown at 0.76 V, best endurance, which is 15.2 minutes at cruise power
+  on the default design. The Certification tab's rows already said so; the slider's note did not.
+
+### AFTER
+
+- The note under the Reserve Time slider is `reserveTimeNote(SR)` (`certification-view.js`). It gives the engine's
+  reserve in minutes at cruise power, `reserveMinutesAtCruise(SR)` (the Certification tab's number), and nothing on a run
+  that did not close. It takes the rules' minutes from `RESERVE_RULES`, the tab's five rows. Default design: "= 15.2 min at
+  cruise power · FAA 194.302, at normal cruising speed: VFR 20 if the AFM shows a vertical landing possible along the
+  whole route, else 30 day / 45 night; IFR 30 or 45 · EASA: no number".
+- Every other text cites 14 CFR 91.151 and 91.167 as 194.302 applies them. Each says the rules count minutes at normal
+  cruising speed and gives the 20 min default as NASA's sizing convention flown at best endurance.
+- The section's opening sentence, rows (l) and (q), and the history line are in the repository verbatim:
+  `AUDIT/data/14CFR-194.302-reserve-rows.txt`. US federal regulation, public domain. eCFR refuses automated fetches from
+  this machine.
+- `closedRun(SR)` is the one closed-run test in `certification-view.js`; the view used an inline copy.
+
+### MOVED NUMBERS
+
+None. No sized number moves, and no provenance status changes, so the Uncertainty bands do not move. The only new number
+shown is the note's minutes at cruise power, which the Certification tab already showed.
+
+### FORMULA / SOURCE
+
+- No formula. Sources:
+  - 14 CFR 194.302, table 1 rows (l) and (q): the new reference file, from https://www.law.cornell.edu/cfr/text/14/194.302;
+  - 14 CFR 91.151 and 91.167: the corpus, `datasets/mission-methods/extracted/regs__14CFR_91.151.txt` and `…91.167.txt`;
+  - Johnson & Silva 2022, Aeronautical Journal 126, pp. 59–91: the corpus, `extracted/hybrid/aj2022.txt`, "reserve
+    minimum of 10% of mission or 20-min flight at best-endurance speed (Vbe)".
+
+### VALIDATION
+
+- `certification-view`: PASSED, 91 checks, against 85 before. Three new checks and one widened:
+  - the reserve note: the reserve at cruise power and the rules' minutes, on every design;
+  - the five reserve rows match the text of 194.302's rows (l) and (q), and of 91.151 and 91.167 when the corpus is
+    beside the repository;
+  - no source in `src/`, `validation/` or the README repeats the old reading;
+  - widened: the slider's note comes from `reserveTimeNote`.
+
+  Three new mutants are caught: the note's minutes as flown, the note without the rules' speed, and a number on a run
+  that did not close.
+- Can fail. Each plant FAILED its check:
+  - the old note put back in `App.jsx`, which also gets caught as `src/App.jsx:1837`;
+  - "45-minute" changed to "30-minute" in the 194.302 file;
+  - a corpus copy with 91.151's "45 minutes" changed to 40 and 91.167's helicopter 30 changed to 20;
+  - the old `reference-aircraft.js` comment;
+  - the old README paragraph.
+- Looked at: the Reserve Time slider drawn by `App.jsx`'s own `Slider` (`ui/primitives.jsx`) at the sidebar's
+  content width, 248 px (274 less 13 px padding a side), for the default design ("= 15.2 min at cruise power"), the
+  reserve at cruise speed (20.0) and 45 min at cruise speed (45.0). The 10 px note runs five lines and nothing is cut
+  off. The value box's white face is the bare page without the app's theme. `SCRATCH/p43/look/reserve-note.png`.
+
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

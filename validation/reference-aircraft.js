@@ -475,7 +475,7 @@ export const TECH_BASELINE = {
   propDiam:       3.0,   // ASSUMPTION — no published rotor diameters confirmed
   cruiseAlt:      1000,
   hoverHeight:    15.24,
-  reserveMinutes: 20,    // FAA powered-lift SFAR VFR minimum; NASA sizing convention
+  reserveMinutes: 20,    // NASA sizing convention (best endurance); 91.151(b) VFR only under 194.302(l)(1)
   rateOfClimb:    5.08,
   climbAngle:     5,
   descentAngle:   6,

@@ -383,8 +383,8 @@ function runSizingCore(p0) {
      descent rate; reading it as one would give a 33-minute descent. */
   let Vdc=p.vCruise;
   let RoD=Vdc*Math.sin(desAng*Math.PI/180);   // descent rate, derived
-  // Reserve: time-based — FAA powered-lift SFAR 20 min VFR (see the citation
-  // block below; EASA VTOL.2430(b)(4) requires a reserve but states no number)
+  // Reserve: time-based — 20 min, NASA's sizing convention (see the citation
+  // block below: the rules count minutes at normal cruising speed)
   // Vres = 0.76×Vcruise (best-endurance speed for electric)
   /* ?? not || — a reserve of ZERO is a legitimate input (the marketing mission
      basis sets exactly that), and `0 || 20` silently returns 20. This made the
@@ -406,10 +406,10 @@ function runSizingCore(p0) {
 
   /* ── RESERVE CAN BE SET BY TIME OR BY DIVERSION DISTANCE ──────────────
      THE REGULATION IS WRITTEN IN TIME, and that stays the default:
-       FAA powered-lift SFAR (Integration of Powered-Lift, final rule Oct 2024;
-         operations final Apr 2025): 20 min VFR, 30 min IFR. It also lets
-         powered-lift use HELICOPTER minima where the aircraft can land
-         vertically at any point on the route.
+       14 CFR 194.302 (SFAR No. 120, 89 FR 92489, 2024) table 1 rows (l), (q):
+         91.151(b)'s 20 min VFR only if a vertical landing is possible along
+         the entire route, else 91.151(a) 30 day / 45 night; IFR 30 or 45
+         (91.167(a)(3)). All AT NORMAL CRUISING SPEED, not best endurance.
        EASA states the REQUIREMENT but never a number: SC-VTOL VTOL.2430(b)(4).
          MOC SC-VTOL Issue 2 p.5 speaks only of "the sufficient reserve
          accepted for compliance with VTOL.2430(b)(4)" — an accepted-means

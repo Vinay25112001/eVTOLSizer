@@ -119,16 +119,16 @@ export const DEFAULT_PARAMS = {
        byte-identical. Unstated, the gate reports NOT DECIDABLE and says a
        declaration would close it, rather than reading a pass into silence. */
     vno:null,
-    /* Reserve is set by TIME by default, because that is how the rule is
-       written: FAA powered-lift SFAR (final rule Oct 2024, operations Apr 2025)
-       20 min VFR / 30 min IFR — reduced from 30/45 in the 2023 proposal — and
-       14 CFR 91.151(b) agrees at 20 min VFR for rotorcraft. EASA SC-VTOL
-       VTOL.2430(b)(4) requires a "sufficient reserve" and gives NO number.
-       The 20 min default is NASA's sizing convention (Johnson & Silva 2022,
-       "10% of mission or 20-min flight at best-endurance speed"). Switch
-       reserveBasis to "distance" to drive it as a diversion to an alternate
-       vertiport instead; the engine inverts t = d/Vres and the physics is the
-       same from either end. */
+    /* Reserve is set by TIME by default, because that is how the rules are
+       written: 14 CFR 91.151 and 91.167, as 194.302 (SFAR No. 120) applies
+       them to powered-lift, set minutes at NORMAL CRUISING SPEED: 20 min VFR
+       only if a vertical landing is possible along the entire route, else
+       30 by day / 45 by night; IFR 30 or 45. EASA SC-VTOL VTOL.2430(b)(4)
+       requires a "sufficient reserve" and gives NO number. The 20 min
+       default is NASA's sizing convention, flown at best endurance (Johnson
+       & Silva 2022, "10% of mission or 20-min flight at best-endurance
+       speed"). Switch reserveBasis to "distance" to drive it as a diversion
+       to an alternate vertiport; the engine inverts t = d/Vres. */
     reserveMinutes:20, reserveBasis:"time", reserveDistanceKm:60,
     // ── Aerodynamics (calibrated vs Joby S4 / Archer Midnight / NASA NDARC) ──
     /* NO eOsw HERE, DELIBERATELY — same reason cRateDerate is absent. The

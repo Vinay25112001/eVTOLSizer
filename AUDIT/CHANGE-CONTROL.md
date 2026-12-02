@@ -3917,3 +3917,94 @@ None: no formula changed. The layout's stopped share is `CONFIGURATIONS[key].sto
 - **N-100** (A3, with F-19). The layout select solves the rotor diameter with the previous layout's stopped
   count still in the inputs (`App.jsx:1499` passes `q`, from which it has not been removed), and then sizes
   the design without it.
+
+---
+
+## CHG-030 — A gallery card shows the design it holds, and the gallery publishes and changes what it says
+
+**Findings:** N-54, N-95, N-91 (the part in this repository). Left: N-91's stored addresses (backend).
+**Files:** `src/panels/DesignGallery.jsx`; new `src/lib/gallery.js`, `src/panels/gallery-plan.js`,
+`src/panels/gallery-queue.js`, `src/panels/gallery-worker.js`, `src/panels/GalleryThumb.jsx`; gate `gallery`
+(new), its entry in `harness-manifest.mjs` and its place in `package.json`'s `test`;
+`paper/VFS-Forum-83-abstract.md` (two counts). No registered file, no Register row, no ledger row, no change to
+the gallery's table.
+
+### BEFORE
+
+- **N-54.** Every design was published as "Lift+Cruise". A card that had no stored number said 6 rotors of
+  3 m. The thumbnail was one drawing: six rotors, a wing (10 m when the design has none) and a V-tail,
+  whatever the layout. Filters and the publish panel were in kg and km in imperial.
+- The published row took its masses from the result on screen, which while typing belongs to the previous
+  inputs, and its inputs from the record.
+- **N-91.** A row was published with the account's e-mail address as the author's name, and shown so.
+- A delete, rename or update that the server refused was not noticed: the panel closed and the list was
+  fetched again. A list that could not be read looked like an empty gallery. The publish panel said "Only you
+  can edit or delete it", which nothing in this repository enforces: ownership is compared in the browser.
+- **N-95.** The entry that ships with the gallery states 2,969 kg, 14 % and 192 kWh. Those are the project's
+  own MATLAB model's numbers. Today's engine does not converge on its inputs. Its inputs named no layout, so
+  it opened as a hybrid under a card that said Lift+Cruise.
+
+### AFTER
+
+- A card's layout, rotors and diameter are those of the design's own inputs, read as the app opens them. A row
+  saved without a layout says "(assumed: none saved)".
+- The drawing is the design's: sized and drawn by the modules the app, the 3-D view and the .vsp3 file use,
+  top view, nose up, rotors in hover, dashed discs stop in cruise. One design at a time in a worker, when its
+  card comes into view. A design whose sizing does not converge is not drawn and says so.
+- Where today's engine does not give the published numbers, the card says so and the panel lists them. The
+  published numbers are not replaced.
+- What is published comes from the record that is stored. A sizing that does not converge is not published.
+- The author is the account's first and last name, or "Community": never an address or a part of one. An
+  address in an older row is not shown. The publish panel says that the address is stored as the owner key.
+- A change or a deletion has happened only if the server returns the row; otherwise the panel stays open and
+  says why. So does a list that cannot be read.
+- The entry that ships with the gallery names its layout, lift + cruise. Its published numbers stay, with the
+  note that today's engine does not converge on it.
+
+### MOVED NUMBERS
+
+None in the engine, the golden master or the report. On the gallery:
+
+| | Before | After |
+|---|---|---|
+| Layout on a card | "Lift+Cruise" on every design | the design's own, of the six |
+| Rotors and diameter without a stored number | 6, 3 m | the design's own |
+| Thumbnail | six rotors, one aircraft | 4, 12, 6, 6, 4 and 2 rotors on the six layouts as selected |
+| Published MTOW, range, span, energy, margin | the result on screen | the stored record's outputs |
+| Filter limits in imperial | 1 t, 3.5 t, 80 km, 180 km | 2205 lb, 7716 lb, 43.2 nm, 97.2 nm |
+| Shipped entry opens as | hybrid | lift + cruise (does not converge, before and after) |
+
+In the paper's two sentences, the registered outputs are 472 and not 471: CHG-013 registered `drv`, and
+`paper-claims` had not been run since.
+
+### FORMULA / SOURCE
+
+None: no formula changed or added. The drawing uses `aircraftGeometry` and `aircraftPolys`; the hull of a
+straight member's faces is its outline from above, because the member is convex.
+
+### VALIDATION
+
+- `gallery` (36 checks, 26 mutants): every card and panel on the six layouts as the app selects them; the top
+  view against the geometry body by body, and the number of discs that stop against the layout, not against
+  the drawing's own flag; the published row against the engine's run of the inputs on screen, not of the
+  record; addresses; refused, empty and unreachable writes and reads; the queue.
+- The production bundle's worker was run in the browser on three designs: the default's drawing equals
+  Node's, a run that does not converge and a text that is not a design are answered as such.
+- The cards, the panel, the shipped entry and the publish panel were looked at in SI and imperial.
+
+- Gates run on this tree, all exit 0 (29): `api`, `chart-markers`, `citations`, `constants`, `deploy-env`,
+  `design-file`, `formula-register`, `gallery`, `golden-master`, `harness-manifest`, `load-factor-source`,
+  `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`, `report-manifest`,
+  `review-record`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `test-flight`,
+  `total-range`, `unit-system`, `units`, `unverified-triage`, `validation-domain`, `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-91, the rest** (the holder's decision). The table stores the address as the owner key and returns it to
+  everyone who reads the list; who may change or delete a row is decided in the browser; older rows hold an
+  address as the author. The collaboration panel also publishes the part of the address before the "@" where
+  the account has no name (`CommunityFeatures.jsx`).
+- Rows published before CHG-029 with a count the layout does not have open, and are drawn, as they were
+  stored.

@@ -1,12 +1,16 @@
 import { makeDesignRecord, embedRecord } from "../lib/designfile.js";
 import { useState, useEffect } from "react";
 import { SC } from "../lib/theme.js";
-import { smPct, hasWingOf, NO_VALUE } from "../lib/wing-borne.js";
+import { hasWingOf, NO_VALUE } from "../lib/wing-borne.js";
+import { makeUnits } from "../lib/display-units.js";
+import { factsOfInputs, tagsOf, authorOf, shownAuthor, resultColumns, NOT_CONVERGED, galleryWrite, galleryRead, planKey, movedFrom } from "../lib/gallery.js";
+import { GalleryThumb, useGalleryPlans } from "./GalleryThumb.jsx";
 import { AuthModal } from "../AuthSystem";
 
+const SI_UNITS = makeUnits(false);
+
 export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, user, onAuth, U }) {
-  // Unit conversion fallback
-  const uc = U || {mass:v=>+v.toFixed(1),massU:"kg",dist:v=>+v.toFixed(1),distU:"km",len:v=>+v.toFixed(2),lenU:"m"};
+  const uc = U || SI_UNITS;
   // ── Supabase config (same project as auth/chat) ──────────────────────
   const SB_URL = import.meta.env.VITE_SUPABASE_URL;
   const SB_KEY = import.meta.env.VITE_SUPABASE_KEY;
@@ -25,6 +29,9 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   const [saving,         setSaving]          = useState(false);
   const [showAuthModalDG, setShowAuthModalDG] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null); // in-app delete confirm
+  const [loadErr,        setLoadErr]         = useState('');
+  const [actMsg,         setActMsg]          = useState('');    // why a delete, rename or update did not happen
+  const plans = useGalleryPlans();
 
   // ── Owner identity: email if logged in, stable guest token otherwise ─
   const ownerToken = user?.email || (() => {
@@ -36,23 +43,25 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   // ── Fetch all community designs from Supabase ─────────────────────────
   const fetchDesigns = () => {
     setLoading(true);
-    fetch(`${SB_URL}/rest/v1/${TABLE}?order=created_at.desc&limit=100`, { headers: SB_HDR })
-      .then(r => r.json())
-      .then(rows => { setDbDesigns(Array.isArray(rows) ? rows : []); setLoading(false); })
-      .catch(() => setLoading(false));
+    galleryRead((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?order=created_at.desc&limit=100`, { headers: SB_HDR })
+      .then(({ rows, error }) => { if (!error) setDbDesigns(rows); setLoadErr(error); setLoading(false); });
   };
 
   useEffect(() => { fetchDesigns(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fixed seed: always shown, cannot be deleted ───────────────────────
+  /* ITS NUMBERS ARE THE PROJECT'S OWN MATLAB MODEL'S, not this engine's, and
+     today's engine does not converge on its inputs: the card says both. The
+     inputs had no layout, so the design opened as today's default, a hybrid;
+     it is the lift+cruise it was published as. */
   const SEED = [{
     id: 'seed_0', name: 'My MATLAB-MBSE Project',
-    author: 'Wright State University', config: 'Lift+Cruise',
+    author: 'Wright State University',
     mtow: 2969, range_km: 185.8, bwing: 13.5, n_prop: 6, drotor: 3.0,
     payload: 455, sm: 14.0, etot: 192,
     tags: ['Thesis', 'WSU'], color: '#f59e0b', owner_token: '__seed__',
     params: JSON.stringify({
-      payload:455, range:185.8, vCruise:67, cruiseAlt:1000, rateOfClimb:5.08, climbAngle:5,
+      configType:'liftcruise', payload:455, range:185.8, vCruise:67, cruiseAlt:1000, rateOfClimb:5.08, climbAngle:5,
       reserveMinutes:21, hoverHeight:15.24, LD:15, climbLDPenalty:0.13, nPropHover:6,
       propDiam:3.0, etaHov:0.63, etaSys:0.765, etaBat:0.90, sedCell:275, spBattery:1.0,
       socMin:0.20, cRateDerate:0.0, ewf:0.52, fusLen:7.2,
@@ -61,26 +70,29 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
 
   // Helper to normalise both seed (camelCase) and DB rows (snake_case) to same shape
   const paramsOf = (d) => { try { return typeof d.params==='object'&&d.params!==null ? d.params : JSON.parse(d.params||'{}'); } catch { return {}; } };
-  const norm = (d) => ({
+  const norm = (d) => { const own = factsOfInputs(d.params); return {
     id:      d.id,
     name:    d.name,
-    author:  d.author || 'Community',
-    config:  d.config || 'Lift+Cruise',
+    author:  shownAuthor(d.author),
+    config:  own.layout + (own.readable && own.assumedLayout ? ' (assumed: none saved)' : ''),
+    hasWing: own.hasWing,
+    planKey: planKey(d.id, d.params),
+    raw:     d.params,
     MTOW:    d.mtow   || d.MTOW   || 0,
     range:   d.range_km || d.range || 0,
     bWing:   d.bwing  || d.bWing  || 0,
-    nProp:   d.n_prop || d.nProp  || 6,
-    Drotor:  d.drotor || d.Drotor || 3,
+    nProp:   own.nProp,
+    Drotor:  own.Drotor,
     payload: d.payload || 0,
     /* A rotor-borne design has no static margin. The row stores 0 for it (a
        number column), so the design's own inputs decide, not the 0. */
     SM:      hasWingOf(paramsOf(d)) ? (d.sm || d.SM || 0) : null,
     Etot:    d.etot   || d.Etot   || 0,
-    tags:    (() => { try { return Array.isArray(d.tags) ? d.tags : JSON.parse(d.tags||'[]'); } catch { return []; } })(),
+    tags:    tagsOf((() => { try { return Array.isArray(d.tags) ? d.tags : JSON.parse(d.tags||'[]'); } catch { return []; } })(), own.nProp),
     color:   d.color  || '#22c55e',
     owner:   d.owner_token || '__seed__',
     params:  paramsOf(d),
-  });
+  }; };
 
   // Production-clean filter: accept only structurally valid design records.
   // A valid record has a non-null id, a non-empty name, and a positive MTOW.
@@ -105,125 +117,53 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   }).sort((a,b) => filter.sort==='mtow' ? a.MTOW-b.MTOW : filter.sort==='range' ? b.range-a.range : b.payload-a.payload);
 
   const sel = filtered.find(d => d.id === expanded);
+  const selMoved = sel ? movedFrom(sel, plans.planOf(sel.planKey), uc) : [];
+  const thumb = (d, w, h) => (
+    <GalleryThumb plan={plans.planOf(d.planKey)} color={d.color} name={d.name} w={w} h={h}
+      onVisible={()=>plans.ask(d.planKey, d.raw)}/>
+  );
 
   // ── Publish new design ────────────────────────────────────────────────
   const handleShare = async () => {
     if (!shareName.trim()) { setShareMsg('⚠ Please enter a name for your design.'); return; }
     if (!SR)               { setShareMsg('⚠ Run the sizing first — no results yet.'); return; }
     setSaving(true);
-    const row = {
-      name:        shareName.trim(),
-      author:      user?.email || 'Community',
-      config:      'Lift+Cruise',
-      mtow:        SR.MTOW,
-      range_km:    params?.range || 0,
-      bwing:       +(SR.bWing||0).toFixed(1),
-      n_prop:      params?.nPropHover || 6,
-      drotor:      params?.propDiam   || 3,
-      payload:     params?.payload    || 0,
-      sm:          Number.isFinite(SR.SM) ? +smPct(SR.SM) : 0,   // read back through hasWingOf (norm above)
-      etot:        +(SR.Etot||0).toFixed(1),
-      tags:        JSON.stringify(['Community', `${params?.nPropHover||6}-rotor`]),
-      color:       '#22c55e',
-      owner_token: ownerToken,
-      params:      JSON.stringify(embedRecord(makeDesignRecord({params, customAirfoil, name: shareName.trim()}))),
-    };
-    try {
-      const r = await fetch(`${SB_URL}/rest/v1/${TABLE}`, {
-        method: 'POST',
-        headers: { ...SB_HDR, "Prefer": "return=minimal" },
-        body: JSON.stringify(row),
-      });
-      if (r.ok) {
-        setShareName(''); setShowShareModal(false); setShareMsg('');
-        fetchDesigns();   // refresh grid
-      } else {
-        const txt = await r.text();
-        setShareMsg(`⚠ Save failed: ${txt.slice(0,120)}`);
-      }
-    } catch (e) { setShareMsg(`⚠ Network error: ${e.message}`); }
+    const result = resultColumns(embedRecord(makeDesignRecord({params, customAirfoil, name: shareName.trim()})));
+    if (!result) { setShareMsg(`⚠ ${NOT_CONVERGED}`); setSaving(false); return; }
+    const row = { name: shareName.trim(), author: authorOf(user), color: '#22c55e', owner_token: ownerToken, ...result };
+    const done = await galleryWrite((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}`,
+      { method: 'POST', headers: SB_HDR, body: JSON.stringify(row) }, 'Publishing', { wantRow: false });
+    if (done.ok) {
+      setShareName(''); setShowShareModal(false); setShareMsg('');
+      fetchDesigns();   // refresh grid
+    } else setShareMsg(`⚠ ${done.message}`);
     setSaving(false);
   };
 
-  // ── Delete ────────────────────────────────────────────────────────────
-  const handleDelete = async (id) => {
-    await fetch(`${SB_URL}/rest/v1/${TABLE}?id=eq.${id}`, { method: 'DELETE', headers: SB_HDR });
-    setExpanded(null); fetchDesigns();
+  /* A change or a deletion, and what came of it. The list is fetched again
+     either way; the panel stays open when nothing changed. */
+  const change = async (id, what, init) => {
+    const done = await galleryWrite((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(id)}`, { ...init, headers: SB_HDR }, what);
+    setActMsg(done.ok ? '' : done.message);
+    fetchDesigns();
+    return done.ok;
   };
+
+  // ── Delete ────────────────────────────────────────────────────────────
+  const handleDelete = async (id) => { if (await change(id, 'Deleting', { method: 'DELETE' })) setExpanded(null); };
 
   // ── Rename ────────────────────────────────────────────────────────────
   const handleSaveEdit = async (id) => {
     if (!editName.trim()) return;
-    await fetch(`${SB_URL}/rest/v1/${TABLE}?id=eq.${id}`, {
-      method: 'PATCH',
-      headers: { ...SB_HDR, "Prefer": "return=minimal" },
-      body: JSON.stringify({ name: editName.trim() }),
-    });
-    setEditingId(null); fetchDesigns();
+    if (await change(id, 'Renaming', { method: 'PATCH', body: JSON.stringify({ name: editName.trim() }) })) setEditingId(null);
   };
 
   // ── Update design with current results ───────────────────────────────
   const handleUpdateDesign = async (id) => {
     if (!SR) return;
-    await fetch(`${SB_URL}/rest/v1/${TABLE}?id=eq.${id}`, {
-      method: 'PATCH',
-      headers: { ...SB_HDR, "Prefer": "return=minimal" },
-      body: JSON.stringify({
-        mtow:     SR.MTOW,
-        range_km: params?.range    || 0,
-        bwing:    +(SR.bWing||0).toFixed(1),
-        payload:  params?.payload  || 0,
-        sm:       Number.isFinite(SR.SM) ? +smPct(SR.SM) : 0,
-        etot:     +(SR.Etot||0).toFixed(1),
-        params:   JSON.stringify(embedRecord(makeDesignRecord({params, customAirfoil}))),
-      }),
-    });
-    setExpanded(null); fetchDesigns();
-  };
-
-  // ── SVG thumbnail ─────────────────────────────────────────────────────
-  const AircraftThumb = ({ d, w=160, h=120 }) => {
-    const prms = typeof d.params==='object' ? d.params : {};
-    const fL = prms.fusLen || 6.5;
-    const sc = Math.min(w,h) / ((d.bWing||10) + 2);
-    const cx=w/2, cy=h/2;
-    const fuseW=fL*sc*0.08, fuseH=fL*sc*0.55;
-    const wingSpan=(d.bWing||10)*sc*0.45, wingC=12;
-    const rotR=(d.Drotor||2)*sc*0.35;
-    const yBoom=(fL*0.13+(d.Drotor||2)*0.5+0.2)*sc*0.45;
-    return (
-      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{display:'block'}}>
-        <ellipse cx={cx} cy={cy} rx={fuseW} ry={fuseH} fill={`${d.color}22`} stroke={d.color} strokeWidth="1.5"/>
-        <rect x={cx-wingSpan} y={cy-wingC/2} width={wingSpan*2} height={wingC}
-          fill={`${d.color}33`} stroke={d.color} strokeWidth="1" rx="2"/>
-        {/* LPC/TR 6-rotor layout:
-            - 2 wingtip rotors (one at each wing tip)
-            - 4 inboard rotors parallel to fuselage (2 per side: one fore, one aft of wing) */}
-        {(()=>{
-          const tipX = cx + wingSpan * 0.92;
-          const inbX = cx + wingSpan * 0.52;
-          const fwdY = cy - fuseH * 0.22;
-          const aftY = cy + fuseH * 0.22;
-          const tipY = cy;
-          const rPositions = [
-            { rcx: cx - wingSpan * 0.92, rcy: tipY },
-            { rcx: cx + wingSpan * 0.92, rcy: tipY },
-            { rcx: cx - wingSpan * 0.52, rcy: fwdY },
-            { rcx: cx + wingSpan * 0.52, rcy: fwdY },
-            { rcx: cx - wingSpan * 0.52, rcy: aftY },
-            { rcx: cx + wingSpan * 0.52, rcy: aftY },
-          ];
-          return rPositions.map((pos, i) => (
-            <circle key={`r${i}`} cx={pos.rcx} cy={pos.rcy}
-              r={rotR} fill={`${d.color}18`} stroke={d.color} strokeWidth="1" strokeDasharray="3,2"/>
-          ));
-        })()}
-        <polyline points={`${cx},${cy+fuseH*0.85} ${cx-fuseW*2.5},${cy+fuseH*0.5} ${cx},${cy+fuseH*0.65}`}
-          fill={`${d.color}22`} stroke={d.color} strokeWidth="1.2"/>
-        <polyline points={`${cx},${cy+fuseH*0.85} ${cx+fuseW*2.5},${cy+fuseH*0.5} ${cx},${cy+fuseH*0.65}`}
-          fill={`${d.color}22`} stroke={d.color} strokeWidth="1.2"/>
-      </svg>
-    );
+    const result = resultColumns(embedRecord(makeDesignRecord({params, customAirfoil})));
+    if (!result) { setActMsg(NOT_CONVERGED); return; }
+    if (await change(id, 'Updating', { method: 'PATCH', body: JSON.stringify(result) })) setExpanded(null);
   };
 
   return (
@@ -259,10 +199,12 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
             Publish to Community Gallery
           </div>
           <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.7}}>
-            Your design will be stored in the cloud and visible to all users.
-            Only you can edit or delete it.{' '}
+            Your design (name, inputs and results) will be stored in the cloud and visible to everyone who
+            opens this app, under the author name “{authorOf(user)}”. Your account's e-mail address is stored
+            with it as the owner key; the gallery does not show it.{' '}
             {SR && <span style={{color:SC.text}}>
-              Current sizing: MTOW = {SR.MTOW} kg · E = {+(SR.Etot||0).toFixed(1)} kWh
+              Current sizing: {SR.r2Diverged||SR.r2Converged===false ? "does not converge"
+                : `MTOW = ${uc.mass(SR.MTOW)} ${uc.massU} · E = ${+(SR.Etot||0).toFixed(1)} kWh`}
             </span>}
           </div>
           <div style={{display:'flex',gap:8,alignItems:'center'}}>
@@ -292,8 +234,8 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
         background:SC.panel,border:`1px solid ${SC.border}`,borderRadius:8,padding:'10px 14px'}}>
         <span style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",whiteSpace:'nowrap'}}>FILTER:</span>
         {[
-          ['mtow', [['all','All MTOW'],['light','Light (<1t)'],['medium','Medium (1–3.5t)'],['heavy','Heavy (>3.5t)']]],
-          ['range',[['all','All Range'],['short','Short (<80km)'],['medium','Mid (80–180km)'],['long','Long (>180km)']]],
+          ['mtow', [['all','All MTOW'],['light',`Light (≤${uc.mass(1000)} ${uc.massU})`],['medium',`Medium (${uc.mass(1000)}–${uc.mass(3500)} ${uc.massU})`],['heavy',`Heavy (>${uc.mass(3500)} ${uc.massU})`]]],
+          ['range',[['all','All Range'],['short',`Short (≤${uc.dist(80)} ${uc.distU})`],['medium',`Mid (${uc.dist(80)}–${uc.dist(180)} ${uc.distU})`],['long',`Long (>${uc.dist(180)} ${uc.distU})`]]],
           ['sort', [['mtow','Sort: MTOW'],['range','Sort: Range'],['payload','Sort: Payload']]],
         ].map(([key,opts])=>(
           <select key={key} value={filter[key]} onChange={e=>setFilter(f=>({...f,[key]:e.target.value}))}
@@ -306,6 +248,9 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
           {loading ? '⟳ loading…' : `${filtered.length} design${filtered.length!==1?'s':''} shown`}
         </span>
       </div>
+
+      {loadErr && <div role="alert" style={{fontSize:10,color:SC.amber,fontFamily:"'IBM Plex Mono',monospace"}}>⚠ {loadErr}</div>}
+      {actMsg && <div role="alert" style={{fontSize:10,color:SC.amber,fontFamily:"'IBM Plex Mono',monospace"}}>⚠ {actMsg}</div>}
 
       {/* ── Cards grid ────────────────────────────────────────────────── */}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:10}}>
@@ -320,7 +265,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
                 fontFamily:"'IBM Plex Mono',monospace",fontWeight:700,zIndex:2}}>YOURS</div>
             )}
             <div style={{background:SC.bg,display:'flex',justifyContent:'center',alignItems:'center',padding:'8px 0'}}>
-              <AircraftThumb d={d}/>
+              {thumb(d, 160, 120)}
             </div>
             <div style={{padding:'10px 12px'}}>
               <div style={{fontSize:11,fontWeight:700,color:d.color,
@@ -343,6 +288,11 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
                   </div>
                 ))}
               </div>
+              {movedFrom(d, plans.planOf(d.planKey), uc).length>0&&(
+                <div style={{fontSize:8,color:SC.amber,marginTop:6,fontFamily:"'IBM Plex Mono',monospace"}}>
+                  {plans.planOf(d.planKey).ok ? "as published; today's engine gives other numbers" : "as published; today's engine does not converge on it"}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -352,7 +302,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
       {sel && (
         <div style={{background:SC.panel,border:`2px solid ${sel.color}`,borderRadius:10,
           padding:16,display:'grid',gridTemplateColumns:'auto 1fr',gap:16,alignItems:'start'}}>
-          <AircraftThumb d={sel} w={180} h={140}/>
+          {thumb(sel, 180, 140)}
           <div>
             {/* Name — editable for owner */}
             {editingId===sel.id ? (
@@ -383,13 +333,13 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
               </div>
             )}
             <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10}}>
-              {sel.author} · {sel.config} · {sel.nProp} hover rotors · D={uc.len(sel.Drotor)}{uc.lenU}
+              {sel.author} · {sel.config} · {sel.nProp??NO_VALUE} hover rotors · D={uc.len(sel.Drotor)}{uc.lenU}
             </div>
             <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8,marginBottom:12}}>
               {[['MTOW',uc.mass(sel.MTOW),uc.massU],['Range',uc.dist(sel.range),uc.distU],
-                ['Payload',uc.mass(sel.payload),uc.massU],['Wingspan',uc.len(sel.bWing),uc.lenU],
+                ['Payload',uc.mass(sel.payload),uc.massU],['Wingspan',sel.hasWing?uc.len(sel.bWing):NO_VALUE,sel.hasWing?uc.lenU:''],
                 ['SM',sel.SM??NO_VALUE,sel.SM==null?'':'%'],['Energy',sel.Etot,'kWh'],
-                ['Rotors',sel.nProp,''],['Rotor Ø',uc.len(sel.Drotor),uc.lenU]
+                ['Rotors',sel.nProp??NO_VALUE,''],['Rotor Ø',uc.len(sel.Drotor),uc.lenU]
               ].map(([l,v,u])=>(
                 <div key={l} style={{background:SC.bg,border:`1px solid ${SC.border}`,
                   borderRadius:5,padding:'7px 9px'}}>
@@ -400,6 +350,13 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
                 </div>
               ))}
             </div>
+            {selMoved.length>0&&(
+              <div style={{fontSize:9,color:SC.amber,marginBottom:12,lineHeight:1.7,fontFamily:"'IBM Plex Mono',monospace"}}>
+                {selMoved.map(([l,was,is])=>(
+                  <div key={l}>{was==='published' ? `The numbers above are as published. Loaded today, the design ${is.replace("today's engine","this engine")}.` : `${l}: published ${was}, today's engine ${is}`}</div>
+                ))}
+              </div>
+            )}
             <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
               <button type="button" onClick={()=>{onLoadDesign&&onLoadDesign(sel.params,sel.name);setExpanded(null);}}
                 style={{padding:'9px 24px',

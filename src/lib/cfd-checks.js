@@ -15,10 +15,20 @@
 
    The bands (aspect ratio 5 to 20, dihedral 20 to 60 deg, t/c 6 to 20 %,
    sweep below 45 deg, boom below 20 % of the rotor diameter, tip chord above
-   0.1 m, static margin above 2 %) are the ones the panel had. They carry no
-   source (audit N-82), so each is shown as "this tool's" own. */
+   0.1 m) are the ones the panel had. They carry no source (audit N-82), so
+   each is shown as "this tool's" own.
+
+   The static margin is graded by the engine's band (engine/cg.js, by the
+   stability augmentation) through lib/wing-borne.js, as the status bar, the
+   KPI and the report grade it (CHG-040). The panel had its own floor, 2 %,
+   called "aircraft flyable": a margin of 3 % passed it where the unaugmented
+   band (5 to 25 %) fails, and -5 % failed it where the fly-by-wire band (-10
+   to 25 %) passes. Its "CG forward of the neutral point" row was the same
+   test at 0 %, on the horizontal-tail model's neutral point (SR.xNP) where the
+   margin is the V-tail one's (SM_vt); it is gone with the floor. */
 import { vspArea } from "../export/vsp-geoms.js";
 import { fuselageGap, tailGap } from "./disc-clearance.js";
+import { smStatus, smBandText, smText } from "./wing-borne.js";
 
 const PASS = "pass", FAIL = "fail", NA = "na";
 const fin = Number.isFinite;
@@ -72,13 +82,11 @@ export function cfdChecks({ file, bodies, SR, U }) {
       : `${surfaces.map((g) => `${g.name} ${m(g.x)}`).join(", ")} of ${m(fus.length)}`);
 
   /* ── stability, from the sizing ── */
-  const SM = fin(SR?.SM_vt) ? SR.SM_vt : SR?.SM;
   if (wing) {
-    add("Stability", "Static margin positive (aircraft flyable)", fin(SM) && SM > 0.02,
-      fin(SM) ? `SM ${(SM * 100).toFixed(1)} % MAC (this tool's minimum 2 %)` : "static margin not resolved");
-    const both = fin(SR?.xCGtotal) && fin(SR?.xNP);
-    add("Stability", "CG forward of the neutral point", both && SR.xCGtotal < SR.xNP,
-      both ? `CG ${m(SR.xCGtotal)}, NP ${m(SR.xNP)} aft of the nose` : "CG or neutral point not resolved");
+    const st = smStatus(SR?.SM_vt, SR);
+    add("Stability", "Static margin inside this tool's band", st === "ok",
+      st === "none" ? "static margin or its band not resolved"
+        : `SM ${smText(SR.SM_vt, 1, " %")} MAC; ${SR.smCriterionLabel}: band ${smBandText(SR)}${SR.smAdvisory ? ", advisory" : ""}`);
   } else {
     /* A PLACEHOLDER IS NOT A PASS: with the rotor stations falling back to
        10 % and 80 % of the fuselage length the CG test cannot come out false,
@@ -88,7 +96,6 @@ export function cfdChecks({ file, bodies, SR, U }) {
       SR?.cgWithinRotorArray == null ? "hover trim not evaluated"
         : !measured ? `not established: rotor stations are ${SR?.rotorStationBasis ?? "not measured"}, so this test cannot come out false`
         : SR.cgWithinRotorArray ? "CG within the rotor polygon" : "CG outside the rotor polygon: cannot trim in hover");
-    add("Stability", "CG forward of the neutral point", NA, "n/a: no wing, so no neutral point");
   }
   add("Stability", "MTOW positive", fin(SR?.MTOW) && SR.MTOW > 0, fin(SR?.MTOW) ? `MTOW ${U.mass(SR.MTOW)} ${U.massU}` : "MTOW not resolved");
 

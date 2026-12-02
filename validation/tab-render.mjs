@@ -190,7 +190,7 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
        failure; validation/vsp-tab.mjs checks what each row says. */
     if (t.idx === TAB.OPENVSP) {
       const rows = [...html.matchAll(/<span[^>]*>([✓✗–])<\/span><\/span><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)</g)].map((r) => r.slice(1));
-      if (rows.length !== 17) unread.push(`${tag}: ${rows.length} rows`);
+      if (rows.length !== 16) unread.push(`${tag}: ${rows.length} rows`);
       /* A check named after a part the layout does not have must say so. The
          panel used to substitute one aircraft's dimensions -- a 12.67 m wing,
          9.57 deg of sweep, a 3.77 m V-tail -- whenever the real value was 0 or
@@ -289,7 +289,7 @@ check(verdicts.length === 0, "no verdict is issued about a quantity the layout d
   verdicts.length ? verdicts.join("; ")
     : "a wingless layout is never told its static margin is 'Too large' — with SM NaN both "
     + "comparisons are false and the else-branch fires, which is a false statement, not a gap");
-check(unread.length === 0, "the CFD checklist's rows are read on every layout, 17 of them",
+check(unread.length === 0, "the CFD checklist's rows are read on every layout, 16 of them (CHG-040)",
   unread.length ? unread.slice(0, 6).join("; ") : "two of them clearance rows");
 check(phantom.length === 0,
   "no check reports a wing or tail dimension on a layout that has neither",

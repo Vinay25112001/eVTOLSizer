@@ -428,7 +428,6 @@ const ALLOWED = [
   ["src/Components.jsx", /hasMargin\?/, "guarded"],
   ["src/export/report.js", /x_\{NP\}|row\("Static Margin","SM"/, "section 9 prints them only with a wing"],
   ["src/export/report-derivations.js", /SM = 100\\,\\frac/, "inside npTerms, only with a wing"],
-  ["src/lib/cfd-checks.js", /fin\(SM\) && SM > 0\.02|fin\(SM\) \? `SM /, "guarded: a margin that is not finite is \"not resolved\""],
   ["src/panels/DesignSpacePanel.jsx", /Number\.isFinite\(R\.SM_vt\)\?/, "guarded"],
   ["src/tabs/StabilityTab.jsx", /KPI label="Static Margin"|\["Static Margin",`|"OK" : SR\.SM<0\.05/, "inside hasWing (and a comment that quotes the retired grading)"],
   ["src/tabs/VTailTab.jsx", /ReferenceLine x=\{SR\.SM_vt\*100\}|value:`SM=\$\{/, "the tab is hidden without a tail (the chart itself is CHG-024)"],

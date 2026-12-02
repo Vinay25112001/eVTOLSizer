@@ -26,7 +26,7 @@ export function CFDChecklist({ params, SR, file, U }) {
           lineHeight:1}}>{pct}%</div>
         <div>
           <div style={{fontSize:13, fontWeight:700, color:SC.text, fontFamily:"'IBM Plex Mono',monospace"}}>
-            CFD-Ready Score
+            Checklist score
           </div>
           <div style={{fontSize:9, color:SC.muted, fontFamily:"'IBM Plex Mono',monospace", marginTop:2}}>
             {passed}/{total} checks passed{notApplicable ? ` · ${notApplicable} not applicable to this layout` : ''} · {pct===100?'no check failed':'review the items marked ✗ before a VSPAERO run'}

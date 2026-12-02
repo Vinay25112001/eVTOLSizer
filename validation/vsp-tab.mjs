@@ -129,6 +129,11 @@ const CASES = [
   ["tiltrotor, two stopped", { ...appSwitch("tiltrotor", SR0), nRotorsStopped: 2 }],
 ].map(([name, p]) => { const SR = runSizing(engineInputs(p)); return { name, p, SR, bodies: aircraftGeometry(p, SR).bodies }; });
 const C = (name) => CASES.find((c) => c.name === name);
+/* the default design on each stability augmentation, with the band the engine reports for it (CHG-040) */
+const AUG = ["none", "sas", "fbw"].map((k) => {
+  const p = { ...DEFAULT_PARAMS, stabAugmentation: k }, SR = runSizing(engineInputs(p)), pc = (v) => `${+(v * 100).toFixed(1)}`.replace(/^-/, "−");
+  return { name: `default, ${k}`, p, SR, bodies: aircraftGeometry(p, SR).bodies, band: `${pc(SR.smMin)} to ${pc(SR.smMax)} %` };
+});
 const SI = makeUnits(false), FT = makeUnits(true);
 
 /* ── 1. clearance ─────────────────────────────────────────────────────── */
@@ -257,10 +262,11 @@ const DOCTOR = [
   ["Rotor discs clear the fuselage", "default", (c) => ({ bodies: moveRotor(c.bodies, "Lift AL4", fusMid(c)) })],
   ["Rotor discs clear the tail", "default", (c) => { const f = c.bodies.find((b) => b.kind === "vfin"); return { bodies: moveRotor(c.bodies, "Lift AL4", { x: f.x + f.rootChord, y: 0, z: f.z + f.span / 2 }) }; }],
   ["Wing and tail roots", "default", (c) => ({ xml: setParm(c.xml, "MainWing", "X_Location", -1) })],
-  ["Static margin positive", "default", (c) => ({ SR: { ...c.SR, SM_vt: 0.01 } })],
-  ["Static margin positive", "default", (c) => ({ SR: { ...c.SR, SM_vt: NaN, SM: NaN } })],
-  ["CG forward of the neutral point", "default", (c) => ({ SR: { ...c.SR, xCGtotal: c.SR.xNP + 0.1 } })],
-  ["CG forward of the neutral point", "default", (c) => ({ SR: { ...c.SR, xNP: NaN } })],
+  ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, SM_vt: 0.30 } })],
+  ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, SM_vt: -0.2 } })],
+  ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, SM_vt: NaN, SM: NaN } })],
+  ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, smMin: c.SR.SM_vt + 0.01 } })],
+  ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, smMax: NaN } })],
   ["MTOW positive", "default", (c) => ({ SR: { ...c.SR, MTOW: NaN } })],
   ["Wing swept less", "default", (c) => ({ xml: setParm(c.xml, "MainWing", "Sweep", 50) })],
   ["Even number of lift rotors", "default", (c) => ({ xml: dropGeom(c.xml, "Lift AL4") }), ["Every part off the centreline"]],
@@ -271,7 +277,7 @@ function expectedState(c, label) {
   const has = (k) => c.bodies.some((b) => b.kind === k), wing = has("wing"), tail = has("vtail") || has("vfin") || has("htail");
   if (/^V-tail/.test(label)) return has("vtail") ? "pass" : "na";
   if (/^Wing and tail/.test(label)) return wing || tail ? "pass" : "na";
-  if (/^Wing|^Static margin|^CG forward/.test(label)) return wing ? "pass" : label.startsWith("Static") ? "absent" : "na";
+  if (/^Wing|^Static margin/.test(label)) return wing ? "pass" : label.startsWith("Static") ? "absent" : "na";
   if (/^CG inside/.test(label)) return wing ? "absent" : c.SR.rotorStationsAreMeasured === true && c.SR.cgWithinRotorArray ? "pass" : "fail";
   if (/the tail$/.test(label)) return !tail ? "na" : measured(c).tails.some((t) => t.cut) ? "fail" : "pass";
   if (/the fuselage$/.test(label)) return measured(c).body.cut ? "fail" : "pass";
@@ -282,7 +288,7 @@ function checklistFindings(M, cases = CASES) {
   const out = [];
   for (const c of cases) {
     const rows = rowsOf(M, c), labels = rows.map((r) => r.label);
-    if (rows.length !== 17 || new Set(labels).size !== 17) out.push(`${c.name}: ${rows.length} rows`);
+    if (rows.length !== 16 || new Set(labels).size !== 16) out.push(`${c.name}: ${rows.length} rows`);
     for (const r of rows) {
       const want = expectedState(c, r.label);
       if (r.state !== want) out.push(`${c.name}: "${r.label}" is ${r.state}, not ${want} (${r.detail})`);
@@ -304,6 +310,21 @@ function checklistFindings(M, cases = CASES) {
   for (const [SR, want] of [[{ rotorStationsAreMeasured: true, cgWithinRotorArray: true }, "pass"], [{ rotorStationsAreMeasured: true, cgWithinRotorArray: false }, "fail"],
     [{ rotorStationsAreMeasured: false, cgWithinRotorArray: true }, "fail"], [{ cgWithinRotorArray: null }, "fail"]])
     if (cg(SR).state !== want) out.push(`CG inside the rotor array with ${JSON.stringify(SR)} is ${cg(SR).state}`);
+  /* the margin row is the engine's own check (CHG-040): the same quantity, SM_vt, and the same band, both ways
+     round from the panel's old 2 % floor; and the engine's check on each augmentation's band */
+  for (const c of cases) {
+    const e = (c.SR.checks || []).find((k) => /^SM /.test(k.label)), r = rowsOf(M, c).find((x) => x.label.startsWith("Static margin"));
+    if (!!e !== !!r || (e && (r.state === "pass") !== e.ok)) out.push(`${c.name}: the margin row is ${r?.state} where the engine's check is ${e?.ok}`);
+  }
+  const dc = C("default"), smRow = (SR) => rowsOf(M, { ...dc, SR: { ...dc.SR, ...SR } }).find((x) => x.label.startsWith("Static margin"));
+  for (const [SR, want] of [[{ SM_vt: -0.05 }, "pass"], [{ SM_vt: -0.1 }, "pass"], [{ SM_vt: 0.25 }, "pass"], [{ SM_vt: 0.2501 }, "fail"],
+    [{ SM_vt: 0.03, smMin: 0.05, smMax: 0.25 }, "fail"], [{ SM_vt: 0.03, smMin: 0, smMax: 0.25 }, "pass"], [{ SM_vt: 0.15, SM: NaN }, "pass"]])
+    if (smRow(SR).state !== want) out.push(`the margin row with ${JSON.stringify(SR)} is ${smRow(SR).state}, not ${want} (${smRow(SR).detail})`);
+  for (const a of AUG) {
+    const e = a.SR.checks.find((k) => /^SM /.test(k.label)), r = rowsOf(M, a).find((x) => x.label.startsWith("Static margin"));
+    if ((r.state === "pass") !== e.ok || !r.detail.endsWith(`; ${a.SR.smCriterionLabel}: band ${a.band}${a.SR.smAdvisory ? ", advisory" : ""}`))
+      out.push(`${a.name}: the margin row "${r.detail}" (${r.state}) against the engine's "${e.label}" (${e.ok})`);
+  }
   /* a layout that loses a body loses the row's subject, not the row */
   const none = rowsOf(M, { ...C("default"), bodies: [] });
   for (const l of ["Rotor discs clear the fuselage", "Rotor discs clear the tail"]) if (none.find((r) => r.label === l).state !== "na") out.push(`"${l}" is judged without a body`);
@@ -318,7 +339,7 @@ function tokens(html) {
   return t.slice(t.indexOf("GEOMETRY EXPORT"));
 }
 const MARK = { pass: "✓", fail: "✗", na: "–" };
-const FALSE_CLAIMS = /MassProperties|PROP_GEOM|marker|Blank geom|parent-child|child of|STEP file|AngelScript|\.vspscript|Ruscheweyh/i;
+const FALSE_CLAIMS = /MassProperties|PROP_GEOM|marker|Blank geom|parent-child|child of|STEP file|AngelScript|\.vspscript|Ruscheweyh|CFD-Ready|VSPAERO Validation|flyable/i;
 function tabFindings(M, cases = CASES) {
   const out = [];
   for (const c of cases) for (const [un, U, k] of [["SI", SI, 1], ["ft", FT, 1 / 0.3048]]) {
@@ -376,7 +397,7 @@ function tabFindings(M, cases = CASES) {
     if (bad) out.push(`${at}: "${bad.slice(0, 80)}"`);
 
     /* the checklist shows every row as it was judged */
-    const rows = rowsOf(M, c, U), s = M.cfdScore(rows), qAt = T.indexOf("CFD-Ready Score");
+    const rows = rowsOf(M, c, U), s = M.cfdScore(rows), qAt = T.indexOf("Checklist score");
     if (T[qAt - 1] !== `${s.pct}%` || !T[qAt + 1].startsWith(`${s.passed}/${s.applicable} checks passed`)) out.push(`${at}: score "${T[qAt - 1]} ${T[qAt + 1]}"`);
     for (const r of rows) {
       const p = T.findIndex((v, q) => q > qAt && v === r.label);
@@ -388,7 +409,7 @@ function tabFindings(M, cases = CASES) {
 
 /* ── run ──────────────────────────────────────────────────────────────── */
 const M0 = await load();
-for (const c of CASES) c.xml = M0.generateVSP3File(c.p, c.SR);
+for (const c of [...CASES, ...AUG]) c.xml = M0.generateVSP3File(c.p, c.SR);
 const SECTIONS = [["clearance", clearanceFindings], ["checklist", checklistFindings], ["tab", tabFindings]];
 const FEW = { clearance: ["default", "liftcruise"], checklist: ["default", "liftcruise", "multicopter"], tab: ["default", "liftcruise"] };
 console.log("\nTHE TAB AND ITS CHECKLIST AGAINST THE FILE AND THE DRAWN BODIES");
@@ -415,7 +436,9 @@ const MUTANTS = [
   ["the wing's symmetry always passed (the old `true`)", "checklist", m(CK, "[w.mirrored && w.y === 0,", "[true,")],
   ["an assumed rotor station taken as measured", "checklist", m(CK, "SR?.rotorStationsAreMeasured === true;", "true;")],
   ["a V-tail's dihedral judged on a fin and a stabilator", "checklist", m(CK, 'vt ? vt.dihedral >= 20 && vt.dihedral <= 60 : NA,', "true,")],
-  ["a margin that is not there passed", "checklist", m(CK, "fin(SM) && SM > 0.02,", "!(SM <= 0.02),")],
+  ["a margin that is not there passed", "checklist", m(CK, 'st === "ok",', 'st !== "low" && st !== "high",')],
+  ["the panel's own 2 % floor back (N-82)", "checklist", m(CK, 'st === "ok",', "SR.SM_vt > 0.02,")],
+  ["the margin of the horizontal-tail model, not SM_vt", "checklist", m(CK, "const st = smStatus(SR?.SM_vt, SR);", "const st = smStatus(SR?.SM, SR);")],
   ["the ends of a body not read", "checklist", m(VG, 'capped: VALUE(s, "CapUMinOption") === 1 && VALUE(s, "CapUMaxOption") === 1,', "capped: true,")],
   ["pairs matched by place alone", "checklist", m(VG, "&& turn(a.rx, -b.rx) && turn(a.ry, b.ry) && turn(a.rz, -b.rz)", "")],
   ["metres under a heading in feet (N-84)", "tab", m(TB, "{[g.name,U.len(g.x),U.len(g.y),U.len(g.z),", "{[g.name,SR&&+g.x.toFixed(2),+g.y.toFixed(2),+g.z.toFixed(2),")],
@@ -424,6 +447,7 @@ const MUTANTS = [
   ["the widths of the super-ellipse sections not read", "tab", m(VG, 'width: MAX(s, "(?:Ellipse|Super)_Width")', 'width: MAX(s, "Ellipse_Width")')],
   ["the root stub's dihedral in the table", "tab", m(VG, 'dihedral: LAST(s, "Dihedral")', 'dihedral: VALUE(s, "Dihedral") + 1')],
   ["a row that does not apply shown as a cross", "tab", m(PN, "c.state==='na' ? ", "false ? ")],
+  ["the panel called CFD-ready and a VSPAERO validation again", "tab", m(TB, 'title="Export Checklist — Before a VSPAERO Run"', 'title="CFD-Ready Export Checklist — VSPAERO Validation"')],
 ];
 for (const [name, section, ms] of MUTANTS) {
   let caught, why;

@@ -5065,3 +5065,108 @@ the no-result bounds on the US page, 500 and 6000 kg → 1102 and 13228 lb.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
   `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
   `validate`, `validation-domain`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-040 — The OpenVSP checklist grades the static margin by the engine's band
+
+**Findings:** N-82 (CHG-027), for the static margin: fixed here. Its six geometric bands stay as CHG-027 labelled them.
+**Files:** `src/lib/cfd-checks.js` (the margin row; the two neutral-point rows removed; the header);
+`src/panels/CFDChecklist.jsx` (the score's name); `src/tabs/OpenVSPTab.jsx` (the panel's title); gate `vsp-tab`
+(the margin row against the engine's check; 27 mutants); gate `wing-borne-display` (no exception for the checklist);
+gate `tab-render` (counts sixteen rows); `harness-manifest.mjs`.
+
+**Register rows:** none. No registered file is touched; the engine computes nothing new.
+
+### BEFORE
+
+- **The margin row.** "Static margin positive (aircraft flyable)", passed when the margin was above 2 % of MAC: on the
+  default design "SM 14.5 % MAC (this tool's minimum 2 %)". The status bar's check, the KPI's colour and the report
+  grade the same margin (SR.SM_vt) by the engine's band, and the Certification tab names that band: `engine/cg.js`
+  `STABILITY_AUGMENTATION` through `src/lib/wing-borne.js`: 5 to 25 % unaugmented, 0 to 25 % with SAS, −10 to 25 % with
+  full-authority fly-by-wire (the default, and called advisory there). So the panel was a second grade of one quantity,
+  and the two disagreed both ways: a margin of 3 % passed the panel ("aircraft flyable") where the unaugmented band
+  fails it, and −5 % failed the panel where the fly-by-wire band passes it. `wing-borne-display` let the 2 % literal
+  through by name. N-82 recorded that the 2 % has no source.
+- **"CG forward of the neutral point".** The same test at 0 %, on another neutral point: `SR.xNP`, the horizontal-tail
+  model's (engine.js l.1850), where the margin is the V-tail model's (l.2111-2112). On the default design the row read
+  "CG 3.554 m, NP 3.774 m aft of the nose" beside a margin of 14.5 %, whose neutral point is 3.554 + 0.1447 × 1.468 =
+  3.766 m. With fly-by-wire a margin below 0 is inside the engine's band, and this row failed it. On a layout without a
+  wing it was a row "n/a: no wing, so no neutral point".
+- **The names.** The panel: "CFD-Ready Export Checklist — VSPAERO Validation"; the score: "CFD-Ready Score". Nothing on
+  the panel is run in VSPAERO or validated against it, and its bands are this tool's own.
+
+### AFTER
+
+- The margin row: "Static margin inside this tool's band", graded by `smStatus(SR.SM_vt, SR)`, the engine's band as
+  the other displays read it; the detail names the band and the augmentation it belongs to: "SM 14.5 % MAC; Full-authority
+  fly-by-wire: band −10 to 25 %, advisory", "… Unaugmented: band 5 to 25 %", "… Stability augmentation (SAS, limited
+  authority): band 0 to 25 %". A margin or band that is not finite: "static margin or its band not resolved", a fail
+  (as before).
+- The two "CG forward of the neutral point" rows are gone: on a wing they were the margin's test again at 0 %, on the
+  other neutral point; without a wing a row with nothing to judge. Sixteen rows on every layout, seventeen before.
+- The panel: "Export Checklist — Before a VSPAERO Run"; the score: "Checklist score".
+- `wing-borne-display`'s source scan has no exception for `cfd-checks.js`: a margin graded by a literal there fails it.
+
+### MOVED NUMBERS
+
+No number the engine, the report or the validation computes moves. On the OpenVSP tab, the checklist's score, as passed /
+applicable (not applicable), on the nine designs `vsp-tab` renders and the default design on each augmentation:
+
+| design | before | after |
+|---|---|---|
+| default, with a ventral fin, hybrid, tiltrotor with two stopped; default unaugmented and with SAS | 100 % 16/16 (1) | 100 % 15/15 (1) |
+| lift + cruise, hybrid + pusher | 94 % 16/17 (0) | 94 % 15/16 (0) |
+| tiltrotor | 94 % 15/16 (1) | **93 %** 14/15 (1) |
+| multicopter, side-by-side | 88 % 7/8 (9) | 88 % 7/8 (8) |
+
+No row changes state on these designs: their margins are 13.5 % to 15.8 %, inside every band and above 2 %.
+
+### FORMULA / SOURCE
+
+- No formula. The band is the engine's, `engine/cg.js` `STABILITY_AUGMENTATION`, whose basis is recorded there; this
+  change does not touch it. The fly-by-wire band's −10 % floor is, in that file's words, "engineering guidance, NOT a
+  regulatory limit".
+- The six geometric bands (aspect ratio 5 to 20, V-tail dihedral 20° to 60°, t/c 6 % to 20 %, sweep below 45°, boom below
+  20 % of the rotor diameter, tip chord above 0.1 m) remain without a source and labelled "this tool's", as CHG-027 left
+  them; no source was looked for here. The aspect ratio and t/c ranges in `src/lib/validation-domain.js` (4 to 16,
+  0.08 to 0.20) are the identity sweep's domain, not a design band, and do not grade these rows.
+
+### VALIDATION
+
+- `vsp-tab` on its nine designs and, new, the default design on each stability augmentation (unaugmented, SAS,
+  fly-by-wire, each sized by the engine): sixteen rows on every design; the margin row's state is the engine's own SM
+  check's on every design, and its detail ends with the engine's label and band; the row is doctored five ways from pass
+  to fail with no other row moving (margin 30 %, margin −20 %, margin not finite, the band's floor above the margin, the
+  band's ceiling not finite); and a table both ways round from the old 2 % floor: −5 %, −10 % and 25 % pass on the
+  fly-by-wire band and 25.01 % fails, 3 % fails on 5 to 25 % and passes on 0 to 25 %, and 15 % passes with the
+  horizontal-tail margin not finite. The tab's text is held against "CFD-Ready", "VSPAERO Validation" and "flyable".
+  Mutants 24 → 27: "a margin that is not there passed" rewritten for the new row; new, the panel's 2 % floor back, the
+  horizontal-tail model's margin graded instead of SM_vt, and the panel's old title back. 31 checks pass.
+- `wing-borne-display` passes with the checklist's exception removed.
+- `tab-render` counts the checklist's rows on every layout it renders. On the lanes' first run it still held seventeen
+  and failed ("liftcruise: 16 rows; liftcruise+TE: 16 rows; hybrid: 16 rows; …"): its count, not a source file, was
+  wrong, and nothing else in it reads the removed rows. It now holds sixteen and was run again on this tree (below).
+- Looked at, the OpenVSP tab on the default design at 1,240 px: the panel's title, the score ("100 %", "Checklist
+  score", "15/15 checks passed · 1 not applicable to this layout · no check failed") and the Stability rows ("Static
+  margin inside this tool's band", "SM 14.5 % MAC; Full-authority fly-by-wire: band −10 to 25 %, advisory"; "MTOW
+  positive"). The panel alone at 340 px in US units, on the default design and with SAS ("… Stability augmentation (SAS,
+  limited authority): band 0 to 25 %"): legible; beside a long detail the label column wraps to a word or two a line,
+  as the longest rows (the fuselage's, the clearances') already did. For the phone-width layout batch.
+
+### FOUND HERE, NOT FIXED HERE
+
+- The rows under the heading "VSPAERO" (sweep below 45°, an even number of lift rotors "(torque balance)", booms
+  thinner than 20 % of D) are this tool's limits on the layout, not requirements VSPAERO states; the heading says only
+  where the file goes. With the six bands, if a source is found for any of them.
+- N-130 stands (A3): the engine's SM check is labelled "advisory" on the fly-by-wire band and still counts toward
+  FEASIBLE; the panel now shows the engine's verdict, label and all.
+
+- Gates run on this tree, all exit 0 (50): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

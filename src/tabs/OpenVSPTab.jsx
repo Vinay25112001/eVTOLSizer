@@ -218,8 +218,8 @@ export function OpenVSPTab(ctx) {
                   <CrossSectionPreview params={params} SR={SR} SC={SC} U={U}/>
                 </Panel>
 
-                {/* ── Feature 10: CFD-Ready Checklist ── */}
-                <Panel title="CFD-Ready Export Checklist — VSPAERO Validation">
+                {/* ── Feature 10: the export checklist (CHG-040: not a CFD readiness or a VSPAERO validation) ── */}
+                <Panel title="Export Checklist — Before a VSPAERO Run">
                   <CFDChecklist params={params} SR={SR} file={file} U={U}/>
                 </Panel>
 

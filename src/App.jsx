@@ -738,7 +738,7 @@ export default function App(){
             nPropHover: Math.round(sampleParam(mcRanges.nPropHover)/2)*2, // round to nearest even
           };
           // Same totalRange logic as the main sizer
-          const Rs=runSizing(engineInputs(pSample));
+          const Rs=runSizing(engineInputs(pSample,customAFData));
           if(!addSample(samples,Rs)) failCount++;
         }catch{ failCount++; }
       }
@@ -2302,7 +2302,7 @@ export default function App(){
                     Simultaneously sweeps Range × Payload × MTOW design space using Latin Hypercube Sampling across 8 key design variables. Each point is a full sizing solution. Feasible (green) vs infeasible (red) boundary shows the true design frontier — what Joby and Archer compute with proprietary tools.
                   </div>
                 </div>
-                <DesignSpacePanel params={params} SC={SC} TTP={TTP} runSizingFn={runSizing} U={U}
+                <DesignSpacePanel params={params} SC={SC} TTP={TTP} runSizingFn={runSizing} U={U} customAirfoil={customAFData}
                   onApply={pt=>setParams(prev=>({
                     ...prev,
                     range:    pt.range,
@@ -2329,7 +2329,7 @@ export default function App(){
 
             {/* ──── TAB 22: AI DESIGN ASSISTANT ──── */}
             {tab===22&&(
-              <AIAssistantPanel params={params} SR={SR} SC={SC} onParamChange={set} user={user}/>
+              <AIAssistantPanel params={params} SR={SR} SC={SC} onParamChange={set} user={user} customAirfoil={customAFData}/>
             )}
 
             {/* ──── TAB 17: DESIGN ARCHIVE ────

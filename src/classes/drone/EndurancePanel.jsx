@@ -168,7 +168,7 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
                 <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
                 <Line yAxisId="l" type="monotone" dataKey="minutes" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} name="endurance" />
                 <Line yAxisId="r" type="monotone" dataKey="massKg" stroke="#9b8cff" strokeWidth={2} dot={false} isAnimationActive={false} name="all-up mass" />
-                <ReferenceDot yAxisId="l" x={mission.payloadKg} y={result.endurance.minutes} r={5} fill={SC.caution} stroke="none" />
+                <ReferenceDot yAxisId="l" x={mission.payloadKg} y={result.endurance.minutes} ifOverflow="extendDomain" r={5} fill={SC.caution} stroke="none" />
               </LineChart>
             </ResponsiveContainer>
             <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.6 }}>
@@ -189,7 +189,7 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
                 <Line type="monotone" dataKey="minutes" stroke="#f2a33c" strokeWidth={2.5} dot={false} isAnimationActive={false} name="endurance" />
                 <ReferenceLine x={0.85} stroke={SC.caution} strokeDasharray="4 3"
                   label={{ value: "Dai 0.85", fill: SC.caution, fontSize: 10, position: "top" }} />
-                <ReferenceDot x={declared.usableFraction} y={result.endurance.minutes} r={5} fill={SC.caution} stroke="none" />
+                <ReferenceDot x={declared.usableFraction} y={result.endurance.minutes} ifOverflow="extendDomain" r={5} fill={SC.caution} stroke="none" />
               </LineChart>
             </ResponsiveContainer>
             <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.6 }}>

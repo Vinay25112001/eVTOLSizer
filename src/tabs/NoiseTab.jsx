@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { logAxis } from "../ui/axis-ticks.js";
 import { aircraftGeometry } from "../engine/geometry.js";
 import { noiseMapModel } from "../panels/noise-map.js";
 
@@ -78,17 +79,20 @@ export function NoiseTab(ctx) {
                         ]}
                         margin={{top:5,right:20,left:5,bottom:20}}>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="r" tick={{fontSize:9,fill:SC.muted}}
+                        {/* Distance on a log axis: the level falls 20 dB per decade, and the
+                            ten distances had equal slots from 1 to 500 m (CHG-024). The
+                            plotted r is metres, so the ticks are placed in the display unit. */}
+                        <XAxis dataKey="r" {...logAxis(1,500,U.lenK)} interval="preserveStartEnd" tick={{fontSize:9,fill:SC.muted}}
                           label={{value:`Distance (${U.lenU})`,position:"insideBottom",offset:-6,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                         <YAxis tick={{fontSize:9,fill:SC.muted}}
                           label={{value:"dBA",angle:-90,position:"insideLeft",fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                        <Tooltip {...TTP} formatter={(v)=>[`${v} dBA`,"SPL"]}/>
-                        <ReferenceLine y={65} stroke={SC.green}  strokeDasharray="5 3"
-                          label={{value:"65 dBA (EASA UAM)",fill:SC.green,fontSize:9,position:"right"}}/>
-                        <ReferenceLine y={75} stroke={SC.amber}  strokeDasharray="5 3"
-                          label={{value:"75 dBA (FAA op.)",fill:SC.amber,fontSize:9,position:"right"}}/>
-                        <ReferenceLine y={85} stroke={SC.red}    strokeDasharray="5 3"
-                          label={{value:"85 dBA (hearing)",fill:SC.red,fontSize:9,position:"right"}}/>
+                        <Tooltip {...TTP} labelFormatter={v=>`${U.len(v)} ${U.lenU}`} formatter={(v)=>[`${v} dBA`,"SPL"]}/>
+                        <ReferenceLine y={65} ifOverflow="extendDomain" stroke={SC.green}  strokeDasharray="5 3"
+                          label={{value:"65 dBA (EASA UAM)",fill:SC.green,fontSize:9,position:"insideTopRight"}}/>
+                        <ReferenceLine y={75} ifOverflow="extendDomain" stroke={SC.amber}  strokeDasharray="5 3"
+                          label={{value:"75 dBA (FAA op.)",fill:SC.amber,fontSize:9,position:"insideTopRight"}}/>
+                        <ReferenceLine y={85} ifOverflow="extendDomain" stroke={SC.red}    strokeDasharray="5 3"
+                          label={{value:"85 dBA (hearing)",fill:SC.red,fontSize:9,position:"insideTopRight"}}/>
                         <Line isAnimationActive={false} type="monotone" dataKey="dBA" stroke={SC.purple} strokeWidth={2.5}
                           dot={{r:3,fill:SC.purple}} name="A-wtd SPL (dBA)"/>
                       </LineChart>
@@ -161,8 +165,8 @@ export function NoiseTab(ctx) {
                           <Cell key={i} fill={harm.SPL<=65?SC.nominal:harm.SPL<=75?SC.caution:SC.warning}/>
                         ))}
                       </Bar>
-                      <ReferenceLine y={65} stroke={SC.green} strokeDasharray="4 3"
-                        label={{value:"65 dBA",fill:SC.green,fontSize:9,position:"right"}}/>
+                      <ReferenceLine y={65} ifOverflow="extendDomain" stroke={SC.green} strokeDasharray="4 3"
+                        label={{value:"65 dBA",fill:SC.green,fontSize:9,position:"insideTopRight"}}/>
                     </BarChart>
                   </ResponsiveContainer>
                 </Panel>

@@ -3269,3 +3269,149 @@ golden-master, and import-resolution on the snapshot.
   text and limits are regulation content. The report's abstract says "lift-and-cruise", "Trail 1" and
   "ported from MATLAB" for every design; the caption cites "CS-23 Amendment 5 / FAR Part 23"; the
   design space claims it is "what Joby & Archer compute with proprietary tools".
+
+---
+
+## CHG-024 — Every chart draws the marks it declares, at their values, and the constraint diagram is the sized aircraft's
+
+**Findings:** N-53, N-59, N-60, N-63, F-99, F-G08b, F-G08c, F-G10; F-23 for the constraint diagram.
+Recorded and left: N-61, N-62, N-64, N-65 and the observations at the end.
+**Files:** `src/engine/constraints.js` (registered; edited in place, 276 lines before and after);
+`src/ui/axis-ticks.js`; `src/lib/display-units.js`; `src/App.jsx`; `src/tabs/` ConstraintDiagram,
+Stability, Noise, Mission, Performance, Convergence, Cost, CompareLayouts and Overview; `src/panels/`
+SensitivityAnalysis, SensPanel, DesignSpacePanel, AIAssistantPanel, BEMPanel and charts;
+`src/classes/aircraft/StructureViews.jsx`; the drone Propulsion, Sizing, Avionics, Risk and Endurance
+panels; new gate `validation/chart-markers.mjs`; `tab-render.mjs` and `wing-borne-display.mjs` follow;
+Register rows STAB-120, 121, 124, 125 and the same four ledger rows.
+
+### BEFORE
+
+- **N-53.** A Recharts axis without `type="number"` gives every row the same width whatever its x, and
+  drops, without a word, a mark whose x is not one of the rows or whose y is off the axis. The
+  constraint diagram drew neither its wing limit nor its design point. The stability tab's neutral
+  point, the mission tab's pack line, the drone's hover rpm, the blade element panel's stall lines and
+  the structure tab's strength line were missing, or missing on some designs. The noise chart put 1, 2,
+  5, ... 500 m in equal slots. The loading diagram and the fuselage load diagram stretched theirs.
+- **F-99.** The constraint diagram's hover line. Inside the module the download was counted twice; the
+  tab passed it as `SR.downloadFrac`, which the result does not have, so it was counted zero times, and
+  passed no coaxial or overlap factor. W/P read up to 17 % high, which means a powerplant up to 17 % too
+  small, on the line the module calls normally binding.
+- **F-G10, F-23.** The diagram ran on its own Oswald efficiency, 0.85, against the result's 0.828. Its
+  one mark was labelled the design point and stood at the wing limit; the sized aircraft was not on it.
+  The grid ended at 1.25 times the wing limit, so a design above it was off the chart. The corner was
+  read at the nearest of 61 points, not at the limit. The climb term used atan(RoC/V) for an angle whose
+  sine is RoC/V.
+- **N-59.** The design space, the mission builder and the noise chart printed SI numbers on axes
+  labelled in the display unit.
+- **N-60.** The sensitivity tornado and the AI optimiser did not pass their inputs through
+  `engineInputs`, so they sized an aircraft with no diversion distance and other differences from the
+  app's. The tornado called it the base.
+- **N-63.** Both of those, the one-click sensitivity, the design space, the layout comparison and the
+  Monte Carlo ignored a pasted airfoil.
+- **F-G08b.** The mission tab's phase chart plots power, energy and time, each as a share, under an axis
+  titled for one of them. **F-G08c.** The drag donut gave nine components seven colours by position: the
+  last two were the same grey, and every component changed colour on a wingless layout.
+
+### AFTER
+
+- Numeric x axes are number axes with round ticks in the display unit; every reference line and dot is
+  inside its axis. `axis-ticks.js` gained `numberAxis`, `logAxis` and `niceSpan`.
+- `hoverConstraint` takes the hover thrust per disc area and the factor κ:
+  P/W = (κ/FM) √(DL_T/2ρ) / (1 − k). The tab passes `SR.DL_hover_Nm2`, `SR.downloadFraction`,
+  `SR.coaxKappa × SR.twinKappa` and `SR.eOsw`. The diagram has a ring at the corner (wing limit and
+  binding line) and a dot at the sized aircraft, at MTOW/Phov. The grid reaches the design, holds the
+  wing limit as a point, and ignores a wing loading that is not a number.
+- The climb angle is asin(RoC/V), held at vertical when RoC exceeds V.
+- The stability tab grades the margin by the engine's band and draws both loading orders; a layout with
+  no wing has no margin chart.
+- Every sizing call in `src/` passes through `engineInputs`, with the pasted airfoil.
+- One colour per drag component, the same on every layout, with the share in the legend.
+
+### FORMULA / SOURCE
+
+- P/W for hover: momentum theory with a figure of merit, P = κ T^1.5 / (FM √(2ρA)), T = W/(1 − k). It
+  is the engine's own (`engine.js` l.1015 and l.3675); no new coefficient.
+- sin γ = RoC/V: the definition of rate of climb along a path at airspeed V.
+- The grid's 200 N/m², 1.25 and 320 (the old floor of 400, over 1.25) are display choices, unsourced
+  before and after.
+
+### EXPECTED EFFECT
+
+The sizing loop does not read the constraint diagram. No engine result moves. The diagram, the named
+charts, and the numbers of the sensitivity panels, the AI search, the design space, the layout
+comparison and the Monte Carlo move.
+
+### ACTUAL EFFECT
+
+Golden master: 277 cases, every value bit-identical; not re-recorded.
+
+| Constraint diagram | Before | After |
+|---|---|---|
+| Hover line ÷ MTOW/Phov, DEFAULT_PARAMS designs: tiltrotor | 1.172 | 1.000 |
+| hybrid | 1.079 | 1.000 |
+| hybridPusher (F-99's figure) | 1.052 | 1.000 |
+| sideBySide | 1.019 | 1.000 |
+| liftcruise, multicopter | 1.000 | 1.000 |
+| Oswald efficiency, default | 0.85 | 0.828 |
+| Mark of the sized aircraft, default | none (one mark, W/S 1401.5, 5.013 kg/kW) | W/S 1371, 4.645 kg/kW |
+| Climb term | 0.29 to 1.40 % short | 0 |
+
+| Other | Before | After |
+|---|---|---|
+| Sensitivity base MTOW, default | 2107 kg | 2470 kg (the app's) |
+| liftcruise | 2822 | 3684 |
+| multicopter | 1908 | 3014 |
+| tiltrotor | 2190 | 2142 |
+| sideBySide | 1585 | 2172 |
+| Pasted airfoil (CLmax 2.0, tc 0.12), hybrid: Vs in the sensitivity and search panels | 40.28 m/s | 36.03 m/s |
+| the same: trim deflection | 5.51° | 2.01° |
+| Design space axis, imperial, MTOW | kg under "lb" | lb |
+
+The pasted section moves only the stall speed and the trim deflection: see N-64.
+
+Ledger: STAB-120 Q2 W→P; STAB-121 Q1 F→P, Q2 W→P, Q11 F→P; STAB-124 Q7 W→P; STAB-125 Q1 W→P.
+Determinations recorded: 7,685, as before.
+
+### REGRESSION RESULT
+
+New gate `validation/chart-markers.mjs` (75 checks; each source mutant is caught by a finding the clean
+run does not have, and a mutant that does not run is a failure), in `npm test` and the harness manifest
+(report-manifest: runner 138, report 93). It finds all 73 Recharts charts in 29 files, renders them over
+the six layouts in SI and imperial, the aircraft types in both jobs and the drone studio, and reads the
+SVG back: 1344 marks on 732 charts stand where their values are, and 3826 ticks are the value at their
+position. It compares the constraint diagram with the sized design on eight cases, with its own
+atmosphere and closed forms. The V-tail tab's five charts are exempt by name until CHG-025, and the gate
+fails if the exemption outlives the defect.
+
+`tab-render` restated the display formatters and had drifted from them (no wing-loading factor, so it
+drew a NaN the app does not); it now imports them. `wing-borne-display` finds the Pareto table by its new
+heading. The 732 charts were laid out in Edge and their text boxes measured against the parent's: no
+label is clipped or overprinted that was not before. Seven that were, in the first version of this
+change, were corrected.
+
+Passing after the change: chart-markers, chart-axes, tab-render, wing-borne-display, analysis-layers,
+aircraft-polar, noise-map, report-closure, wing-planform, weather-effects, scope-check, design-file,
+units, unit-system, constants, studio-render, report-manifest, harness-manifest, formula-register,
+phase2-ledger, golden-master, the drone gates in `npm test`, and import-resolution on the snapshot.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-61** (CHG-025). The V-tail tab's plots recompute what the engine computes, differently: the pitch
+  trim plot reads 27.3° for a design whose trim deflection is 5.51°; the yaw plot 8.0 to 11.4° against
+  3.1 to 4.3°; the panel-area figure is exactly twice `SR.Svt_total`; trim against static margin uses
+  sea-level density; the limit drawn is ±20° against the engine's 15°.
+- **N-62** (A3, model). The tail is sized at the dihedral used (38° there); the trim and yaw deflections
+  use the input dihedral (45°).
+- **N-64** (A3, model). The selected or pasted section never enters the drag build-up: `selectAirfoil`
+  runs after the sizing loop (`engine.js` l.1701), so a pasted polar does not change CD0, mass or power.
+- **N-65** (CHG-026). Chart text clipped at the chart's edge or printed over other text, on charts this
+  change did not touch or did not make worse: the battery, cost, convergence and V-n tabs' line names
+  outside the plot, the mission tab's phase names, the convergence and noise harmonics' ticks, the drone
+  avionics and sizing category names, a tick that reads 1.0000000000000004 on the drone endurance chart.
+- **To investigate** (A3). The payload-range curve at the design payload does not pass through the design
+  range: 173.7 against 161.1 km on the default, 173.9 liftcruise, 167.6 multicopter, 175.6 tiltrotor,
+  168.2 sideBySide, 173.9 hybridPusher (`engine.js` l.2352-2397). The new mark sits below the curve.
+- **N-31** stands (A6): `drone-build-fly`, `evtol-build-lab` and `mission-flight-3d` still fail as at
+  HEAD, and are still not in `npm test`.
+- F-99's remaining item: the wing limit uses the cruise-height density (A3). An efficiency or aspect
+  ratio of 0 gives a power loading of 0 (A4).

@@ -39,6 +39,34 @@ export function niceTicks(lo, hi, k = 1, target = 5) {
   return { ticks, step, fmt: (x) => (x * k).toFixed(dec) };
 }
 
+/* The Recharts axis props of a number axis over the SI interval [lo, hi].
+   An axis with no type is a CATEGORY axis: it gives every row the same
+   width whatever its x, and drops, silently, a marker whose x is not one
+   of the rows (CHG-022, CHG-024). */
+export function numberAxis(lo, hi, k = 1, target = 5) {
+  const t = niceTicks(lo, hi, k, target);
+  return { type: "number", domain: [lo, hi], ticks: t.ticks, tickFormatter: t.fmt };
+}
+
+/* The same on a log scale: 1, 2, 5, 10, ... of the display unit. */
+export function logAxis(lo, hi, k = 1) {
+  const a = lo * k, b = hi * k, ticks = [];
+  for (let e = Math.floor(Math.log10(a)); e <= Math.ceil(Math.log10(b)); e++)
+    for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= a * (1 - 1e-9) && v <= b * (1 + 1e-9)) ticks.push(v / k); }
+  return { type: "number", scale: "log", domain: [lo, hi], ticks, tickFormatter: (x) => String(+(x * k).toPrecision(6)) };
+}
+
+/* The interval that holds every finite value given, rounded out to whole
+   ticks of the display unit, so that the curve, every marker and the ends
+   of the axis are all on it. */
+export function niceSpan(values, k = 1, target = 5) {
+  const v = values.filter(Number.isFinite);
+  const lo = Math.min(...v), hi = Math.max(...v);
+  const { step } = niceTicks(lo, hi, k, target);
+  if (!(step > 0)) { const d = Math.abs(lo) * 0.05 || 1; return [lo - d, hi + d]; }
+  return [Math.floor((lo * k) / step + 1e-9) * step / k, Math.ceil((hi * k) / step - 1e-9) * step / k];
+}
+
 /* items: [{ x, text, fontSize }] in data units on the interval [lo, hi].
    Returns the row of each item (same order), the number of rows, and padR:
    the right margin a label centred near the right end needs to stay on

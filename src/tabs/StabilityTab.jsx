@@ -18,6 +18,7 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { numberAxis, niceSpan } from "../ui/axis-ticks.js";
 import { capabilitiesFor } from "../engine/configuration.js";
 import { staticMarginCriterion } from "../engine/cg.js";
 import { smBandText } from "../lib/wing-borne.js";
@@ -175,40 +176,47 @@ export function StabilityTab(ctx) {
                     /* The chart series stays `pts` so the existing plot is
                        unchanged in shape; the second branch is drawn beside
                        it and the spread between them is the travel. */
-                    const pts=batFirst.map((p,i)=>({...p,cgAlt:payFirst[i].cg}));
+                    const pts=batFirst.map((p,i)=>({...p,cgAlt:payFirst[i].cg,smAlt:payFirst[i].sm}));
+                    const massX=numberAxis(pts[0].mass,pts.at(-1).mass,U.massK,5);
+                    /* The neutral point lies aft of the CG travel by the static
+                       margin, so it was outside an axis fitted to the travel and
+                       the line was dropped. Every level drawn is on the axis. */
+                    const levels=[["NP",SR.xNP,SC.blue,"4 2"],["OEW",SR.xCGempty,SC.muted,"3 2"],["MTOW",SR.xCGtotal,SC.amber,"3 2"]].filter(l=>Number.isFinite(l[1]));
+                    const cgSpan=niceSpan([...pts.flatMap(p=>[p.cg,p.cgAlt]),...levels.map(l=>l[1])],U.lenK,5);
+                    const band=[["min",smCrit.smMin],["max",smCrit.smMax]].filter(b=>Number.isFinite(b[1])).map(([n,v])=>[n,+(v*100).toFixed(1)]);
+                    const smSpan=niceSpan([...pts.flatMap(p=>[p.sm,p.smAlt]),...band.map(b=>b[1])],1,5);
                     return(
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                    <div style={{display:"grid",gridTemplateColumns:hasWing?"1fr 1fr":"1fr",gap:12}}>
                       {/* CG vs Mass chart */}
                       <div>
                         <div style={{fontSize:8,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:4}}>
                           CG position ({U.lenU} from nose) vs Aircraft Mass ({U.massU})
                         </div>
                         <ResponsiveContainer width="100%" height={175}>
-                          <LineChart data={pts.map(p=>({...p,mass:U.mass(p.mass),cg:U.len(p.cg),cgAlt:U.len(p.cgAlt)}))} margin={{top:4,right:12,left:-15,bottom:14}}>
+                          <LineChart data={pts} margin={{top:4,right:34,left:-8,bottom:14}}>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="mass" tick={{fontSize:10,fill:SC.muted}}
+                            <XAxis dataKey="mass" {...massX} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:`Mass (${U.massU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                            <YAxis domain={["auto","auto"]} tick={{fontSize:10,fill:SC.muted}}
+                            <YAxis {...numberAxis(cgSpan[0],cgSpan[1],U.lenK,5)} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:`xCG (${U.lenU})`,angle:-90,position:"insideLeft",offset:12,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} formatter={(v,n)=>[`${v} ${U.lenU}`,n]}/>
-                            <ReferenceLine y={U.len(SR.xNP)} stroke={SC.blue} strokeDasharray="4 2"
-                              label={{value:"NP",fill:SC.blue,fontSize:9,position:"right"}}/>
-                            <ReferenceLine y={U.len(SR.xCGempty)} stroke={SC.muted} strokeDasharray="3 2"
-                              label={{value:"OEW",fill:SC.muted,fontSize:9,position:"right"}}/>
-                            <ReferenceLine y={U.len(SR.xCGtotal)} stroke={SC.amber} strokeDasharray="3 2"
-                              label={{value:"MTOW",fill:SC.amber,fontSize:9,position:"right"}}/>
+                            <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${U.len(v)} ${U.lenU}`,n]}/>
+                            {levels.map(([n,v,col,dash])=>(
+                              <ReferenceLine key={n} y={v} stroke={col} strokeDasharray={dash}
+                                label={{value:n,fill:col,fontSize:9,position:"right"}}/>
+                            ))}
                             <Line isAnimationActive={false} type="monotone" dataKey="cg" stroke={SC.green} strokeWidth={2} dot={false} name={`battery first (${U.lenU})`}/>
                             <Line isAnimationActive={false} type="monotone" dataKey="cgAlt" stroke={SC.amber} strokeWidth={2} strokeDasharray="4 2" dot={false} name={`payload first (${U.lenU})`}/>
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
-                      {/* SM vs Mass chart */}
-                      <div>
+                      {/* SM vs Mass chart: both loading orders, and the band the
+                          design is graded by. With no wing there is no margin. */}
+                      {hasWing&&(<div>
                         <div style={{fontSize:8,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:4}}>
                           Static Margin (% MAC) vs Aircraft Mass — band from the engine criterion, advisory
                         </div>
                         <ResponsiveContainer width="100%" height={175}>
-                          <AreaChart data={pts.map(p=>({...p,mass:U.mass(p.mass)}))} margin={{top:4,right:12,left:-12,bottom:14}}>
+                          <AreaChart data={pts} margin={{top:4,right:44,left:-12,bottom:14}}>
                             <defs>
                               <linearGradient id="smg" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="5%" stopColor={SC.green} stopOpacity={0.3}/>
@@ -216,19 +224,20 @@ export function StabilityTab(ctx) {
                               </linearGradient>
                             </defs>
                             <CartesianGrid {...chartGrid()}/>
-                            <XAxis dataKey="mass" tick={{fontSize:10,fill:SC.muted}}
+                            <XAxis dataKey="mass" {...massX} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:`Mass (${U.massU})`,position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                            <YAxis tick={{fontSize:10,fill:SC.muted}}
+                            <YAxis {...numberAxis(smSpan[0],smSpan[1],1,5)} tick={{fontSize:10,fill:SC.muted}}
                               label={{value:"SM (%)",angle:-90,position:"insideLeft",offset:15,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                            <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,n]}/>
-                            <ReferenceLine y={5} stroke={SC.red} strokeDasharray="3 2"
-                              label={{value:"5% min",fill:SC.red,fontSize:9,position:"right"}}/>
-                            <ReferenceLine y={25} stroke={SC.red} strokeDasharray="3 2"
-                              label={{value:"25% max",fill:SC.red,fontSize:9,position:"right"}}/>
-                            <Area isAnimationActive={false} type="monotone" dataKey="sm" stroke={SC.green} strokeWidth={2} fill="url(#smg)" dot={false} name="SM %"/>
+                            <Tooltip {...TTP} labelFormatter={v=>`${U.mass(v)} ${U.massU}`} formatter={(v,n)=>[`${v}%`,n]}/>
+                            {band.map(([n,v])=>(
+                              <ReferenceLine key={n} y={v} stroke={SC.red} strokeDasharray="3 2"
+                                label={{value:`${v}% ${n}`,fill:SC.red,fontSize:9,position:"right"}}/>
+                            ))}
+                            <Area isAnimationActive={false} type="monotone" dataKey="sm" stroke={SC.green} strokeWidth={2} fill="url(#smg)" dot={false} name="battery first"/>
+                            <Area isAnimationActive={false} type="monotone" dataKey="smAlt" stroke={SC.amber} strokeWidth={2} strokeDasharray="4 2" fill="none" dot={false} name="payload first"/>
                           </AreaChart>
                         </ResponsiveContainer>
-                      </div>
+                      </div>)}
                     </div>);
                   })()}
                   <div style={{display:"flex",gap:18,marginTop:8,padding:"5px 8px",background:SC.inset,borderRadius:4}}>

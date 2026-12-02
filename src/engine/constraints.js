@@ -108,14 +108,14 @@ export function impliedTransitionSpeed(WS, { rho, clMaxLow = 1.2, clMaxHigh = 1.
 
 /** HOVER — a HORIZONTAL line. Momentum theory with figure of merit and the
     download penalty, exactly as the sizing loop computes it, so the diagram
-    and the loop cannot disagree.
-    P/W = (1/FM) sqrt( DL / (2 rho) ) / (1-k)^1.5, with the download raising
-    both the thrust and, through it, the disk loading. */
-export function hoverConstraint({ rhoHover, diskLoadingNm2, FM, downloadFrac = 0 }) {
+    and the loop cannot disagree (validation/chart-markers.mjs holds it to that).
+    P/W = (kappa/FM) sqrt( DL / (2 rho) ) / (1-k). DL = T/A holds the download
+    already (T = W/(1-k)); kappa = the loop's coaxial and rotor-overlap factors. */
+export function hoverConstraint({ rhoHover, diskLoadingNm2, FM, downloadFrac = 0, kappa = 1 }) {
   const k = Math.min(0.4, Math.max(0, downloadFrac));
   if (!(diskLoadingNm2 > 0 && rhoHover > 0 && FM > 0)) return null;
-  const DL = diskLoadingNm2 / Math.pow(1 - k, 1);      // thrust-based disk loading
-  const PoverW = (1 / FM) * Math.sqrt(DL / (2 * rhoHover)) / Math.pow(1 - k, 1.5);
+  const DL = diskLoadingNm2;      // hover thrust per disc area, download included
+  const PoverW = (kappa / FM) * Math.sqrt(DL / (2 * rhoHover)) / (1 - k);
   return PoverW > 0 ? 1 / PoverW : null;
 }
 
@@ -135,7 +135,7 @@ export function constraintDiagram(p, opts = {}) {
   const V       = p.vCruise ?? 67;
   const eta     = p.etaSys ?? 0.744;
   const AR      = p.AR ?? 9;
-  const e       = p.eOsw ?? 0.85;
+  const e       = opts.e ?? p.eOsw ?? 0.85;   // the e the design was sized with
   const CD0     = opts.CD0 ?? 0.030;          // from the converged drag build-up
   /* ── THE WING LIMIT IS TRANSITION, NOT RUNWAY STALL ──────────────────
      A first attempt used p.clCruiseMax (0.90) and a transition speed guessed
@@ -185,11 +185,11 @@ export function constraintDiagram(p, opts = {}) {
     rhoHover: rhoHov,
     diskLoadingNm2: opts.diskLoadingNm2 ?? 0,
     FM: p.etaHov ?? 0.72,
-    downloadFrac: opts.downloadFrac ?? 0,
+    downloadFrac: opts.downloadFrac ?? 0, kappa: opts.hoverKappa ?? 1,
   });
 
-  const lo = 200, hi = Math.max(400, (WSmax ?? 2500) * 1.25), N = 60;
-  const grid = Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N);
+  const lo = 200, hi = 1.25 * Math.max(320, WSmax ?? 2500, hasWing ? p.wingLoadingNm2 || 0 : 0), N = 60;
+  const grid = Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N).concat(WSmax > lo ? [WSmax] : []).sort((a, b) => a - b);
 
   const curves = [];
   if (hasWing) {
@@ -198,7 +198,7 @@ export function constraintDiagram(p, opts = {}) {
       basis: "[EQ] Raymer ch.5 level-flight power required",
       points: grid.map(WS => ({ WS, WP: cruiseConstraint(WS, { rho, V, CD0, AR, e, eta }) })),
     });
-    const gam = Math.atan((p.rateOfClimb ?? 5.08) / Math.max(1, V));
+    const gam = Math.asin(Math.min(1, (p.rateOfClimb ?? 5.08) / Math.max(1, V)));
     curves.push({
       key: "climb", label: `Climb ${(p.rateOfClimb ?? 5.08).toFixed(1)} m/s`, kind: "power",
       basis: "[EQ] Raymer ch.5 climb power required",

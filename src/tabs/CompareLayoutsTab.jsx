@@ -15,14 +15,14 @@ import { engineInputs } from "../lib/designfile.js";
    Run ON DEMAND. Six full sizing loops is about 570 ms, which is too slow to
    put behind a slider but fine behind a button. */
 export function CompareLayoutsTab(ctx) {
-  const { params } = ctx;
+  const { params, customAFData } = ctx;
   const [res, setRes]   = useState(null);
   const [busy, setBusy] = useState(false);
 
   const run = () => {
     setBusy(true);
     setTimeout(() => {
-      const size = (x) => runSizing(engineInputs(x));
+      const size = (x) => runSizing(engineInputs(x, customAFData ?? null));
       try { setRes(compareConfigurations(size, params, CFG)); }
       catch (e) { setRes({ error: String(e?.message ?? e) }); }
       setBusy(false);

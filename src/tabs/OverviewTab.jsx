@@ -22,7 +22,7 @@ import { smPct, smBandText, smColour } from "../lib/wing-borne.js";
    prop; everything it reads is destructured explicitly below, so the tab's
    dependency on App state is visible in one place. */
 export function OverviewTab(ctx) {
-  const { SR, TTP, U, mcResults, params, tab } = ctx;
+  const { SR, TTP, U, mcResults, params, tab, customAFData } = ctx;
   return (
     <>
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -133,7 +133,7 @@ export function OverviewTab(ctx) {
               </div>
 
       {/* Sensitivity report — Overview tab only */}
-      <SensPanel params={params} SR={SR} SC={SC} U={U}/>
+      <SensPanel params={params} SR={SR} SC={SC} U={U} customAirfoil={customAFData}/>
     </>
   );
 }

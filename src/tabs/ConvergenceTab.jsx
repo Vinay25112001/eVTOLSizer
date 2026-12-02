@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
+import { numberAxis } from "../ui/axis-ticks.js";
 import { runSizing } from "../engine.js";
 import { engineInputs } from "../lib/designfile.js";
 import { sweepJobs, sweepRow, sweepKey, TOL_EXPS, TW_POINTS } from "../lib/convergence-sweeps.js";
@@ -222,14 +223,14 @@ export function ConvergenceTab(ctx) {
                   <ResponsiveContainer width="100%" height={255}>
                     <ComposedChart data={fresh.tw.filter(d=>!d.failed)} margin={{top:5,right:20,left:-10,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="tw" tick={{fontSize:11,fill:SC.muted}}
+                      <XAxis dataKey="tw" {...numberAxis(Math.min(params.twRatio,...fresh.tw.map(d=>d.tw)),Math.max(params.twRatio,...fresh.tw.map(d=>d.tw)),1,6)} tick={{fontSize:11,fill:SC.muted}}
                         label={{value:"Installed T/W Ratio",position:"insideBottom",offset:-8,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis tick={{fontSize:11,fill:SC.muted}} tickFormatter={v=>U.mass(v)}
                         label={{value:`MTOW (${U.massU})`,angle:-90,position:"insideLeft",fontSize:12,fill:SC.muted}}
                         domain={['auto','auto']} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${U.mass(v)} ${U.massU}`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:12,color:SC.muted,paddingTop:4}} {...chartLegend()}/>
-                      <ReferenceLine x={+params.twRatio.toFixed(2)} stroke={SC.amber} strokeWidth={2}
+                      <ReferenceLine x={params.twRatio} stroke={SC.amber} strokeWidth={2}
                         label={{value:`Current T/W=${params.twRatio.toFixed(2)}`,fill:SC.amber,fontSize:10,position:"insideTopRight"}}/>
                       <Line isAnimationActive={false} type="monotone" dataKey="R1" stroke={SC.muted} strokeWidth={2} strokeDasharray="6 3"
                         dot={{r:3,fill:SC.muted}} name="Round 1 – Energy Only"/>

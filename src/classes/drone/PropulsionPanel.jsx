@@ -17,6 +17,7 @@ import {
   ReferenceLine, ReferenceDot, Legend, ComposedChart, Area,
 } from "recharts";
 import { SC } from "../../lib/theme.js";
+import { numberAxis, niceSpan } from "../../ui/axis-ticks.js";
 import { T, S, MONO } from "../../ui/tokens.js";
 import { Card, Kpi, th, td } from "../ui-kit.jsx";
 import { motorConstants, motorPointFromShaftPower, constantsSelfConsistency } from "./motor.js";
@@ -80,9 +81,9 @@ export default function PropulsionPanel({ built, result, ok, rho }) {
               </div>
             ) : null}
             <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={motorCurve} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
+              <LineChart data={motorCurve} margin={{ top: 18, right: 16, bottom: 26, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
-                <XAxis dataKey="rpm" {...axis}
+                <XAxis dataKey="rpm" {...axis} {...numberAxis(...niceSpan([...motorCurve.map((r) => r.rpm), ok ? result.hover.rpm : NaN], 1, 6), 1, 6)}
                   label={{ value: "rpm (measured rows)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="l" {...axis} domain={[0, 100]}
                   label={{ value: "η motor (%)", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />

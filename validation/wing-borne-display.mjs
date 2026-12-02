@@ -411,7 +411,7 @@ async function panelFindings(M) {
     if (/undefined|NaN/.test(h)) out.push(`design space, ${d.key}: undefined or NaN in the drawing`);
     if (d.wing ? plotted !== R.pts.length : plotted !== 0) out.push(`design space, ${d.key}, static margin axis: ${plotted} of ${R.pts.length} points drawn`);
     if (!d.wing && !v.includes("These designs have no wing, so they have no static margin to plot.")) out.push(`design space, ${d.key}: nothing says why the plot is empty`);
-    const cell = v.slice(v.indexOf("¦Pack SED¦")).split("¦").slice(2, 12)[6];
+    const cell = v.slice(v.indexOf("¦Pack SED Wh/kg¦")).split("¦").slice(2, 12)[6];
     const wantCell = d.wing ? /^-?[\d.]+%$/ : /^—$/; if (!wantCell.test((cell ?? "").trim())) out.push(`design space, ${d.key}: table margin "${cell}"`);
     globalThis.__dse = { results: R, x: "range", c: "SM" };
     const h2 = el(), n2 = (h2.match(/recharts-scatter-symbol/g) || []).length;

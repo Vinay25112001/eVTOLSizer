@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
+import { engineInputs } from "../lib/designfile.js";
 import { smText } from "../lib/wing-borne.js";
 
 import { GROQ_MODEL_FAST, GROQ_MODEL_LABEL, describeModelError } from "../lib/ai-model.js";
-export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
+export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAirfoil }) {
   const [mode,     setMode]     = useState('design'); // 'design' | 'chat'
   // Keep a ref to the latest SR so async callbacks always read the current value
   const srRef = useRef(SR);
@@ -178,7 +179,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user }) {
     const tryP = (overrides) => {
       try {
         const p = sanitize({ ...stable, range:R0, payload:P0, ...overrides });
-        const R = runSizing(p);
+        const R = runSizing(engineInputs(p, customAirfoil ?? null));   // as the app sizes it (CHG-024 N-60)
         return { p, R, s: score(R) };
       } catch { return { p:null, R:null, s:Infinity }; }
     };

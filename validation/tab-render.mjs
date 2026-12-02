@@ -49,6 +49,7 @@ import { runSizing } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
 import { hiddenTabs, TAB, tailTabLabel } from "../src/lib/tabvisibility.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
+import { makeUnits } from "../src/lib/display-units.js";
 
 let fails = 0;
 const check = (ok, what, detail) => {
@@ -103,22 +104,10 @@ await build({
 });
 const MOD = await import(pathToFileURL(outfile).href);
 
-/* ── The unit formatters EXACTLY as App.jsx builds them, including the
-      nd_ guard, because that guard is why U.* sites are already safe and
-      a copy without it would report defects that do not exist. */
-const sig3 = (x) => (Math.abs(x) >= 100 ? Math.round(x) : +x.toPrecision(3));
-const nd_ = (fn) => (v) => (v == null || !isFinite(v) ? "—" : fn(v));
-const U = {
-  mass: nd_((kg) => sig3(kg)), massU: "kg",
-  dist: nd_((km) => +km.toFixed(1)), distU: "km",
-  speed: nd_((ms) => +ms.toFixed(1)), speedU: "m/s",
-  power: nd_((kw) => sig3(kw)), powerU: "kW",
-  area: nd_((m2) => +m2.toFixed(1)), areaU: "m²",
-  len: nd_((m) => +m.toFixed(2)), lenU: "m",
-  sed: nd_((w) => +w.toFixed(1)), sedU: "Wh/kg",
-  wl: nd_((n) => +n.toFixed(2)), wlU: "N/m²",
-  energy: (k) => k, energyU: "kWh", nd: (v) => v, ndU: "",
-};
+/* ── The unit formatters the app itself uses, including the nd_ guard.
+      They were restated here until CHG-024; the copy had drifted (no wlK)
+      and drew a NaN the app does not. */
+const U = makeUnits(false);
 
 const B = { payload:455, range:161, vCruise:50.4, cruiseAlt:1000, hoverHeight:15.24,
   reserveMinutes:20, LD:5.8, AR:9, eOsw:0.85, taper:0.45, tc:0.15, wingLoadingNm2:1371,

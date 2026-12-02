@@ -32,6 +32,7 @@ import {
   ReferenceLine, ReferenceDot, ScatterChart, Scatter, BarChart, Bar, Cell, Area, AreaChart, Legend,
 } from "recharts";
 import { SC } from "../../lib/theme.js";
+import { numberAxis, niceSpan } from "../../ui/axis-ticks.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, th, td } from "../ui-kit.jsx";
 
@@ -304,15 +305,15 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
 
               <Card title="Propeller thrust — the measured rows themselves">
                 <ResponsiveContainer width="100%" height={320}>
-                  <LineChart data={thrustCurve} margin={{ top: 6, right: 10, bottom: 18, left: 0 }}>
+                  <LineChart data={thrustCurve} margin={{ top: 6, right: 18, bottom: 18, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
-                    <XAxis dataKey="rpm" {...axis} label={{ value: "rpm", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
+                    <XAxis dataKey="rpm" {...axis} {...numberAxis(...niceSpan([...thrustCurve.map((r) => r.rpm), result.hover.rpm], 1, 6), 1, 6)} label={{ value: "rpm", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
                     <YAxis {...axis} label={{ value: "N", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
                     <Tooltip formatter={(x, n) => [`${(+x).toFixed(2)}`, n]} />
                     <Line type="monotone" dataKey="thrustN" stroke="#4ea1ff" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} name="thrust" />
-                    <ReferenceLine y={result.hover.thrustPerRotorN} stroke={SC.caution} strokeDasharray="4 3"
+                    <ReferenceLine y={result.hover.thrustPerRotorN} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
                       label={{ value: `hover ${num(result.hover.thrustPerRotorN, 1)} N`, fill: SC.caution, fontSize: 10, position: "insideTopLeft" }} />
-                    <ReferenceDot x={result.hover.rpm} y={result.hover.thrustPerRotorN} r={4} fill={SC.caution} stroke="none" />
+                    <ReferenceDot x={result.hover.rpm} y={result.hover.thrustPerRotorN} ifOverflow="extendDomain" r={4} fill={SC.caution} stroke="none" />
                   </LineChart>
                 </ResponsiveContainer>
                 <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.5 }}>

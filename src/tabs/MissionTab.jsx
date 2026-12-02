@@ -72,7 +72,7 @@ export function MissionTab(ctx) {
                 {/* Energy vs Time — NEW */}
                 <Panel title="Cumulative Energy Consumed vs Mission Time (kWh)" ht={270} onSave={true}>
                   <ResponsiveContainer width="100%" height={220}>
-                    <AreaChart data={SR.energySteps} margin={{top:5,right:16,left:-5,bottom:16}}>
+                    <AreaChart data={SR.energySteps} margin={{top:22,right:16,left:-5,bottom:16}}>
                       <defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={SC.teal} stopOpacity={0.45}/><stop offset="95%" stopColor={SC.teal} stopOpacity={0.02}/>
                       </linearGradient></defs>
@@ -81,9 +81,9 @@ export function MissionTab(ctx) {
                       <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${v} kWh`,n]}/>
                       <Area isAnimationActive={false} type="monotone" dataKey="E" stroke={SC.teal} strokeWidth={2.5} fill="url(#eg)" dot={false} name="Cumulative Energy (kWh)"/>
-                      <ReferenceLine y={SR.Etot} stroke={SC.green} strokeDasharray="5 3"
+                      <ReferenceLine y={SR.Etot} ifOverflow="extendDomain" stroke={SC.green} strokeDasharray="5 3"
                         label={{value:`Total: ${SR.Etot} kWh`,fill:SC.green,fontSize:10,position:"insideTopRight"}}/>
-                      <ReferenceLine y={SR.PackkWh} stroke={SC.amber} strokeDasharray="5 3"
+                      <ReferenceLine y={SR.PackkWh} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="5 3"
                         label={{value:`Pack: ${SR.PackkWh} kWh`,fill:SC.amber,fontSize:10,position:"insideBottomRight"}}/>
                       {SR.tPhases.slice(1,-1).map((tp,i)=>(
                         <ReferenceLine key={i} x={Math.round(tp)} stroke={PHC[i]} strokeDasharray="4 3" strokeWidth={1.5}
@@ -227,7 +227,7 @@ export function MissionTab(ctx) {
                 {/* Phase Power vs Phase Energy vs Phase Time — NEW grouped bar chart */}
                 <Panel title={`Phase Comparison — Power (${U.powerU}) · Energy (kWh) · Duration (s)`} onSave={true}>
                   <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8,paddingLeft:4}}>
-                    Grouped bars show the three key metrics for each mission phase. Each metric is normalised relative to its maximum value so all three can be compared on the same axis.
+                    Grouped bars show the three key metrics for each mission phase, all in percent so they share one axis: power as a share of the mission's highest power, energy and duration as a share of the mission total.
                     Raw values shown in the data table below.
                   </div>
                   <ResponsiveContainer width="100%" height={240}>
@@ -243,7 +243,7 @@ export function MissionTab(ctx) {
                       margin={{top:5,right:20,left:-10,bottom:0}}>
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis dataKey="ph" tick={{fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"% of max",angle:-90,position:"insideLeft",offset:14,fontSize:11,fill:SC.muted}} domain={[0,110]} {...chartAxis()}/>
+                      <YAxis tick={{fontSize:10,fill:SC.muted}} label={{value:"%",angle:-90,position:"insideLeft",offset:20,fontSize:11,fill:SC.muted}} domain={[0,110]} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:11,color:SC.muted}} {...chartLegend()}/>
                       <Bar isAnimationActive={false} dataKey="power" name="Power (% of peak)" fill={SC.amber} radius={[3,3,0,0]} maxBarSize={28}/>

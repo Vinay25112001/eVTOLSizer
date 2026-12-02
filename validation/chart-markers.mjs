@@ -1,0 +1,843 @@
+/* =====================================================================
+   CHART MARKERS GATE (N-53, N-59, N-60, N-63, F-99, F-G08b, F-G08c,
+   F-G10, F-23 in part; CHG-024)
+   =====================================================================
+   A Recharts axis without type="number" is a category axis: each row gets
+   the same width whatever its x, and a reference line or dot at an x that
+   is not one of the rows is dropped without a word. A reference outside
+   the y axis is dropped too. CHG-022 fixed that on the V-n and Monte Carlo
+   charts and recorded (N-53) that it is on more of them. Found there:
+
+   - the constraint diagram drew neither its wing limit nor its design dot,
+     and the hover line it should have met was up to 17 % too high: it was
+     given no download (SR.downloadFrac, which the result does not have),
+     no coaxial or overlap factor, and its own Oswald efficiency (F-99,
+     F-G10, F-23);
+   - the stability tab's neutral point, the mission tab's pack line, the
+     drone's hover rpm and the blade element panel's stall lines were not
+     drawn, or only for some designs; nor was the noise tab's 85 dBA line
+     for an aircraft quiet enough to be under it everywhere;
+   - the noise chart put 1, 2, 5, ... 500 m in equal slots, the T/W sweep
+     likewise, and the fuselage load diagram gave the two stations it has
+     at a load (before and after the step) a slot each;
+   - the design space, the mission builder and the noise chart printed SI
+     numbers on axes labelled in the display unit (N-59);
+   - the sensitivity panel sized an aircraft with no diversion distance
+     (2107 kg against the app's 2470 on the default) and called it the base
+     (N-60); it, the one-click sensitivity, the design space, the layout
+     comparison, the Monte Carlo and the AI search all left out a pasted
+     airfoil (N-63);
+   - the drag pie gave nine parts seven colours, by position (F-G08c).
+
+   This gate finds every Recharts chart in src/ (each opening tag, stamped
+   by the bundler), renders all of them with react-dom/server and the real
+   Recharts, over the six layouts in SI and imperial units, the aircraft
+   types in both jobs and the drone studio's tabs, and reads the SVG:
+
+   1. every chart in the source is rendered by at least one case;
+   2. every reference line and dot a chart declares is drawn, where the
+      chart's own scale puts its value (0.6 px);
+   3. numeric x values that are not evenly spaced are on a number axis;
+   4. each numeric tick is the value at its position, in the unit the axis
+      label names: the imperial render is compared with the SI one, so an
+      axis whose label changes unit and whose numbers do not is found;
+   5. the constraint diagram against the sized design: its hover line, its
+      cruise curve at the design's wing loading, its climb curve, its wing
+      limit and both marks, on every layout;
+   6. the sensitivity panel's base is the app's design;
+   7. the stability tab's margin band is the engine's, both loading orders
+      are drawn, and a layout with no wing has no margin chart;
+   8. the drag pie: one colour per component, the same one on every layout;
+      and marks and numbers read against the result they show (the T/W
+      mark, the payload-range mark, the levels of a 40 dB quieter aircraft,
+      round distance ticks, the Pareto table);
+   9. in src/, every sizing call passes through engineInputs, and every
+      engineInputs call outside the design file passes the pasted airfoil,
+      against a list that says why each exception is right.
+
+   Section 3 needs values, so a chart drawn from no data is not excused by
+   it; section 1 requires at least one case with data.
+
+   Source mutants, each must be caught by a finding the unmutated run does
+   not have. A mutant that does not run is a failure, not a catch.
+
+   Run:  node validation/chart-markers.mjs
+   ===================================================================== */
+import { build } from "esbuild";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { engineInputs } from "../src/lib/designfile.js";
+import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { CONFIG_DEFAULTS, capabilitiesFor, solveRotorDiameter } from "../src/engine/configuration.js";
+import { hiddenTabs, TAB } from "../src/lib/tabvisibility.js";
+import { staticMarginCriterion } from "../src/engine/cg.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const fails = [];
+let passes = 0;
+const check = (ok, label, detail = "") => {
+  if (ok) passes++; else fails.push(label);
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}${detail ? `\n          ${detail}` : ""}`);
+};
+console.log("CHART MARKERS GATE");
+console.log("=".repeat(84));
+
+/* ── Every chart in the source ──────────────────────────────────────── */
+const TAG = /<(Line|Area|Bar|Composed|Scatter)Chart(?=[\s>])/g;
+const walkAll = (d) => readdirSync(join(ROOT, d)).flatMap((n) => {
+  const p = `${d}/${n}`;
+  return statSync(join(ROOT, p)).isDirectory() ? walkAll(p) : /\.jsx?$/.test(n) ? [p] : [];
+});
+const walk = (d) => walkAll(d).filter((p) => p.endsWith("x"));
+const FILES = walk("src");
+const text = (p) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
+const SITES = FILES.flatMap((p) => [...text(p).matchAll(TAG)].map((m, i) => `${p}#${i + 1}`));
+
+/* ── Bundling ───────────────────────────────────────────────────────── */
+const TMP = mkdtempSync(join(ROOT, "node_modules", ".chart-markers-"));
+let nBundle = 0;
+/* react-dom/server runs no click and no effect: the panels' states are
+   given from outside, and their run functions are taken out. */
+const OPEN = [
+  { file: "src/panels/DesignSpacePanel.jsx", from: "const [results,  setResults]  = useState(null);", to: "const [results,  setResults]  = useState(globalThis.__dse?.results ?? null);" },
+  { file: "src/panels/DesignSpacePanel.jsx", from: "const [nSamples, setNSamples] = useState(300);", to: "const [nSamples, setNSamples] = useState(8);" },
+  { file: "src/panels/DesignSpacePanel.jsx", from: 'const [xAxis,    setXAxis]    = useState("range");', to: 'const [xAxis,    setXAxis]    = useState(globalThis.__dse?.x ?? "range");' },
+  { file: "src/panels/DesignSpacePanel.jsx", from: 'const [yAxis,    setYAxis]    = useState("MTOW");', to: 'const [yAxis,    setYAxis]    = useState(globalThis.__dse?.y ?? "MTOW");' },
+  { file: "src/panels/DesignSpacePanel.jsx", from: "onClick={runDSE}", to: "onClick={(globalThis.__dseRun = runDSE)}" },
+  { file: "src/panels/DesignSpacePanel.jsx", from: "setResults({pts,", to: "setResults(globalThis.__dseOut = {pts," },
+  { file: "src/panels/SensitivityAnalysis.jsx", from: "const [sensData,setSensData]=useState(null);", to: "const [sensData,setSensData]=useState(globalThis.__sens ?? null);" },
+  { file: "src/panels/SensitivityAnalysis.jsx", from: "const deltas=[", to: "const deltas=globalThis.__deltas??[" },
+  { file: "src/panels/SensitivityAnalysis.jsx", from: "const runSens=()=>{", to: "const runSens=globalThis.__sensRun=()=>{" },
+  { file: "src/panels/SensitivityAnalysis.jsx", from: "setSensData(results);", to: "globalThis.__sensOut=results;setSensData(results);" },
+  { file: "src/panels/BEMPanel.jsx", from: "const [results, setResults] = useState(null);", to: "const [results, setResults] = useState(globalThis.__bem ?? null);" },
+  { file: "src/panels/BEMPanel.jsx", from: "const runBEM = () => {", to: "const runBEM = globalThis.__bemRun = () => {" },
+  { file: "src/panels/BEMPanel.jsx", from: "setResults({", to: "setResults(globalThis.__bemOut = {" },
+  { file: "src/tabs/ConvergenceTab.jsx", from: "const [sw, setSw] = useState(null);", to: "const [sw, setSw] = useState(globalThis.__sweep ?? null);" },
+  { file: "src/panels/SensitivityAnalysis.jsx", from: 'const [sensParam,setSensParam]=useState("ewf");', to: 'const [sensParam,setSensParam]=useState(globalThis.__sensParam ?? "ewf");' },
+  { file: "src/classes/drone/TradePanel.jsx", from: "const [study, setStudy] = useState(null);", to: "const [study, setStudy] = useState(globalThis.__trade ?? null);" },
+  { file: "src/classes/drone/TradePanel.jsx", from: "const run = () => {", to: "const run = globalThis.__tradeRun = () => {" },
+  { file: "src/classes/drone/TradePanel.jsx", from: "setStudy(s);", to: "globalThis.__tradeOut = s; setStudy(s);" },
+  { file: "src/classes/drone/TradePanel.jsx", from: "maxCandidates: 6000", to: "maxCandidates: 400" },
+  { file: "src/classes/drone/FlightPanel.jsx", from: "const FlightTraces = memo(", to: "export const FlightTraces = memo(" },
+];
+const fileOf = new Map();
+async function bundle(entrySrc, mutate = []) {
+  const entry = join(TMP, `entry-${nBundle}.jsx`), outfile = join(TMP, `out-${nBundle++}.mjs`);
+  writeFileSync(entry, entrySrc);
+  const shim = join(TMP, "recharts-shim.jsx");
+  /* Every chart records what it is given; a Customized child hands back the
+     scales Recharts built from it. */
+  writeFileSync(shim, `export * from "recharts";
+import React from "react";
+import * as R from "recharts";
+export const ResponsiveContainer = ({ children, height }) => React.cloneElement(children, { width: 420, height: typeof height === "number" ? height : 240 });
+const G = globalThis.__charts ||= [];
+const flat = (c) => React.Children.toArray(c).flatMap((e) => (e?.type === React.Fragment ? flat(e.props.children) : [e]));
+const wrap = (name) => ({ __site, ...props }) => {
+  const Real = R[name];
+  const kids = flat(props.children).filter((e) => e && e.type);
+  const nm = (e) => e.type.displayName || e.type.name;
+  const rec = { id: G.length, site: __site ?? "?", name, data: props.data, layout: props.layout,
+    x: kids.filter((e) => nm(e) === "XAxis").map((e) => e.props), y: kids.filter((e) => nm(e) === "YAxis").map((e) => e.props),
+    refs: kids.filter((e) => /^Reference/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })),
+    tip: kids.find((e) => nm(e) === "Tooltip")?.props,
+    series: kids.filter((e) => /^(Line|Area|Bar|Scatter)$/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })) };
+  G.push(rec);
+  return <Real {...props} className={"cx-" + rec.id + "-"}>{props.children}<R.Customized key="probe" component={(p) => { rec.X = p.xAxisMap; rec.Y = p.yAxisMap; return null; }} /></Real>;
+};
+export const LineChart = wrap("LineChart"), AreaChart = wrap("AreaChart"), BarChart = wrap("BarChart"), ComposedChart = wrap("ComposedChart"), ScatterChart = wrap("ScatterChart");
+`);
+  await build({
+    entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "error",
+    jsx: "automatic", nodePaths: [join(ROOT, "node_modules")],
+    define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
+    loader: { ".png": "dataurl", ".svg": "dataurl", ".css": "empty" },
+    external: ["react", "react-dom", "react/jsx-runtime", "react-dom/server", "three"],
+    plugins: [{
+      name: "shim-stamp-and-mutate",
+      setup(b) {
+        b.onResolve({ filter: /^recharts$/ }, (a) => (a.importer === shim ? { path: "recharts", external: true } : { path: shim }));
+        b.onLoad({ filter: /\.(jsx?|mjs)$/ }, (a) => {
+          const p = a.path.replace(/\\/g, "/"), rel = p.slice(p.lastIndexOf("/src/") + 1);
+          if (!p.includes("/src/") || p.includes("/node_modules/")) return undefined;
+          let s = readFileSync(a.path, "utf8").replace(/\r\n/g, "\n");
+          for (const m of [...mutate, ...OPEN].filter((q) => p.endsWith(q.file))) s = applyOne(p, s, m);
+          let i = 0;
+          if (p.endsWith("x")) s = s.replace(TAG, (t) => `${t} __site="${rel}#${++i}"`);
+          return { contents: s, loader: p.endsWith("x") ? "jsx" : "js" };
+        });
+      },
+    }],
+  });
+  const m = await import(pathToFileURL(outfile).href);
+  fileOf.set(m, outfile);
+  return m;
+}
+function applyOne(p, s, m) {
+  const n = s.split(m.from).length - 1;
+  if (n !== (m.n ?? 1)) throw new Error(`pattern found ${n} times in ${p}: ${m.from.slice(0, 70)}`);
+  return s.split(m.from).join(m.to);
+}
+const src = (p) => JSON.stringify(join(ROOT, p).replace(/\\/g, "/"));
+const TABS = readdirSync(join(ROOT, "src/tabs")).filter((f) => f.endsWith("Tab.jsx")).map((f) => f.slice(0, -4));
+const ENTRY = TABS.map((t) => `export { ${t} } from ${src(`src/tabs/${t}.jsx`)};`).join("\n") + `
+export { runSizing } from ${src("src/engine.js")};
+export { makeUnits } from ${src("src/lib/display-units.js")};
+export { SC, applyTheme } from ${src("src/lib/theme.js")};
+export { DesignSpacePanel } from ${src("src/panels/DesignSpacePanel.jsx")};
+export { SensitivityAnalysis } from ${src("src/panels/SensitivityAnalysis.jsx")};
+export { BEMPanel } from ${src("src/panels/BEMPanel.jsx")};
+export { DragPie } from ${src("src/panels/charts.jsx")};
+export { runSweeps, sweepKey } from ${src("src/lib/convergence-sweeps.js")};
+export { newSamples, addSample, mcSummary } from ${src("src/lib/mc-stats.js")};
+export { constraintDiagram } from ${src("src/engine/constraints.js")};
+export { default as DroneStudio } from ${src("src/classes/drone/DroneStudio.jsx")};
+export { FlightTraces } from ${src("src/classes/drone/FlightPanel.jsx")};
+export { STUDIO_GROUPS } from ${src("src/classes/aircraft/AircraftStudio.jsx")};
+export * as E from ${src("src/classes/aircraft/engine.js")};
+export { REFERENCE_AIRCRAFT } from ${src("src/classes/aircraft/reference-aircraft.js")};
+export * as ACharts from ${src("src/classes/aircraft/charts.jsx")};
+`;
+
+let store = {};
+globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+/* The studios read their address at import; the drone's tab comes from it. */
+globalThis.window = { location: { search: "", pathname: "/", hash: "" }, history: { replaceState() {} }, addEventListener() {}, removeEventListener() {},
+  matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) };
+
+/* ── The six layouts as the app sizes them ──────────────────────────── */
+globalThis.__charts = [];
+const M0 = await bundle(ENTRY);
+const S0 = M0.runSizing(engineInputs(DEFAULT_PARAMS));
+const DESIGNS = Object.keys(CONFIG_DEFAULTS).map((key) => {
+  const d = CONFIG_DEFAULTS[key], q = DEFAULT_PARAMS;
+  const p = { ...q, configType: key, nPropHover: d.nRotors, vCruise: d.vCruise_ms ?? q.vCruise, tipSpeed: d.tipSpeed_ms ?? q.tipSpeed,
+    LD: d.LD_target ?? q.LD, etaHov: d.etaHov ?? q.etaHov, ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}) };
+  p.propDiam = solveRotorDiameter(key, p, M0.runSizing, { seedMTOW: S0.MTOW })?.propDiam ?? p.propDiam;
+  const SR = M0.runSizing(engineInputs(p));
+  return { key, p, SR, wing: capabilitiesFor(key, p.nPropHover).hasWing !== false };
+});
+for (const d of DESIGNS) console.log(`  ${d.key}: MTOW ${d.SR.MTOW.toFixed(0)} kg, MTOW/Phov ${(d.SR.MTOW / d.SR.Phov).toFixed(3)} kg/kW, download ${d.SR.downloadFraction}, coaxial × overlap ${((d.SR.coaxKappa ?? 1) * (d.SR.twinKappa ?? 1)).toFixed(3)}${d.wing ? "" : ", no wing"}`);
+check(DESIGNS.length === 6 && DESIGNS.filter((d) => !d.wing).length === 2, "six layouts, two of them without a wing");
+check(DESIGNS.some((d) => d.SR.downloadFraction > 0.05) && DESIGNS.some((d) => (d.SR.twinKappa ?? 1) * (d.SR.coaxKappa ?? 1) > 1.01),
+  "the layouts include hover download and a coaxial or overlap factor (what F-99 left out)");
+
+const noop = () => {};
+const ctxFor = (M, p, SR, imp, extra = {}) => ({ SR, params: p, U: M.makeUnits(imp), set: noop, setParams: noop, darkMode: true, PHASE_TYPES: {}, TTP: {}, WX_PRESETS: [], computeCustomMission: () => null,
+  convertCheckVal: (v) => v, costCellKwh: 100, costElecRate: 0.12, costFlightsPerDay: 10, costMotorPerKw: 50, customAFData: null, customAFError: null, customAirfoilInput: "", customPhases: [], dragIdx: null, dragOverIdx: null,
+  fetchWeather: noop, handleAuth: noop, mbResults: MB, mcN: 60, mcRanges: MCR, mcResults: null, mcRunning: false, runMonteCarlo: noop, searchCity: noop, setCostCellKwh: noop, setCostElecRate: noop, setCostFlightsPerDay: noop,
+  setCostMotorPerKw: noop, setCustomAFData: noop, setCustomAFError: noop, setCustomAirfoilInput: noop, setCustomPhases: noop, setDragIdx: noop, setDragOverIdx: noop, setMbResults: noop, setMcN: noop, setMcRanges: noop,
+  setWxSearch: noop, tab: 0, uid2: () => "x", user: null, wxData: null, wxError: null, wxLoading: false, wxResults: null, wxSearch: "", ...extra });
+const MCR = { range: { min: 80, max: 120, dist: "normal" }, payload: { min: 400, max: 500, dist: "normal" }, LD: { min: 12, max: 16, dist: "normal" }, sedCell: { min: 260, max: 320, dist: "normal" },
+  etaHov: { min: 0.65, max: 0.75, dist: "normal" }, ewf: { min: 0.4, max: 0.5, dist: "normal" }, propDiam: { min: 2.5, max: 3.5, dist: "normal" }, vCruise: { min: 60, max: 75, dist: "normal" }, nPropHover: { min: 4, max: 8, dist: "uniform" },
+  etaSys: { min: 0.75, max: 0.85, dist: "normal" }, etaBat: { min: 0.85, max: 0.95, dist: "normal" }, twRatio: { min: 1.1, max: 1.3, dist: "normal" }, AR: { min: 8, max: 12, dist: "normal" } };
+/* a custom mission of three phases, 100, 40 and 60 kW */
+const MB = { totalE: 30, totalT: 1200, totalRange: 50, finalSoC: 40, feasible: true,
+  phases: [["a", 100, 5], ["b", 40, 20], ["c", 60, 5]].map(([label, power, energy], i) => ({ id: i, type: "cruise", label, power, energy, dist: 10, duration: 400, speed: 60, soc: 80 - 10 * i, dt: 400, E: energy, t: 400 })) };
+/* Monte Carlo results by the app's collector, from scaled copies of the design */
+const mcOf = (M, SR) => {
+  const S = M.newSamples();
+  for (let i = 0; i < 60; i++) M.addSample(S, { ...SR, MTOW: SR.MTOW * (0.9 + 0.004 * ((i * 37) % 60)), Etot: SR.Etot * (0.9 + 0.004 * ((i * 23) % 60)), Phov: SR.Phov * (0.9 + 0.004 * ((i * 41) % 60)),
+    Wbat: SR.Wbat * (0.9 + 0.004 * ((i * 29) % 60)), SM_vt: Number.isFinite(SR.SM_vt) ? SR.SM_vt + 0.002 * ((i * 31) % 60) : SR.SM_vt, feasible: true });
+  return M.mcSummary(S, 60, 0);
+};
+
+/* ── Rendering and reading back ─────────────────────────────────────── */
+const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+const at = (s, k) => { const m = s.match(new RegExp(`\\s${k}="(-?[0-9.eE+-]+)"`)); return m ? +m[1] : NaN; };
+function render(el, where) {
+  globalThis.__charts.length = 0;
+  const html = renderToStaticMarkup(el);
+  return { html, charts: [...globalThis.__charts].map((c) => ({ ...c, where, svg: svgOf(html, c.id) })).filter((c) => c.svg) };
+}
+function svgOf(html, id) {
+  const a = html.indexOf(`cx-${id}-`);
+  if (a < 0) return null;
+  const s = html.indexOf('<svg class="recharts-surface"', a);
+  return html.slice(s, html.indexOf("</svg>", s));
+}
+const layer = (svg, cls) => [...svg.matchAll(new RegExp(`<g class="recharts-layer ${cls}">([\\s\\S]*?)</g>`, "g"))].map((m) => m[1]);
+const axisOf = (map, id) => (map ? map[id ?? 0] ?? Object.values(map)[0] : null);
+/* where a scale puts a value: a band scale (bars) puts it at the middle of its band */
+const place = (ax, v) => { const p = ax?.scale?.(v); return Number.isFinite(p) ? p + (ax.scale.bandwidth ? ax.scale.bandwidth() / 2 : 0) : NaN; };
+const num = (v) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "" && Number.isFinite(+v));
+const val = (row, k) => (typeof k === "function" ? k(row) : row?.[k]);
+
+/* 2: what is declared is drawn, where its value is */
+function markerFindings(c) {
+  const out = [], W = `${c.site} (${c.where})`;
+  const lines = layer(c.svg, "recharts-reference-line").map((s) => (s.match(/<line[^>]*>/) || [""])[0]).map((s) => ({ x1: at(s, "x1"), y1: at(s, "y1"), x2: at(s, "x2"), y2: at(s, "y2") }));
+  const dots = layer(c.svg, "recharts-reference-dot").map((s) => (s.match(/<circle[^>]*>/) || [""])[0]).map((s) => ({ cx: at(s, "cx"), cy: at(s, "cy") }));
+  for (const r of c.refs) {
+    const X = axisOf(c.X, r.xAxisId), Y = axisOf(c.Y, r.yAxisId), tag = `${r.kind}${r.label?.value ? ` "${r.label.value}"` : typeof r.label === "string" ? ` "${r.label}"` : ""} at ${[r.x, r.y].filter((v) => v !== undefined).join(", ")}`;
+    const bad = [r.x, r.y].find((v) => v !== undefined && (typeof v === "number" ? !Number.isFinite(v) : v === null));
+    if (bad !== undefined) { out.push(`${W}: ${tag}: its value is ${bad}`); continue; }
+    if (r.kind === "ReferenceLine" && r.segment) {
+      const [a, b] = r.segment.map((s) => [place(X, s.x), place(Y, s.y)]);
+      if (!lines.some((l) => Math.hypot(l.x1 - a[0], l.y1 - a[1], l.x2 - b[0], l.y2 - b[1]) < 0.8)) out.push(`${W}: a declared segment is not drawn`);
+    } else if (r.kind === "ReferenceLine") {
+      const v = r.x !== undefined, want = v ? place(X, r.x) : place(Y, r.y);
+      const mine = lines.filter((l) => (v ? l.x1 === l.x2 : l.y1 === l.y2)), got = mine.map((l) => (v ? l.x1 : l.y1));
+      if (!got.some((g) => Math.abs(g - want) < 0.6)) out.push(`${W}: ${tag} is not drawn${Number.isFinite(want) ? ` where its value is (${want.toFixed(1)} px)` : " (it is not on the axis)"}`);
+    } else if (r.kind === "ReferenceDot") {
+      const a = place(X, r.x), b = place(Y, r.y);
+      if (!dots.some((d) => Math.abs(d.cx - a) < 0.6 && Math.abs(d.cy - b) < 0.6)) out.push(`${W}: ${tag} is not drawn`);
+    }
+  }
+  const areas = c.refs.filter((r) => r.kind === "ReferenceArea").length, drawn = layer(c.svg, "recharts-reference-area").length;
+  if (areas !== drawn) out.push(`${W}: ${areas} reference areas declared, ${drawn} drawn`);
+  return out;
+}
+
+/* 3: uneven numeric x on a category axis */
+function slotFindings(c) {
+  const X = c.x[0];
+  if (!X || X.type === "number" || c.name === "ScatterChart" || c.layout === "vertical") return [];
+  const v = (c.data ?? []).map((r) => val(r, X.dataKey));
+  if (v.length < 3 || !v.every(num)) return [];
+  const st = v.slice(1).map((q, i) => +q - +v[i]), lo = Math.min(...st), hi = Math.max(...st);
+  return hi - lo > 0.02 * Math.max(Math.abs(hi), Math.abs(lo)) ? [`${c.site} (${c.where}): x values ${v.slice(0, 4).join(", ")} ... ${v.at(-1)} in equal slots`] : [];
+}
+
+/* 4: tick labels in the unit the axis names. Factors: the gate's own. */
+const IMP = { kg: ["lb", 2.20462], km: ["nm", 0.539957], "m/s": ["kts", 1.94384], kW: ["hp", 1.34102], "m²": ["ft²", 10.7639], m: ["ft", 3.28084], "N/m²": ["lbf/ft²", 0.020885], "kg/kW": ["lb/hp", 2.20462 / 1.34102], "Wh/kg": ["Wh/lb", 0.453592] };
+const unitOf = (a) => { const t = typeof a?.label === "string" ? a.label : a?.label?.value ?? ""; const m = String(t).match(/\(([^()]+)\)\s*$/); return m ? m[1] : String(t).trim(); };
+function tickTexts(svg, dir) {
+  return [...svg.matchAll(new RegExp(`<g class="recharts-layer recharts-cartesian-axis recharts-${dir}Axis[^"]*">`, "g"))].map((m, i, all) => {
+    const part = svg.slice(m.index, all[i + 1]?.index ?? svg.length);
+    const cut = part.slice(1).search(/<g class="recharts-layer recharts-(cartesian-axis recharts-[xy]Axis|line|area|bar|scatter|reference)/);
+    return [...(cut > 0 ? part.slice(0, cut + 1) : part).matchAll(/<text([^>]*)recharts-cartesian-axis-tick-value([^>]*)>([\s\S]*?)<\/text>/g)]
+      .map((t) => ({ px: at(" " + t[1] + " " + t[2], dir), text: unesc(t[3].replace(/<[^>]*>/g, "")) }));
+  });
+}
+let ticksRead = 0;
+function rowsOf(c, ax, dir) {
+  const own = dir === "x" ? (c.layout === "vertical" ? null : ax.dataKey) : c.layout === "vertical" ? ax.dataKey : null;
+  if (own != null) return (c.data ?? c.series.flatMap((s) => s.data ?? [])).map((r) => val(r, own));
+  const id = (dir === "x" ? ax.xAxisId : ax.yAxisId) ?? 0;
+  return c.series.filter((s) => ((dir === "x" ? s.xAxisId : s.yAxisId) ?? 0) === id).flatMap((s) => (s.data ?? c.data ?? []).map((r) => val(r, c.name === "ScatterChart" ? ax.dataKey : s.dataKey)));
+}
+function unitFindings(si, im) {
+  const out = [], W = `${im.site} (${im.where})`;
+  for (const dir of ["x", "y"]) {
+    const axes = im[dir].filter((a) => !a.hide), T = tickTexts(im.svg, dir);
+    axes.forEach((ax, i) => {
+      const sAx = si[dir].filter((a) => !a.hide)[i], u0 = unitOf(sAx), u1 = unitOf(ax);
+      const K = IMP[u0] && IMP[u0][0] === u1 ? IMP[u0][1] : u0 === u1 ? 1 : null;
+      if (K === null) { out.push(`${W}: ${dir} axis unit "${u0}" became "${u1}"`); return; }
+      const a = rowsOf(si, sAx, dir), b = rowsOf(im, ax, dir);
+      const ratios = a.map((v, j) => (num(v) && num(b[j]) && Math.abs(+v) > 1e-9 ? +b[j] / +v : NaN)).filter(Number.isFinite).sort((p, q) => p - q);
+      if (!ratios.length) return;
+      const r = ratios[Math.floor(ratios.length / 2)], rr = Math.abs(r - 1) < 2e-3 ? 1 : Math.abs(r / K - 1) < 1e-2 ? K : null;
+      if (rr === null) { out.push(`${W}: ${dir} axis data scaled by ${r.toPrecision(4)} between the unit systems, its label by ${K}`); return; }
+      const map = axisOf(dir === "x" ? im.X : im.Y, dir === "x" ? ax.xAxisId : ax.yAxisId);
+      /* a band or point scale has no inverse: the category that stands there */
+      const cats = typeof map?.scale?.invert === "function" ? null : map?.scale ? b.filter(num).map((v) => [place(map, v), +v]) : [];
+      for (const t of T[i] ?? []) {
+        const clean = t.text.replace(/[,$%°]/g, "").replace("−", "-").trim();
+        if (!/^-?\d*\.?\d+$/.test(clean)) continue;
+        const at0 = cats ? cats.find(([px]) => Math.abs(px - t.px) < 0.6)?.[1] : map.scale.invert(t.px);
+        if (at0 === undefined) continue;
+        const want = (at0 * K) / rr, dec = (clean.split(".")[1] || "").length;
+        ticksRead++;
+        if (Math.abs(+clean - want) > 0.5000001 * 10 ** -dec + 1e-6 * Math.abs(want) + 1e-9) { out.push(`${W}: ${dir} axis tick "${t.text}" stands at ${want.toPrecision(5)} ${u1}`); return; }
+      }
+    });
+  }
+  return out;
+}
+
+/* ── The cases: which charts a source file is drawn by ──────────────── */
+async function evtolCharts(M, only = null, designs = DESIGNS) {
+  const all = [], out = [];
+  for (const d of designs) {
+    const hid = hiddenTabs(capabilitiesFor(d.key, d.p.nPropHover));
+    globalThis.__sweep = { key: M.sweepKey(d.p), ...SWEEPS.get(d.key) };
+    const sens = SENS;
+    const pts = DSE.get(d.key);
+    for (const t of only ?? [...TABS, "DesignSpacePanel", "SensitivityAnalysis", "BEMPanel"]) {
+      if (hid.has(TAB[TABKEY[t]])) continue;
+      const pair = [];
+      for (const imp of [false, true]) {
+        const w = `${d.key}${imp ? ", imperial" : ""}`, U = M.makeUnits(imp);
+        globalThis.__sens = sens; globalThis.__dse = { results: pts }; globalThis.__bem = BEM.get(d.key) ?? null;
+        const runs = t === "DesignSpacePanel" ? [["range", "MTOW"], ["payload", "Phov"], ["bWing", "Swing"], ["WL", "Pcr"], ["Wempty", "Wbat"]] : [null];
+        try {
+          const cs = runs.flatMap((xy) => {
+            if (xy) globalThis.__dse = { results: pts, x: xy[0], y: xy[1] };
+            const el = t === "DesignSpacePanel" ? React.createElement(M[t], { params: d.p, SR: d.SR, runSizingFn: M.runSizing, SC: M.SC, TTP: {}, U, onApply: noop })
+              : t === "SensitivityAnalysis" || t === "BEMPanel" ? React.createElement(M[t], { params: d.p, SR: d.SR, SC: M.SC, TTP: {}, U })
+              : React.createElement(M[t], ctxFor(M, d.p, d.SR, imp, { mcResults: mcOf(M, d.SR) }));
+            return render(el, w + (xy ? `, ${xy.join(" against ")}` : "")).charts;
+          });
+          pair.push(cs); all.push(...cs);
+        } catch (e) { out.push(`${t} (${w}): threw ${e.message.slice(0, 120)}`); }
+        globalThis.__sens = globalThis.__dse = globalThis.__bem = null;
+      }
+      if (pair.length === 2) {
+        if (pair[0].length !== pair[1].length) out.push(`${t} (${d.key}): ${pair[0].length} charts in SI, ${pair[1].length} in imperial`);
+        else pair[0].forEach((c, i) => { out.push(...unitFindings(c, pair[1][i])); });
+      }
+    }
+    globalThis.__sweep = null;
+  }
+  return { charts: all, out };
+}
+/* the tab each file is, for the layouts that hide it */
+const TABKEY = { WingAeroTab: "WING_AERO", VTailTab: "TAIL", VnDiagramTab: "VN_DIAGRAM" };
+const SWEEPS = new Map(DESIGNS.map((d) => { const s = M0.runSweeps((x) => M0.runSizing(engineInputs(x)), d.p); return [d.key, s]; }));
+async function sensOf(M, d, deltas) {
+  globalThis.__sens = null; globalThis.__sensOut = null; globalThis.__deltas = deltas;
+  renderToStaticMarkup(React.createElement(M.SensitivityAnalysis, { params: d.p, SR: d.SR, SC: M.SC, TTP: {}, U: M.makeUnits(false), customAirfoil: null }));
+  const T = globalThis.setTimeout;
+  globalThis.setTimeout = (f) => { f(); return 0; };
+  try { globalThis.__sensRun(); } finally { globalThis.setTimeout = T; }
+  globalThis.__deltas = null;
+  return globalThis.__sensOut;
+}
+async function dseOf(M, d) {
+  globalThis.__dse = null; globalThis.__dseOut = null;
+  const rnd = Math.random; let s = 7;
+  Math.random = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  try {
+    renderToStaticMarkup(React.createElement(M.DesignSpacePanel, { params: d.p, SR: d.SR, runSizingFn: M.runSizing, SC: M.SC, TTP: {}, U: M.makeUnits(false), onApply: noop }));
+    await globalThis.__dseRun();
+  } finally { Math.random = rnd; }
+  return globalThis.__dseOut;
+}
+function bemOf(M, d) {
+  globalThis.__bem = null; globalThis.__bemOut = null;
+  renderToStaticMarkup(React.createElement(M.BEMPanel, { params: d.p, SR: d.SR, SC: M.SC, U: M.makeUnits(false) }));
+  globalThis.__bemRun();
+  return globalThis.__bemOut;
+}
+const SENS = await sensOf(M0, DESIGNS[2], [-0.2, 0, 0.2]);
+const DSE = new Map(), BEM = new Map();
+for (const d of DESIGNS) { DSE.set(d.key, await dseOf(M0, d)); BEM.set(d.key, bemOf(M0, d)); }
+
+function aircraftCharts(M, onlyTab = null, types = M.E.TYPE_IDS) {
+  const all = [], out = [], tabs = M.STUDIO_GROUPS.flatMap((g) => g.tabs).filter(([id]) => !onlyTab || id === onlyTab);
+  for (const type of types) {
+    const t = M.E.typeOf(type), analysis = Object.fromEntries(Object.entries(t.analysisInputs).map(([k, v]) => [k, v.value]));
+    for (const mode of ["size", "analyse"]) {
+      const params = mode === "analyse" ? { ...t.defaults, ...analysis } : { ...t.defaults };
+      const result = AIR.get(`${type}/${mode}`) ?? AIR.set(`${type}/${mode}`, M.E.designAircraft({ type, mode, params })).get(`${type}/${mode}`);
+      for (const [id, , Comp] of tabs) {
+        try { all.push(...render(React.createElement(Comp, { type, mode, params, analysis, result, reference: M.REFERENCE_AIRCRAFT, setType() {}, setParamsFor() {}, onOpen() {} }), `aircraft ${type}/${mode}/${id}`).charts); }
+        catch (e) { out.push(`aircraft ${type}/${mode}/${id}: threw ${e.message.slice(0, 120)}`); }
+      }
+    }
+  }
+  /* the trades tab draws this after its run button */
+  if (!onlyTab) all.push(...render(React.createElement(M.ACharts.LineFamily, { family: [30, 40].map((y) => ({ y, row: [8, 9, 12].map((x) => ({ x, value: x * y })) })), xLabel: "AR", yLabel: "m", seriesLabel: "b =" }), "aircraft trades").charts);
+  return { charts: all, out };
+}
+const AIR = new Map();
+/* The drone studio reads its address once, when the module loads, so each
+   tab is a fresh import of the same bundle. */
+const DTABS = [...text("src/classes/drone/DroneStudio.jsx").slice(0, 60000).matchAll(/^\s*\["([a-z]+)",\s*"/gm)].map((m) => m[1]);
+async function droneCharts(M, onlyTab = null) {
+  const all = [], out = [], file = fileOf.get(M);
+  for (const t of onlyTab ? [onlyTab] : DTABS) {
+    globalThis.window.location.search = `?mode=drone&dtab=${t}`;
+    try {
+      const m = await import(`${pathToFileURL(file).href}?d=${t}`);
+      if (t === "trade") {
+        renderToStaticMarkup(React.createElement(m.DroneStudio));
+        const T = globalThis.setTimeout;
+        globalThis.setTimeout = (f) => { f(); return 0; };
+        try { globalThis.__tradeRun(); } finally { globalThis.setTimeout = T; }
+        globalThis.__trade = globalThis.__tradeOut;
+      }
+      all.push(...render(React.createElement(m.DroneStudio), `drone ${t}`).charts);
+    } catch (e) { out.push(`drone ${t}: threw ${e.message.slice(0, 120)}`); }
+    globalThis.__trade = null;
+  }
+  globalThis.window.location.search = "";
+  if (onlyTab) return { charts: all, out };
+  const trace = Array.from({ length: 20 }, (_, i) => ({ t: i * 0.5, alt: i, altCmd: 5, speed: 1, roll: 0, pitch: 0, yaw: 0, throttle: 0.5 }));
+  try { all.push(...render(React.createElement(M.FlightTraces, { trace }), "drone flight trace").charts); } catch (e) { out.push(`drone flight trace: threw ${e.message.slice(0, 120)}`); }
+  return { charts: all, out };
+}
+const generic = ({ charts, out }) => [...out, ...charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c)])];
+
+/* ── 5: the constraint diagram ──────────────────────────────────────── */
+const G0 = 9.80665;
+const textOf = (h) => unesc(h.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "¦").replace(/(¦\s*)+/g, "¦"));
+/* the gate's own ISA: troposphere, offset at constant pressure */
+const isaRho = (h, dT = 0) => { const t = 288.15 - 0.0065 * h; return (101325 * (t / 288.15) ** (G0 / (287.05287 * 0.0065))) / (287.05287 * (t + dT)); };
+const sized = (d, over) => { const p = { ...d.p, ...over }; return { ...d, p, SR: M0.runSizing(engineInputs(p)) }; };
+/* a wing loading above and one below the wing limit's neighbourhood: the
+   diagram has to reach both */
+const LC = DESIGNS.find((d) => d.key === "liftcruise");
+const CASES5 = [...DESIGNS, { ...sized(LC, { wingLoadingNm2: 2600, vCruise: 67 }), key: "liftcruise at W/S 2600, 67 m/s" }, { ...sized(LC, { wingLoadingNm2: 900, rateOfClimb: 12 }), key: "liftcruise at W/S 900, climb 12 m/s" }];
+function constraintFindings(M) {
+  const out = [];
+  for (const d of CASES5) for (const imp of [false, true]) {
+    const w = `${d.key}${imp ? ", imperial" : ""}`, U = M.makeUnits(imp), SR = d.SR, p = d.p;
+    const { html, charts } = render(React.createElement(M.ConstraintDiagramTab, ctxFor(M, p, SR, imp)), w);
+    out.push(...charts.flatMap(markerFindings));
+    const t = textOf(html), kPL = imp ? 2.20462 / 1.34102 : 1, kWL = imp ? 0.020885 : 1, u = imp ? "lb/hp" : "kg/kW", uW = imp ? "lbf/ft²" : "N/m²";
+    const own = SR.MTOW / SR.Phov, says = `${(own * kPL).toFixed(2)} ${u}`;
+    const card = (l) => { const i = t.indexOf(`¦${l}¦`); return i < 0 ? "" : t.slice(i + l.length + 2).split("¦")[0]; };
+    if (/\b(NaN|null|undefined)\b/.test(t)) out.push(`${w}: prints ${t.match(/\b(NaN|null|undefined)\b/)[0]}`);
+    if (!t.includes(`the loop sizes hover at ${says}`)) out.push(`${w}: the loop's hover power loading ${says} is not stated`);
+    if (!d.wing) {
+      if (charts.length) out.push(`${w}: a chart against wing loading for a layout with no wing`);
+      const stated = [parseFloat((t.split("hover line alone: ¦")[1] ?? "")), parseFloat(card("Design power loading"))];
+      if (!html.includes("data-constraint-none") || stated.some((v) => !(Math.abs(v - own * kPL) < 0.0151))) out.push(`${w}: states ${stated.join(" and ")} ${u}, the design hovers at ${says}`);
+      if (card("Wing loading (an input)") !== "—") out.push(`${w}: wing loading card reads "${card("Wing loading (an input)")}"`);
+      continue;
+    }
+    const c = charts[0];
+    if (!c) { out.push(`${w}: no diagram`); continue; }
+    const X = axisOf(c.X), Y = axisOf(c.Y);
+    const rho = isaRho(p.cruiseAlt, p.deltaISA ?? 0), V = p.vCruise, q = 0.5 * rho * V * V;
+    /* W/P, kg/kW, of an aeroplane on the design's own polar, at load factor n and climb angle sine s */
+    const aero = (ws, n = 1, s = 0) => 1000 / G0 / ((V / p.etaSys) * (s + (q * SR.CD0tot) / ws + (n * n * ws) / (q * Math.PI * p.AR * SR.eOsw)));
+    const curve = (k) => (c.data ?? []).map((r) => [r.WS, r[k]]).filter((v) => Number.isFinite(v[1]));
+    const sinG = p.rateOfClimb / V;
+    for (const [k, f, tol, what] of [["hover", () => own, 1e-3, `MTOW/Phov ${own.toFixed(3)} kg/kW`], ["cruise", (x) => aero(x), 1e-3, "the design's own polar in level flight"],
+      ["climb", (x) => aero(x, 1, sinG), 1e-3, "the polar with sin γ = RoC/V"], ["turn", (x) => aero(x, p.turnLoadFactor ?? 1.3), 1e-3, "the polar at the turn's load factor"]]) {
+      const pts = curve(k), worst = pts.map(([x, y]) => [x, y, Math.abs(y / f(x) - 1)]).sort((a, b) => b[2] - a[2])[0];
+      if (!worst) out.push(`${w}: no ${k} curve`);
+      else if (worst[2] > tol) out.push(`${w}: ${k} curve at ${worst[1].toFixed(3)} kg/kW (W/S ${worst[0].toFixed(0)}), ${(worst[2] * 100).toFixed(1)} % from ${what}`);
+    }
+    if (Math.abs(aero(SR.WL) / (SR.MTOW / SR.Pcr) - 1) > 0.01) out.push(`${w}: cruise power loading at the design's wing loading ${aero(SR.WL).toFixed(3)}, the loop's ${(SR.MTOW / SR.Pcr).toFixed(3)} kg/kW`);
+    if (!c.refs.some((k) => k.kind === "ReferenceDot" && Math.abs(k.x / SR.WL - 1) < 1e-9 && Math.abs(k.y / own - 1) < 1e-9)) out.push(`${w}: no dot at this design, ${SR.WL} N/m², ${own.toFixed(3)} kg/kW`);
+    const D = M.constraintDiagram(p, { hasWing: true, CD0: SR.CD0tot, e: SR.eOsw, diskLoadingNm2: SR.DL_hover_Nm2, downloadFrac: SR.downloadFraction, hoverKappa: SR.coaxKappa * SR.twinKappa });
+    const lines = layer(c.svg, "recharts-reference-line").map((s) => ({ x: at((s.match(/<line[^>]*>/) || [""])[0], "x1"), label: unesc([...s.matchAll(/<tspan[^>]*>([^<]*)/g)].map((k) => k[1]).join(" ")) }));
+    for (const [tag, x] of [["wing limit", D.stallWS], ["this design", SR.WL]]) {
+      const l = lines.find((k) => k.label.startsWith(tag));
+      if (!l) out.push(`${w}: "${tag}" line not drawn`);
+      else {
+        if (Math.abs(l.x - X.scale(x)) > 0.6) out.push(`${w}: "${tag}" line at ${X.scale.invert(l.x).toFixed(0)} N/m², its value is ${x.toFixed(0)}`);
+        if (Math.abs(+l.label.slice(tag.length) / (x * kWL) - 1) > 0.01) out.push(`${w}: "${l.label}", its value is ${(x * kWL).toPrecision(4)} ${uW}`);
+      }
+    }
+    if (!c.x[0].label.value.includes(`(${uW})`) || !c.y[0].label.value.includes(`(${u})`)) out.push(`${w}: axis titles "${c.x[0].label.value}", "${c.y[0].label.value}"`);
+    const dp = D.designPoint;
+    if (!dp || Math.abs(dp.WS / D.stallWS - 1) > 1e-9) out.push(`${w}: the corner is at ${dp?.WS?.toFixed(1)} N/m², the wing limit is ${D.stallWS.toFixed(1)}`);
+    else {
+      const low = Math.min(own, aero(D.stallWS), aero(D.stallWS, 1, sinG), aero(D.stallWS, p.turnLoadFactor ?? 1.3));
+      if (Math.abs(dp.WP_kgPerKW / low - 1) > 1e-3) out.push(`${w}: the corner is at ${dp.WP_kgPerKW.toFixed(3)} kg/kW, the lowest limit there at ${low.toFixed(3)}`);
+      if (Math.abs(parseFloat(card("Design power loading")) - low * kPL) > 0.0151) out.push(`${w}: power loading card "${card("Design power loading")}", the corner is at ${(low * kPL).toFixed(2)} ${u}`);
+    }
+    if (Math.abs(parseFloat(card("Wing loading (an input)")) / (SR.WL * kWL) - 1) > 0.01 || !card("Wing loading (an input)").endsWith(uW)) out.push(`${w}: wing loading card "${card("Wing loading (an input)")}", the design's is ${(SR.WL * kWL).toPrecision(4)} ${uW}`);
+    if (!(SR.WL <= X.scale.domain()[1] && own <= Y.scale.domain()[1])) out.push(`${w}: the design is off the diagram`);
+  }
+  /* a hover line out of the way, so that the wing-borne curves set the corner */
+  const p = LC.p, SR = LC.SR, V = p.vCruise, rho = isaRho(p.cruiseAlt, p.deltaISA ?? 0), q = 0.5 * rho * V * V, n = p.turnLoadFactor ?? 1.3;
+  const D = M.constraintDiagram(p, { hasWing: true, CD0: SR.CD0tot, e: SR.eOsw, diskLoadingNm2: 1 });
+  const at1 = (s, k) => p.etaSys / (V * (s + (q * SR.CD0tot) / D.stallWS + (k * k * D.stallWS) / (q * Math.PI * p.AR * SR.eOsw)));
+  const low = Math.min(at1(0, 1), at1(p.rateOfClimb / V, 1), at1(0, n));
+  if (D.binding === "hover" || Math.abs(D.designPoint.WP / low - 1) > 2e-5) out.push(`with no hover limit: corner W/P ${D.designPoint.WP}, the lowest curve at the wing limit is ${low}`);
+  return out;
+}
+
+/* ── 6: the sensitivity panel sizes the app's aircraft ──────────────── */
+async function sensFindings(M) {
+  const out = [];
+  for (const d of DESIGNS) {
+    const S = await sensOf(M, d, [0]);
+    for (const k of Object.keys(S)) {
+      const b = S[k].find((r) => r.delta === 0);
+      if (!b || Math.abs(b.MTOW / d.SR.MTOW - 1) > 1e-9) { out.push(`${d.key}: "${k}" sweep's base is ${b?.MTOW?.toFixed(0)} kg, the app sizes ${d.SR.MTOW.toFixed(0)}`); break; }
+    }
+  }
+  const d = LC;
+  for (const imp of [false, true]) {
+    globalThis.__sens = SENS;
+    globalThis.__sensParam = "payload";
+    const { html, charts } = render(React.createElement(M.SensitivityAnalysis, { params: d.p, SR: d.SR, SC: M.SC, TTP: {}, U: M.makeUnits(imp) }), imp ? "imperial" : "SI");
+    globalThis.__sens = globalThis.__sensParam = null;
+    const c = charts[0], w = imp ? "imperial" : "SI", t = textOf(html);
+    if (!c) { out.push("the sweep is not drawn"); continue; }
+    for (const [k, v, want, u] of [["Etot", 60.5, 60.5, "kWh"], ["MTOW", 2000, imp ? 4409.24 : 2000, imp ? "lb" : "kg"]]) {
+      const got = c.tip?.formatter?.(v, k, { dataKey: k })?.[0] ?? "";
+      if (Math.abs(parseFloat(got) / want - 1) > 0.005 || !got.endsWith(` ${u}`)) out.push(`${w} tooltip of ${k} ${v}: "${got}", not ${want} ${u}`);
+    }
+    const base = parseFloat((t.split("— base: ¦")[1] ?? "").split("¦")[0]), want = d.p.payload * (imp ? 2.20462 : 1);
+    if (!(Math.abs(base / want - 1) < 0.005)) out.push(`${w}: payload sweep's base reads ${base}, the payload is ${want.toFixed(0)} ${imp ? "lb" : "kg"}`);
+  }
+  return out;
+}
+
+const BAND = (d) => staticMarginCriterion(d.p);
+/* ── 7: the stability tab ───────────────────────────────────────────── */
+function stabilityFindings(M) {
+  const out = [];
+  for (const d of DESIGNS) {
+    const { charts } = render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key);
+    const cg = charts.find((c) => c.series.some((s) => s.dataKey === "cgAlt")), sm = charts.find((c) => c.series.some((s) => s.dataKey === "sm"));
+    if (!cg) { out.push(`${d.key}: no CG chart`); continue; }
+    const np = cg.refs.some((r) => r.label?.value === "NP");
+    if (np !== d.wing) out.push(`${d.key}: the neutral point is ${np ? "marked on a layout that has none" : "not marked"}`);
+    if (!d.wing) { if (sm) out.push(`${d.key}: a static margin chart for a layout with no margin`); continue; }
+    if (!sm) { out.push(`${d.key}: no static margin chart`); continue; }
+    if (!sm.series.some((s) => s.dataKey === "smAlt")) out.push(`${d.key}: the payload-first margins are not drawn`);
+    const want = [BAND(d).smMin, BAND(d).smMax].filter(Number.isFinite).map((v) => +(v * 100).toFixed(1)).join(","), got = sm.refs.map((r) => r.y).join(",");
+    if (got !== want) out.push(`${d.key}: the margin band is drawn at ${got} %, the design's is ${want} %`);
+    /* the payload-first branch is its own: mid-loading it differs from the battery-first one */
+    if (sm.data.every((r) => r.sm === r.smAlt)) out.push(`${d.key}: the two branches are the same points`);
+    for (const r of sm.data) if (Math.abs(r.smAlt - (d.SR.xNP - r.cgAlt) / d.SR.MAC * 100) > 0.6) { out.push(`${d.key}: payload-first margin ${r.smAlt} % at CG ${r.cgAlt} m is not (xNP − xCG)/MAC`); break; }
+  }
+  return out;
+}
+
+/* ── 8: the drag pie ────────────────────────────────────────────────── */
+function pieFindings(M) {
+  const out = [], seen = new Map();
+  for (const dark of [true, false]) {
+    M.applyTheme(dark);
+    seen.clear();
+    for (const d of DESIGNS.filter((x) => x.SR.dragComp?.length)) {
+      const html = renderToStaticMarkup(React.createElement(M.DragPie, { SR: d.SR, SC: M.SC, TTP: {} }));
+      const f = [...html.matchAll(/<path[^>]*class="recharts-sector"[^>]*>/g)].map((m) => (m[0].match(/\sfill="([^"]*)"/) || [])[1]?.toLowerCase());
+      const names = d.SR.dragComp.map((c) => c.name), total = d.SR.dragComp.reduce((s, c) => s + c.val, 0);
+      if (f.length !== names.length) { out.push(`${d.key}: ${f.length} wedges for ${names.length} components`); continue; }
+      if (new Set(f).size !== f.length) out.push(`${d.key}${dark ? "" : ", light"}: ${names.filter((_, i) => f.indexOf(f[i]) !== i).join(", ")} share a colour with another part`);
+      names.forEach((n, i) => {
+        if (seen.has(n) && seen.get(n) !== f[i]) out.push(`${d.key}: ${n} is ${f[i]}, on another layout ${seen.get(n)}`);
+        seen.set(n, f[i]);
+        if (!unesc(html).includes(`${n} ${((d.SR.dragComp[i].val / total) * 100).toFixed(1)}%`)) out.push(`${d.key}: the legend does not give the share of ${n}`);
+      });
+    }
+  }
+  M.applyTheme(true);
+  return out;
+}
+/* ── 8b: marks and cells whose value the generic checks cannot know ─── */
+function valueFindings(M) {
+  const out = [], d = LC, p = { ...d.p, twRatio: 1.23 };
+  globalThis.__sweep = { key: M.sweepKey(p), ...TW };
+  const cv = render(React.createElement(M.ConvergenceTab, ctxFor(M, p, d.SR, false)), "T/W 1.23").charts.find((c) => c.x[0]?.dataKey === "tw");
+  globalThis.__sweep = null;
+  if (!cv) out.push("the T/W sweep is not drawn");
+  else if (!cv.refs.some((r) => Math.abs(r.x - 1.23) < 1e-9)) out.push(`the T/W sweep marks ${cv.refs.map((r) => r.x).join(", ")}, the design is at 1.23`);
+  for (const k of DESIGNS) {
+    const pr = render(React.createElement(M.PerformanceTab, ctxFor(M, k.p, k.SR, false)), k.key).charts.find((c) => c.x[0]?.dataKey === "payload");
+    if (!pr?.refs.some((r) => r.kind === "ReferenceDot" && r.x === k.p.payload && r.y === k.SR.totalRange)) out.push(`${k.key}: no mark at the design's payload and range on the payload-range chart`);
+  }
+  /* the level lines of a much quieter aircraft, and round distances in both units */
+  const quiet = { ...d.SR, ...Object.fromEntries(Object.entries(d.SR).filter(([k, v]) => /^dBA_/.test(k) && Number.isFinite(v)).map(([k, v]) => [k, v - 40])), bpfHarmonics: d.SR.bpfHarmonics.map((h) => ({ ...h, SPL: h.SPL - 40 })) };
+  for (const imp of [false, true]) {
+    const cs = render(React.createElement(M.NoiseTab, ctxFor(M, d.p, quiet, imp)), `40 dB quieter${imp ? ", imperial" : ""}`).charts, line = cs.find((c) => c.x[0]?.dataKey === "r");
+    out.push(...cs.flatMap(markerFindings));
+    if (line?.refs.map((r) => r.y).sort().join() !== "65,75,85") out.push("the noise chart does not draw 65, 75 and 85 dBA");
+    const bad = (line ? tickTexts(line.svg, "x")[0] : []).filter((t) => !/^[125]0*$|^0\.0*[125]$/.test(t.text.replace(/,/g, "")));
+    if (bad.length) out.push(`noise distance axis (${imp ? "imperial" : "SI"}): ticks ${bad.map((t) => t.text).join(", ")}`);
+  }
+  globalThis.__bem = BEM.get(d.key);
+  const cd = render(React.createElement(M.BEMPanel, { params: d.p, SR: d.SR, SC: M.SC, U: M.makeUnits(false) }), d.key).charts.flatMap((c) => c.series.filter((s) => s.name === "Cd×10").map((s) => [c, s]))[0];
+  globalThis.__bem = null;
+  if (!cd) out.push("no Cd×10 line");
+  else if (cd[0].data.some((r) => Math.abs(val(r, cd[1].dataKey) - 10 * r.Cd) > 1e-12)) out.push("the line called Cd×10 does not plot ten times Cd");
+  /* the Pareto table in the display unit */
+  for (const imp of [false, true]) {
+    const R0 = DSE.get(d.key), R = { ...R0, pts: R0.pts.map((q) => ({ ...q, pareto: true })) };
+    globalThis.__dse = { results: R };
+    const html = renderToStaticMarkup(React.createElement(M.DesignSpacePanel, { params: d.p, SR: d.SR, runSizingFn: M.runSizing, SC: M.SC, TTP: {}, U: M.makeUnits(imp), onApply: noop }));
+    globalThis.__dse = null;
+    const t = textOf(html), [uD, uM, uL, kD, kM, kL] = imp ? ["nm", "lb", "ft", 0.539957, 2.20462, 3.28084] : ["km", "kg", "m", 1, 1, 1];
+    const head = `¦Range ${uD}¦Payload ${uM}¦MTOW ${uM}¦Batt ${uM}¦Energy kWh¦L/D¦SM %¦Span ${uL}¦`;
+    if (!t.includes(head)) { out.push(`design space table (${imp ? "imperial" : "SI"}): its header is not ${head}`); continue; }
+    const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((k) => parseFloat(k[1].replace(/<[^>]*>/g, "").replace(/,/g, "")))).filter((r) => r.length >= 10);
+    if (!rows.length) out.push("design space table: no rows");
+    for (const r of rows) if (!R.pts.some((q) => [[0, q.range * kD], [1, q.payload * kM], [2, q.MTOW * kM], [3, q.Wbat * kM], [7, q.bWing * kL]].every(([i, v]) => Math.abs(r[i] / v - 1) < 0.01))) { out.push(`design space table (${imp ? "imperial" : "SI"}): row ${r.slice(0, 8).join(", ")} is none of the points in ${uD}, ${uM}, ${uL}`); break; }
+  }
+  return out;
+}
+const TW = M0.runSweeps((x) => M0.runSizing(engineInputs(x)), { ...LC.p, twRatio: 1.23 });
+
+/* ── 9: the sizing calls ────────────────────────────────────────────── */
+/* [file, what the call starts with, why it is right] */
+const CALLS_OK = [
+  ["src/App.jsx", "engineInputs(deferredParams,deferredCustomAF)", "the app's own run, on the deferred copy of the airfoil"],
+  ["src/data/vsp-models.js", "runSizingFn(p)", "the parameters come from the caller's buildParams, which is the next line"],
+  ["src/tabs/VspModelsTab.jsx", "engineInputs({ ...base, vCruise: V,", "published OpenVSP models, sized without the user's section"],
+  ["src/engine/configuration.js", "runSizingFn({ ...baseParams, configType: key, nPropHover: N,", "the rotor diameter and T/W solvers (F-19, open, for the model corrections)"],
+  ["src/lib/designfile.js", "engineInputs(inputs, customAirfoil)", "the design file passes its own"],
+  ["src/lib/designfile.js", "engineInputs(record.inputs, record.customAirfoil)", "the design file passes its own"],
+  ["src/lib/domain.js", "engineInputs(params)", "reads the range with its reserve; nothing is sized"],
+];
+const FED = ["SensPanel", "SensitivityAnalysis", "DesignSpacePanel", "AIAssistantPanel"];
+function callFindings(mutate = []) {
+  const out = [];
+  for (const p of walkAll("src")) {
+    let s = text(p);
+    for (const m of mutate.filter((q) => p.endsWith(q.file))) s = applyOne(p, s, m);
+    const blank = (c) => c.replace(/[^\n]/g, " ");
+    const code = s.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:])\/\/[^\n]*/g, (c) => blank(c));
+    const ok = (i) => CALLS_OK.some(([f, t]) => f === p && code.startsWith(t, i));
+    for (const m of code.matchAll(/(?<!function )\b(runSizing|runSizingFn)\(/g)) {
+      const i = m.index + m[0].length;
+      if (!code.startsWith("engineInputs(", i) && !ok(m.index)) out.push(`${p}: ${code.slice(m.index, m.index + 60).split("\n")[0]}: sized without engineInputs`);
+    }
+    for (const m of code.matchAll(/(?<!function )\bengineInputs\(/g)) {
+      let depth = 1, i = m.index + m[0].length, brace = 0, start = i;
+      const args = [];
+      for (; i < code.length && depth; i++) {
+        const ch = code[i];
+        if (ch === "(") depth++; else if (ch === ")") depth--; else if ("{[".includes(ch)) brace++; else if ("}]".includes(ch)) brace--;
+        if ((ch === "," && depth === 1 && !brace) || !depth) { args.push(code.slice(start, i).trim()); start = i + 1; }
+      }
+      if (!ok(m.index) && !/^(customAirfoil|customAFData)(\s*\?\?\s*null)?$/.test(args[1] ?? "")) out.push(`${p}: ${code.slice(m.index, i).split("\n")[0].slice(0, 70)}: does not pass the pasted airfoil`);
+    }
+    for (const m of code.matchAll(new RegExp(`<(${FED.join("|")})\\b[^>]*>`, "g")))
+      if (!/customAirfoil=\{customAFData\}/.test(m[0])) out.push(`${p}: <${m[1]}> is not given the pasted airfoil`);
+  }
+  return out;
+}
+
+/* ── Running ────────────────────────────────────────────────────────── */
+const t0 = Date.now(), log = (s) => process.argv.includes("--time") && console.log(`          [${((Date.now() - t0) / 1000).toFixed(0)} s] ${s}`);
+const report = (label, f) => check(f.length === 0, label, [...new Set(f)].slice(0, 8).join("\n          "));
+const tag = (c) => c.site.split("#")[0];
+const E0 = await evtolCharts(M0); log("eVTOL tabs");
+const A0 = aircraftCharts(M0); log("aircraft");
+const D0 = await droneCharts(M0); log("drone");
+const ALL = [...E0.charts, ...A0.charts, ...D0.charts];
+
+/* N-61: the V-tail tab's five plots are recomputed in CHG-025, from the
+   engine's relations; their marks are fixed with their numbers. Until then
+   they must still be found wanting, so that this exception cannot outlive
+   the defect. */
+const PENDING = (f) => f.startsWith("src/tabs/VTailTab.jsx#");
+console.log("\n1. every chart in the source is drawn by a case here");
+const has = (c) => c.data?.length || c.series.some((x) => x.data?.length);
+const seen = new Set(ALL.filter(has).map((c) => c.site));
+check(SITES.length > 50 && SITES.every((x) => seen.has(x)), `${SITES.length} charts in ${new Set(SITES.map((x) => x.split("#")[0])).size} files, every one drawn with data`, SITES.filter((x) => !seen.has(x)).join(", "));
+report("no page here fails to render", [...E0.out, ...A0.out, ...D0.out].filter((f) => / threw /.test(f)));
+
+console.log("\n2. every reference line and dot declared is drawn where its value is");
+const M2 = ALL.flatMap(markerFindings), nRef = ALL.reduce((n, c) => n + c.refs.length, 0);
+report(`${nRef} marks on ${ALL.length} drawn charts`, M2.filter((f) => !PENDING(f)));
+check(M2.some(PENDING), "the V-tail tab's marks are still missing (N-61, CHG-025; remove this exception with it)");
+
+console.log("\n3. numeric x values at uneven steps are on a number axis");
+report("on every chart", ALL.flatMap(slotFindings).filter((f) => !PENDING(f)));
+
+console.log("\n4. numeric ticks are the value at their position, in the unit the axis names");
+report(`${ticksRead} ticks of the eVTOL charts read in SI and imperial`, E0.out.filter((f) => !/ threw /.test(f) && !PENDING(f)));
+check(ticksRead > 3000, "enough ticks were read for this to mean something");
+
+console.log("\n5. the constraint diagram is the sized design's");
+report("hover, cruise, climb, turn, wing limit, corner and design on every layout, SI and imperial", constraintFindings(M0)); log("constraint");
+
+console.log("\n6. the sensitivity panel sizes the app's aircraft");
+report("the base of every sweep on every layout; the base, tooltip and units shown", await sensFindings(M0)); log("sensitivity");
+
+console.log("\n7. the stability tab");
+report("neutral point, both loading orders, the engine's margin band, no margin chart without a wing", stabilityFindings(M0));
+
+console.log("\n8. one colour per drag component");
+report("every layout, light and dark", pieFindings(M0));
+report("the T/W mark, the payload-range mark, the level lines of a quiet aircraft, the Cd×10 line, the design space table", valueFindings(M0)); log("values");
+
+console.log("\n9. sizing calls in the source");
+report("every one goes through engineInputs, with the pasted airfoil", callFindings()); log("calls");
+if (process.argv.includes("--no-mutants")) { rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0); }
+
+/* ── Source mutants ─────────────────────────────────────────────────── */
+console.log("\nSource mutants (each must be caught):");
+const TWO = DESIGNS.filter((d) => ["tiltrotor", "multicopter"].includes(d.key));
+const ev = (t, designs = DESIGNS) => async (M) => { const r = await evtolCharts(M, [t], designs); return [...r.out, ...r.charts.flatMap((c) => [...markerFindings(c), ...slotFindings(c)])]; };
+const air = (t) => (M) => generic(aircraftCharts(M, t));
+const dr = (t) => async (M) => generic(await droneCharts(M, t));
+const calls = (M, m) => callFindings([m]);
+const CD = "src/tabs/ConstraintDiagramTab.jsx", CN = "src/engine/constraints.js", ST = "src/tabs/StabilityTab.jsx", DS = "src/panels/DesignSpacePanel.jsx", SA = "src/panels/SensitivityAnalysis.jsx";
+const X = ' ifOverflow="extendDomain"';
+const MUT = [
+  ["the hover line without the coaxial and overlap factor", CN, "kappa: opts.hoverKappa ?? 1,", "kappa: 1,", constraintFindings],
+  ["the hover line without the download", CN, "Math.sqrt(DL / (2 * rhoHover)) / (1 - k);", "Math.sqrt(DL / (2 * rhoHover));", constraintFindings],
+  ["the download counted twice in the disk loading", CN, "const DL = diskLoadingNm2; ", "const DL = diskLoadingNm2 / (1 - k); ", constraintFindings],
+  ["the diagram's own Oswald efficiency", CN, "const e       = opts.e ?? p.eOsw ?? 0.85;", "const e       = p.eOsw ?? 0.85;", constraintFindings],
+  ["tan γ = RoC/V", CN, "Math.asin(Math.min(1, (p.rateOfClimb ?? 5.08) / Math.max(1, V)))", "Math.atan((p.rateOfClimb ?? 5.08) / Math.max(1, V))", constraintFindings],
+  ["the corner at the nearest grid point", CN, ".concat(WSmax > lo ? [WSmax] : []).sort((a, b) => a - b)", "", constraintFindings],
+  ["a diagram that ends at the wing limit", CN, "1.25 * Math.max(320, WSmax ?? 2500, hasWing ? p.wingLoadingNm2 || 0 : 0)", "1.25 * Math.max(320, WSmax ?? 2500)", constraintFindings],
+  ["the result's download under a name it does not have", CD, "SR.downloadFraction ?? 0", "SR.downloadFrac ?? 0", constraintFindings],
+  ["no coaxial or overlap factor from the result", CD, "hoverKappa: (SR.coaxKappa ?? 1) * (SR.twinKappa ?? 1),", "", constraintFindings],
+  ["no Oswald efficiency from the result", CD, "CD0: SR.CD0tot, e: SR.eOsw,", "CD0: SR.CD0tot,", constraintFindings],
+  ["the installed disk loading", CD, "SR.DL_hover_Nm2 ?? 0, ", "SR.DL_installed_lbft2 / 0.0208854, ", constraintFindings],
+  ["wing loading on a category axis", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "", constraintFindings],
+  ["wing loading ticks in SI under the imperial label", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "{...numberAxis(xLo, xHi, 1, 7)}", ev("ConstraintDiagramTab")],
+  ["the corner drawn as the design", CD, "{ WS: SR.WL, WP: SR.MTOW / SR.Phov }", "{ WS: D.stallWS, WP: D.designPoint.WP_kgPerKW }", constraintFindings],
+  ["the wing limit's label in SI", CD, "`wing limit ${U.wl(D.stallWS)}`", "`wing limit ${D.stallWS.toFixed(0)}`", constraintFindings],
+  ["power loading in kg/kW under the imperial label", CD, "const kPL = U.massK / U.powerK,", "const kPL = 1,", constraintFindings],
+  ["no power loading stated for a layout with no wing", CD, "hover line alone: <b>{pl(dp?.WP_kgPerKW)} {plU}</b>", "hover line alone: <b>{pl(null)} {plU}</b>", constraintFindings],
+  ["a wing loading for a layout with no wing", CD, 'v: own ? `${U.wl(own.WS)} ${U.wlU}` : "—",', "v: `${U.wl(params.wingLoadingNm2)} ${U.wlU}`,", constraintFindings],
+  ["display-units: the wing loading factor left at 1", "src/lib/display-units.js", /* filled below */ null, null, ev("ConstraintDiagramTab")],
+  ["axis-ticks: log ticks placed in SI", "src/ui/axis-ticks.js", "if (v >= a * (1 - 1e-9) && v <= b * (1 + 1e-9)) ticks.push(v / k);", "if (v >= a * (1 - 1e-9) && v <= b * (1 + 1e-9)) ticks.push(v);", valueFindings],
+  ["axis-ticks: the number axis is a category axis", "src/ui/axis-ticks.js", 'return { type: "number", domain: [lo, hi], ticks: t.ticks', "return { ticks: t.ticks", ev("ConvergenceTab")],
+  ["axis-ticks: a span not rounded out", "src/ui/axis-ticks.js", "Math.ceil((hi * k) / step - 1e-9)", "Math.floor((hi * k) / step - 1e-9)", ev("StabilityTab")],
+  ["a CG axis fitted to the travel alone", ST, "...pts.flatMap(p=>[p.cg,p.cgAlt]),...levels.map(l=>l[1])]", "...pts.flatMap(p=>[p.cg,p.cgAlt])]", stabilityFindings2],
+  ["the neutral point left out", ST, '["NP",SR.xNP,SC.blue,"4 2"],', "", stabilityFindings],
+  ["the margin band of 5 and 25 %", ST, '[["min",smCrit.smMin],["max",smCrit.smMax]]', '[["min",0.05],["max",0.25]]', stabilityFindings],
+  ["the payload-first margins not drawn", ST, 'dataKey="smAlt"', 'dataKey="sm"', stabilityFindings],
+  ["the payload-first margins of the other order", ST, "smAlt:payFirst[i].sm", "smAlt:batFirst[i].sm", stabilityFindings],
+  ["a margin chart for a layout with no wing", ST, "{hasWing&&(<div>", "{(<div>", stabilityFindings],
+  ["mass in kg under the imperial label", ST, "const massX=numberAxis(pts[0].mass,pts.at(-1).mass,U.massK,5);", "const massX={};", ev("StabilityTab", TWO)],
+  ["distances in equal slots on the noise chart", "src/tabs/NoiseTab.jsx", "{...logAxis(1,500,U.lenK)}", "", ev("NoiseTab")],
+  ["the 85 dBA line dropped off the noise chart", "src/tabs/NoiseTab.jsx", `y={85}${X}`, "y={85}", valueFindings],
+  ["the pack line dropped off the energy chart", "src/tabs/MissionTab.jsx", `y={SR.PackkWh}${X}`, "y={SR.PackkWh}", ev("MissionTab")],
+  ["payload on a category axis", "src/tabs/PerformanceTab.jsx", "{...numberAxis(0,Math.max(...SR.rpData.map(d=>d.payload)),U.massK,7)}", "", ev("PerformanceTab")],
+  ["the payload-range mark at the required range", "src/tabs/PerformanceTab.jsx", "<ReferenceDot x={params.payload} y={SR.totalRange}", "<ReferenceDot x={params.payload} y={params.range}", valueFindings],
+  ["T/W on a category axis", "src/tabs/ConvergenceTab.jsx", "{...numberAxis(Math.min(params.twRatio,...fresh.tw.map(d=>d.tw)),Math.max(params.twRatio,...fresh.tw.map(d=>d.tw)),1,6)}", "", ev("ConvergenceTab")],
+  ["the T/W mark rounded", "src/tabs/ConvergenceTab.jsx", "<ReferenceLine x={params.twRatio}", "<ReferenceLine x={+params.twRatio.toFixed(1)}", valueFindings],
+  ["the sensitivity panel sizes the raw sliders", SA, "runSizing(engineInputs({...params,[k]:base*(1+d)},customAirfoil??null))", "runSizing({...params,[k]:base*(1+d)})", sensFindings],
+  ["the sensitivity panel leaves out the pasted airfoil", SA, "customAirfoil??null));", "null));", calls],
+  ["energy in kilograms in the sensitivity tooltip", SA, 'row?.dataKey==="Etot"?', "false?", sensFindings],
+  ["the sensitivity base in SI", SA, "cur.fmt?cur.fmt(cur.base):cur.base", "cur.base", sensFindings],
+  ["design space MTOW ticks in kg under \"lb\"", DS, '{key:"MTOW",     label:`MTOW (${uc.massU})`, k:uc.massK},', '{key:"MTOW",     label:`MTOW (${uc.massU})`},', ev("DesignSpacePanel")],
+  ["design space wing area ticks in m² under \"ft²\"", DS, "k:uc.areaK},", "},", ev("DesignSpacePanel")],
+  ["design space axes left to Recharts", DS, "<XAxis {...axisFor(xAxis,filterPts)}", '<XAxis type="number"', ev("DesignSpacePanel")],
+  ["design space table in kg under \"lb\"", DS, "uc.mass(pt.MTOW),", "pt.MTOW,", valueFindings],
+  ["the stall line dropped off the angle of attack chart", "src/panels/BEMPanel.jsx", `y={-10}${X}`, "y={-10}", ev("BEMPanel")],
+  ["the Cd×10 line of ten times the row's index", "src/panels/BEMPanel.jsx", "dataKey={d=>d.Cd*10}", 'dataKey="Cd"', valueFindings],
+  ["two drag components of one colour", "src/panels/charts.jsx", '"V-Stab":["#eda100","#c98500"]', '"V-Stab":["#2a78d6","#3987e5"]', pieFindings],
+  ["drag colours by position", "src/panels/charts.jsx", "SR.dragComp.map(d=>cd0Hue(d.name))", "SR.dragComp.map((d,i)=>cd0Hue(Object.keys(CD0_HUES)[i]))", pieFindings],
+  ["a drag component without a colour of its own", "src/panels/charts.jsx", '"Stopped Blades":["#6250d6","#9085e9"],', "", pieFindings],
+  ["no shares in the drag legend", "src/panels/charts.jsx", "`${n} ${(e?.payload?.value/total*100).toFixed(1)}%`", "`${n}`", pieFindings],
+  ["SensPanel without the pasted airfoil", "src/panels/SensPanel.jsx", "hi=runSizing(engineInputs({...params,[k]:v*1.1},customAirfoil??null));", "hi=runSizing(engineInputs({...params,[k]:v*1.1}));", calls],
+  ["design space without the pasted airfoil", DS, "runSizingFn(engineInputs(pS, customAirfoil ?? null))", "runSizingFn(engineInputs(pS))", calls],
+  ["the AI search on the raw sliders", "src/panels/AIAssistantPanel.jsx", "runSizing(engineInputs(p, customAirfoil ?? null))", "runSizing(p)", calls],
+  ["the layout comparison without the pasted airfoil", "src/tabs/CompareLayoutsTab.jsx", "engineInputs(x, customAFData ?? null)", "engineInputs(x)", calls],
+  ["Monte Carlo without the pasted airfoil", "src/App.jsx", "engineInputs(pSample,customAFData)", "engineInputs(pSample)", calls],
+  ["a panel not given the pasted airfoil", "src/tabs/OverviewTab.jsx", " customAirfoil={customAFData}", "", calls],
+];
+const DRONE = [
+  ["propulsion rpm on a category axis", "src/classes/drone/PropulsionPanel.jsx", "{...numberAxis(...niceSpan([...motorCurve.map((r) => r.rpm), ok ? result.hover.rpm : NaN], 1, 6), 1, 6)}", "", "propulsion"],
+  ["sizing rpm on a category axis", "src/classes/drone/SizingPanel.jsx", "{...numberAxis(...niceSpan([...thrustCurve.map((r) => r.rpm), result.hover.rpm], 1, 6), 1, 6)}", "", "sizing"],
+];
+const AIRM = [
+  ["fuselage stations on a category axis", "src/classes/aircraft/StructureViews.jsx", "{...numberAxis(data[0].x, data.at(-1).x, 1, 7)}", "", "fuselage"],
+  ["the ultimate strength line off the axis", "src/classes/aircraft/StructureViews.jsx", `y={m.ftu / 1e6}${X}`, "y={m.ftu / 1e6}", "structure"],
+];
+function stabilityFindings2(M) { return DESIGNS.flatMap((d) => render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key).charts.flatMap(markerFindings)); }
+{
+  const row = text("src/lib/display-units.js").split("\n").find((l) => /wlK/.test(l) && /NM2_LBFFT2/.test(l));
+  const m = MUT.find((q) => q[2] === null), frag = row.match(/wlK:[^,]*/)[0];
+  m[2] = frag; m[3] = "wlK: 1";
+}
+for (const [, , , , t] of DRONE) if (!DTABS.includes(t)) throw new Error(`no drone tab ${t}`);
+const JOBS = [...MUT, ...AIRM.map(([n, f, a, b, t]) => [n, f, a, b, air(t)]), ...DRONE.map(([n, f, a, b, t]) => [n, f, a, b, dr(t)])];
+const CLEAN = new Map();
+const picked = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+for (const [name, file, from, to, run] of JOBS.filter((j) => !picked || j[0].includes(picked))) {
+  try {
+    const m = { file, from, to };
+    if (!CLEAN.has(run)) CLEAN.set(run, new Set(run === calls ? callFindings() : await run(M0)));
+    const f = run === calls ? callFindings([m]) : await run(await bundle(ENTRY, [m]));
+    const fresh = f.filter((x) => !CLEAN.get(run).has(x)), caught = fresh.filter((x) => !/ threw /.test(x));
+    check(caught.length > 0, `mutant ${name}`, caught[0] ?? (fresh[0] ? `does not run: ${fresh[0]}` : "survived"));
+  } catch (e) { check(false, `mutant ${name}`, `did not run: ${e.message.slice(0, 160)}`); }
+  log("");
+}
+rmSync(TMP, { recursive: true, force: true });
+console.log("\n" + "=".repeat(84));
+console.log(`CHART MARKERS: ${passes} passed, ${fails.length} failed`);
+if (fails.length) { for (const f of fails) console.log(`  - ${f}`); process.exit(1); }

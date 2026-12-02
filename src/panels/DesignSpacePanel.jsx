@@ -12,11 +12,12 @@ import {
   Cell,
 } from "recharts";
 import { SC } from "../lib/theme.js";
+import { numberAxis, niceSpan } from "../ui/axis-ticks.js";
 import { engineInputs, reserveDistanceKm } from "../lib/designfile.js";
 import { NO_VALUE } from "../lib/wing-borne.js";
 import { Panel } from "../ui/primitives.jsx";
 
-export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
+export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U, customAirfoil }) {
   const [results,  setResults]  = useState(null);
   const [running,  setRunning]  = useState(false);
   const [dseProgress, setDseProgress] = useState(0);
@@ -60,7 +61,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
       pS.AR = Math.round(pS.AR*10)/10;
       pS.payload = Math.round(pS.payload);
       try {
-        const R = runSizingFn(engineInputs(pS));
+        const R = runSizingFn(engineInputs(pS, customAirfoil ?? null));
         if (!R||!isFinite(R.MTOW)||R.MTOW>8000||R.MTOW<200) continue;
         const missionRange_dse = +pS.range.toFixed(1);
         const totalRange_dse   = +(pS.range + reserveDistanceKm(pS)).toFixed(1);
@@ -98,20 +99,20 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
 
   const axes=[
     // ── Outputs ──
-    {key:"range",    label:`Range (${uc.distU})`},
-    {key:"payload",  label:`Payload (${uc.massU})`},
-    {key:"MTOW",     label:`MTOW (${uc.massU})`},
-    {key:"Wempty",   label:`Empty Weight (${uc.massU})`},
-    {key:"Wbat",     label:`Battery Mass (${uc.massU})`},
+    {key:"range",    label:`Range (${uc.distU})`, k:uc.distK},
+    {key:"payload",  label:`Payload (${uc.massU})`, k:uc.massK},
+    {key:"MTOW",     label:`MTOW (${uc.massU})`, k:uc.massK},
+    {key:"Wempty",   label:`Empty Weight (${uc.massU})`, k:uc.massK},
+    {key:"Wbat",     label:`Battery Mass (${uc.massU})`, k:uc.massK},
     {key:"Etot",     label:"Total Energy (kWh)"},
     {key:"PackkWh",  label:"Pack Capacity (kWh)"},
-    {key:"Phov",     label:`Hover Power (${uc.powerU})`},
-    {key:"Pcr",      label:`Cruise Power (${uc.powerU})`},
+    {key:"Phov",     label:`Hover Power (${uc.powerU})`, k:uc.powerK},
+    {key:"Pcr",      label:`Cruise Power (${uc.powerU})`, k:uc.powerK},
     {key:"LDact",    label:"Actual L/D"},
     {key:"SM",       label:"Static Margin (%)"},
-    {key:"bWing",    label:`Wing Span (${uc.lenU})`},
-    {key:"Swing",    label:`Wing Area (${uc.areaU})`},
-    {key:"WL",       label:`Wing Loading (${uc.wlU})`},
+    {key:"bWing",    label:`Wing Span (${uc.lenU})`, k:uc.lenK},
+    {key:"Swing",    label:`Wing Area (${uc.areaU})`, k:uc.areaK},
+    {key:"WL",       label:`Wing Loading (${uc.wlU})`, k:uc.wlK},
     {key:"TipMach",  label:"Tip Mach"},
     {key:"RPM",      label:"Rotor RPM"},
     {key:"batFrac",  label:"Battery Fraction (%)"},
@@ -125,6 +126,14 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
     {key:"etaHov",   label:"Hover Efficiency η"},
     {key:"etaSys",   label:"System Efficiency η"},
   ];
+  /* The points are in SI; the label names the display unit, so the ticks are
+     placed in it (CHG-024 N-59: an imperial axis labelled "lb" showed kg). */
+  const axisFor=(key,pts)=>{
+    const k=axes.find(a=>a.key===key)?.k??1, v=pts.map(p=>p[key]).filter(Number.isFinite);
+    if(!v.length) return {type:"number"};
+    const [lo,hi]=niceSpan(v,k,6);
+    return numberAxis(lo,hi,k,6);
+  };
   const colorOpts=[
     {key:"feasible", label:"Feasible / Infeasible"},
     {key:"pareto",   label:"Pareto Front"},
@@ -268,10 +277,10 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
             <ResponsiveContainer width="100%" height={400}>
               <ScatterChart margin={{top:10,right:20,bottom:40,left:10}}>
                 <CartesianGrid {...chartGrid()}/>
-                <XAxis type="number" dataKey={xAxis} name={axes.find(a=>a.key===xAxis)?.label}
+                <XAxis {...axisFor(xAxis,filterPts)} dataKey={xAxis} name={axes.find(a=>a.key===xAxis)?.label}
                   tick={{fontSize:9,fill:SC.muted}}
                   label={{value:axes.find(a=>a.key===xAxis)?.label,position:"insideBottom",offset:-18,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
-                <YAxis type="number" dataKey={yAxis} name={axes.find(a=>a.key===yAxis)?.label}
+                <YAxis {...axisFor(yAxis,filterPts)} dataKey={yAxis} name={axes.find(a=>a.key===yAxis)?.label}
                   tick={{fontSize:9,fill:SC.muted}}
                   label={{value:axes.find(a=>a.key===yAxis)?.label,angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip cursor={{strokeDasharray:"3 3"}} content={TooltipContent} {...chartTooltip()}/>
@@ -313,7 +322,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
             {onApply&&<div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:8}}>Click any row to apply that design to the sizer.</div>}
             <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:9,fontFamily:"'IBM Plex Mono',monospace"}}>
-                <thead><tr style={{background:SC.bg}}>{["Range km","Payload kg","MTOW kg","Batt kg","Energy kWh","L/D","SM %","Span m","Bat %","Pack SED"].map(h=><th key={h} style={{padding:"5px 8px",textAlign:"right",color:SC.muted,fontWeight:700,borderBottom:`1px solid ${SC.border}`}}>{h}</th>)}</tr></thead>
+                <thead><tr style={{background:SC.bg}}>{[`Range ${uc.distU}`,`Payload ${uc.massU}`,`MTOW ${uc.massU}`,`Batt ${uc.massU}`,"Energy kWh","L/D","SM %",`Span ${uc.lenU}`,"Bat %","Pack SED Wh/kg"].map(h=><th key={h} style={{padding:"5px 8px",textAlign:"right",color:SC.muted,fontWeight:700,borderBottom:`1px solid ${SC.border}`}}>{h}</th>)}</tr></thead>
                 <tbody>{results.pts.filter(p=>p.pareto).sort((a,b)=>b.range-a.range).slice(0,10).map((pt,i)=>(
                   <tr key={i} onClick={onApply?()=>{
                     onApply(pt._params || pt);
@@ -322,7 +331,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U }) {
                   style={{background:i%2===0?"#f59e0b08":"transparent",cursor:onApply?"pointer":"default"}}
                   onMouseEnter={e=>{if(onApply)e.currentTarget.style.background="#f59e0b22";}}
                   onMouseLeave={e=>{e.currentTarget.style.background=i%2===0?"#f59e0b08":"transparent";}}>
-                    {[pt.range,pt.payload,pt.MTOW,pt.Wbat,pt.Etot,pt.LDact,pt.SM==null?NO_VALUE:pt.SM+"%",pt.bWing,pt.batFrac+"%",pt.SEDpack].map((v,j)=>(
+                    {[uc.dist(pt.range),uc.mass(pt.payload),uc.mass(pt.MTOW),uc.mass(pt.Wbat),pt.Etot,pt.LDact,pt.SM==null?NO_VALUE:pt.SM+"%",pt.bWing?uc.len(pt.bWing):NO_VALUE,pt.batFrac+"%",pt.SEDpack].map((v,j)=>(
                       <td key={j} style={{padding:"5px 8px",textAlign:"right",color:j===0?"#f59e0b":SC.text,fontWeight:j===0?800:400,borderBottom:`1px solid ${SC.border}22`}}>{v}</td>
                     ))}
                   </tr>

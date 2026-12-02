@@ -11,11 +11,12 @@ import {
   Legend,
   ResponsiveContainer,
   ReferenceLine,
+  ReferenceDot,
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
-import { niceTicks, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
+import { niceTicks, numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 import { wingSpeed } from "../lib/wing-borne.js";
 
 /* Tab 5 — Performance.
@@ -23,7 +24,7 @@ import { wingSpeed } from "../lib/wing-borne.js";
    prop; everything it reads is destructured explicitly below, so the tab's
    dependency on App state is visible in one place. */
 export function PerformanceTab(ctx) {
-  const { SR, TTP, U, params, tab } = ctx;
+  const { SR, TTP, U, params, tab, customAFData } = ctx;
   /* V-n axis (CHG-022): ticks on round display speeds, and the four speed
      labels in rows, since Va and Vc can coincide (the engine caps VA at VC:
      both 67 m/s by default) and printed one over the other. A design with
@@ -146,7 +147,7 @@ export function PerformanceTab(ctx) {
                   <ResponsiveContainer width="100%" height={300}>
                     <AreaChart
                       data={SR.rpData}
-                      margin={{top:10,right:40,left:10,bottom:30}}>
+                      margin={{top:18,right:40,left:10,bottom:30}}>
                       <defs>
                         <linearGradient id="rpGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%"  stopColor={SC.purple} stopOpacity={0.35}/>
@@ -156,9 +157,8 @@ export function PerformanceTab(ctx) {
                       <CartesianGrid {...chartGrid()}/>
                       <XAxis
                         dataKey="payload"
+                        {...numberAxis(0,Math.max(...SR.rpData.map(d=>d.payload)),U.massK,7)}
                         tick={{fontSize:11,fill:SC.muted}}
-                        tickCount={8}
-                        tickFormatter={v=>U.mass(v)}
                         label={{value:`Payload (${U.massU})`,position:"insideBottom",offset:-12,fontSize:12,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis
                         domain={[0, Math.ceil(SR.ferryRange*1.1/50)*50]}
@@ -199,13 +199,8 @@ export function PerformanceTab(ctx) {
                         name={`Range (${U.distU})`}
                         isAnimationActive={false}
                         activeDot={{r:6,fill:SC.purple,stroke:SC.panel,strokeWidth:2}}/>
-                      {/* Design point marker */}
-                      <ReferenceLine x={params.payload} stroke="none"
-                        label={{
-                          value:`● ${U.dist(SR?SR.totalRange:params.range)} ${U.distU}`,
-                          fill:SC.amber,fontSize:10,
-                          position:"insideTopLeft"
-                        }}/>
+                      {/* Design point marker, where the design is */}
+                      <ReferenceDot x={params.payload} y={SR.totalRange} r={5} fill={SC.amber} stroke={SC.panel} strokeWidth={2}/>
                     </AreaChart>
                   </ResponsiveContainer>
 
@@ -217,7 +212,7 @@ export function PerformanceTab(ctx) {
                       ["Design Point",                  `${SR?U.dist(SR.totalRange):U.dist(params.range)} ${U.distU}`,`${U.mass(params.payload)} ${U.massU}`, SC.amber],
                       ["Half-payload range",            (()=>{
                         const halfPay=Math.round(params.payload/2);
-                        const pt=SR.rpData.find(d=>Math.abs(d.payload-halfPay)<SR.maxPayloadRp/20);
+                        const pt=SR.rpData.find(d=>d.payload===halfPay);   // one row per kg
                         return pt?`${U.dist(pt.range)} ${U.distU}`:"—";
                       })(),                              `${U.mass(Math.round(params.payload/2))} ${U.massU}`, SC.purple],
                       ["Max payload (zero range)",      `0 ${U.distU}`,                      `${U.mass(SR.maxPayloadRp)} ${U.massU}`, SC.red],
@@ -242,7 +237,7 @@ export function PerformanceTab(ctx) {
                 </div>
 
                 {/* ── Sensitivity Analysis (MATLAB-style ±20% sweep) ── */}
-                <SensitivityAnalysis params={params} SR={SR} SC={SC} TTP={TTP} U={U}/>
+                <SensitivityAnalysis params={params} SR={SR} SC={SC} TTP={TTP} U={U} customAirfoil={customAFData}/>
               </div>
             
   );

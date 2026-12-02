@@ -20,6 +20,7 @@ import {
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { DOC_CONSTANTS as K, seatCount, unsourcedConstants } from "../engine/economics/doc-constants.js";
 import { SC } from "../lib/theme.js";
+import { numberAxis } from "../ui/axis-ticks.js";
 
 /* Tab 12 — Cost.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -383,12 +384,12 @@ export function CostTab(ctx) {
                           <stop offset="95%" stopColor={SC.amber} stopOpacity={0.02}/>
                         </linearGradient></defs>
                         <CartesianGrid {...chartGrid()}/>
-                        <XAxis dataKey="cycles" tick={{fontSize:9,fill:SC.muted}}
+                        <XAxis dataKey="cycles" {...numberAxis(0,batteryCycles,1,6)} tick={{fontSize:9,fill:SC.muted}}
                           label={{value:"Cycles",position:"insideBottom",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                         <YAxis domain={[50,105]} tick={{fontSize:9,fill:SC.muted}}
                           label={{value:"SoH (%)",angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                         <Tooltip {...TTP} formatter={(v,n)=>[`${v}%`,n]}/>
-                        <ReferenceLine y={80} stroke={SC.red} strokeDasharray="4 3"
+                        <ReferenceLine y={80} ifOverflow="extendDomain" stroke={SC.red} strokeDasharray="4 3"
                           label={{value:"80% SoH (replace)",fill:SC.red,fontSize:9,position:"right"}}/>
                         <Area isAnimationActive={false} type="monotone" dataKey="SoH" stroke={SC.amber} strokeWidth={2.5}
                           fill="url(#dg)" dot={false} name="State of Health (%)"/>
@@ -494,14 +495,14 @@ export function CostTab(ctx) {
                   <ResponsiveContainer width="100%" height={235}>
                     <LineChart data={profitVsLF} margin={{top:5,right:20,left:5,bottom:20}}>
                       <CartesianGrid {...chartGrid()}/>
-                      <XAxis dataKey="lf" tick={{fontSize:9,fill:SC.muted}}
+                      <XAxis dataKey="lf" {...numberAxis(0,100,1,10)} tick={{fontSize:9,fill:SC.muted}}
                         label={{value:"Load factor (%)",position:"insideBottom",offset:-6,fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                       <YAxis tick={{fontSize:9,fill:SC.muted}}
                         tickFormatter={v=>`$${v}`}
                         label={{value:"Profit/flight ($)",angle:-90,position:"insideLeft",fontSize:10,fill:SC.muted}} {...chartAxis()}/>
                       <Tooltip {...TTP} formatter={(v,n)=>[`$${v}`,n]}/>
                       <Legend iconSize={9} wrapperStyle={{fontSize:10,color:SC.muted}} {...chartLegend()}/>
-                      <ReferenceLine y={0} stroke={SC.muted} strokeWidth={1.5} strokeDasharray="4 2"
+                      <ReferenceLine y={0} ifOverflow="extendDomain" stroke={SC.muted} strokeWidth={1.5} strokeDasharray="4 2"
                         label={{value:"Break-even",fill:SC.muted,fontSize:9,position:"right"}}/>
                       {fareScenarios.map(s=>(
                         <Line isAnimationActive={false} key={s.label} type="monotone" dataKey={s.label}

@@ -14,8 +14,10 @@ import {
 } from "recharts";
 import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
+import { engineInputs } from "../lib/designfile.js";
+import { numberAxis } from "../ui/axis-ticks.js";
 
-export function SensitivityAnalysis({params,SR,SC,TTP,U}){
+export function SensitivityAnalysis({params,SR,SC,TTP,U,customAirfoil}){
   const [sensData,setSensData]=useState(null);
   const [sensRunning,setSensRunning]=useState(false);
   const [sensParam,setSensParam]=useState("ewf");
@@ -24,9 +26,9 @@ export function SensitivityAnalysis({params,SR,SC,TTP,U}){
     {k:"ewf",    l:"Empty Wt Fraction", base:params.ewf},
     {k:"LD",     l:"Lift-to-Drag L/D",  base:params.LD},
     {k:"sedCell",l:"Cell SED (Wh/kg)",   base:params.sedCell},
-    {k:"payload",l:`Payload (${uc.massU})`, base:params.payload},
+    {k:"payload",l:`Payload (${uc.massU})`, base:params.payload, fmt:uc.mass},
     {k:"etaHov", l:"Hover FOM",           base:params.etaHov},
-    {k:"propDiam",l:`Rotor Dia (${uc.massU==="lb"?"ft":"m"})`, base:params.propDiam},
+    {k:"propDiam",l:`Rotor Dia (${uc.massU==="lb"?"ft":"m"})`, base:params.propDiam, fmt:uc.len},
   ];
   const runSens=()=>{
     setSensRunning(true);
@@ -36,7 +38,11 @@ export function SensitivityAnalysis({params,SR,SC,TTP,U}){
       SENS_PARAMS.forEach(({k,base})=>{
         results[k]=deltas.map(d=>{
           try{
-            const R=runSizing({...params,[k]:base*(1+d)});
+            /* through engineInputs, like every other run: the raw slider range
+               carries no diversion distance, so this panel sized a lighter
+               aircraft than the app (2107 kg against 2470 on the default) and
+               called it the base (CHG-024 N-60) */
+            const R=runSizing(engineInputs({...params,[k]:base*(1+d)},customAirfoil??null));
             return{delta:+(d*100).toFixed(0),MTOW:R.MTOW,Wbat:R.Wbat,Etot:R.Etot};
           }catch{return null;}
         }).filter(Boolean);
@@ -78,16 +84,16 @@ export function SensitivityAnalysis({params,SR,SC,TTP,U}){
             <div style={{display:"grid",gridTemplateColumns:"1fr auto",gap:16,alignItems:"start"}}>
               <div>
                 <div style={{fontSize:10,color:SC.muted,marginBottom:6,fontFamily:"'IBM Plex Sans',system-ui,sans-serif"}}>
-                  {cur.l} — base: <b style={{color:SC.amber}}>{cur.base}</b>
+                  {cur.l} — base: <b style={{color:SC.amber}}>{cur.fmt?cur.fmt(cur.base):cur.base}</b>
                   {baseRow&&<> · base MTOW: <b style={{color:SC.amber}}>{uc.mass(baseRow.MTOW)} {uc.massU}</b></>}
                 </div>
                 <ResponsiveContainer width="100%" height={220}>
                   <LineChart data={data} margin={{top:8,right:20,left:10,bottom:20}}>
                     <CartesianGrid {...chartGrid()}/>
-                    <XAxis dataKey="delta" tick={{fontSize:10,fill:SC.muted}} label={{value:"Parameter change (%)",position:"insideBottom",offset:-8,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
+                    <XAxis dataKey="delta" {...numberAxis(-20,20,1,9)} tick={{fontSize:10,fill:SC.muted}} label={{value:"Parameter change (%)",position:"insideBottom",offset:-8,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                     <YAxis yAxisId="left" tick={{fontSize:10,fill:SC.muted}} tickFormatter={v=>uc.mass(v)} label={{value:`Mass (${uc.massU})`,angle:-90,position:"insideLeft",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
                     <YAxis yAxisId="right" orientation="right" tick={{fontSize:10,fill:SC.muted}} label={{value:"Energy (kWh)",angle:90,position:"insideRight",offset:10,fontSize:11,fill:SC.muted}} {...chartAxis()}/>
-                    <Tooltip {...TTP} formatter={(v,n)=>[typeof v==="number"?`${uc.mass(v)} ${uc.massU}`:v,n]} labelFormatter={v=>`Δ${v}%`}/>
+                    <Tooltip {...TTP} formatter={(v,n,row)=>[row?.dataKey==="Etot"?`${v} kWh`:`${uc.mass(v)} ${uc.massU}`,n]} labelFormatter={v=>`Δ${v}%`}/>
                     <ReferenceLine x={0} yAxisId="left" stroke={SC.muted} strokeDasharray="3 3"/>
                     <Line isAnimationActive={false} yAxisId="left" type="monotone" dataKey="MTOW" stroke={SC.amber} strokeWidth={2.5} dot={{r:3}} name={`MTOW (${uc.massU})`}/>
                     <Line isAnimationActive={false} yAxisId="left" type="monotone" dataKey="Wbat" stroke={SC.blue} strokeWidth={2} dot={{r:3}} name={`W_bat (${uc.massU})`}/>

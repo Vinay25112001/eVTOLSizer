@@ -14,6 +14,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { SC } from "../lib/theme.js";
+import { numberAxis } from "../ui/axis-ticks.js";
 import { KPI } from "../ui/primitives.jsx";
 
 export function BEMPanel({ params, SR, SC, U }) {
@@ -393,7 +394,7 @@ export function BEMPanel({ params, SR, SC, U }) {
                   <stop offset="95%" stopColor={SC.green} stopOpacity={0.02}/>
                 </linearGradient></defs>
                 <CartesianGrid {...chartGrid()}/>
-                <XAxis dataKey="rR" tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'dT/dr (N/m)',angle:-90,position:'insideLeft',fontSize:8,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip formatter={(v)=>[`${v} N/m`,'dT/dr']} contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}}/>
                 <Area isAnimationActive={false} type="monotone" dataKey="dT" stroke={SC.green} strokeWidth={2} fill="url(#bemg1)" dot={false}/>
@@ -406,7 +407,7 @@ export function BEMPanel({ params, SR, SC, U }) {
             <ResponsiveContainer width="100%" height={190}>
               <LineChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
                 <CartesianGrid {...chartGrid()}/>
-                <XAxis dataKey="rR" tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}} {...chartTooltip()}/>
                 <Legend iconSize={8} wrapperStyle={{fontSize:8,fontFamily:"'IBM Plex Mono',monospace"}} {...chartLegend()}/>
@@ -422,13 +423,13 @@ export function BEMPanel({ params, SR, SC, U }) {
             <ResponsiveContainer width="100%" height={190}>
               <LineChart data={results.stations} margin={{top:4,right:12,left:-10,bottom:16}}>
                 <CartesianGrid {...chartGrid()}/>
-                <XAxis dataKey="rR" tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}} {...chartTooltip()}/>
                 <Legend iconSize={8} wrapperStyle={{fontSize:8,fontFamily:"'IBM Plex Mono',monospace"}} {...chartLegend()}/>
                 <Line isAnimationActive={false} type="monotone" dataKey="Cl"      stroke={SC.teal}   strokeWidth={2}   dot={false} name="Cl"/>
                 <Line isAnimationActive={false} type="monotone" dataKey="phi_deg" stroke={SC.orange} strokeWidth={2}   dot={false} name="φ (°)"/>
-                <Line isAnimationActive={false} type="monotone" dataKey="Cd"      stroke={SC.red}    strokeWidth={1.5} dot={false} name="Cd×10" formatter={(v)=>(v*10).toFixed(4)}/>
+                <Line isAnimationActive={false} type="monotone" dataKey={d=>d.Cd*10} stroke={SC.red}    strokeWidth={1.5} dot={false} name="Cd×10"/>
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -442,11 +443,11 @@ export function BEMPanel({ params, SR, SC, U }) {
                   <stop offset="95%" stopColor={SC.blue} stopOpacity={0.02}/>
                 </linearGradient></defs>
                 <CartesianGrid {...chartGrid()}/>
-                <XAxis dataKey="rR" tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
+                <XAxis dataKey="rR" {...numberAxis(0,1,1,5)} tick={{fontSize:9,fill:SC.muted}} label={{value:'r/R',position:'insideBottom',offset:-6,fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <YAxis tick={{fontSize:9,fill:SC.muted}} label={{value:'α (°)',angle:-90,position:'insideLeft',fontSize:9,fill:SC.muted}} {...chartAxis()}/>
                 <Tooltip formatter={(v)=>[`${v}°`,'AoA']} contentStyle={{background:SC.panel,border:`1px solid ${SC.border}`,fontSize:9}}/>
-                <ReferenceLine y={10} stroke={SC.amber} strokeDasharray="4 3" label={{value:'Stall onset 10°',fill:SC.amber,fontSize:8,position:'insideTopRight'}}/>
-                <ReferenceLine y={-10} stroke={SC.amber} strokeDasharray="4 3"/>
+                <ReferenceLine y={10} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="4 3" label={{value:'Stall onset 10°',fill:SC.amber,fontSize:8,position:'insideTopRight'}}/>
+                <ReferenceLine y={-10} ifOverflow="extendDomain" stroke={SC.amber} strokeDasharray="4 3"/>
                 <Area isAnimationActive={false} type="monotone" dataKey="alpha_deg" stroke={SC.blue} strokeWidth={2} fill="url(#bemg2)" dot={false} name="α (°)"/>
               </AreaChart>
             </ResponsiveContainer>

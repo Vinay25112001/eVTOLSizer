@@ -116,12 +116,12 @@ export default function AvionicsPanel({ design }) {
               <BarChart data={escChart} margin={{ top: 8, right: 16, bottom: 74, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                 <XAxis dataKey="name" {...axis} angle={-34} textAnchor="end" interval={0} height={78} />
-                {/* Log scale: the catalogue spans 40 A to 240 A, and on a linear
-                    axis the demand line sat indistinguishably on zero. */}
+                {/* In multiples of the demand, so the demand line is 1.0x on the
+                    same axis as the ratings. Linear, from zero: the bars are lengths. */}
                 <YAxis {...axis} width={54}
                   label={{ value: "rating / demand", angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11 }} />
                 <Tooltip formatter={(v, n, p) => [`${(+v).toFixed(1)}x  (${p.payload.rating} A)`, "headroom"]} />
-                <ReferenceLine y={1} stroke={SC.caution} strokeDasharray="4 3"
+                <ReferenceLine y={1} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
                   label={{ value: `demand ${num(demandA, 1)} A = 1.0x`, fill: SC.caution, fontSize: 10, position: "insideTopRight" }} />
                 <Bar dataKey="headroomX" isAnimationActive={false}>
                   {escChart.map((d, i) => <Cell key={i} fill={d.viable ? "#4ea1ff" : "#6b7280"} />)}

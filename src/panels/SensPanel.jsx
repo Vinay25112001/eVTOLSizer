@@ -6,7 +6,7 @@ import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
 import { engineInputs } from "../lib/designfile.js";
 
-export function SensPanel({params,SR,SC,U}){
+export function SensPanel({params,SR,SC,U,customAirfoil}){
   const[running,setRunning]=useState(false);
   const[results,setResults]=useState(null);
   const uc=U||{mass:v=>+v.toFixed(1),massU:"kg"};
@@ -27,10 +27,10 @@ export function SensPanel({params,SR,SC,U}){
         if(!isFinite(v)) return null;
         let hi,lo;
         try{
-          hi=runSizing(engineInputs({...params,[k]:v*1.1}));
+          hi=runSizing(engineInputs({...params,[k]:v*1.1},customAirfoil??null));
         }catch{return null;}
         try{
-          lo=runSizing(engineInputs({...params,[k]:v*0.9}));
+          lo=runSizing(engineInputs({...params,[k]:v*0.9},customAirfoil??null));
         }catch{return null;}
         if(!hi||!lo) return null;
         const impact=Math.abs((hi.MTOW-base)-(lo.MTOW-base))/2;

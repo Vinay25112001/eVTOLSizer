@@ -70,7 +70,7 @@ export function makeUnits(useImperial) {
     area:    nd_((m2)  => +(m2 * M2_FT2).toFixed(1)),  areaU:  "ft²", areaK:  M2_FT2,
     len:     nd_((m)   => +(m  * M_FT).toFixed(2)),    lenU:   "ft",  lenK:   M_FT,
     sed:     nd_((whkg)=> +(whkg*WHKG_WHLB).toFixed(1)),  sedU: "Wh/lb",
-    wl:      nd_((npm2)=> +(npm2*NM2_LBFFT2).toFixed(2)), wlU:  "lbf/ft²",
+    wl:      nd_((npm2)=> +(npm2*NM2_LBFFT2).toFixed(2)), wlU:  "lbf/ft²", wlK: NM2_LBFFT2,
     energy:  nd_((kwh) => sig3(kwh)),                  energyU:"kWh",
     // dimensionless — no conversion
     nd:      (v)   => v,                               ndU:    "",
@@ -82,7 +82,7 @@ export function makeUnits(useImperial) {
     area:    nd_((m2)  => +m2.toFixed(2)),   areaU:  "m²",  areaK:  1,
     len:     nd_((m)   => +m.toFixed(3)),    lenU:   "m",   lenK:   1,
     sed:     nd_((whkg)=> +whkg.toFixed(1)), sedU:   "Wh/kg",
-    wl:      nd_((npm2)=> +npm2.toFixed(1)), wlU:    "N/m²",
+    wl:      nd_((npm2)=> +npm2.toFixed(1)), wlU:    "N/m²", wlK: 1,
     energy:  nd_((kwh) => sig3(kwh)),        energyU:"kWh",
     nd:      (v)   => v,                     ndU:    "",
   };

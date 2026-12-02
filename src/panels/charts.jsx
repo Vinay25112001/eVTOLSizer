@@ -43,10 +43,22 @@ export function PhaseDurationPie({SR,SC,PHC,TTP}){
   );
 }
 
-/* ── Interactive Donut: CD0 Drag Buildup ── */
+/* ── Interactive Donut: CD0 Drag Buildup ──
+   Nine components, and the list had seven colours given out by position: the
+   last two wedges both took Recharts' default grey, and on a wingless layout
+   (no wing, so the list starts at the fuselage) every component changed
+   colour. Each name now has its own, [light, dark]; "Misc" is the neutral.
+   The eight hues are in a fixed order checked for adjacent separation, normal
+   and colour-blind, on both grounds; the legend carries the share as text. */
+const CD0_HUES={
+  "Wing":["#2a78d6","#3987e5"],"Fuselage":["#eb6834","#d95926"],"H-Stab":["#1baf7a","#199e70"],
+  "V-Stab":["#eda100","#c98500"],"Nacelles":["#e87ba4","#d55181"],"Rotor Hubs":["#008300","#0ca30c"],
+  "Stopped Blades":["#6250d6","#9085e9"],"Land.Gear":["#e34948","#e66767"],
+};
+const cd0Hue=(name)=>CD0_HUES[name]?.[SC.panelSolid==="#FFFFFF"?0:1]??SC.subtle;
 export function DragPie({SR,SC,TTP}){
   const [activeIdx,setActiveIdx]=useState(null);
-  const dragColors=["#3b82f6","#ef4444","#22c55e","#f59e0b","#8b5cf6","#ec4899","#06b6d4"];
+  const dragColors=SR.dragComp.map(d=>cd0Hue(d.name));
   const total=SR.dragComp.reduce((s,d)=>s+d.val,0);
   const active=activeIdx!==null?SR.dragComp[activeIdx]:null;
   return(
@@ -59,7 +71,8 @@ export function DragPie({SR,SC,TTP}){
             {dragColors.map((clr,i)=><Cell key={i} fill={clr} opacity={activeIdx===null||activeIdx===i?1:0.3} stroke={activeIdx===i?clr:"none"} strokeWidth={activeIdx===i?2:0}/>)}
           </Pie>
           <Tooltip {...TTP} formatter={(v)=>[v.toFixed(5),"CD₀"]}/>
-          <Legend iconSize={8} wrapperStyle={{fontSize:12,color:SC.muted}} {...chartLegend()}/>
+          <Legend iconSize={8} wrapperStyle={{fontSize:12,color:SC.muted}} {...chartLegend()}
+            formatter={(n,e)=>`${n} ${(e?.payload?.value/total*100).toFixed(1)}%`}/>
         </PieChart>
       </ResponsiveContainer>
       <div style={{position:"absolute",top:"40%",left:"50%",transform:"translate(-50%,-50%)",textAlign:"center",pointerEvents:"none"}}>

@@ -101,9 +101,9 @@ export default function RiskPanel({ design, frame }) {
               labelFormatter={(x) => `|error| > ${(+x).toFixed(2)} %`} />
             <Area type="stepAfter" dataKey="exceed" stroke="#4ea1ff" strokeWidth={2.5}
                   fill="#4ea1ff" fillOpacity={0.14} isAnimationActive={false} />
-            <ReferenceLine x={5} stroke={SC.caution} strokeDasharray="4 3"
+            <ReferenceLine x={5} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
               label={{ value: "5 % gate", fill: SC.caution, fontSize: 10, position: "top" }} />
-            <ReferenceDot x={ex.medianAbs} y={50} r={4} fill={SC.caution} stroke="none" />
+            <ReferenceDot x={ex.medianAbs} y={50} ifOverflow="extendDomain" r={4} fill={SC.caution} stroke="none" />
           </AreaChart>
         </ResponsiveContainer>
         <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.7 }}>

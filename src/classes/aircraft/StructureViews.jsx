@@ -24,6 +24,7 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
          ReferenceLine, Area, ComposedChart } from "recharts";
 import { SC } from "../../lib/theme.js";
+import { numberAxis } from "../../ui/axis-ticks.js";
 import { grid, axis, tooltip, legend } from "../../ui/chart.js";
 import { T, MONO } from "../../ui/tokens.js";
 import { leSweepRad } from "./geometry.js";
@@ -52,8 +53,7 @@ export function ShearMomentDiagram({ box, height = 200 }) {
         <ComposedChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
           <CartesianGrid {...grid()} />
           <XAxis dataKey="y" {...axis()} label={xT("spanwise station y (m)")}
-                 interval="preserveStartEnd" minTickGap={44}
-                 tickFormatter={(v) => v.toFixed(1)} />
+                 {...numberAxis(data[0].y, data.at(-1).y, 1, 7)} />
           <YAxis {...axis()} label={yT(`${label} (${unit})`)} width={74} />
           <Tooltip {...tooltip()} />
           <Legend {...topLegend()} />
@@ -108,17 +108,16 @@ export function FuselageLoadDiagram({ loads, scenarioId, height = 210 }) {
   const panel = (key, colour, label, unit, extra = []) => (
     <div style={{ marginBottom: 6 }}>
       <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
+        <ComposedChart data={data} margin={{ top: 18, right: 16, left: 4, bottom: 18 }}>
           <CartesianGrid {...grid()} />
           <XAxis dataKey="x" {...axis()} label={xT("fuselage station x from the nose (m)")}
-                 interval="preserveStartEnd" minTickGap={44}
-                 tickFormatter={(v) => v.toFixed(1)} />
+                 {...numberAxis(data[0].x, data.at(-1).x, 1, 7)} />
           <YAxis {...axis()} label={yT(`${label} (${unit})`)} width={74} />
           <Tooltip {...tooltip()} />
           <Legend {...topLegend()} />
           <ReferenceLine y={0} stroke={SC.dim} />
           {marks.map((m) => (
-            <ReferenceLine key={m.label} x={r3(m.x)} stroke={m.colour} strokeDasharray="3 3"
+            <ReferenceLine key={m.label} x={r3(m.x)} ifOverflow="extendDomain" stroke={m.colour} strokeDasharray="3 3"
                            label={{ value: m.label, fill: m.colour, fontSize: 10, position: "top" }} />
           ))}
           {extra}
@@ -156,14 +155,13 @@ export function StressMarginPlot({ box, height = 260 }) {
       <ComposedChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
         <CartesianGrid {...grid()} />
         <XAxis dataKey="y" {...axis()} label={xT("spanwise station y (m)")}
-                 interval="preserveStartEnd" minTickGap={44}
-                 tickFormatter={(v) => v.toFixed(1)} />
+                 {...numberAxis(data[0].y, data.at(-1).y, 1, 7)} />
         <YAxis {...axis()} label={yT("cap stress (MPa)")} width={74} />
         <Tooltip {...tooltip()} />
         <Legend {...topLegend()} />
-        <ReferenceLine y={m.ftu / 1e6} stroke={SC.warning} strokeDasharray="6 4"
+        <ReferenceLine y={m.ftu / 1e6} ifOverflow="extendDomain" stroke={SC.warning} strokeDasharray="6 4"
           label={{ value: `Ftu ${(m.ftu / 1e6).toFixed(0)} — ultimate, 25.305(b)`, fill: SC.warning, fontSize: 10, position: "insideTopRight" }} />
-        <ReferenceLine y={m.fcy / 1e6} stroke={SC.caution} strokeDasharray="6 4"
+        <ReferenceLine y={m.fcy / 1e6} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="6 4"
           label={{ value: `Fcy ${(m.fcy / 1e6).toFixed(0)} — limit, 25.305(a)`, fill: SC.caution, fontSize: 10, position: "insideBottomRight" }} />
         <Line type="monotone" dataKey="ult" name="at ultimate load" stroke={SC.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
         <Line type="monotone" dataKey="lim" name="at limit load" stroke={SC.advisory} strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />

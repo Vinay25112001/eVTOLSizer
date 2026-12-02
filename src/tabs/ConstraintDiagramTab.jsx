@@ -4,13 +4,14 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
          ResponsiveContainer, Legend, ReferenceLine, ReferenceDot } from "recharts";
 import { SC } from "../lib/theme.js";
 import { constraintDiagram } from "../engine/constraints.js";
+import { CONFIG_DEFAULTS, CONFIG_REFERENCE } from "../engine/configuration.js";
 import { hasWingOf } from "../lib/wing-borne.js";
 import { numberAxis, niceSpan, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 
 /* Tab 25 - CONSTRAINT DIAGRAM.
    The standard first step of conceptual design, and the one thing the engine
    did not have: wing loading was an INPUT with no derivation behind it. Here it
-   is a RESULT, and the published values of Joby and Archer become a CHECK on
+   is a RESULT, and the estimated values for Joby and Archer become a CHECK on
    the derived one rather than the source of it. See engine/constraints.js for
    the method and its citations. */
 export function ConstraintDiagramTab(ctx) {
@@ -84,9 +85,12 @@ export function ConstraintDiagramTab(ctx) {
     <div style={{ display: "grid", gap: 14 }}>
       <div style={{ color: SC.muted, fontSize: 12, lineHeight: 1.6 }}>
         Power loading against wing loading. The y-axis is <b>W/P</b> rather than
-        thrust-to-weight because this aircraft has propellers, its powertrain is
-        sized on power and its battery on energy - all three reasons given in
-        corpus S1482 sec.3.2.3.4 (Torenbeek 2013, Roskam 1985, de Vries 2018).
+        thrust-to-weight because this aircraft has propellers, power and not thrust
+        sizes its powertrain, and the powertrain to choose is the one that must
+        produce the least power, which goes with the energy used: the three reasons
+        given by H. L. Silva, <i>Contributions to Conceptual Design of Electric and
+        Hybrid-electric Aircraft</i> (dissertation, Federal University of
+        Uberlândia, 2019), sec. 3.2.3.4.
         <b> A high power loading means a SMALL powerplant</b>, so the feasible
         region is <b>below</b> every curve and <b>left</b> of the wing limit, and
         the design point is its top-right corner.
@@ -185,9 +189,13 @@ export function ConstraintDiagramTab(ctx) {
           derivation.</b>{" "}
           The wing constraint is <b>transition, not runway stall</b> — a VTOL never has to
           fly slowly, which is why eVTOL wing loadings are high. But CL<sub>max</sub> 1.5 and
-          the ~41 m/s transition speed were <b>recovered by inverting</b> the published
-          loadings of Archer (1371 N/m²) and Joby (1524 N/m²), so feeding them back returns
-          a value between those two <i>by construction</i>. No published eVTOL transition
+          the ~41 m/s transition speed were <b>recovered by inverting</b> this tool's wing
+          loadings for Archer ({U.wl(CONFIG_DEFAULTS.hybrid.wingLoadingNm2)} {U.wlU}) and Joby ({U.wl(CONFIG_DEFAULTS.tiltrotor.wingLoadingNm2)} {U.wlU}), so feeding them back returns
+          a value between those two <i>by construction</i>. Neither is a published figure: each
+          is a reported gross mass ({U.mass(CONFIG_REFERENCE.hybrid.MTOW_kg)} and {U.mass(CONFIG_REFERENCE.tiltrotor.MTOW_kg)} {U.massU}) over the wing
+          area a reported span gives at an assumed aspect ratio of 9, and the FAA's criteria give
+          lower masses: 6,500 lb for Archer's M001 (89 FR 45944, 2024) and 4,800 lb for Joby's
+          JAS4-1 (89 FR 17230, 2024). No published eVTOL transition
           speed or CL<sub>max</sub> was found to break that circularity, so wing loading
           <b> remains an input</b>.
           <div style={{ marginTop: 8 }}>

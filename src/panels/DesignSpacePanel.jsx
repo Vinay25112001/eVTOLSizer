@@ -196,8 +196,7 @@ export function DesignSpacePanel({ params, SC, TTP, runSizingFn, onApply, U, cus
           <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.8,maxWidth:500,margin:"0 auto"}}>
             Latin Hypercube Sampling sweeps 8 design variables (±20-40% range).<br/>
             Each sample = complete sizing solution. Green = feasible, Red = infeasible.<br/>
-            <strong style={{color:SC.caution}}>Yellow = Pareto-optimal</strong> — no design beats them on all 3 objectives simultaneously.<br/>
-            This is what Joby & Archer compute with proprietary tools. Now interactive and free.
+            <strong style={{color:SC.caution}}>Yellow = Pareto-optimal</strong> — no design beats them on all 3 objectives simultaneously.
           </div>
         </div>
       )}

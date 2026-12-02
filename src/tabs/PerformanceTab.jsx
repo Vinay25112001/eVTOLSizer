@@ -19,6 +19,10 @@ import { SensitivityAnalysis } from "../panels/SensitivityAnalysis.jsx";
 import { niceTicks, numberAxis, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 import { wingSpeed } from "../lib/wing-borne.js";
 import { rotorOut } from "../lib/rotor-out-view.js";
+import { CONFIG_REFERENCE } from "../engine/configuration.js";
+/* Joby states a target range of up to 100 miles on a single charge (Form 10-K for 2024 and for 2025); the
+   tiltrotor reference carries it as 161 km. Archer's Forms 10-K since 2023 state no range, so it has no line. */
+const JOBY = CONFIG_REFERENCE.tiltrotor;
 
 /* Tab 5 — Performance.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -26,6 +30,14 @@ import { rotorOut } from "../lib/rotor-out-view.js";
    dependency on App state is visible in one place. */
 export function PerformanceTab(ctx) {
   const { SR, TTP, U, params, tab, customAFData } = ctx;
+  /* Payload-range (CHG-038): the design range's name and Joby's are put where neither meets the other or the
+     other's line. rpUp is how far Joby's line is above the design range's, in px: the plot is 300 - 18 - 30 - 30 =
+     222 px tall on the range axis's top. Joby's line at or below the design range's: the design range's name above
+     its line, Joby's below. Joby's above it by less than a name and its gap (17 px): the design range's name below
+     its line, Joby's above. Higher: both above. */
+  const rpHi = Math.ceil((SR?.ferryRange ?? 0)*1.1/50)*50, rpDesign = SR ? SR.totalRange : params.range;
+  const rpUp = (JOBY.range_km - rpDesign)/(rpHi || 1)*222;
+  const rpDesignBelow = rpUp > 0 && rpUp < 17, rpJobyAbove = rpUp > 0;
   /* V-n axis (CHG-022): ticks on round display speeds, and the four speed
      labels in rows, since Va and Vc can coincide (the engine caps VA at VC:
      both 67 m/s by default) and printed one over the other. A design with
@@ -182,14 +194,12 @@ export function PerformanceTab(ctx) {
                         }}/>
                       <ReferenceLine y={SR?SR.totalRange:params.range} stroke={SC.amber}
                         strokeDasharray="5 3"
-                        label={{value:`Design range ${U.dist(SR?SR.totalRange:params.range)} ${U.distU}`,fill:SC.amber,fontSize:10,position:"insideBottomLeft"}}/>
+                        label={{value:`Design range ${U.dist(SR?SR.totalRange:params.range)} ${U.distU}`,fill:SC.amber,fontSize:10,position:rpDesignBelow?"insideTopLeft":"insideBottomLeft"}}/>
                       <ReferenceLine x={params.payload} stroke={SC.amber}
                         strokeDasharray="5 3"
                         label={{value:`${U.mass(params.payload)} ${U.massU}`,fill:SC.amber,fontSize:10,position:"top"}}/>
-                      <ReferenceLine y={150} stroke={SC.blue} strokeDasharray="3 4" strokeWidth={1}
-                        label={{value:"Joby S4 ~150 km",fill:SC.blue,fontSize:9,position:"insideBottomRight"}}/>
-                      <ReferenceLine y={100} stroke={SC.teal} strokeDasharray="3 4" strokeWidth={1}
-                        label={{value:"Archer Midnight ~100 km",fill:SC.teal,fontSize:9,position:"insideBottomRight"}}/>
+                      <ReferenceLine y={JOBY.range_km} stroke={SC.blue} strokeDasharray="3 4" strokeWidth={1}
+                        label={{value:`Joby target ${U.dist(JOBY.range_km)} ${U.distU}`,fill:SC.blue,fontSize:9,position:rpJobyAbove?"insideBottomRight":"insideTopRight"}}/>
                       <Area
                         type="monotone"
                         dataKey="range"
@@ -232,7 +242,10 @@ export function PerformanceTab(ctx) {
                   <div style={{marginTop:8,fontSize:9,color:SC.subtle,
                     fontFamily:"'IBM Plex Sans',system-ui,sans-serif",lineHeight:1.6}}>
                     Model: fixed-MTOW ({U.mass(SR.MTOW)} {U.massU}) — reduced payload → battery mass increases.
-                    Blue reference: Joby S4 (2023 spec). Teal reference: Archer Midnight.
+                    Blue line: Joby states a target range of up to 100 miles ({U.dist(JOBY.range_km)} {U.distU}) on a single
+                    charge, for an aircraft designed to carry a pilot and up to four passengers or up to 1,000 lb (Form
+                    10-K for 2025). No payload is given for that range, so it is a line, not a payload-range curve.
+                    Archer's Forms 10-K since 2023 state no range for Midnight.
                     Ferry range assumes full battery, zero payload.
                   </div>
                 </div>

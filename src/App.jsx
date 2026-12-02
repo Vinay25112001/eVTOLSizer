@@ -1579,7 +1579,7 @@ export default function App(){
                     } else {
                       next.fusHeight=undefined;
                     }
-                    /* Wing loading is published PER AIRCRAFT — Joby 1524,
+                    /* Wing loading is set PER LAYOUT — estimates for Joby 1524,
                        Archer 1371. The old universal 1450 was their midpoint,
                        a number describing neither. */
                     if(dflt.wingLoadingNm2&&isFinite(dflt.wingLoadingNm2))
@@ -1858,7 +1858,7 @@ export default function App(){
                 W/S bounded by a cruise-CL ceiling and then DERIVES the cruise
                 CL. The panel was showing a dead knob while hiding the live one. */}
             <Slider label="Wing Loading W/S" unit=" N/m²" value={params.wingLoadingNm2} min={700} max={2200} step={25} onChange={set("wingLoadingNm2")}
-              note={SR?`Joby ~1524 · Archer ~1371 · gives CL_cruise ${SR.CLcruise?.toFixed(3)} (${SR.wingAreaDriver})`:"Joby ~1524 · Archer ~1371 N/m²"}/>
+              note={`estimated: Joby ~${CONFIG_DEFAULTS.tiltrotor.wingLoadingNm2} · Archer ~${CONFIG_DEFAULTS.hybrid.wingLoadingNm2}`+(SR?` · gives CL_cruise ${SR.CLcruise?.toFixed(3)} (${SR.wingAreaDriver})`:" N/m²")}/>
             <Slider label="Cruise CL Ceiling" unit="" value={params.clCruiseMax} min={0.5} max={1.2} step={0.05} onChange={set("clCruiseMax")}
               note="upper bound before the wing is too loaded to cruise; binds only on slow designs"/>
             <Slider label="Aspect Ratio AR" unit="" value={params.AR} min={4} max={16} step={0.5} onChange={set("AR")}/>
@@ -1871,7 +1871,7 @@ export default function App(){
                 how far the design lands from the target is useful — but
                 labelled as what it is instead of looking like a live knob. */}
             <Slider label="L/D target (reference only)" unit="" value={params.LD} min={5} max={22} step={0.5} onChange={set("LD")}
-              note={SR?`⚠ does not size the aircraft — computed L/D is ${SR.LDact}. Archer 11.3 · Joby ~16`:"reference target only"}/>
+              note={SR?`⚠ does not size the aircraft — computed L/D is ${SR.LDact}`:"reference target only"}/>
             <Slider label="Thickness t/c" unit="" value={params.tc} min={0.08} max={0.20} step={0.01} onChange={set("tc")}/>
             {/* LANDING GEAR DRAG. This was an unstated default and the wrong
                 one: with no key in DEFAULT_PARAMS, drag.js fell back to FIXED
@@ -1891,8 +1891,8 @@ export default function App(){
               </select>
             </div>
             <div style={{fontSize:10,color:SC.muted,margin:"0 0 6px 126px",lineHeight:1.35}}>
-              Raymer Table 12.6, on wing reference area.{SR?` Gear is ${((SR.CD0gear/SR.CD0tot)*100).toFixed(1)} % of CD0 total.`:""} Joby and Archer
-              fold or retract; a skid-gear multicopter is fixed.
+              Raymer Table 12.6, on wing reference area.{SR?` Gear is ${((SR.CD0gear/SR.CD0tot)*100).toFixed(1)} % of CD0 total.`:""} The FAA's criteria give
+              Archer's M001 fixed tricycle gear (89 FR 45944, 2024); a skid-gear multicopter is fixed.
             </div>
           </Acc>
           <Acc title="Propulsion" icon="">
@@ -2303,7 +2303,7 @@ export default function App(){
                     <span style={{color:SC.purple}}>Design Space</span> Explorer
                   </div>
                   <div style={{fontSize:11,color:SC.muted,lineHeight:1.7,maxWidth:760}}>
-                    Simultaneously sweeps Range × Payload × MTOW design space using Latin Hypercube Sampling across 8 key design variables. Each point is a full sizing solution. Feasible (green) vs infeasible (red) boundary shows the true design frontier — what Joby and Archer compute with proprietary tools.
+                    Simultaneously sweeps Range × Payload × MTOW design space using Latin Hypercube Sampling across 8 key design variables. Each point is a full sizing solution. Feasible (green) and infeasible (red) points show the design frontier as far as the samples find it.
                   </div>
                 </div>
                 <DesignSpacePanel params={params} SC={SC} TTP={TTP} runSizingFn={runSizing} U={U} customAirfoil={customAFData}

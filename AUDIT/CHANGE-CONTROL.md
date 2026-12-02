@@ -4789,3 +4789,154 @@ Constants table: 22 unsourced, 12 sourced, 1 calibrated → 35 unsourced.
   `SR.Etot`, which includes the reserve energy, not flown on a normal flight. A3, with the cost model's other inputs.
 - **N-138. The tab's units.** The Cost tab prints $/km and km in either unit system; the report now follows the page.
 - N-130 (CHG-036) is unchanged.
+---
+
+## CHG-038 — What the tabs say about Joby and Archer is what their filings and the FAA's rules say, or nothing
+
+**Findings:** N-139, N-140, N-141, N-142 (found here, fixed here). N-143 to N-146 found here, not fixed here.
+**Files:** `src/tabs/PerformanceTab.jsx` (the payload-range chart's reference line and caption);
+`src/tabs/ConstraintDiagramTab.jsx` (the W/P citation; the wing limit's two wing loadings); `src/App.jsx` (the wing
+loading slider's note, the L/D slider's note, the landing gear note, the design space tab's intro, one comment);
+`src/panels/DesignSpacePanel.jsx` (one line); gate `competitor-claims` (new); `chart-markers` (one mutant added, one follows the source); `harness-manifest.mjs`;
+`package.json`.
+
+**Register rows:** none. No registered file is touched; no value the engine, the report or the validation uses changes.
+
+### BEFORE
+
+- **N-139. The payload-range chart.** Two reference lines, "Joby S4 ~150 km" at 150 km and "Archer Midnight ~100 km" at
+  100 km, captioned "Blue reference: Joby S4 (2023 spec). Teal reference: Archer Midnight." Both figures are in MILES in
+  the filings they come from: Joby's Form S-4/A (6 July 2021) gave "a maximum range of 150 miles on a single charge"
+  (241 km); Archer's Form 10-K for 2022 gave Midnight "up to 100 miles" (161 km). Both are also out of date. Joby's Forms
+  10-K for 2024 and 2025 give "a target range of up to 100 miles on a single charge"; Archer's Forms 10-K for 2023 and
+  2025 give no range, only trips "of around 20-miles". No "2023 spec" was found. The lines were literals: the tiltrotor
+  reference in `CONFIG_REFERENCE` already carried Joby at 161 km.
+- **N-140. The constraint diagram.** "All three reasons given in corpus S1482 sec.3.2.3.4 (Torenbeek 2013, Roskam 1985,
+  de Vries 2018)": S1482 is this project's internal number for H. L. Silva, *Contributions to Conceptual Design of
+  Electric and Hybrid-electric Aircraft* (dissertation, Federal University of Uberlândia, 2019, DOI
+  10.14393/ufu.di.2019.26). Its section 3.2.3.4 gives three reasons for W/P on the y-axis: propellers are installed;
+  power, not thrust, sizes the powertrain; and the powertrain to choose is the one that must produce the least power,
+  "which is directly related to energy consumption". The tab's third reason, "its battery [is sized] on energy", is not
+  in it. Torenbeek and Roskam are cited there for the diagram in general; Vries, Brown and Vos (2018) is the source of
+  two figures. The wing limit's text called 1371 N/m² (Archer) and 1524 N/m² (Joby) "the published loadings". Neither
+  is published: `provenance.js` records both as "back-computed from published span and MTOW at the baseline AR of 9".
+  The masses behind them, 3,175 kg (7,000 lb) and 2,404 kg (5,300 lb), are above the FAA's: "The Archer Model M001
+  powered-lift has a maximum gross takeoff weight of 6,500 lbs." (89 FR 45944, 24 May 2024); "The Joby Model JAS4-1
+  (Model JAS4-1) powered-lift has a maximum gross takeoff weight of 4,800 lbs." (89 FR 17230, 8 March 2024). Neither rule
+  gives a span.
+- **N-141. App.jsx notes.** The wing loading slider's note: "Joby ~1524 · Archer ~1371", literals, with nothing saying
+  they are estimates. The L/D slider's note: "Archer 11.3 · Joby ~16"; no source was found in `src/` or in the research
+  corpus, and neither company publishes an L/D. The landing gear note: "Joby and Archer fold or retract"; the FAA's rule
+  for Archer's M001 says "fixed tricycle landing gear", and Joby's rule does not describe its gear. A comment said "Wing
+  loading is published PER AIRCRAFT".
+- **N-142. The design space.** The panel: "This is what Joby & Archer compute with proprietary tools. Now interactive
+  and free." The tab's intro above it (App.jsx): "Feasible (green) vs infeasible (red) boundary shows the true design
+  frontier — what Joby and Archer compute with proprietary tools." Nothing supports either; the samples, 8 variables by
+  Latin hypercube, find a frontier only as finely as they fall.
+
+### AFTER
+
+- Payload-range chart: one line, at `CONFIG_REFERENCE.tiltrotor.range_km` (161 km = 100 miles), labelled "Joby target
+  161 km" (US page "Joby target 86.9 nm") at the line's right end. The default design's range with its reserves,
+  161.1 km, lies on that line. The two names are put by a rule so that neither meets the other or the other's line:
+  with Joby's line at or below the design range's, the design range's name above its line and Joby's below; with
+  Joby's above it by less than a name and its gap (17 px of the 222 px plot), the design range's name below its line
+  and Joby's above; higher, both above. Caption: "Blue line: Joby states a target range of up to 100 miles (161 km)
+  on a single charge, for an aircraft designed to carry a pilot and up to four passengers or up to 1,000 lb (Form 10-K
+  for 2025). No payload is given for that range, so it is a line, not a payload-range curve. Archer's Forms 10-K since
+  2023 state no range for Midnight." No Archer line.
+- Constraint diagram: "... because this aircraft has propellers, power and not thrust sizes its powertrain, and the
+  powertrain to choose is the one that must produce the least power, which goes with the energy used: the three reasons
+  given by H. L. Silva, Contributions to Conceptual Design of Electric and Hybrid-electric Aircraft (dissertation,
+  Federal University of Uberlândia, 2019), sec. 3.2.3.4." The wing limit: "recovered by inverting this tool's wing
+  loadings for Archer (1371 N/m²) and Joby (1524 N/m²) ... Neither is a published figure: each is a reported gross mass
+  (3175 and 2404 kg) over the wing area a reported span gives at an assumed aspect ratio of 9, and the FAA's criteria
+  give lower masses: 6,500 lb for Archer's M001 (89 FR 45944, 2024) and 4,800 lb for Joby's JAS4-1 (89 FR 17230,
+  2024)." The wing loadings are read from `CONFIG_DEFAULTS`, the masses from `CONFIG_REFERENCE`, each in the page's unit.
+- App.jsx: the wing loading note reads "estimated: Joby ~1524 · Archer ~1371" from `CONFIG_DEFAULTS`; the L/D note ends
+  at the computed L/D; the gear note: "The FAA's criteria give Archer's M001 fixed tricycle gear (89 FR 45944, 2024); a
+  skid-gear multicopter is fixed."; the comment says the values are estimates set per layout.
+- Design space: the panel's sentence is gone; the intro ends "Feasible (green) and infeasible (red) points show the
+  design frontier as far as the samples find it."
+
+### MOVED NUMBERS
+
+No number the engine, the report or the validation computes moves. On screen:
+- Payload-range chart: the Joby line 150 km → 161 km (US 81.0 nm → 86.9 nm), "Joby S4 ~150 km" → "Joby target 161 km",
+  its name placed by the rule above; the Archer line at 100 km is removed. The design range's name, always above its
+  line before, is below it when Joby's line is less than 17 px above.
+- Wing loading slider note, L/D note, gear note, constraint diagram and design space texts as above. On the US page the
+  constraint diagram's wing loadings read 28.63 and 31.83 lbf/ft² and the masses 7000 and 5300 lb (the old text printed
+  N/m² on both pages).
+
+### FORMULA / SOURCE
+
+- No formula. Checked by me at the source, 1 December 2026: Joby Aviation Forms 10-K for 2024
+  and 2025 (sec.gov, accession 0001819848-25-000196 and 0001819848-26-000160); Archer Aviation Forms 10-K for 2022, 2023
+  and 2025 (0001628280-23-008091, 0001628280-24-007963, 0001824502-26-000019); FAA final rules 89 FR 17230 (FR Doc
+  2024-04690) and 89 FR 45944 (FR Doc 2024-11192), govinfo.gov; Silva (2019) section 3.2.3.4 in the corpus extraction.
+  Joby's Form S-4/A (6 July 2021) was checked in CHG-037.
+- Not checked by me: the 11.8 m (Joby) and 14.3 m (Archer) spans and the 5,300 lb and 7,000 lb masses the wing loadings
+  were computed from; the "Raymer Table 12.6" gear drag values beside the gear note (unchanged).
+
+### VALIDATION
+
+- `competitor-claims` (new) renders the payload-range caption, the constraint diagram and the design space panel on the
+  default design, the tiltrotor and the multicopter as the app sets them (two with a wing, one without), in SI and US
+  units, and reads App.jsx's notes. It holds: the caption to `CONFIG_REFERENCE` and the 10-K (161 km within 0.5 km of
+  100 miles; 453 kg within 1 kg of 1,000 lb); the Silva citation; the wing loadings to `CONFIG_DEFAULTS` and the masses to
+  `CONFIG_REFERENCE`, in the page's units; the sentence that the FAA's masses are lower to the numbers, so it fails if
+  the reference masses are corrected and the sentence is not; the Joby line drawn from the reference with a display-unit
+  label and no other reference line at a literal value but 0; the slider and gear notes; and no withdrawn wording.
+  13 source mutants: the label back to ~150 km; the line at a literal 150; the reference's Joby range not the 10-K's;
+  the caption silent on Archer; the caption silent on payload; the corpus number back; the tab writing a wing loading
+  itself; the wing loadings called published; the reference masses corrected and the sentence not; the panel's
+  proprietary line back; the intro's back; the L/D pair back; the gear note back.
+- `chart-markers` holds where the new line is drawn and that no two names print over one another, at 420 and 340 px.
+  Two placements failed it at 340 px before the rule: Joby's name above its line overprinted the design range's by 3
+  to 5 px on the hybrid pusher, the tiltrotor and the US lift+cruise, whose ranges are near 161 km; below its line, by
+  3 px on the US side-by-side (78.8 against 86.9 nm). The stability tab's way, moving the lower name a row down
+  (`labelShifts`), passed but put the default design's Joby name on its own line (looked at). With the rule it passes.
+  Its mutant "the design range over the reference range" now reads the rule's source text; a new mutant, the rule
+  switched off (both names always above), is caught. That no line crosses a name is not checked by a gate; it was
+  looked at: the default design and its range set to 70, 90 and 130 km at 1,240 px (lines coincident; Joby's 5.5 px above; 19 px
+  above; 17 px below), and the default in US units and range 90 km at 340 px.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-143. The reference masses.** `validation/reference-aircraft.js` scores Joby at 2,404 kg ("5,300 lb production
+  spec", confidence "high") and Archer at 3,175 kg ("7,000 lb", "high"); the FAA's rules give 4,800 lb (2,177 kg) and
+  6,500 lb (2,948 kg); the tool's masses are 10.4 % and 7.7 % above them. The same masses are in `CONFIG_REFERENCE` and `src/data/evtol-database.js`
+  (which `database-report` checks against it), and the tiltrotor and hybrid wing loadings (1524, 1371) and Joby's disk
+  loading (12.4 lb/ft², "at 2,404 kg") are computed from them: with the FAA's masses and the same spans, about 1,380 and
+  1,273 N/m² and 11.2 lb/ft². `provenance.js` calls the masses and spans "published" (lines 42, 191, 327, 331) and
+  scores span, empty weight fraction and payload fraction against them (109, 191, 500). `src/lib/validation-domain.js`
+  lists the same masses, and Archer's range as 100 km. The empty weight fraction slider's note in App.jsx gives
+  "Archer 0.653 / Joby 0.510" as sourced. A5, with every moved number.
+- **N-144. The gear default.** The hybrid layout, whose reference is Archer's Midnight, defaults to retractable gear
+  (CD0 0.003), and `provenance.js` (96) says engine.js states retractable for winged lift+cruise eVTOLs "(Joby, Archer)";
+  the FAA's rule gives the M001 fixed tricycle gear (CD0 0.015 in the tool's table). A3.
+- **N-145. The range default's text.** `provenance.js` (29) calls the 100 km default range "Archer Midnight's published
+  range" with status "sourced", and says the default "Sizes to 4,032 kg against Archer's published 3,175 kg: the model's
+  known over-prediction". Archer published 100 miles, since withdrawn; the default design now sizes to 2,470 kg, under
+  either mass. A5, with N-143.
+- **N-146. The component library's Joby motor.** `src/Components.jsx` lists "Joby S-4 Motor (est.)", badge "Production
+  2025", 235 kW peak, 100 kW continuous, 7.5 kg, 96 %, with "Estimated from S-1 SEC filing. 6 motors per aircraft,
+  3 forward + 3 aft tiltrotors", and a button that sets the system efficiency to 0.94. Joby's Form 10-K for 2025: "Each
+  of our six propellers is powered by two independent electric motors"; the FAA's rule: "six tilting electric engines
+  with 5-blade propellers attached to a conventional wing and V-tail". The motor figures were not found in the filings
+  read here. Its button changes a model input, so it goes with its research, later in A2.
+- The constraint diagram's wing text prints "~41 m/s" and "37–45 m/s" on the US page as on the SI page (the second
+  followed by knots). Unit texts, later in A2.
+- `engine/constraints.js` (registered) still says "published" of the two wing loadings in comments and in the string
+  `wingLimitBasis`, which no file displays or reads. With N-143.
+
+- Gates run on this tree, all exit 0 (48): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `noise-map`, `noise-view`,
+  `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-out-view`, `round1-seed`,
+  `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `wb-plan`, `wing-borne-display`.

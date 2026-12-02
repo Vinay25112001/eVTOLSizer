@@ -6148,3 +6148,148 @@ Only wingless designs on the fraction weight model move. Every buildup run and e
 
   The app's slider always gives a number, so the app cannot reach it. The Node API and design files can. This goes to A4
   (input checks).
+---
+
+## CHG-052 — A wingless aircraft's failure shows as a failure, not as a missing quantity
+
+**Findings:** F-R14. N-166 and N-167 found here, fixed here.
+**Files:**
+- `src/engine/wingless-absent.js` (new, 38 lines): the 59 outputs a wingless aircraft does not have.
+- `src/engine.js` (same lines: l.30, l.4112, l.4114, l.4117-4121, l.4128-4139, l.4145, l.4148-4149, l.4153).
+- `validation/identities.mjs` (same lines: l.454).
+- `validation/round1-seed.mjs` (Section 6, nine checks).
+- `validation/golden-master.snapshot.json` (re-recorded: 48 cases, 47 fields, values removed only).
+
+**Register rows:** none move. `engine.js` has no row at l.30 or after l.4100.
+
+### BEFORE
+
+- **F-R14.** `sanitiseWingless` cleans the result of a multicopter or side-by-side. It turned EVERY non-finite number into
+  `null`, which means "this aircraft has no such quantity". That is right for a mean aerodynamic chord, but it is wrong
+  for a failure.
+  - With a cell specific energy of 0, a multicopter came back with battery mass, pack energy and mass-balance gap all
+    `null`, and with no warning, as if it carried no battery.
+  - A lift and cruise aircraft with the same input shows `Wbat` Infinity and `PackkWh` NaN.
+  - The fraction-model CG was NaN on every wingless design, and nobody saw it, for the same reason (N-164, CHG-051).
+  - `AUDIT/EDGE-CASES.md` l.49 and `AUDIT/REGULATORY-AUDIT.md` l.98 record it.
+- **N-166.** The sanitiser ran only inside the `autoPositionWing` branch of `runSizing`. With `autoPositionWing` off or
+  absent, a wingless result was not cleaned at all, and its 59 wing and tail outputs went out as NaN or Infinity.
+  - The app sets it on by default (`defaults.js` l.287) and has no control for it. But a stored design that says
+    `autoPositionWing: false` keeps it when the app reopens it (`resolveInputs`, `designfile.js` l.118-124; measured),
+    so the app reaches this path through an opened design file.
+  - The Node API and the golden master's base case (which leaves it unset) reach it too. The golden master recorded the
+    string "NaN" for 47 wing and tail fields on 48 wingless cases.
+- **N-167.** `identities` skipped a relation only when `isFinite(lhs)` or `isFinite(rhs)` was false. `isFinite(null)`
+  is true, because `null` becomes 0.
+  - Three relations ("tip chord = λ·Cr", "induced drag coefficient", "total drag = CD0 + CDi") counted 12 wingless
+    design points each where both sides were `null` or 0. Those passes proved nothing.
+  - Once the wing outputs were cleaned on both paths, the relation "x_ac = fL·wingLEfrac + Xac" compared a `null` with
+    a number and failed. The gate's report then crashed on `null.toPrecision`.
+
+### AFTER
+
+- The sanitiser nulls a non-finite number only when its path is one of the 59 in `engine/wingless-absent.js`. Every
+  other NaN or Infinity stays as it is, exactly as on a winged aircraft.
+- `runSizing` cleans a wingless result on both paths. It resolves the configuration first, which is the same call
+  `runSizingCore` makes as its first step (l.243), so it adds no new way to throw.
+- `identities` skips a relation when either side is not a finite number (`Number.isFinite`). An absent quantity is
+  skipped as a NaN one was.
+
+**How the list was measured.** The sanitiser was instrumented to record every path it nulled (`fr14sweep.mjs`, a probe
+copy of `engine.js` with the recording added).
+- On 2,053 converged wingless runs it nulled exactly these 59 paths and nothing else. The runs covered:
+  - the multicopter and the side-by-side, plain and as the app sets them;
+  - 18 single-input variations;
+  - 400 random designs across the Monte Carlo ranges, on both weight models;
+  - eleven option switches.
+- Every one of the 59 is a finite number on every winged layout (hybrid, lift and cruise, tiltrotor, hybrid pusher),
+  with the wing positioned and not.
+- On 16 failing runs (cell specific energy 0 or negative, system efficiency 0, range NaN) it also nulled 131 other
+  paths. Those were the failures it was hiding.
+- The 59 are wing planform, aerofoil and position; neutral point and static margin; zero-lift drag coefficients referred
+  to the wing area; tail arms and tail areas; fin, stabiliser and ventral fin; and V-tail and ruddervators.
+
+### MOVED NUMBERS
+
+**On the app's default path** (`autoPositionWing` on), healthy designs are bit-identical. The default multicopter and the
+side-by-side on Fraction show 0 differences in any field. Only a failing wingless design moves.
+
+| Case (multicopter, app defaults) | `Wbat` | `PackkWh` | `massBalanceGapKg` | other fields |
+|---|---|---|---|---|
+| cell specific energy 0 | null → Infinity | null → NaN | null → Infinity | 16 non-finite now shown (lift and cruise, same input: 18) |
+| system efficiency 0 | null → NaN | null → NaN | null → NaN | 38 non-finite now shown |
+
+- Both runs were already marked `r2Diverged` and infeasible, and they still are. No null appears in either that a
+  healthy run does not have.
+- `MTOW` stays 2,177 kg, the seed, and the run still prints no warning. That is the input check's job (A4, with N-165).
+
+**With `autoPositionWing` off or absent** (an opened design file, the API): the 59 wing and tail outputs go NaN or Infinity → `null`, the
+same values the app's path already gave. For example, on the default multicopter `MAC` and `xNP` go NaN → null and
+`drv.CD0f` goes Infinity → null. Nothing else moves.
+
+**Golden master.** It was re-recorded: 48 of 277 cases moved (22 multicopter, 26 side-by-side), all with
+`autoPositionWing` unset.
+- Every difference is a recorded "NaN" that is now absent. The fingerprint records numbers only, so a `null` is not
+  written. There are 2,256 differences: 47 fields × 48 cases.
+- All 47 fields are on the list. The other 12 listed paths are nested and are not fingerprinted: `selAF.CDmin`,
+  `selAF.Cd_op`, `cgStations.wing`, and nine `drv.*`.
+- `git diff --stat` shows the file has 2,256 deletions and no additions. A plain `diff` shows another 192 lines removed
+  and re-added; they are the same lines, realigned.
+- No winged case moves.
+
+**Identities.** The three relations in N-167 now check 47 design points each instead of 59. The 12 dropped points are the
+vacuous wingless ones. Every other relation checks the same points as before, and the gate prints the same output
+otherwise: 43 relations, and the diverged-design check on 60 points.
+
+### FORMULA / SOURCE
+
+- No formula and no number change. The list is a measurement of which outputs a wingless aircraft cannot have, and the
+  sweep above records it.
+- What "has no wing" means is the configuration's capability `hasWing` (NDARC 2-7, as `configuration.js` cites it). That
+  is the test the sanitiser already used.
+- The cost was measured as well. The added `resolveConfiguration` call takes 0.2 to 0.9 µs; a `runSizing` takes 33 to
+  167 ms on this machine. That is under 0.003 % of a run, so Monte Carlo is unaffected.
+
+### VALIDATION
+
+- `round1-seed`: PASSED, 49 checks (40 before). Section 6 runs through `engineInputs`, the UI's entry path.
+  - Multicopter and side-by-side, cell specific energy 0 and system efficiency 0 (four checks): the failure shows as NaN
+    or Infinity (`Wbat`, `PackkWh` and others). No null appears that a healthy run of the same layout does not have.
+  - Both layouts with wing positioning on and off (four checks): every listed quantity is `null`, and nothing is NaN.
+  - One check that the list has 59 entries, and that each is a number on the winged default (hybrid).
+- `golden-master`: re-recorded as above; it then PASSES.
+- `identities` (43 relations, as N-167 describes), `formula-register` and `phase2-ledger` PASS.
+- Can fail. Each plant FAILed, and the restored tree passed:
+  - the old sanitiser, nulling everything: the four failure checks;
+  - the old order, cleaning only when `autoPositionWing` is on: both "positioning off" checks;
+  - `SM` dropped from the list: the four "nothing is NaN" checks and the winged check (58 entries);
+  - `Wbat` added to the list: all nine checks (60 entries);
+  - `MTOW` added to the list: the four "listed is null" checks and the winged check.
+- Before the change went to the repo, a targeted run on this change's own tree passed: the gates that size a multicopter
+  or side-by-side and are in `npm test` or the lanes (55 gates, every one exit 0: `aircraft-database`,
+  `analysis-layers`, `api`, `autorotation`, `boom-construction`, `cabin-geometry`, `certification-view`, `chart-axes`,
+  `chart-markers`, `competitor-claims`, `components`, `constants`, `convergence-history`, `cost-model`, `design-file`,
+  `drone-sizing`, `flying-qualities`, `gallery`, `geometry-export`, `golden-master`, `hover-dynamics`, `identities`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `paper-claims`,
+  `peukert-derate`, `provenance-report`, `reg-applicability`, `render-freeze`, `report-claims`, `report-closure`,
+  `result-warnings`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`,
+  `tab-render`, `tab-visibility`, `turboelectric`, `unverified-leverage`, `unverified-triage`, `volocity`, `vsp-export`,
+  `vsp-open`, `vsp-tab`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`).
+- Looked at: no screen was looked at for this change. On the default path it changes nothing on screen for a healthy
+  design. A failing wingless design's NaN or Infinity, and an opened design with `autoPositionWing: false`, go through
+  the same formatters as on a winged aircraft; those were not rendered here.
+
+- Gates run on this tree, all exit 0 (78): `acoustics`, `aircraft-database`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `boom-construction`, `cabin-geometry`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`,
+  `constants`, `convergence-history`, `cost-model`, `deploy-env`, `design-file`, `drone-sizing`,
+  `economics`, `flying-qualities`, `formula-register`, `gallery`, `geometry-export`, `golden-master`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `load-cases`, `load-factor-source`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `paper-claims`,
+  `peukert-derate`, `phase2-ledger`, `provenance-drift`, `provenance-report`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotorcraft-tail`,
+  `round1-seed`, `scope-check`, `studio-render`, `tab-registry`, `tab-render`, `tab-visibility`,
+  `test-flight`, `turboelectric`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`,
+  `validate`, `validation-domain`, `volocity`, `vsp-export`, `vsp-open`, `vsp-tab`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`.

@@ -451,7 +451,7 @@ for (const p of all) {
   for (const c of results) {
     let lhs, rhs;
     try { [lhs, rhs] = c.f(p, R); } catch (e) { c.fails.push({ err: e.message }); continue; }
-    if (!isFinite(lhs) || !isFinite(rhs)) continue;
+    if (!Number.isFinite(lhs) || !Number.isFinite(rhs)) continue;   // null is absent, as NaN was: isFinite(null) is true (F-R14)
     c.checked++;
     const scale = Math.max(Math.abs(lhs), Math.abs(rhs), 1e-9);
     const rel = Math.abs(lhs - rhs) / scale;

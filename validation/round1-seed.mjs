@@ -43,6 +43,7 @@
 import { runSizing } from "../src/engine.js";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { WINGLESS_ABSENT } from "../src/engine/wingless-absent.js";
 
 const fails = [];
 let passes = 0;
@@ -217,6 +218,47 @@ console.log("\n-- 6. the design that closes is untouched --");
   check(c && c.r.r1Converged === true && c.r.r2Converged === true && c.r.mtowFromR1Seed === false,
     "default: converged in both rounds, and its MTOW is Round 2's",
     c ? `r1=${c.r.r1Converged} r2=${c.r.r2Converged} seed=${c.r.mtowFromR1Seed}` : "case missing");
+}
+
+/* ── 6. A WINGLESS FAILURE STAYS VISIBLE (F-R14, N-166; CHG-052) ─────────────
+   sanitiseWingless used to null every non-finite number on a multicopter or a
+   side-by-side, so sedCell = 0 published an aircraft with no battery mass where
+   a winged one publishes Infinity. It now nulls only the quantities listed in
+   engine/wingless-absent.js, and on both runSizing paths. Through engineInputs,
+   the UI's entry path, as above. */
+{
+  const get = (R, path) => path.split(".").reduce((o, k) => o?.[k], R);
+  const paths = (R, want) => { const out = [];
+    const walk = (o, pre, d) => { if (d > 2 || !o || typeof o !== "object") return;
+      for (const [k, v] of Object.entries(o)) { if (want(v)) out.push(pre + k);
+        else if (v && typeof v === "object" && !Array.isArray(v)) walk(v, pre + k + ".", d + 1); } };
+    walk(R, "", 0); return out; };
+  const isNull = (v) => v === null, nonFinite = (v) => typeof v === "number" && !Number.isFinite(v);
+  const run = (over) => runSizing(engineInputs({ ...DEFAULT_PARAMS, ...over }));
+  for (const ct of ["multicopter", "sideBySide"]) {
+    const healthyNulls = new Set(paths(run({ configType: ct }), isNull));
+    for (const [what, over] of [["sedCell = 0", { sedCell: 0 }], ["etaSys = 0", { etaSys: 0 }]]) {
+      const bad = run({ configType: ct, ...over });
+      const extra = paths(bad, isNull).filter((k) => !healthyNulls.has(k)), nf = paths(bad, nonFinite);
+      check(extra.length === 0 && nf.length > 0 && nonFinite(bad.Wbat) && nonFinite(bad.PackkWh),
+        `${ct}, ${what}: the failure shows as NaN or Infinity, not as a quantity the aircraft lacks`,
+        `${extra.length} null(s) a healthy run does not have: ${extra.slice(0, 6).join(", ")}; ${nf.length} non-finite; `
+        + `Wbat ${bad.Wbat}, PackkWh ${bad.PackkWh}`);
+    }
+    for (const ap of [true, false]) {
+      const r = run({ configType: ct, autoPositionWing: ap });
+      const notNull = [...WINGLESS_ABSENT].filter((k) => get(r, k) !== null), nf = paths(r, nonFinite);
+      check(notNull.length === 0 && nf.length === 0,
+        `${ct}, wing positioning ${ap ? "on" : "off"}: every listed wing or tail quantity is null, and nothing is NaN`,
+        `listed but not null: ${notNull.slice(0, 6).join(", ") || "none"}; non-finite: ${nf.slice(0, 6).join(", ") || "none"}`);
+    }
+  }
+  /* The list holds only what a wing gives: on a winged aircraft every entry is a number. */
+  const W = run({});
+  const missing = [...WINGLESS_ABSENT].filter((k) => !Number.isFinite(get(W, k)));
+  check(WINGLESS_ABSENT.size === 59 && missing.length === 0,
+    `every one of the ${WINGLESS_ABSENT.size} listed quantities is a number on the winged default (${W.configType})`,
+    missing.join(", "));
 }
 
 console.log(`\n${fails.length ? "FAIL" : "PASS"}: ${passes} checks passed, ${fails.length} failed`);

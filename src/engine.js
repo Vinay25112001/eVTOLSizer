@@ -27,7 +27,7 @@ import { tauEffectiveness, tailThickness, requiredChordFraction, tailParasiteAre
 import { rotorcraftDragCD0, DRAG_CONSTANTS } from "./engine/drag.js";
 import { componentWeights, WEIGHT_CONSTANTS } from "./engine/weights.js";
 import { componentCG, staticMarginCriterion, CG_STATIONS, ROTOR_STATIONS, STABILITY_AUGMENTATION } from "./engine/cg.js";
-import { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX } from "./engine/wingPosition.js";
+import { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX } from "./engine/wingPosition.js"; import { WINGLESS_ABSENT } from "./engine/wingless-absent.js";
 import { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT,
          oswaldEfficiency } from "./engine/wing.js";
 import { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS } from "./engine/wingbox.js";
@@ -4109,46 +4109,46 @@ function runSizingCore(p0) {
 
 /* Wing station is a design variable, not a constant — see engine/wingPosition.js
    for why this needs an outer root find rather than iterating the in-sizing
-   scan. Opt-in: with autoPositionWing off, runSizing IS runSizingCore. */
+   scan. Opt-in: with autoPositionWing off, runSizing is runSizingCore (a wingless result is still cleaned). */
 export function runSizing(p) {
-  if (p?.autoPositionWing !== true) return runSizingCore(p);
+  const cfg = p ? resolveConfiguration(p, p.nPropHover) : null;   // the same call runSizingCore makes first
   /* Never solve for a wing station on an aircraft with no wing. The positioner
      root-finds on static margin, and static margin is measured in fractions of
-     MAC — a quantity a rotor-borne aircraft does not possess. NDARC makes the
-     same distinction structurally: the tail-volume and length-scale references
-     are wing-based only for configurations that have a wing. */
-  const cfg = resolveConfiguration(p, p?.nPropHover);
-  if (cfg.capabilities.hasWing === false) return sanitiseWingless(runSizingCore(p));
+     MAC — a quantity a rotor-borne aircraft does not possess (NDARC: the tail-volume
+     and length-scale references are wing-based only with a wing). A wingless result
+     is cleaned on BOTH paths; with autoPositionWing off it used not to be (N-166). */
+  if (cfg?.capabilities.hasWing === false) return sanitiseWingless(runSizingCore(p));
+  if (p?.autoPositionWing !== true) return runSizingCore(p);
   return solveWingPosition(p, runSizingCore);
 }
 
 /* =====================================================================
    WINGLESS RESULT SANITISER
    =====================================================================
-   Roughly forty outputs describe a wing or an empennage — mean aerodynamic
-   chord, neutral point, static margin, V-tail areas and ruddervator authority,
-   airfoil section drag. On a rotor-borne configuration those quantities do not
-   exist, and the arithmetic that produces them yields NaN.
+   Fifty-nine outputs describe a wing or an empennage — mean aerodynamic chord,
+   neutral point, static margin, tail and V-tail areas, ruddervator authority,
+   drag coefficients referred to the wing area. On a rotor-borne configuration
+   they do not exist, the arithmetic yields NaN, and **null** says the right
+   thing. They are measured and listed in engine/wingless-absent.js.
 
-   NaN is the wrong value to publish. It renders as "NaN" in the UI, it
-   poisons any sum it enters (groupSums.structure was going NaN this way), and
-   it is indistinguishable from a genuine numerical failure. **null** says the
-   right thing: this aircraft has no such quantity.
-
-   APPLIED ONLY WHEN THERE IS NO WING, DELIBERATELY. A NaN on a winged aircraft
-   is a BUG and must stay visible — the golden master caught 13 winged cases
+   ONLY THOSE ARE NULLED (F-R14, CHG-052). Every non-finite number used to be,
+   so a real failure became an absence: with sedCell = 0 a multicopter came back
+   with no battery mass, no pack energy and no mass-balance gap, where a winged
+   aircraft shows Infinity and NaN; and the fraction-model CG was NaN on every
+   wingless design without anyone seeing it (N-164). Any other NaN is a BUG and
+   stays visible, on every aircraft — the golden master caught 13 winged cases
    recording the string "NaN" for LDact and CD0tot, which is exactly the kind of
    thing a blanket sanitiser would have hidden for ever.
    ===================================================================== */
 function sanitiseWingless(R) {
   if (!R || typeof R !== "object") return R;
-  const clean = (o, depth) => {
+  const clean = (o, depth, path) => {
     if (depth > 2 || o == null || typeof o !== "object") return o;
     for (const [k, v] of Object.entries(o)) {
-      if (typeof v === "number" && !isFinite(v)) o[k] = null;
-      else if (v && typeof v === "object" && !Array.isArray(v)) clean(v, depth + 1);
+      if (typeof v === "number" && !isFinite(v)) { if (WINGLESS_ABSENT.has(path + k)) o[k] = null; }   // F-R14: no other
+      else if (v && typeof v === "object" && !Array.isArray(v)) clean(v, depth + 1, path + k + ".");
     }
     return o;
   };
-  return clean(R, 0);
+  return clean(R, 0, "");
 }

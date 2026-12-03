@@ -15,6 +15,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../../ui/tokens.js";
 import { Kpi } from "../../ui-kit.jsx";
+import { useUnitSystem } from "../../../lib/unit-system.jsx";
+import { convertText } from "../../../lib/units.js";
 import { FRAME_CLASSES, framesOfClass } from "../../../data/drone-frames.js";
 import { MODELLABLE_MOTORS, BLDC_MOTORS, ESCS, BATTERIES, FLIGHT_CONTROLLERS } from "../../../data/drone-components.js";
 import { PROP_CHOICES } from "../design-state.js";
@@ -95,6 +97,7 @@ function ToolBtn({ label, onClick, on = false, children }) {
 /* ── The workbench: three.js, fetched when the tab opens. ── */
 function Workbench({ airframe, kit, step, dark, highlightKey, factsFor, onThumbs, narrow, result, ok }) {
   const hostRef = useRef(null), labelRef = useRef(null), stageRef = useRef(null), apiRef = useRef(null), thumbTimer = useRef(0);
+  const { system } = useUnitSystem();
   const [state, setState] = useState("loading");
   const [tip, setTip] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -176,7 +179,7 @@ function Workbench({ airframe, kit, step, dark, highlightKey, factsFor, onThumbs
         )}
         {state === "ready" && ok && result && (
           <div style={{ position: "absolute", left: 10, top: 10, display: "flex", gap: 6, flexWrap: "wrap", maxWidth: "calc(100% - 70px)" }}>
-            {[["mass", `${num(result.massKg, 2)} kg`], ["hover", `${num(result.endurance.minutes, 1)} min`], ["T/W", num(result.thrustToWeight.available, 2)]].map(([k, x]) => (
+            {[["mass", convertText(`${num(result.massKg, 2)} kg`, system)], ["hover", `${num(result.endurance.minutes, 1)} min`], ["T/W", num(result.thrustToWeight.available, 2)]].map(([k, x]) => (
               <span key={k} style={{ background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 999, padding: "3px 10px", fontSize: T.micro, fontFamily: MONO, color: SC.text, boxShadow: "0 1px 3px rgba(0,0,0,0.15)" }}>
                 <span style={{ color: SC.muted }}>{k} </span>{x}
               </span>
@@ -260,6 +263,7 @@ function StepStrip({ step, setStep, thumbs }) {
 /* ── The spec sheet: sizeDrone()'s result. ── */
 function SpecSheet({ design }) {
   const { result, ok } = design;
+  const { system } = useUnitSystem();
   const mb = result.massBreakdown;
   const bars = ok ? [["Payload", mb.payloadKg], ["Structure", mb.structureKg], ["Avionics", mb.avionicsKg],
                      ["Propulsion", mb.propulsionKg], ["Battery", mb.batteryKg]] : [];
@@ -289,12 +293,12 @@ function SpecSheet({ design }) {
           </div>
           <div style={{ marginTop: S.sm }}>
             <div style={{ display: "flex", height: 12, borderRadius: 3, overflow: "hidden", border: `1px solid ${SC.border}` }}>
-              {bars.map(([k, x]) => <div key={k} title={`${k} ${num(x, 3)} kg`} style={{ width: `${(100 * x) / total}%`, background: MASS_COLOURS[k] }} />)}
+              {bars.map(([k, x]) => <div key={k} title={convertText(`${k} ${num(x, 3)} kg`, system)} style={{ width: `${(100 * x) / total}%`, background: MASS_COLOURS[k] }} />)}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px", marginTop: 4 }}>
               {bars.map(([k, x]) => (
                 <span key={k} style={{ fontSize: T.micro, color: SC.muted, fontFamily: MONO }}>
-                  <span style={{ display: "inline-block", width: 8, height: 8, background: MASS_COLOURS[k], marginRight: 4 }} />{k} {num(x, 3)} kg
+                  <span style={{ display: "inline-block", width: 8, height: 8, background: MASS_COLOURS[k], marginRight: 4 }} />{convertText(`${k} ${num(x, 3)} kg`, system)}
                 </span>
               ))}
             </div>
@@ -331,6 +335,7 @@ function Tick({ on }) {
 /* initialStep lets the render gate draw every step. */
 export default function BuildTab({ design, frame, pickFrame, onFly, dark, initialStep = 0 }) {
   const { v, set, built, result, ok } = design;
+  const { system } = useUnitSystem();
   const [step, setStep] = useState(initialStep);
   const [cls, setCls] = useState(frame?.frameClass ?? "QUAD");
   const [band, setBand] = useState("all");
@@ -571,7 +576,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
                                background: hl === x.group ? SC.inset : SC.panel, border: `1px solid ${hl === x.group ? ACC : SC.border}`, color: SC.text }}>
                       <Tick on={on} />
                       <span style={{ flex: "0 0 auto", minWidth: 34, textAlign: "center", fontFamily: MONO, fontSize: T.micro, fontWeight: 700, borderRadius: 5, padding: "2px 6px", background: SC.text, color: SC.panelSolid }}>{x.qty}×</span>
-                      <span style={{ flex: 1, fontSize: T.label, lineHeight: 1.4, textDecoration: on ? "line-through" : "none", color: on ? SC.muted : SC.text }}>{x.text}</span>
+                      <span style={{ flex: 1, fontSize: T.label, lineHeight: 1.4, textDecoration: on ? "line-through" : "none", color: on ? SC.muted : SC.text }}>{convertText(x.text, system)}</span>
                       {x.note && <span style={{ fontSize: T.micro, color: SC.subtle, fontStyle: "italic" }}>{x.note}</span>}
                     </button>
                   );

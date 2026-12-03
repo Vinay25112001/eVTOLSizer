@@ -40,6 +40,7 @@ import { SURFACE_CONVENTIONS } from "./control-surfaces.js";
 import { surfaceStations, TAIL_SURFACE_SPAN_IMPLIED } from "./control-surface-stations.js";
 import { balanceOf } from "./balance.js";
 import { gearOf } from "./gear.js";
+import { Converted } from "../ui-kit.jsx";
 
 const FT = 0.3048;
 const IN = 0.0254;
@@ -608,7 +609,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         a hundred times longer than the sheet is wide, so nearly all of it was
         outside the picture. */}
     {showTitleBlock && (
-      <p style={{ margin: "8px 0 0", color: SC.subtle, fontFamily: MONO, fontSize: 11, lineHeight: 1.55 }}>
+      <Converted as="p" style={{ margin: "8px 0 0", color: SC.subtle, fontFamily: MONO, fontSize: 11, lineHeight: 1.55 }}>
           Dimensioned features are sized, except where the dimension's own label names the source it rests on —
           the wheelbase is the only one that does. Tail section thickness {(tailTC * 100).toFixed(1)} % is computed off the
           wing (Scholz ch.9). Tail-cone closure: {g.fuselage.closure.measured
@@ -660,7 +661,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
               + `MINIMUM from NACA SR-63 eq. (25), and a minimum is not a layout, so the gear appears in plan as `
               + `station lines rather than wheels at a semi-track nobody sourced.`
             : ` Landing gear: none is drawn — ${gear.why}.`}
-      </p>
+      </Converted>
     )}
     </>
   );

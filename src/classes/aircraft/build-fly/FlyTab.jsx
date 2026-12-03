@@ -23,6 +23,7 @@ import { useDarkMode } from "../../../lib/display.js";
 import { useUnitSystem } from "../../../lib/unit-system.jsx";
 import { T, S, SANS, MONO } from "../../../ui/tokens.js";
 import { fmt } from "../../ui-kit.jsx";
+import { convertText } from "../../../lib/units.js";
 import { buildPlanOf } from "./plan.js";
 import { missionProfileOf, profileAt, legStarts, pathPoints, PLAY_SECONDS, DRAWN_ROLL_M } from "./mission-profile.js";
 import { ProvChip, Num, chip, primaryBtn, panel, kicker, useLazyScene } from "./ui.jsx";
@@ -214,10 +215,10 @@ export function AircraftFlyTab({ result, setTab }) {
           <div style={{ ...kicker(), marginBottom: S.xs }}>Carried, not flown</div>
           <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
             {profile.reserves.map((r) => (
-              <li key={r.name}>{r.name}: <Num v={r.kg} u="kg" />{Number.isFinite(r.minutes) ? ` · ${fmt(r.minutes, 0)} min` : ""} <span style={{ color: SC.muted }}>(reserve)</span></li>
+              <li key={r.name}>{convertText(r.name, system)}: <Num v={r.kg} u="kg" />{Number.isFinite(r.minutes) ? ` · ${fmt(r.minutes, 0)} min` : ""} <span style={{ color: SC.muted }}>(reserve)</span></li>
             ))}
             {profile.other.map((o) => (
-              <li key={o.name}>{o.name}: <Num v={o.kg} u="kg" />{" "}
+              <li key={o.name}>{convertText(o.name, system)}: <Num v={o.kg} u="kg" />{" "}
                 <span style={{ color: SC.muted }}>(booked by the sizing; not a phase this replay flies)</span></li>
             ))}
           </ul>

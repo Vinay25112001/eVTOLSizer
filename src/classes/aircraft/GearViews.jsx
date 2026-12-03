@@ -22,6 +22,7 @@
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO } from "../../ui/tokens.js";
 import { HBarChart } from "./charts.jsx";
+import { Converted } from "../ui-kit.jsx";
 
 const lbl = { fontSize: T.label, get color() { return SC.subtle; }, fontFamily: MONO }; // a getter: read at render, so it follows Day/Night
 
@@ -85,14 +86,14 @@ export function PavementBars({ gear, height }) {
     <div>
       <HBarChart rows={rows} unit="lb" height={height}
                  colorBy={() => SC.primary} />
-      <p style={lbl}>
+      <Converted as="p" style={lbl}>
         Static split at maximum weight: {(s.noseFraction * 100).toFixed(1)} % on the nose,
         from statics on the gear stations — not a 90/10 rule of thumb.
         {main.resolved && ` Main tyres run at ${Math.round(main.operatingPsi)} psi,`
           + ` pavement code ${gear.tyres.mainPavement?.code ?? "—"}.`}
         {nose.resolved && ` Nose ${Math.round(nose.operatingPsi)} psi,`
           + ` code ${gear.tyres.nosePavement?.code ?? "—"}.`}
-      </p>
+      </Converted>
     </div>
   );
 }

@@ -9,7 +9,7 @@
    the most useful thing in this module. I expected the gust case to exceed
    the manoeuvre case on a large transport. It is the other way round, and
    the margin WIDENS with size: Δn_gust falls as 1/(W/S) while 25.337(b) is
-   pinned at 2.5 above 14,000 lb. Worked in
+   pinned at 2.5 above 50,000 lb. Worked in
    eVTOL_Sizing_Research/classes/cross-class/FLIGHT-ENVELOPE.md section 4:
 
        737-400   W/S 145 lb/ft²   n_man 2.50   n_gust 1.71   ratio 0.68

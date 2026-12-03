@@ -11,7 +11,7 @@ import { SC } from "../lib/theme.js";
 import { Slider } from "../ui/primitives.jsx";
 import { T, S, MONO, SANS } from "../ui/tokens.js";
 import { useUnitSystem } from "../lib/unit-system.jsx";
-import { convertDisplay, convertText, convertLabelled } from "../lib/units.js";
+import { convertDisplay, convertText, annotateText, convertLabelled } from "../lib/units.js";
 
 export const fmt = (v, d = 0) =>
   (Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—");
@@ -97,15 +97,22 @@ export function InputSections({ inputs, values, onChange }) {
    elements and fragments. Adjacent strings and numbers are one run of text, so ["Landing ", 1067, " m"] converts as
    "Landing 1067 m". A component element is left alone: Q and Kpi convert their own figures, and converting them again
    would apply the factor twice. The units a text pass may touch, and why "g" and "in" are not among them, are in
-   src/lib/units.js (convertText). */
-export function convertNode(node, system) {
-  if (typeof node === "string") return convertText(node, system);
+   src/lib/units.js (convertText).
+   Since CHG-056 (N-171 part 2) a Card passes all its running text through here, so two more rules apply:
+   - data-units="as-printed" marks a figure QUOTED from a document or a rule. It is annotated, not converted: "2,550 lb
+     (1,157 kg)" on the SI page (units.js, annotateText), and everything inside the element with it.
+   - An <svg> is a drawing or a chart (N-171 parts 3 and 4) and is left to them, and a form control (input, select,
+     option, textarea) is an input, which N-171 does not reach. */
+const NOT_TEXT = new Set(["svg", "input", "select", "option", "textarea"]);
+export function convertNode(node, system, annotate = false) {
+  const pass = annotate ? annotateText : convertText;
+  if (typeof node === "string") return pass(node, system);
   if (Array.isArray(node)) {
     const out = []; let run = null;
-    const flush = () => { if (run !== null) { out.push(convertText(run, system)); run = null; } };
+    const flush = () => { if (run !== null) { out.push(pass(run, system)); run = null; } };
     for (const c of node) {
       if (typeof c === "string" || typeof c === "number") run = (run ?? "") + c;
-      else { flush(); out.push(convertNode(c, system)); }
+      else { flush(); out.push(convertNode(c, system, annotate)); }
     }
     flush();
     return createElement(Fragment, null, ...out);
@@ -113,10 +120,24 @@ export function convertNode(node, system) {
   if (isValidElement(node) && (typeof node.type === "string" || node.type === Fragment) && node.props.children != null) {
     /* data-units="as-stated" keeps an element as written: a rule's threshold in the rule's unit, a vendor's own words.
        studio-units.mjs pins every such marker with its reason. */
-    if (node.props["data-units"] === "as-stated") return node;
-    return cloneElement(node, undefined, convertNode(node.props.children, system));
+    if (node.props["data-units"] === "as-stated" || NOT_TEXT.has(node.type)) return node;
+    const printed = annotate || node.props["data-units"] === "as-printed";
+    return cloneElement(node, undefined, convertNode(node.props.children, system, printed));
   }
   return node;
+}
+
+/* A quotation from a document or a rule, as printed with the page's units in brackets, where no Card walks the text:
+   the pilot-training errata note is one. It carries the marker, and studio-units.mjs pins every use. */
+export function Printed({ children, as = "span" }) {
+  const { system } = useUnitSystem();
+  return createElement(as, { "data-units": "as-printed" }, convertNode(children, system, true));
+}
+
+/* Running text where no Card walks it, converted: <Converted as="p" style={...}>{caption}</Converted> (CHG-056). */
+export function Converted({ children, as = "span", ...props }) {
+  const { system } = useUnitSystem();
+  return createElement(as, props, convertNode(children, system));
 }
 
 /* The same, as a component, for a table written by hand rather than through Table: <UnitText>{r.why}</UnitText>. */
@@ -130,7 +151,7 @@ export function Card({ title, children, convert = true }) {
   return (
     <section style={{ background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 3, padding: S.lg, marginBottom: S.lg }}>
       <h2 style={{ margin: `0 0 ${S.md}px`, fontSize: T.body, fontWeight: 600, color: SC.text, fontFamily: SANS, letterSpacing: "0.02em" }}>{convert ? convertNode(title, system) : title}</h2>
-      {children}
+      {convert ? convertNode(children, system) : children}
     </section>
   );
 }

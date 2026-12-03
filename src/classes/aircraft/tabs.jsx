@@ -41,8 +41,9 @@ import { highLift, FLAP_TYPES, LE_DEVICES, DATCOM_WING_DATABASE } from "../trans
 import { riskRegister, exceedance } from "./risk.js";
 import { complianceMatrix } from "./compliance.js";
 
-const Note = ({ children }) => <p style={{ fontSize: T.label, color: SC.subtle, lineHeight: 1.6, margin: `${S.sm}px 0 0` }}>{children}</p>;
-const Lead = ({ children }) => <p style={{ fontSize: T.body, color: SC.muted, lineHeight: 1.6, marginTop: 0 }}>{children}</p>;
+/* Note and Lead convert their own text (N-171, CHG-056): a Card converts the text it holds, but not inside a component. */
+const Note = ({ children }) => { const { system } = useUnitSystem(); return <p style={{ fontSize: T.label, color: SC.subtle, lineHeight: 1.6, margin: `${S.sm}px 0 0` }}>{convertNode(children, system)}</p>; };
+const Lead = ({ children }) => { const { system } = useUnitSystem(); return <p style={{ fontSize: T.body, color: SC.muted, lineHeight: 1.6, marginTop: 0 }}>{convertNode(children, system)}</p>; };
 const Empty = ({ children }) => <Card title="Not available"><Lead>{children}</Lead></Card>;
 /* "ATR" + "ATR 72" + "72-600" reads as "ATR 72-600". */
 export function aircraftName(r) {
@@ -109,7 +110,7 @@ export function OverviewTab({ type, mode, result }) {
                sub={Number.isFinite(R.fuelCapacityKg) ? <>tanks <Q v={fmt(R.fuelCapacityKg)} u="kg" /></> : ""} />
           <Kpi label="Wing" value={fmt(R.wingAreaM2, 1)} unit="m²" sub={<>span <Q v={fmt(R.spanM, 1)} u="m" /> · AR {fmt(R.aspectRatio, 1)} · <Q v={fmt(R.wingLoadingKgM2)} u="kg/m²" /></>} />
           <Kpi label={pr.kind === "thrust" ? "Thrust per engine" : "Power per engine"} value={fmt(pr.perEngine, 1)} unit={pr.unit}
-               sub={`${pr.engines} × · ${fmt(pr.perEngineImperial)} ${pr.unitImperial} · set by ${pr.governedBy}`} />
+               sub={`${pr.engines} ${pr.engines === 1 ? "engine" : "engines"} · set by ${pr.governedBy}`} />
           <Kpi label="Cruise L/D" value={fmt(R.cruise.LD, 1)} unit="" sub={<>max {fmt(R.cruise.LDmax, 1)} · M {fmt(R.cruise.mach, 3)} · <Q v={fmt(R.cruise.altFt)} u="ft" /></>} />
           {Number.isFinite(R.rangeNm) && <Kpi label={mode === "size" ? "Design range" : "Range at this mass"} value={fmt(R.rangeNm)} unit="nm" />}
         </div>
@@ -263,8 +264,8 @@ export function StructureTab({ type, result }) {
             </div>
             <Note>
               <strong>The gust case does not govern here, and on a transport it never will.</strong> Δn from a
-              gust falls as 1/(W/S) while 25.337(b) is pinned at 2.5 above 14,000 lb, so the margin widens
-              with size — the crossover sits near 50 lb/ft². The tool's single load factor was therefore not
+              gust falls as 1/(W/S) while 25.337(b) is pinned at 2.5 above <span data-units="as-printed">50,000 lb</span>, so the margin widens
+              with size — the crossover sits near 50 lbf/ft². The tool's single load factor was therefore not
               producing a wrong transport wing box; what was missing was four of the five boundaries above
               and the whole second envelope. V_B/V_A is the cheap indicator: it equals √(n_gust)/√(n_man),
               so it rises above 1 exactly when the gust case takes over.
@@ -295,7 +296,7 @@ export function StructureTab({ type, result }) {
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: S.md }}>
           <Kpi label="Root bending moment" value={fmt(R.momentNm / 1e6, 2)} unit="MN·m"
-               sub={`at ${box.loadFactor.ultimate} g ultimate`} />
+               sub={`at ${fmt(box.loadFactor.ultimate, 2)} g ultimate`} />
           <Kpi label="Root shear" value={fmt(R.shearN / 1e3)} unit="kN" sub={<>torsion <Q v={fmt(R.torsionNm / 1e3)} u="kN·m" /></>} />
           <Kpi label="Cap stress" value={fmt(R.sigmaUltPa / 1e6)} unit="MPa"
                sub={`${fmt(R.strainUlt * 1e6)} µε · ${R.governedBy}`} />
@@ -579,7 +580,7 @@ export function LandingGearTab({ type, result }) {
       <Card title="Pavement loads and pressure code">
         <PavementBars gear={gear} />
         <Note>
-          Pressure codes are FAA AC 150/5335-5C Table 4-2. <strong>No ACN is computed.</strong>
+          Pressure codes are FAA AC 150/5335-5C Table 4-2. <strong>No ACN is computed.</strong>{" "}
           AC 150/5335-5D makes a real ACN a layered-elastic computation, and this tool does
           not do one; quoting a number here would be inventing it.
         </Note>
@@ -671,7 +672,7 @@ export function ControlsTab({ type, result }) {
           geometry and no transport publishes any — the 737 ACAPS has zero occurrences of
           &ldquo;aileron&rdquo;, &ldquo;elevator&rdquo;, &ldquo;rudder&rdquo; or &ldquo;spoiler&rdquo; in
           7,616 lines, and the 737 and 747 type certificates decline to state deflections at all. The areas
-          and chords come from conventions measured on four light singles, none over 3,800 lb and none a
+          and chords come from conventions measured on four light singles, none over <span data-units="as-printed">3,800 lb</span> and none a
           transport. The last column is that measured spread carried through.
         </Note>
       </Card>
@@ -1430,7 +1431,9 @@ export function ValidationTab({ type }) {
 export function RealityTab({ result, reference }) {
   const rc = useMemo(() => realityCheck(result, reference), [result, reference]);
   if (!rc.count) return <Empty>No reference aircraft of this type in the table.</Empty>;
-  const ptile = (v) => (Number.isFinite(v) ? `${Math.round(v * 100)}th percentile` : "—");
+  /* N-178 (CHG-056): the ordinal was always "th", so "32th", "1th", "22th". 11th to 13th take "th". */
+  const ord = (n) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
+  const ptile = (v) => (Number.isFinite(v) ? `${Math.round(v * 100)}${ord(Math.round(v * 100))} percentile` : "—");
   return (
     <>
       <Card title={`Where this design sits among ${rc.count} real ${typeOf(result.type).label.toLowerCase()}s`}>
@@ -1521,7 +1524,8 @@ export function MethodsTab({ type }) {
       </Card>
       <Card title="Where every default comes from">
         <ul style={{ margin: 0, paddingLeft: 18 }}>
-          {src.map((s, i) => <li key={i} style={{ fontSize: T.label, color: SC.muted, marginBottom: 4 }}>{s}</li>)}
+          {/* Each default's source, quoted: its figures as the document prints them, the page's units in brackets. */}
+          {src.map((s, i) => <li key={i} data-units="as-printed" style={{ fontSize: T.label, color: SC.muted, marginBottom: 4 }}>{s}</li>)}
         </ul>
       </Card>
       <Card title="All types">

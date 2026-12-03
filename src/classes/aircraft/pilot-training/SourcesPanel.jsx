@@ -5,6 +5,7 @@ import { SC } from "../../../lib/theme.js";
 import { T, S, MONO } from "../../../ui/tokens.js";
 import { describeCitation } from "./sources.js";
 import { erratumById } from "./errata.js";
+import { Printed } from "../../ui-kit.jsx";
 
 const pages = (c) => (Array.isArray(c.pdf) ? `PDF pp. ${c.pdf[0]}–${c.pdf[1]}` : `PDF p. ${c.pdf}`);
 
@@ -32,7 +33,8 @@ export function SourceNote({ id }) {
   return (
     <details style={{ fontSize: T.label, color: SC.muted, margin: `${S.sm}px 0`, borderLeft: `2px solid ${SC.dim}`, paddingLeft: S.sm }}>
       <summary style={{ cursor: "pointer", color: SC.subtle }}>Source note</summary>
-      <p style={{ margin: `${S.xs}px 0 0`, lineHeight: 1.5 }}>{e.sourceNote}</p>
+      {/* A handbook's relation, quoted with its own constants in knots and feet: as printed, the page's units in brackets. */}
+      <p style={{ margin: `${S.xs}px 0 0`, lineHeight: 1.5 }}><Printed>{e.sourceNote}</Printed></p>
     </details>
   );
 }

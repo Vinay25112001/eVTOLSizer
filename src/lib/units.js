@@ -92,6 +92,18 @@ export const UNIT_TABLE = Object.freeze({
   "lbm/ft²": { system: "IMP", to: "kg/m²",  k: 0.45359237 / 0.09290304 },
   "ksi":     { system: "IMP", to: "MPa",    k: 6.894757293168361 },
   "hp":      { system: "IMP", to: "kW",     k: 745.6998715822702 / 1000 },
+  /* N-180 (CHG-056): five pairs the text carried and the table lacked, so the toggle passed them by. NIST SP 811 (2008)
+     App. B.8; each is exact from the pound, the foot, the inch and the horsepower. Shaft horsepower is the mechanical
+     horsepower, 550 ft·lbf/s, so it shares the kilowatt with hp at the same factor. The US gallon is 231 in³. */
+  "shp":     { system: "IMP", to: "kW",     k: 745.6998715822702 / 1000 },
+  "psi":     { system: "IMP", to: "kPa",    k: 6.894757293168361 },
+  "kPa":     { system: "SI",  to: "psi",    k: 1 / 6.894757293168361 },
+  "lb/h":    { system: "IMP", to: "kg/h",   k: 0.45359237 },
+  "kg/h":    { system: "SI",  to: "lb/h",   k: 1 / 0.45359237 },
+  "lb/hp":   { system: "IMP", to: "kg/kW",  k: 0.45359237 / 0.7456998715822702 },
+  "kg/kW":   { system: "SI",  to: "lb/hp",  k: 0.7456998715822702 / 0.45359237 },
+  "US gal":  { system: "IMP", to: "L",      k: 3.785411784 },
+  "L":       { system: "SI",  to: "US gal", k: 1 / 3.785411784 },
   /* ── specific energy ── */
   "Wh/kg":   { system: "SI",  to: "Wh/lb",  k: 0.45359237 },
   "Wh/lb":   { system: "IMP", to: "Wh/kg",  k: 1 / 0.45359237 },
@@ -262,12 +274,27 @@ export const TEXT_EXCLUDED = Object.freeze({
   "oz": "the counterpart of g, excluded with it",
   "in": "the English preposition (\"the 5 in 'stratum'\")",
   "W": "the aircraft weight (W/S, \"1.2 × W\")",
+  "L": "a letter in a model's name (\"Zlin Z 242 L\"); the litre is in the table for the US gallon's sake (CHG-056)",
 });
 const TEXT_UNITS = UNITS_BY_LENGTH.filter((u) => !(u in TEXT_EXCLUDED));
 const escRe = (u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NUM_RE = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`;
 const UNIT_RE = TEXT_UNITS.map(escRe).join("|");
-const TEXT_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])(${NUM_RE})(?:(\s?(?:to|–|—)\s?)(${NUM_RE}))?[ \u00a0\u202f](${UNIT_RE})(?![\p{L}\p{N}/·²³])`, "gu");
+/* A range is "a to b", "a–b", or (CHG-056) "a-b" with no spaces, "20-25 ft", "1,000-3,000 nm". A model number is not
+   one, "ATR 72-600, 200 nm", because no unit follows its second half. */
+const TEXT_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])(${NUM_RE})(?:(\s?(?:to|–|—)\s?|-)(${NUM_RE}))?[ \u00a0\u202f](${UNIT_RE})(?![\p{L}\p{N}/·²³])`, "gu");
+
+/* A LIST UNDER ONE UNIT (CHG-056): "800, 1,200 and 1,800 m", "100 or 200 nm". Converting the figure the unit follows and
+   not the others read "800, 1,200 and 5,910 ft" and "100 or 370 km": every figure in a list converts, or none does.
+   Only "and" or "or" makes a list; "M 0.80, 35,000 ft" is a Mach number and a height. */
+/* Grouped in threes or not at all, so the comma of "20, and 30 m" stays a separator rather than joining the number. */
+const UNUM_RE = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
+const LIST_TAIL_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])((?:${UNUM_RE},\s)*${UNUM_RE},?\s(?:and|or)\s)$`, "u");
+const LIST_ITEM_RE = new RegExp(String.raw`(${UNUM_RE})(,\s(?:and\s|or\s)?|\s(?:and|or)\s)`, "gu");
+/* FEET AND INCHES (CHG-056): "27 ft 2 in" is one length. "27 ft" converted alone read "8.2 m 2 in". */
+const FT_IN_RE = /^[ \u00a0](\d+(?:\.\d+)?)[ \u00a0]in(?![\p{L}\p{N}])/u;
+/* What joins the figures of a range or a list, for the guard that finds a quantity already given in both systems. */
+const JOIN_RE = String.raw`(?:\s?(?:to|–|—)\s?|-|,\s(?:and\s|or\s)?|\s(?:and|or)\s)`;
 
 /* The second half of a quantity given in both systems: any unit of the other system, and shaft horsepower, which the
    table does not list because nothing converts to it ("2,299.2 kW (3,083 shp)"). */
@@ -284,27 +311,127 @@ const convertSigned = (num, unit, system, lastDigit) => {
    trailing zero is significant: "8,730 kg" read alone is tens of kilograms (19,250 lb); written by compliance.js,
    which rounds to the kilogram, it is kilograms (19,246 lb). */
 export function convertText(text, system = "SI", lastDigit = undefined) {
+  return prose(text, system, lastDigit, false);
+}
+
+/* A figure QUOTED from a document or a rule (N-176, N-177; CHG-056). The user's decision (2026-12-02) is "as printed,
+   with the page's units in brackets": the figure stays as the document prints it, so a reader checking the source
+   finds it there, and the page's own units follow it. On the SI page "2,550 lb" reads "2,550 lb (1,157 kg)"; on the US
+   page it reads as printed. The figures it finds, the ones it leaves, and the rounding are convertText's. */
+export function annotateText(text, system = "SI", lastDigit = undefined) {
+  return prose(text, system, lastDigit, true);
+}
+
+/* QUOTED FIGURES IN TEXT THAT ARRIVES AS A STRING (N-176, N-177; CHG-056). Text written in a JSX file marks a quoted
+   figure where it is written (data-units="as-printed", or Printed). A warning, an engine note or a cell is a string
+   built in a .js file, several of them registered, and cannot carry a marker; these phrases are its quoted figures,
+   each with its source. convertText annotates them wherever it meets them, as annotateText does: as printed, the page's
+   units in brackets. "stated" is a passage already in both systems, left as written. The lookbehinds hold each figure to
+   its sentence, so the same number computed elsewhere still converts. studio-units.mjs fails on an entry no page shows. */
+export const QUOTED_FIGURES = Object.freeze([
+  { re: /(?<=(?:×1\.33 to|approval to|1\.67 above) )45,000 ft/g, source: "14 CFR 25.365(d), the altitude its two factors divide at" },
+  { re: /(?<=min\(12\.5 c̄, )350 ft(?=\))/g, source: "14 CFR 25.341(a)(3): H runs from 30 ft to 350 ft" },
+  { re: /(?<=25\.415, )\d+ kt/g, source: "14 CFR 25.415(a): the ground-gust speed" },
+  { re: /(?<=\b(?:above|below) )10,000 ft/g, source: "14 CFR 91.117(a): 250 kt below 10,000 ft MSL" },
+  { re: /\b(?:35|50) ft(?= (?:screen|point)\b)/g, source: "14 CFR 25.113 and 25.125: the take-off and landing screen heights" },
+  { re: /(?<=2\.5 above )50,000 lb/g, source: "14 CFR 25.337(b): 2.1 + 24,000/(W + 10,000) reaches 2.5 at W = 50,000 lb" },
+  { re: /(?<=\bnone over )3,800 lb/g, source: "the four light singles the control-surface conventions were measured on (control-surfaces.js)" },
+  { re: /(?<=POH quotes \d+% at )[\d,]+ ft/g, source: "Cessna 172S POH p.ii: 75 % power at 8,500 ft" },
+  { re: /(?<=stall at \d+ KCAS, )[\d,]+ lb/g, source: "Cessna 172S POH Fig. 5-3 (p. 5-12)" },
+  { re: /(?<=which ends at )24,000 ft|24,000 ft(?=, where the class's piston power lapse)/g, source: "Loftin, NASA RP-1060 Fig. 6.28, where its curve ends" },
+  { re: /(?<=\b(?:ATR (?:42|72)-600|Dash 8-400)(?: block fuel| trip fuel)?, )[\d,]+ nm/g, source: "the ATR and De Havilland Canada factsheet missions" },
+  { re: /(?<=manufacturers quote )100 or 200 nm/g, source: "the business-jet brochures' NBAA alternates" },
+  { re: /(?<=\bxhpesys )[\d.]+ ft|(?<=the fixed cockpit weight, )[\d.]+ ft of [\d.]+ ft|(?<=\bxLGmain )[\d.]+ ft against xwing [\d.]+ ft/g, source: "the TASOPT 737-800 deck's stations" },
+  { re: /(?<=fuselage bottom )1\.27–1\.55 m|(?<=, top )5\.05–5\.51 m/g, source: "Boeing 737-7 ACAP §2.3.1" },
+  { re: /(?<=code-letter bands, )15 to 80 m/g, source: "ICAO Annex 14 Vol. I Table 1-1, as the corpus transcribes it" },
+  { re: /800, 1,200 and 1,800 m, agree with NASA\/TM-20250002858 Table 10 \(2,625, 3,937 and 5,906 ft\)/g, how: "stated", source: "ICAO's bands beside NASA's feet, already in both systems" },
+]);
+
+function quotedSpans(s) {
+  const spans = [];
+  for (const q of QUOTED_FIGURES) for (const m of s.matchAll(q.re)) spans.push([m.index, m.index + m[0].length, q.how ?? "printed"]);
+  spans.sort((x, y) => x[0] - y[0]);
+  const out = [];
+  let end = -1;
+  for (const sp of spans) if (sp[0] >= end) { out.push(sp); end = sp[1]; }
+  return out;
+}
+
+function prose(text, system, lastDigit, annotate) {
   const s = String(text ?? "");
-  return s.replace(TEXT_RE, (all, a, sep, b, unit, at) => {
-    const spec = UNIT_TABLE[unit];
-    if (!spec || spec.system === system) return all;
-    /* "2 × 1,846 kW" is a count of engines times a power and converts; "22 × 13 mm" is a stator's two dimensions under
-       one unit, and converting the second alone would read "22 × 0.512 in". Text cannot tell the two apart beyond a
-       single-digit count, so anything else before a "×" is left for its call site (and studio-units.mjs finds it). */
-    const times = /(\d[\d,.]*)\s*×\s*$/.exec(s.slice(0, at));
-    if (times && !/^[1-9]$/.test(times[1])) return all;
-    const other = otherUnitsRe(spec.system);
-    // Already in both systems: "30.7 kN (6,902 lbf)", "2,299.2 kW (3,083 shp)", or the SI figure in brackets after the
-    // imperial one, "1,060 lb (481 kg)".
-    if (new RegExp(String.raw`^\s*\(\s*${NUM_RE}\s?(?:${other})\s*\)`).test(s.slice(at + all.length))) return all;
-    if (new RegExp(String.raw`${NUM_RE}\s?(?:${other})\s*\(\s*$`).test(s.slice(0, at))) return all;
-    if (sep === undefined) { const x = convertSigned(a, unit, system, lastDigit); return `${x.value} ${x.unit}`; }
+  const spans = quotedSpans(s);
+  if (!spans.length) return textPass(s, system, lastDigit, annotate);
+  let out = "", at = 0;
+  for (const [a, b, how] of spans) {
+    out += textPass(s.slice(at, a), system, lastDigit, annotate)
+      + (how === "stated" ? s.slice(a, b) : textPass(s.slice(a, b), system, lastDigit, true));
+    at = b;
+  }
+  return out + textPass(s.slice(at), system, lastDigit, annotate);
+}
+
+function textPass(text, system, lastDigit, annotate) {
+  const s = String(text ?? "");
+  let out = "", done = 0;
+  for (const m of s.matchAll(TEXT_RE)) {
+    if (m.index < done) continue;
+    const q = quantityAt(s, m, system, lastDigit, annotate, done);
+    if (!q) continue;
+    out += s.slice(done, q.start) + q.text;
+    done = q.end;
+  }
+  return out + s.slice(done);
+}
+
+/* One quantity, from the match of its last figure and its unit: where it starts and ends in s, and what replaces it; or
+   null to leave it as written. floor: where the text already rewritten ends, which a list may not reach back past. */
+function quantityAt(s, m, system, lastDigit, annotate, floor) {
+  const [all, a, sep, b, unit] = m;
+  const spec = UNIT_TABLE[unit];
+  if (!spec || spec.system === system) return null;
+  let start = m.index, end = m.index + all.length, list = null, inches = null;
+  if (sep === undefined) {
+    const t = LIST_TAIL_RE.exec(s.slice(0, start));
+    if (t && t.index >= floor) { list = [...t[1].matchAll(LIST_ITEM_RE)].map((x) => [x[1], x[2]]); start = t.index; }
+    else if (unit === "ft") { const fi = FT_IN_RE.exec(s.slice(end)); if (fi) { inches = fi[1]; end += fi[0].length; } }
+  }
+  /* "2 × 1,846 kW" is a count of engines times a power and converts; "22 × 13 mm" is a stator's two dimensions under
+     one unit, and converting the second alone would read "22 × 0.512 in". Text cannot tell the two apart beyond a
+     single-digit count, so anything else before a "×" is left for its call site (and studio-units.mjs finds it). */
+  const times = /(\d[\d,.]*)\s*×\s*$/.exec(s.slice(0, start));
+  if (times && !/^[1-9]$/.test(times[1])) return null;
+  const other = otherUnitsRe(spec.system), after = s.slice(end), before = s.slice(0, start);
+  // Already in both systems: "30.7 kN (6,902 lbf)", "2,299.2 kW (3,083 shp)", "20-25 ft (6.1-7.6 m)", or the SI figure in
+  // brackets after the imperial one, "1,060 lb (481 kg)".
+  if (new RegExp(String.raw`^\s*\(\s*${NUM_RE}(?:${JOIN_RE}${NUM_RE})*\s?(?:${other})\s*\)`).test(after)) return null;
+  if (new RegExp(String.raw`${NUM_RE}\s?(?:${other})\s*\(\s*$`).test(before)) return null;
+  // Already in both systems by an equation, "6,460 kg = 14,242 lb" (CHG-056): converted, it read "6,460 kg = 6,460 kg".
+  // The other side must be this unit's own counterpart, so "174,200 lb ≈ 7,200 ft" (a mass and a field length) is not.
+  const twin = escRe(spec.to);
+  if (new RegExp(String.raw`^\s*[=≈]\s*${NUM_RE}\s?${twin}(?![A-Za-z²³·/])`).test(after)) return null;
+  if (new RegExp(String.raw`${NUM_RE}\s?${twin}\s*[=≈]\s*$`).test(before)) return null;
+  const last = (v) => lastDigitOf(v.replace(/[−,]/g, ""));
+  let v;
+  if (inches !== null) {
+    // One length to the inch: 27 ft 2 in is 27.17 ft, and an inch is 0.0254 m, so hundredths, 8.28 m.
+    const x = convertDisplay(String(Number(a.replace(/,/g, "")) + Number(inches) / 12), "ft", system, lastDigit ?? last(inches) / 12);
+    v = `${x.value} ${x.unit}`;
+  } else if (list) {
+    // Every figure of a list to the finest one's precision, as a range's two ends are.
+    const figs = [...list.map(([n]) => n), a];
+    const step = lastDigit ?? Math.min(...figs.map(last));
+    const xs = figs.map((n) => convertSigned(n, unit, system, step));
+    v = list.map(([, j], i) => xs[i].value + j).join("") + `${xs[xs.length - 1].value} ${xs[0].unit}`;
+  } else if (sep === undefined) {
+    const x = convertSigned(a, unit, system, lastDigit);
+    v = `${x.value} ${x.unit}`;
+  } else {
     // Both ends of a range to the finer end's precision: "70,400 to 86,332 kg" is not "155,200 to 190,329 lb".
-    const last = (v) => lastDigitOf(v.replace(/[−,]/g, ""));
     const step = lastDigit ?? Math.min(last(a), last(b));
     const x = convertSigned(a, unit, system, step), y = convertSigned(b, unit, system, step);
-    return `${x.value}${sep}${y.value} ${x.unit}`;
-  });
+    v = `${x.value}${sep}${y.value} ${x.unit}`;
+  }
+  return { start, end, text: annotate ? `${s.slice(start, end)} (${v})` : v };
 }
 
 /* The unit a column heading names, "Fuel (kg)" or a bare "kg", if it is one a text pass may convert; else null. */

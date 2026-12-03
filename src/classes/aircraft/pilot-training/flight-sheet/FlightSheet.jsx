@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SC, DARK } from "../../../../lib/theme.js";
 import { T, S, MONO } from "../../../../ui/tokens.js";
 import { useUnitSystem } from "../../../../lib/unit-system.jsx";
-import { convertDisplay } from "../../../../lib/units.js";
+import { convertDisplay, convertText } from "../../../../lib/units.js";
 import { CitationList, SourceNote } from "../SourcesPanel.jsx";
 import { sheetAircraft, flightState, speedRange, PROCEDURES, SHEET_REFS, SHEET_BANK_MAX_DEG, SHEET_WEIGHT_MIN_PCT, SHEET_WEIGHT_MAX_PCT } from "./model.js";
 
@@ -392,7 +392,7 @@ export default function FlightSheet({ tc }) {
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             <li>α below the stall is read off module 1's illustrative lift curve, not this wing's polar. Past the stall, α, the nose drop, the buffet, the reduced lift and the separated wake are a picture of a stall.</li>
             <li>The airplane flies with landing flaps at every speed: it is the only configuration with a Sizer CLmax. No clean CLmax or flap speed is invented. Fly · yourself flies this trainer flaps up, on the Cessna 172S handbook's clean stall, so its stall speed reads higher than this sheet's.</li>
-            <li>Roll is smoothed to a trainer-like rate; the chord (5 ft), the airflow streaks, the propeller and the ground 500 ft below are drawing choices.</li>
+            <li>{convertText("Roll is smoothed to a trainer-like rate; the chord (5 ft), the airflow streaks, the propeller and the ground 500 ft below are drawing choices.", system)}</li>
             <li>No takeoff, landing, wind, engine or structural prediction.</li>
           </ul>
         </div>

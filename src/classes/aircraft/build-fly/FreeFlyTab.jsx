@@ -179,7 +179,7 @@ export function AircraftFreeFlyTab({ result, setTab }) {
         <Stat k="Load factor">{fmt(ui.n, 2)} g</Stat>
         <Stat k="Throttle">{fmt(ui.throttle * 100, 0)} %</Stat>
         <Stat k="Fuel on board"><Num v={ui.fuelKg} u="kg" /></Stat>
-        <Stat k="Fuel flow">{fmt(ui.fuelKgH, 0)} kg/h</Stat>
+        <Stat k="Fuel flow">{convertText(`${fmt(ui.fuelKgH, 0)} kg/h`, system)}</Stat>
         <Stat k="Thrust / drag"><Num v={ui.thrustKN} u="kN" d={1} /> / <Num v={ui.dragKN} u="kN" d={1} /></Stat>
         <Stat k="Stall speed, 1 g"><Num v={ui.stallEasKt} u="kt" /> EAS, flaps up</Stat>
         <Stat k="Distance · time"><Num v={ui.distanceNm} u="nm" d={1} /> · {clock(ui.timeS)}</Stat>

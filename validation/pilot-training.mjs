@@ -62,6 +62,8 @@ const M2 = await import(pathToFileURL(join(PT, "modules/weight-stall/module.js")
 const COURSE = await import(pathToFileURL(join(PT, "course.js")).href);
 const MODS = [M, M2];
 const FS = await import(pathToFileURL(join(PT, "flight-sheet/model.js")).href);
+/* CHG-056: a quotation reads as printed, with the page's units in brackets; the server render below is the SI page. */
+const UNITS = await import(pathToFileURL(join(ROOT, "src/lib/units.js")).href);
 const E = await import(pathToFileURL(join(ROOT, "src/classes/aircraft/engine.js")).href);
 
 /* ── 1. PHYSICS ─────────────────────────────────────────────────────── */
@@ -534,7 +536,7 @@ const R0 = R;   /* the server bundle; R is the turn radius inside the block belo
   const h = pieces[0][1];
   check("the sheet carries 'Sizer estimate — not POH data', the drawn-vs-computed lists, the turn erratum note and the PHAK 5-39 citation, and shows a placeholder until three.js loads",
     /Sizer estimate — not POH data/.test(h) && /Drawn, not computed/.test(h) && /Computed, from the handbook relations/.test(h)
-    && h.includes(ER.erratumById("PHAK-5-39-a").sourceNote) && /5-39/.test(h) && /Loading the 3D view/.test(h) && !CLAIM.test(text(h)));
+    && h.includes(UNITS.annotateText(ER.erratumById("PHAK-5-39-a").sourceNote, "SI")) && /5-39/.test(h) && /Loading the 3D view/.test(h) && !CLAIM.test(text(h)));
   check("the sheet's telemetry shows the turn radius, rate and the stall margin for the starting state",
     /Turn radius/.test(h) && /Rate of turn/.test(h) && /Margin V − Vs √n/.test(h) && /CL needed \/ CLmax/.test(h));
   check("the pilot-training tab points to the flight sheet tab, keeping the disclaimer", /Flight sheet · 3D/.test(tabSheet) && /not FAA-approved/.test(tabSheet));

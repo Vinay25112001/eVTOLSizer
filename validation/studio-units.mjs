@@ -1,5 +1,5 @@
 /* =====================================================================
-   STUDIO UNITS GATE (N-171, CHG-055)
+   STUDIO UNITS GATE (N-171, CHG-055, CHG-056)
    =====================================================================
    The SI/imperial toggle converted Kpi's own value and unit, and the
    figures a call site handed to Q. Everything else stayed in the units
@@ -10,7 +10,12 @@
    showing two systems at once, which is worse than showing one badly.
 
    CHG-055 converts those four places through src/lib/units.js
-   (convertText, convertHeading), and this gate holds them there.
+   (convertText, convertHeading). CHG-056 converts the running prose:
+   a Card's text, Note and Lead, captions, list items, the build and
+   fly tabs' words. A figure QUOTED from a document or a rule keeps
+   the document's figure and adds the page's units in brackets (the
+   holder's decision, 2026-12-02): "2,550 lb (1,157 kg)" on the SI
+   page, "2,550 lb" on the US page. This gate holds both.
 
    ── WHAT IS CHECKED ──────────────────────────────────────────────────
    1. The converter on known strings: the conversions it must make, the
@@ -25,21 +30,38 @@
       where it knows one (a mass written to the kilogram); and the
       thousands separator, kept as written and added where a figure
       under 1,000 converts past it, as the studios' fmt writes one.
+      Since CHG-056: a list under one unit converts whole ("800, 1,200
+      and 1,800 m"), and a plain comma does not make one ("M 0.80,
+      35,000 ft"); feet and inches are one length; a range may be
+      hyphenated ("20-25 ft") but a model number is not a range ("72-
+      600, 300 nm"); an equation already in both systems is left alone
+      ("6,460 kg = 14,242 lb"); the five pairs N-180 added; annotateText
+      (the page's units in brackets); and QUOTED_FIGURES, the quoted
+      figures in strings, annotated where they occur and nowhere else.
 
    2. The words it may not convert are PINNED: TEXT_EXCLUDED is exactly
-      g, oz, in and W. A fifth exclusion would hide a unit from the
+      g, oz, in, W and L. A sixth exclusion would hide a unit from the
       toggle and from section 3 at once, so it has to be argued here.
 
    3. Every aircraft tab, for every type and both jobs, and every drone
-      tab, rendered on the SI page and on the imperial page. In every
-      table cell and heading, card title and tile sub-line, no figure
-      may carry a unit of the other system. The net here is wider than
-      the converter's (it also catches "12kg" with no space, and a
-      figure glued to a symbol), so a quantity the converter cannot
-      reach fails rather than passes unseen. The only other-system
-      figures allowed are a quantity already given in both systems,
-      "30.7 kN (6,902 lbf)", a table that has a column in each, and an
-      element marked data-units="as-stated".
+      tab, rendered on the SI page and on the imperial page. In ALL the
+      text on the page (since CHG-056; CHG-055 held table cells and
+      headings, card titles and tile sub-lines), no figure may carry a
+      unit of the other system. The SVG drawings and charts are left
+      to CHG-057 and CHG-058, and form controls are inputs, which N-171
+      does not reach. The net here is wider than the converter's (it
+      also catches "12kg" with no space, and a figure glued to a
+      symbol), so a quantity the converter cannot reach fails rather
+      than passes unseen. The only other-system figures allowed are a
+      quantity already given in both systems ("30.7 kN (6,902 lbf)",
+      "100 or 200 nm (185 or 370 km)", "6,460 kg = 14,242 lb"), a table
+      that has a column in each, an element marked data-units="as-
+      stated", a passage QUOTED_FIGURES calls "stated", and RESIDUALS,
+      each pinned with its reason and each required to still occur.
+      A unit with no pair in the table cannot convert at all, so the
+      other-system ones a page shows are pinned too (NO_PAIR, N-180),
+      and a new one fails. Every QUOTED_FIGURES entry must match a
+      rendered page, so one whose sentence has changed is noticed.
       And no height may be written in km or nm. The toggle reads a km
       as a distance and makes it nautical miles, so free flight's
       ceiling read "the tropopause, 5.9 nm" on the US page. A height is
@@ -51,12 +73,14 @@
       reason: a rule's threshold in the rule's own unit ("55 lb" is the
       point of a card whose subject is that 55 lb is not 25 kg), and a
       vendor's words quoted. A new marker fails until it is argued here,
-      because a marker is a way of not converting something.
+      because a marker is a way of not converting something. So are the
+      as-printed markers (data-units="as-printed", Printed), each a
+      quotation, because a marker is a way of not converting it alone.
 
    ── WHAT IS NOT CHECKED (yet) ────────────────────────────────────────
-   Running prose (paragraphs, list items), the SVG drawings and the
-   charts. They are N-171's later parts (CHG-056 to CHG-058) and this
-   gate widens as each lands. Inputs are out of N-171's scope.
+   The SVG drawings and the charts. They are N-171's later parts
+   (CHG-057, CHG-058) and this gate widens as each lands. Inputs are
+   out of N-171's scope.
    ===================================================================== */
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -64,7 +88,8 @@ import React from "react";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { UNIT_TABLE, TEXT_EXCLUDED, convertText, convertHeading, headingUnit, convertDisplay } from "../src/lib/units.js";
+import { UNIT_TABLE, NO_CONVERT, TEXT_EXCLUDED, QUOTED_FIGURES, convertText, annotateText, convertHeading, headingUnit, convertDisplay }
+  from "../src/lib/units.js";
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => {
@@ -88,11 +113,25 @@ const CASES = [
   ["Thresholds crossed at 2 kg", "IMP", "Thresholds crossed at 4 lb"],
   ["V_C 261 kt EAS", "SI", "V_C 134.3 m/s EAS"],
   ["range 450 nm", "SI", "range 833 km"],
-  ["ATR 72-600 block fuel, 200 nm", "SI", "ATR 72-600 block fuel, 370 km"],
+  ["ATR 72-600 block fuel, 200 nm", "SI", "ATR 72-600 block fuel, 200 nm (370 km)"],  // quoted (QUOTED_FIGURES)
   ["xfix 7.00 ft of 124 ft", "SI", "xfix 2.134 m of 37.8 m"],
   ["27,300 lbf", "SI", "121,400 N"],
   ["0.0 nm", "SI", "0.0 km"],
-  ["×1.33 to 45,000 ft", "SI", "×1.33 to 13,720 m"],
+  ["×1.33 to 45,000 ft", "SI", "×1.33 to 45,000 ft (13,720 m)"],  // quoted
+  ["cruise at 45,000 ft", "SI", "cruise at 13,720 m"],              // the same figure, not quoted
+  // CHG-056: lists, feet and inches, hyphenated ranges, the five new pairs
+  ["800, 1,200 and 1,800 m", "IMP", "2,625, 3,937 and 5,906 ft"],
+  ["10, 20, and 30 m", "IMP", "33, 66, and 98 ft"],
+  ["100 or 200 nm alternate", "SI", "185 or 370 km alternate"],
+  ["27 ft 2 in overall", "SI", "8.28 m overall"],
+  ["20-25 ft", "SI", "6.1-7.6 m"],
+  ["1,000-3,000 nm", "SI", "1,850-5,560 km"],
+  ["165 psi", "SI", "1,138 kPa"],
+  ["1380 kPa", "IMP", "200 psi"],
+  ["23 kg/h", "IMP", "51 lb/h"],
+  ["3,083 shp", "SI", "2,299.0 kW"],
+  ["0.5 lb/hp", "SI", "0.30 kg/kW"],
+  ["50 US gal", "SI", "189 L"],
   // left alone
   ["3.75 g ultimate", "IMP", "3.75 g ultimate"],
   ['the 5 in "stratum"', "SI", 'the 5 in "stratum"'],
@@ -108,6 +147,13 @@ const CASES = [
   ["1.2 kg/s", "IMP", "1.2 kg/s"],
   ["22 × 13 mm", "IMP", "22 × 13 mm"],
   ["Landing 1067 m", "SI", "Landing 1067 m"],
+  ["M 0.80, 35,000 ft", "SI", "M 0.80, 10,670 m"],                  // a comma alone is not a list
+  ["CS-25 and 72-600, 300 nm", "SI", "CS-25 and 72-600, 556 km"],    // a model number is not a range
+  ["6,460 kg = 14,242 lb", "IMP", "6,460 kg = 14,242 lb"],
+  ["6,460 kg = 14,242 lb", "SI", "6,460 kg = 14,242 lb"],
+  ["200 L", "IMP", "200 L"],
+  ["800, 1,200 and 1,800 m, agree with NASA/TM-20250002858 Table 10 (2,625, 3,937 and 5,906 ft)", "IMP",
+   "800, 1,200 and 1,800 m, agree with NASA/TM-20250002858 Table 10 (2,625, 3,937 and 5,906 ft)"],  // stated
 ];
 const wrong = CASES.filter(([s, sys, want]) => convertText(s, sys) !== want)
   .map(([s, sys, want]) => `${JSON.stringify(s)} on ${sys}: got ${JSON.stringify(convertText(s, sys))}, want ${JSON.stringify(want)}`);
@@ -149,11 +195,23 @@ const LD = [[convertText("8,730 kg", "IMP", 1), "19,246 lb"], [convertText("8,73
 check("a caller's own last digit replaces the one read from the text: 8,730 kg to the kilogram is 19,246 lb",
       LD.every(([got, want]) => got === want), LD.map(([got, want]) => `${got}${got === want ? "" : ` (want ${want})`}`).join(" · "));
 
+/* A quotation keeps its figure and adds the page's units (the holder's decision, 2026-12-02); on its own page it is left
+   as printed. */
+const AN = [[annotateText("2,550 lb", "SI"), "2,550 lb (1,157 kg)"], [annotateText("2,550 lb", "IMP"), "2,550 lb"],
+            [annotateText("100 or 200 nm", "SI"), "100 or 200 nm (185 or 370 km)"], [annotateText("27 ft 2 in", "SI"), "27 ft 2 in (8.28 m)"],
+            [annotateText("30 m, or 5 m", "IMP"), "30 m (98 ft), or 5 m (16 ft)"]];
+check("a quoted figure stays as printed, with the page's units in brackets: 2,550 lb (1,157 kg)",
+      AN.every(([got, want]) => got === want), AN.map(([got, want]) => `${got}${got === want ? "" : ` (want ${want})`}`).join(" · "));
+const qBad = QUOTED_FIGURES.filter((q) => !(q.re instanceof RegExp) || !q.re.global || String(q.source ?? "").length < 10
+  || !["printed", "stated", undefined].includes(q.how));
+check("every quoted figure in QUOTED_FIGURES names its source", qBad.length === 0,
+      qBad.map((q) => String(q.re)).join(" | ") || `${QUOTED_FIGURES.length} entries`);
+
 /* ── 2. THE EXCLUSIONS ARE PINNED ───────────────────────────────────── */
 console.log("\n2. The words a text pass may not convert");
-const EXCLUDED = ["W", "g", "in", "oz"];
+const EXCLUDED = ["L", "W", "g", "in", "oz"];
 const ex = Object.keys(TEXT_EXCLUDED).sort();
-check("TEXT_EXCLUDED is exactly g, oz, in and W, each with its reason",
+check("TEXT_EXCLUDED is exactly g, oz, in, W and L, each with its reason",
       JSON.stringify(ex) === JSON.stringify(EXCLUDED) && ex.every((u) => u in UNIT_TABLE && String(TEXT_EXCLUDED[u]).length > 20),
       ex.join(", "));
 
@@ -186,53 +244,139 @@ const NUM = String.raw`\d[\d,]*(?:\.\d+)?`;
 const netFor = (sys) => new RegExp(String.raw`(?<![\p{L}\p{N}_.,])(${NUM})\s?(${unitsOf(sys).map(esc).join("|")})(?![\p{L}\p{N}/·²³])`, "gu");
 const other = { SI: "IMP", IMP: "SI" };
 const NET = { SI: netFor("IMP"), IMP: netFor("SI") };
-const ANY_PAGE_UNIT = (sys) => [...unitsOf(sys), "shp"].map(esc).join("|");
-/* Allowed: the same quantity in both systems, "30.7 kN (6,902 lbf)" or "1,060 lb (481 kg)". */
-const dualAfter = (sys) => new RegExp(String.raw`^\s*\(\s*[-−]?${NUM}\s?(?:${ANY_PAGE_UNIT(sys)})\s*\)`, "u");
-const dualBefore = (sys) => new RegExp(String.raw`[-−]?${NUM}\s?(?:${ANY_PAGE_UNIT(sys)})\s*\(\s*$`, "u");
+/* The page's own units, every one, for the allowances: "(189 L)" is the page's figure though L is not converted in text. */
+const PAGE_UNIT = (sys) => Object.keys(UNIT_TABLE).filter((u) => UNIT_TABLE[u].system === sys)
+  .sort((a, b) => b.length - a.length).map(esc).join("|");
+const SNUM = String.raw`[-−]?${NUM}`;
+/* What joins the figures of a range or a list, as units.js reads them. */
+const JOIN = String.raw`(?:\s?(?:to|–|—)\s?|-|,\s(?:and\s|or\s)?|\s(?:and|or)\s)`;
+/* Allowed: the same quantity in both systems. "30.7 kN (6,902 lbf)", "100 or 200 nm (185 or 370 km)", "1,060 lb (481 kg)",
+   "20-25 ft (6.1-7.6 m)", or by an equation, "6,460 kg = 14,242 lb". Feet and inches are one length: "27 ft 2 in (8.28 m)". */
+const dualAfter = (sys) => new RegExp(String.raw`^\s*\(\s*${SNUM}(?:${JOIN}${SNUM})*\s?(?:${PAGE_UNIT(sys)})\s*\)`, "u");
+const dualBefore = (sys) => new RegExp(String.raw`${SNUM}\s?(?:${PAGE_UNIT(sys)})\s*\(\s*(?:${SNUM}${JOIN})*$`, "u");
+const twinAfter = (sys) => new RegExp(String.raw`^\s*[=≈]\s*${SNUM}\s?(?:${PAGE_UNIT(sys)})(?![\p{L}²³·/])`, "u");
+const twinBefore = (sys) => new RegExp(String.raw`${SNUM}\s?(?:${PAGE_UNIT(sys)})\s*[=≈]\s*$`, "u");
+const INCHES = /^[  ]\d+(?:\.\d+)?[  ]in(?![\p{L}\p{N}])/u;
+
+/* RESIDUALS: other-system figures in text that this change leaves, each with its reason and the change that takes it.
+   Each must still occur on some page, so one that is fixed or reworded leaves this list. */
+const RESIDUALS = [
+  { re: /\b\d+\/\d+\/\d+ lb\b/g, why: "FLOPS Eq 129-130's three figures by range, quoted in Methods: a slash list, which the text pass does not read as one quantity" },
+  { re: /\b70 × 200 lb\b/g, why: "a passenger count times a standard mass in a quoted derivation: the × guard leaves it, as it leaves \"22 × 13 mm\"" },
+  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-057)" },
+  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-057)" },
+];
+/* NO_PAIR: other-system units a page shows that the table has no pair for, so nothing can convert them (N-180). A unit
+   found and not listed fails. The speed family would share m/s with kt, which the units gate's one-target rule refuses
+   unless the two differ by a decimal prefix; that rule is the holder's to change. */
+const NO_PAIR = {
+  "ft/s": "N-180, the holder's to decide: 14 CFR 25.341's gust velocities, 66 and 56.0 ft/s as the rule prints them, and "
+    + "U_ds computed from them. A pair to m/s would share m/s with kt, which units.mjs's one-target rule refuses",
+  "fps": "N-180, as ft/s: 14 CFR 25.473's 10 fps limit sink rate, as the rule prints it",
+  "fpm": "N-180, as ft/s: the C172S POH's 730 fpm climb rate, quoted",
+  "ft/min": "N-180, as ft/s: the 300 ft/min climb ceiling of NASA's SUGAR study and Airbus, quoted",
+  "KTAS": "an airspeed as a factsheet publishes it (ATR's 275 KTAS); airspeeds are flown in knots in both systems, as "
+    + "KCAS is (units.js NO_CONVERT)",
+  "°F": "Boeing's 86 °F take-off day, quoted beside its ISA+15; a temperature is affine, and the table holds factors only",
+  "kg/m³": "the landing coefficient k_L (Loftin, Scholz) is defined in kg/m³ for an SI formula, and the ISA sea-level "
+    + "density is ISO 2533's constant; converted, neither fits the formula or the standard it belongs to",
+  "t": "the name of a validation stratum, \"50 to 150 t, 2 engines\", the corpus's own band",
+  "W/kg": "specific power: a pair (W/lb) would reach the drone trade table's column, the sizing chart's axis and the "
+    + "constraint chart's label at once, so it is taken with the charts (CHG-058)",
+};
+const CANDIDATES = {
+  SI: ["lb/ft²", "lb/ft2", "psf", "fps", "ft/s", "ft/min", "fpm", "lb/hr", "gal", "mph", "°F", "inHg", "lbm", "slug", "mi",
+       "kts", "KCAS", "KTAS", "KEAS", "ft·lbf", "lb/in", "in²", "in³", "ft³", "lb/s"],
+  IMP: ["km/h", "Pa", "hPa", "kN/m²", "°C", "N/mm²", "GPa", "kg/s", "g/kWh", "kg/kWh", "kg/m³", "m³", "cm", "cm²", "mm²",
+        "kWh", "MJ", "kJ", "Nm", "kgf", "t", "W/kg", "kW/kg", "N/kg", "g/s", "mm/s", "m/s²"],
+};
+const candNet = (sys) => new RegExp(String.raw`(?<![\p{L}\p{N}_.,])${NUM}\s?(${CANDIDATES[sys].filter((u) => !(u in UNIT_TABLE))
+  .sort((a, b) => b.length - a.length).map(esc).join("|")})(?![\p{L}\p{N}/·²³])`, "gu");
+const CAND = { SI: candNet("SI"), IMP: candNet("IMP") };
 
 const decode = (s) => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
-/* The four places CHG-055 converts: table cells and headings, card titles (h2), tile sub-lines ([data-sub]). A table or
-   cell marked data-units="as-stated" is left out, and section 4 pins every such marker. */
-const REGION = /<(td|th|h2)\b([^>]*)>([\s\S]*?)<\/\1>|<div data-sub=""[^>]*>([\s\S]*?)<\/div>/g;
-const AS_STATED_TABLE = /<table data-units="as-stated"[\s\S]*?<\/table>/g;
+/* Cut every element an opening tag starts, with all it holds, nesting counted. */
+function cut(html, open) {
+  let out = "", i = 0, n = 0;
+  for (;;) {
+    open.lastIndex = i;
+    const m = open.exec(html);
+    if (!m) break;
+    out += html.slice(i, m.index) + " ";
+    const tag = m[1], re = new RegExp(String.raw`<(/?)${tag}\b[^>]*?(/?)>`, "g");
+    let depth = 1, j = m.index + m[0].length, t;
+    re.lastIndex = j;
+    while (depth && (t = re.exec(html))) { if (!t[2]) depth += t[1] ? -1 : 1; j = t.index + t[0].length; }
+    i = j; n++;
+  }
+  return [out + html.slice(i), n];
+}
+const MARKED = /<(\w+)\b[^>]*\bdata-units="as-stated"[^>]*>/g;
+const NOT_TEXT = /<(svg|select|textarea|style|script)\b[^>]*>/g;
+const BLOCK = /<(\/?)(p|li|div|label|button|summary|h[1-6]|figcaption|dt|dd|blockquote|pre|td|th|tr|table|ul|ol|section|details|figure|dl|header|footer)\b[^>]*>|<br\s*\/?>/g;
 const TABLE = /<table\b[\s\S]*?<\/table>/g;
+const STATED = QUOTED_FIGURES.filter((q) => q.how === "stated");
 
 const offenders = new Map();
 /* A height in a distance unit. The words are heights only: a radio's "range ceiling" is a distance, so "ceiling" is not
    among them. */
 const HEIGHT_AS_DISTANCE = /\b(?:altitude|height|tropopause|isothermal layer|stratosphere)\b[^.;:]{0,20}?\d[\d,]*(?:\.\d+)?\s?(?:km|nm)\b/giu;
 const heights = [];
-let pages = 0, regions = 0;
+let pages = 0, chunks = 0, asStated = 0, asPrinted = 0;
+const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set();
 const note = (where, what) => { const k = `${where}: ${what}`; offenders.set(k, (offenders.get(k) ?? 0) + 1); };
-let asStated = 0;
 function scan(html, sys, where) {
   pages++;
-  html = html.replace(AS_STATED_TABLE, () => { asStated++; return ""; });
-  const net = NET[sys], after = dualAfter(sys), before = dualBefore(sys);
-  for (const m of html.matchAll(REGION)) {
-    if (/data-units="as-stated"/.test(m[2] ?? "")) { asStated++; continue; }
-    regions++;
-    const text = decode(m[3] ?? m[4] ?? "");
-    for (const h of text.matchAll(HEIGHT_AS_DISTANCE)) heights.push(`${where}: ${m[1] ?? "sub"} "${h[0]}"`);
-    for (const h of text.matchAll(net)) {
-      const i = h.index, tail = text.slice(i + h[0].length), head = text.slice(0, i);
-      if (after.test(tail) || before.test(head)) continue;
-      note(where, `${m[1] ?? "sub"} "${text.slice(Math.max(0, i - 30), i + h[0].length + 10)}"`);
-    }
-  }
+  asPrinted += (html.match(/data-units="as-printed"/g) || []).length;
   /* A heading naming an other-system unit, unless its table also has a column in this system's counterpart. */
-  for (const t of html.matchAll(TABLE)) {
+  for (const t of html.replace(/<table data-units="as-stated"[\s\S]*?<\/table>/g, "").matchAll(TABLE)) {
     const texts = [...t[0].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((x) => decode(x[1]));
     const heads = texts.map((h) => headingUnit(h));
     for (const u of heads) {
       if (u && UNIT_TABLE[u].system === other[sys] && !heads.includes(UNIT_TABLE[u].to)) note(where, `th "(${u})"`);
     }
     /* A table with a column in each system ("kg" and "lb") keeps both. Converted, it would read "kg" over "kg" and no
-       figure would be in the wrong system, so the net above would pass it: two columns headed by the same bare unit. */
+       figure would be in the wrong system, so the net would pass it: two columns headed by the same bare unit. */
     const bare = texts.filter((h) => h in UNIT_TABLE);
     if (new Set(bare).size < bare.length) note(where, `th twice "${bare.join(", ")}"`);
+  }
+  let n;
+  [html, n] = cut(html, MARKED); asStated += n;
+  [html] = cut(html, NOT_TEXT);
+  html = html.replace(/<input\b[^>]*>/g, " ");
+  /* Chunk by block element: the text a reader reads as one piece. */
+  const parts = [];
+  let last = 0, tag = "top";
+  for (const m of html.matchAll(BLOCK)) {
+    parts.push([tag, html.slice(last, m.index)]);
+    tag = m[2] ?? "br";
+    last = m.index + m[0].length;
+  }
+  parts.push([tag, html.slice(last)]);
+  const net = NET[sys], cand = CAND[sys];
+  const after = dualAfter(sys), before = dualBefore(sys), tAfter = twinAfter(sys), tBefore = twinBefore(sys);
+  for (const [tg, raw] of parts) {
+    let text = decode(raw);
+    if (!text) continue;
+    chunks++;
+    QUOTED_FIGURES.forEach((q, i) => { if (text.search(q.re) >= 0) quotedSeen.add(i); });
+    for (const q of STATED) text = text.replace(q.re, " ");
+    for (const h of text.matchAll(HEIGHT_AS_DISTANCE)) heights.push(`${where}: ${tg} "${h[0]}"`);
+    const spans = RESIDUALS.flatMap((r, k) => [...text.matchAll(r.re)].map((m) => [m.index, m.index + m[0].length, k]));
+    for (const h of text.matchAll(net)) {
+      const i = h.index, head = text.slice(0, i);
+      let tail = text.slice(i + h[0].length);
+      if (h[2] === "ft") { const x = INCHES.exec(tail); if (x) tail = tail.slice(x[0].length); }
+      if (after.test(tail) || before.test(head) || tAfter.test(tail) || tBefore.test(head)) continue;
+      const r = spans.find(([s, e]) => i >= s && i < e);
+      if (r) { residualSeen.set(r[2], (residualSeen.get(r[2]) ?? 0) + 1); continue; }
+      note(where, `${tg} "${text.slice(Math.max(0, i - 40), i + h[0].length + 12)}"`);
+    }
+    for (const h of text.matchAll(cand)) {
+      const e = noPair.get(h[1]) ?? { n: 0, ex: `${where}: "${text.slice(Math.max(0, h.index - 40), h.index + h[0].length + 10)}"` };
+      e.n++; noPair.set(h[1], e);
+    }
   }
 }
 
@@ -257,7 +401,7 @@ try {
             html = renderToStaticMarkup(React.createElement(M.UnitSystemProvider, null, React.createElement(Comp,
               { type, mode, params, analysis, result, reference: M.REFERENCE_AIRCRAFT, setType() {}, setParamsFor() {}, onOpen() {} })));
           } catch (e) { threw.push(`${sys}/${type}/${mode}/${id}: ${e.message.slice(0, 80)}`); continue; }
-          scan(html, sys, `${sys} aircraft ${id}`);
+          scan(html, sys, `${sys} aircraft ${id} ${type} ${mode}`);
         }
       }
     }
@@ -280,10 +424,22 @@ try {
   check("a cell written in pieces converts as one run of text, and a marked one is left as written",
         run === "<th>meets 1.1 nm?</th>" && kept.includes("55 lb = 24.947580 kg"), `${run} · ${kept}`);
   const list = [...offenders].map(([k, n]) => `${k}${n > 1 ? ` ×${n}` : ""}`);
-  check("no table cell, heading, card title or tile sub-line carries a figure in the other system",
-        list.length === 0, list.length ? `${list.length} sites: ${list.slice(0, 6).join(" | ")}` : `${regions} regions on ${pages} pages`);
+  check("no text on either page, prose, table, title or tile, carries a figure in the other system",
+        list.length === 0, list.length ? `${list.length} sites: ${list.slice(0, 6).join(" | ")}` : `${chunks} pieces of text on ${pages} pages`);
   check("and no height is written in km or nm, which the toggle reads as distances",
-        heights.length === 0, heights.length ? [...new Set(heights)].slice(0, 3).join(" | ") : `${regions} regions`);
+        heights.length === 0, heights.length ? [...new Set(heights)].slice(0, 3).join(" | ") : `${chunks} pieces of text`);
+  const stale = RESIDUALS.filter((r, k) => !residualSeen.has(k)).map((r) => String(r.re));
+  check("every pinned residual still occurs, so a fixed one leaves the list", stale.length === 0,
+        stale.join(" | ") || RESIDUALS.map((r, k) => `${String(r.re).slice(1, 28)}… ×${residualSeen.get(k)}`).join(" · "));
+  const unpinned = [...noPair].filter(([u]) => !(u in NO_PAIR) && !(u in NO_CONVERT));
+  const gone = Object.keys(NO_PAIR).filter((u) => !noPair.has(u));
+  check("every other-system unit with no pair in the table is pinned with its reason, and every pin still occurs",
+        unpinned.length === 0 && gone.length === 0,
+        [...unpinned.map(([u, e]) => `unpinned ${u} ×${e.n} (${e.ex})`), ...gone.map((u) => `gone ${u}`)].slice(0, 4).join(" | ")
+          || [...noPair].map(([u, e]) => `${u} ×${e.n}`).join(", "));
+  const unseen = QUOTED_FIGURES.map((q, i) => i).filter((i) => !quotedSeen.has(i)).map((i) => String(QUOTED_FIGURES[i].re).slice(0, 60));
+  check("every QUOTED_FIGURES entry matches a rendered page, so a reworded sentence is noticed", unseen.length === 0,
+        unseen.join(" | ") || `${QUOTED_FIGURES.length} entries`);
 
   /* The Regulations table passes its masses' last digit, a kilogram, so each converts to whole pounds. Restated here
      from the engine's own figures, not through units.js. Today bizjet's required 8,730 kg is the cell this tells apart
@@ -309,26 +465,42 @@ try {
   }
   check("the Regulations table's masses convert from the kilogram they were written to: whole pounds",
         regCells > 0 && regWrong.length === 0, regWrong.slice(0, 3).join(" | ") || `${regCells} cells`);
-  if (list.length && process.argv.includes("--all")) for (const l of list) console.log("      " + l);
+  if (process.argv.includes("--all")) {
+    for (const l of list) console.log("      " + l);
+    for (const [u, e] of noPair) console.log(`      no pair ${u} ×${e.n}: ${e.ex}`);
+  }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
 /* ── 4. THE AS-STATED MARKERS ARE PINNED ────────────────────────────── */
 console.log("\n4. Every as-stated marker, file by file, with its reason");
 const AS_STATED = {
-  "src/classes/drone/DroneStudio.jsx": [4, "the class tab's rule tables: the two ceilings (55 lb beside 25 kg, the card's "
+  "src/classes/drone/DroneStudio.jsx": [6, "the class tab's rule tables: the two ceilings (55 lb beside 25 kg, the card's "
     + "whole point), the thresholds crossed beside the clause's own words, what each rule turns on, and the words with no "
-    + "legal force as their documents define them; drone-regulatory.mjs holds every figure"],
+    + "legal force as their documents define them; drone-regulatory.mjs holds every figure. Since CHG-056 also the mass "
+    + "entered beside it in pounds (both systems already), and the next threshold's own figure and jurisdiction beside "
+    + "the same threshold in the page's units"],
   "src/classes/drone/AvionicsPanel.jsx": [2, "a radio vendor's power convention and range conditions, quoted; the computed "
     + "and stated ranges beside them convert"],
 };
-const found = {};
+/* A quotation, as printed with the page's units in brackets (CHG-056). Marked where it is written, so pinned here. */
+const AS_PRINTED = {
+  "src/classes/aircraft/tabs.jsx": [3, "each default's source in Methods; 25.337(b)'s 50,000 lb, where its 2.5 floor binds; "
+    + "the 3,800 lb the control-surface conventions were measured under"],
+  "src/classes/drone/DroneStudio.jsx": [2, "what the next threshold turns on, in its rule's words; NATO's 2 kg MICRO"],
+  "src/classes/drone/build-fly/FlyTab.jsx": [1, "the airspeed audit finding F-101 was measured at"],
+  "src/classes/aircraft/pilot-training/SourcesPanel.jsx": [1, "a handbook's relation, with its own constants in knots and feet"],
+};
+const found = {}, foundP = {};
 const walk = (d) => {
   for (const e of readdirSync(d)) {
     const p = join(d, e);
     if (statSync(p).isDirectory()) { walk(p); continue; }
     if (!/\.jsx?$/.test(e)) continue;
-    const n = (readFileSync(p, "utf8").match(/<\w+ data-units="as-stated"/g) || []).length;
-    if (n) found[p.replace(/\\/g, "/")] = n;
+    const s = readFileSync(p, "utf8"), k = p.replace(/\\/g, "/");
+    const n = (s.match(/<\w+(?:\s+\w+=\{[^{}]*\})*\s+data-units="as-stated"/g) || []).length;
+    const m = (s.match(/<\w+(?:\s+\w+=\{[^{}]*\})*\s+data-units="as-printed"|<Printed\b/g) || []).length;
+    if (n) found[k] = n;
+    if (m) foundP[k] = m;
   }
 };
 walk("src");
@@ -337,7 +509,12 @@ check("the markers in src/ are exactly the pinned ones, each with its reason", s
       Object.entries(found).map(([f, n]) => `${f.split("/").pop()} ${n}`).join(", ")
       + (same ? "" : ` (pinned: ${Object.entries(AS_STATED).map(([f, [n]]) => `${f.split("/").pop()} ${n}`).join(", ")})`));
 check("and the rendered pages skip some, so a marker that stops reaching the page is noticed", asStated > 0,
-      `${asStated} marked tables or cells skipped`);
+      `${asStated} marked elements skipped`);
+const sameP = Object.keys({ ...foundP, ...AS_PRINTED }).every((f) => foundP[f] === AS_PRINTED[f]?.[0]);
+check("the as-printed markers in src/ are exactly the pinned ones, each with its reason", sameP,
+      Object.entries(foundP).map(([f, n]) => `${f.split("/").pop()} ${n}`).join(", ")
+      + (sameP ? "" : ` (pinned: ${Object.entries(AS_PRINTED).map(([f, [n]]) => `${f.split("/").pop()} ${n}`).join(", ")})`));
+check("and the rendered pages carry them", asPrinted > 0, `${asPrinted} as-printed elements rendered`);
 
 console.log("");
 console.log(fail ? `STUDIO UNITS GATE FAILED: ${fail} check(s)` : `STUDIO UNITS GATE PASSED (${pass} checks)`);

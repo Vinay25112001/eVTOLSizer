@@ -456,7 +456,8 @@ export default function DroneStudio() {
                   onChange={(e) => setMtomKg(Math.max(0.01, Number(e.target.value) || 0.01))}
                   style={{ width: 110, fontSize: T.value, fontFamily: MONO, padding: "4px 6px",
                            background: SC.inset, color: SC.text, border: `1px solid ${SC.border}`, borderRadius: 3 }} />
-                <span style={{ fontSize: T.label, color: SC.muted, fontFamily: MONO }}>
+                {/* data-units="as-stated": the mass entered in kg beside it in pounds, both systems already. */}
+                <span data-units="as-stated" style={{ fontSize: T.label, color: SC.muted, fontFamily: MONO }}>
                   kg · {(mtomKg / 0.45359237).toFixed(2)} lb · {frame?.motorCount ?? 4} rotors
                 </span>
               </div>
@@ -518,8 +519,10 @@ export default function DroneStudio() {
               </div>
               {classed.next && (
                 <p style={{ fontSize: T.label, color: SC.muted, margin: `${S.sm}px 0 0` }}>
+                  {/* The threshold in the page's units; then the rule's own figure (data-units="as-stated"), and what it
+                      turns on, quoted (as printed, the page's units in brackets). */}
                   Next threshold above: <b style={{ fontFamily: MONO }}>{classed.next.kg} kg</b>{" "}
-                  ({classed.next.statedValue}, {classed.next.jurisdiction}) — {classed.next.gates}
+                  <span data-units="as-stated">({classed.next.statedValue}, {classed.next.jurisdiction})</span> — <span data-units="as-printed">{classed.next.gates}</span>
                 </p>
               )}
             </Card>
@@ -576,7 +579,7 @@ export default function DroneStudio() {
               <p style={{ fontSize: T.micro, color: SC.subtle, lineHeight: 1.6, margin: `${S.sm}px 0 0` }}>
                 &quot;Micro&quot; and &quot;medium&quot; are the exception — statutory in Australia
                 (CASR 101.022) and Canada (CARs 900.01), but with different numbers from each
-                other and from NATO, whose MICRO is under 2 kg against Australia&apos;s 250 g. A
+                other and from NATO, whose MICRO is under <span data-units="as-printed">2 kg</span> against Australia&apos;s 250 g. A
                 class word without a jurisdiction attached is meaningless, so none is emitted.
               </p>
             </Card>

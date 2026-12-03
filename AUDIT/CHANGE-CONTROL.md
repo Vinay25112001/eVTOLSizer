@@ -7428,3 +7428,141 @@ trainer's gear needs a wheelbase its class does not report.
   "13 frames at 16.3 in" are inside the SVG, which the text pass leaves alone. They go with the drawings (CHG-058). So
   does the US page's drawing "28 ribs at 635 mm".
 - **The drone sizing tab's propeller list** ("7.0in apcsp_7x6…") is a `select`, an input, which N-171 leaves alone.
+---
+
+## CHG-058 — A converted figure drops its digits by NIST SP 811 B.7.1: an exact tie goes to the even digit (N-184)
+
+**Findings:** N-184 (found in CHG-057) fixed here. N-171's drawings and charts, named CHG-058 and CHG-059 in CHG-057's
+record, are now CHG-059 and CHG-060.
+**Decision (user, 2026-12-03):** N-184 "Next, as CHG-058", before the drawings and the charts.
+**Files:**
+- `src/lib/units.js`: `roundAt`, a decimal rounding by B.7.1's three rules. `convertDisplay` rounds through it, in place
+  of `toFixed` on the binary product (kept digit at units or below) and `Math.round`, half up (tens or above).
+- `validation/studio-units.mjs`:
+  - 11 hand-worked rows;
+  - an exhaustive check against exact rational arithmetic: 230,989 conversions through eleven factors the gate defines;
+  - the header;
+  - drawings and charts renumbered CHG-059 and CHG-060.
+
+**Register rows:** none move. No engine number changes. No registered file is touched.
+
+### BEFORE
+
+- **`convertDisplay` rounded the binary product, not the decimal one.**
+  - **Kept digit at units or below:** `toFixed` rounds the double, which lies a little above or a little below an exact
+    tie by the accident of binary representation.
+    - 9.25 in is exactly 234.95 mm and read 234.9 mm (its double is 234.94999999999998863…).
+    - 2.25 in (57.15 mm) read 57.1.
+    - 0.625 nm (1.1575 km) read 1.157.
+    - 13.5 kt (6.945 m/s exactly) read 6.95.
+    - 37.5 nm (69.45 km) read 69.5.
+  - **Kept digit at tens or above:** `Math.round` takes every tie up, toward +∞. 75 in (1,905 mm) read 1,910.
+- **On the default pages this showed once**, on all four SI fuselage pages: "Stringer pitch: 9.25 in (234.9 mm)".
+- **Over a sweep** of every unit in the table and every figure from 1 to 2000, written with 0 to 3 decimals (400,000
+  conversions), 189 came out differently from B.7.1: inch 81, nautical mile 18, knot 45, knot EAS 45. All were exact
+  ties, and all went through a factor that terminates (25.4, 1.852) or one that meets the decimal often (1852/3600).
+
+### AFTER
+
+- **`roundAt(n, e)`, where e is the power of ten of the kept digit (B.7.2, CHG-055, unchanged).**
+  - The product is first read to 14 significant digits.
+  - Then the digits below the kept one are dropped by B.7.1:
+    - less than a half leaves the kept digit;
+    - more than a half raises it by 1 (a 5 followed by any digit above 0, or a first digit above 5);
+    - exactly a half (a 5 followed by zeros) leaves it if even and raises it if odd.
+  - Below zero it works the same way.
+  - The decimals, the thousands separator and "0.0 nm" → "0.0 km" are as before.
+- **Why 14 digits.** A double carries 15.9 significant digits.
+  - The figure and the factor are each made from their definitions in at most three operations, so the product lies
+    within a few units of its 16th digit. Any product of 14 or fewer significant digits is therefore recovered exactly.
+  - Every exact tie is such a product: it has the kept digits and a 5, and no figure here keeps more than eight. This
+    holds whether the factor terminates (25.4) or not: 13.5 kt × 1852/3600 is exactly 6.945 m/s.
+  - A product of more digits that lies within 5 parts in 10^14 of a tie is taken as the tie. Its last digit can then
+    differ by one from exact rounding, far below anything the figure states.
+  - No BigInt is used in `src/`; the arithmetic is on the digit string.
+- **Live readouts follow the same rule:** Fly, Free fly and the pilot-training flight sheet use the same converter. A
+  shown figure whose conversion is an exact tie now ends in an even digit; nothing else in them changes.
+
+### MOVED NUMBERS
+
+| Where (SI page) | Before | After |
+|---|---|---|
+| Fuselage tab, trainer, turboprop, bizjet, transport: "Stringer pitch: 9.25 in (…): Boeing IAS" | 234.9 mm | 235.0 mm |
+
+- Every other text is identical before and after: all 224 aircraft pages (28 tabs × 4 types × 2 systems) and all 30
+  drone pages. The drone dump is byte-identical, and the US pages do not change.
+- The hand-worked rows, through the old converter and the new one. None is on a default page.
+
+| Figure | Exact | Old | New | Rule |
+|---|---|---|---|---|
+| 9.25 in | 234.95 mm | 234.9 | 235.0 | tie, 9 odd: up |
+| 2.25 in | 57.15 mm | 57.1 | 57.2 | tie, 1 odd: up |
+| 75 in | 1,905 mm (tens) | 1,910 | 1,900 | tie, 0 even: stays |
+| 13.5 kt | 6.945 m/s | 6.95 | 6.94 | tie, 4 even: stays |
+| 37.5 nm | 69.45 km | 69.5 | 69.4 | tie, 4 even: stays |
+| −37.5 nm | −69.45 km | −69.5 | −69.4 | the same below zero |
+| −9.25 in | −234.95 mm | −234.9 | −235.0 | tie, 9 odd: away from zero |
+| 0.625 nm | 1.1575 km | 1.157 | 1.158 | tie, 7 odd: up |
+| 1.0 nm | 1.852 km (tenths) | 1.9 | 1.9 | 5 then 2, more than a half: up |
+| 9.26 in | 235.204 mm | 235.2 | 235.2 | less than a half: stays |
+| 0 in | 0 (tens) | 0 | 0 | — |
+
+### FORMULA / SOURCE
+
+- **NIST SP 811 (2008) App. B.7.1, "Rounding numbers", rules 1–3**, read 2026-12-03 on the guide's Appendix B page at
+  nist.gov. It cites ISO 31-0.
+  - Rule 3 is the tie: the kept digit "is unchanged if it is even and increased by 1 if it is odd", so that the final
+    digit is always even.
+  - Its examples: 6.974 951 5 to 7 digits is 6.974 952, and 6.974 950 5 to 7 digits is 6.974 950.
+- **The kept digit** is CHG-055's B.7.2 rule, unchanged.
+- **The gate's factors** are App. B.8's exact ones: inch 25.4 mm, foot 0.3048 m, pound 0.45359237 kg, foot per minute
+  0.00508 m/s. Also the nautical mile, 1852 m, and the knot, 1852 m per 3600 s.
+
+### VALIDATION
+
+- **`validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (25 checks).**
+  - The 11 hand-worked rows above.
+  - 230,989 conversions:
+    - the factors: in, mm, ft, m, nm, km, lb, kg, kt, m/s and ft/min, each way the table has them;
+    - the figures: every figure of two decimals from 0.01 to 200.00 and every whole one from 1 to 999;
+    - each held to the exact rational product, rounded by the three rules in BigInt arithmetic;
+    - the kept digit restated in the gate, so `convertDisplay` never checks itself;
+    - the table's factors held to the gate's definitions to 1e-15.
+  - The reverse factors never terminate, so they meet no exact tie. Their conversions show that reading the product to
+    14 digits makes no false one.
+  - CHG-055's 13 B.7.2 rows are unchanged.
+- **`validation/units.mjs`: UNITS GATE PASSED (31 checks)**, unchanged.
+- **Each new check can fail.** 11 plants, each applied alone to a scratch copy:
+  - the old rounding (seen by the rows, and by the exhaustive check alone);
+  - the binary read in full, with no 14-digit read;
+  - a tie taken up, decimal half up (both checks);
+  - any first 5 read as a tie, so rule 2 is lost (1.0 nm read 1.8);
+  - a tie below zero taken toward zero;
+  - zero kept to tens written "00";
+  - a read too coarse (8 digits), which makes false ties;
+  - a figure under 1 that loses its leading zero;
+  - the table's ft/min factor drifting from its definition.
+
+  Every plant failed the gate on the check it aims at, and with the file restored the gate passed.
+- **The moved numbers:** every page was dumped before and after, and every change read (above).
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- Nothing new.

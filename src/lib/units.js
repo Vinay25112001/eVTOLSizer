@@ -179,6 +179,36 @@ function lastDigitOf(cleaned) {
   return 10 ** Math.max(0, Math.min(zeros, digits - 3));
 }
 
+/* N-184 (CHG-058): ROUND THE DECIMAL, NOT THE BINARY. NIST SP 811 (2008) App. B.7.1, after ISO 31-0, drops digits by
+   three rules: dropped digits that begin with less than 5 leave the last kept digit; a 5 followed by any digit above 0
+   raises it by 1 (and so, by its own example, does a first dropped digit above 5); a 5 followed by zeros alone, an exact
+   tie, leaves it if even and raises it if odd, so that "the final digit is always even". Until CHG-058 toFixed rounded
+   the binary product and Math.round took a tie up: 9.25 in is exactly 234.95 mm, its binary product is 234.9499..., and
+   the SI page read 234.9 mm where the rules give 235.0; 75 in (1,905 mm, kept to tens) read 1,910 where they give 1,900.
+   The product is read to 14 significant digits first. A double holds 15.9, and the figure and the factor, each made
+   from its definition in at most three operations, put the product within a few units of its 16th digit, so a product
+   of 14 or fewer significant digits is recovered exactly. Every exact tie is one (the kept digits and a 5; no figure here
+   keeps more than eight), whether the factor ends (25.4) or not: 13.5 kt × 1852/3600 is exactly 6.945 m/s. A product of
+   more digits lying within 5 parts in 10^14 of a tie is taken as the tie; its last kept digit can then differ by one
+   from the exact rounding, far below anything the figure states. e: the power of ten of the last digit kept. */
+function roundAt(n, e) {
+  const [mant, ex] = Math.abs(n).toExponential(13).split("e");
+  const digits = mant.replace(".", "");                       // |n| = digits × 10^(ex - 13), fourteen of them
+  const cut = Number(ex) + 1 - e;                             // how many lie at or above the kept digit
+  let kept;
+  if (cut >= digits.length) kept = digits + "0".repeat(cut - digits.length);   // nothing to drop
+  else {
+    const dropped = cut > 0 ? digits.slice(cut) : "0".repeat(-cut) + digits;
+    const k = cut > 0 ? Number(digits.slice(0, cut)) : 0;     // under 10^14, so exact
+    const half = dropped[0] === "5" && !/[1-9]/.test(dropped.slice(1));      // rule 3: exactly a half
+    kept = String(half ? k + (k % 2) : dropped[0] >= "5" ? k + 1 : k);       // rules 3, 2, 1
+  }
+  kept = kept.replace(/^0+(?=\d)/, "");
+  if (e < 0) { kept = kept.padStart(1 - e, "0"); kept = `${kept.slice(0, e)}.${kept.slice(e)}`; }
+  else if (kept !== "0") kept += "0".repeat(e);
+  return (n < 0 ? "-" : "") + kept;
+}
+
 /* Convert an ALREADY FORMATTED display string.
 
    Returns the original untouched whenever anything is uncertain: an
@@ -217,15 +247,15 @@ export function convertDisplay(value, unit, system = "SI", lastDigit = undefined
   const step = lastDigit ?? lastDigitOf(cleaned);
   const e = Math.floor(Math.log10(step * Math.abs(spec.k)) + 1e-9);
   const dp = Math.max(0, -e);
-  const m = e > 0 ? Math.round(n / 10 ** e) * 10 ** e : n;   // a zero keeps its decimals: "0.0 nm" is "0.0 km"
+  const out = roundAt(n, e);   // by B.7.1 (N-184, CHG-058); a zero keeps its decimals: "0.0 nm" is "0.0 km"
+  const m = Number(out);
   /* Keep a thousands separator if the original had one — dropping it
      would make a converted mass harder to read than the one it replaced. Add one where the rounding reached tens or
      more on a figure of five digits, and where an original under 1,000 had no digit group to show its style: the
      studios write figures with fmt, which groups from 1,000, so "910 kg" is "2,006 lb" beside "1,707 kg" as
      "3,763 lb". An original of 1,000 or more written without one ("4598 kW") is its author's style and stays so. */
   const grouped = /[, ]/.test(text) || (e > 0 && Math.abs(m) >= 1e4)   // and one rounded to tens or more
-    || (Math.abs(Number(cleaned)) < 1000 && Math.abs(Number(m.toFixed(dp))) >= 1000);
-  const out = m.toFixed(dp);
+    || (Math.abs(Number(cleaned)) < 1000 && Math.abs(m) >= 1000);
   return { value: grouped ? Number(out).toLocaleString("en-US", {
     minimumFractionDigits: dp, maximumFractionDigits: dp }) : out, unit: padL + spec.to + padR };
 }

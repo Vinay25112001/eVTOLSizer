@@ -1,5 +1,5 @@
 /* =====================================================================
-   STUDIO UNITS GATE (N-171, CHG-055, CHG-056, CHG-057)
+   STUDIO UNITS GATE (N-171, CHG-055, CHG-056, CHG-057, CHG-058)
    =====================================================================
    The SI/imperial toggle converted Kpi's own value and unit, and the
    figures a call site handed to Q. Everything else stayed in the units
@@ -42,6 +42,11 @@
       to m/s (N-180), and a length in inches converts inside an
       INCH_FIGURES phrase and nowhere else (N-182): a quoted one keeps
       its figure, a computed one converts, and "6 in series" is left.
+      Since CHG-058 (N-184): the dropped digits go by SP 811 B.7.1's
+      three rules on the exact decimal, an exact tie to the even digit
+      (9.25 in is 235.0 mm, 75 in is 1,900 mm), on hand-worked rows and
+      on every figure of two decimals to 200 and every whole one to
+      999 through eleven factors held to exact rational arithmetic.
 
    2. The words it may not convert are PINNED: TEXT_EXCLUDED is exactly
       g, oz, in, W and L. A sixth exclusion would hide a unit from the
@@ -52,7 +57,7 @@
       text on the page (since CHG-056; CHG-055 held table cells and
       headings, card titles and tile sub-lines), no figure may carry a
       unit of the other system. The SVG drawings and charts are left
-      to CHG-058 and CHG-059, and form controls are inputs, which N-171
+      to CHG-059 and CHG-060, and form controls are inputs, which N-171
       does not reach. The net here is wider than the converter's (it
       also catches "12kg" with no space, and a figure glued to a
       symbol), so a quantity the converter cannot reach fails rather
@@ -88,7 +93,7 @@
 
    ── WHAT IS NOT CHECKED (yet) ────────────────────────────────────────
    The SVG drawings and the charts. They are N-171's later parts
-   (CHG-058, CHG-059) and this gate widens as each lands. Inputs are
+   (CHG-059, CHG-060) and this gate widens as each lands. Inputs are
    out of N-171's scope.
    ===================================================================== */
 import { build } from "esbuild";
@@ -204,6 +209,64 @@ const wrongD = D.filter(([v, u, sys, want]) => convertDisplay(v, u, sys).value !
 check("a converted figure is rounded as NIST SP 811 B.7.2 rounds it: 36 ft is 11.0 m, 0.1 kN·m is 70 lbf·ft",
       wrongD.length === 0, wrongD.join(" | ") || `${D.length} values`);
 
+/* N-184 (CHG-058): HOW THE DROPPED DIGITS GO. NIST SP 811 (2008) App. B.7.1, after ISO 31-0: dropped digits that begin
+   with less than 5 leave the last kept digit; a 5 followed by any digit above 0 raises it by 1, as does a first dropped
+   digit above 5; a 5 followed by zeros alone, an exact tie, leaves it if even and raises it if odd ("the final digit is
+   always even"). Each row is worked by hand from the defined factor. Until CHG-058 the binary product was rounded, so
+   9.25 in, exactly 234.95 mm and carried as 234.9499..., read 234.9, and Math.round took 75 in (1,905 mm) up to 1,910. */
+const TIE = [
+  ["9.25", "in", "SI", "235.0"],     // 234.95: a tie, 9 odd, up
+  ["2.25", "in", "SI", "57.2"],      // 57.15: a tie, 1 odd, up
+  ["75", "in", "SI", "1,900"],       // 1,905 kept to tens: a tie, 0 even, stays
+  ["13.5", "kt", "SI", "6.94"],      // 13.5 × 1852/3600 = 6.945 exactly, a factor that does not end: a tie, 4 even, stays
+  ["37.5", "nm", "SI", "69.4"],      // 69.45: a tie, 4 even, stays
+  ["-37.5", "nm", "SI", "-69.4"],    // and the same below zero
+  ["-9.25", "in", "SI", "-235.0"],   // a tie below zero on an odd digit goes away from zero, as above it
+  ["0", "in", "SI", "0"],            // zero kept to tens is still written 0
+  ["0.625", "nm", "SI", "1.158"],    // 1.1575: a tie, 7 odd, up
+  ["1.0", "nm", "SI", "1.9"],        // 1.852 to tenths: a 5 then a 2, more than a half, up; "any 5 is a tie" reads 1.8
+  ["9.26", "in", "SI", "235.2"],     // 235.204: less than a half, stays
+];
+const wrongT = TIE.filter(([v, u, sys, want]) => convertDisplay(v, u, sys).value !== want)
+  .map(([v, u, sys, want]) => `${v} ${u} on ${sys}: ${convertDisplay(v, u, sys).value}, want ${want}`);
+check("a converted figure drops its digits as NIST SP 811 B.7.1 does: 9.25 in is 235.0 mm, a tie to the even digit (75 in is 1,900 mm)",
+      wrongT.length === 0, wrongT.join(" | ") || `${TIE.length} values`);
+
+/* Not only on those rows: through eleven factors this gate defines exactly (NIST SP 811 App. B.8: the inch 25.4 mm, the
+   foot 0.3048 m, the pound 0.45359237 kg, the foot per minute 0.00508 m/s; the nautical mile 1852 m; the knot 1852 m in
+   3600 s), each way where the table has it, every figure of two decimals from 0.01 to 200.00 and every whole one from
+   1 to 999 is converted and held to the exact rational product, rounded by the three rules in integer arithmetic. The
+   kept digit is restated here (B.7.2: the largest power of ten within the last digit times the factor), so convertDisplay
+   is never used to check itself. The reverse factors do not end, so they meet no exact tie; they show that reading the
+   product to 14 digits makes no false one. */
+const EXACT = [["in", 254n, 10n], ["mm", 10n, 254n], ["ft", 3048n, 10000n], ["m", 10000n, 3048n], ["nm", 1852n, 1000n],
+               ["km", 1000n, 1852n], ["lb", 45359237n, 100000000n], ["kg", 100000000n, 45359237n], ["kt", 1852n, 3600n],
+               ["m/s", 3600n, 1852n], ["ft/min", 3048n, 600000n]];
+const ratBad = [];
+let ratN = 0;
+const badK = EXACT.filter(([u, kn, kd]) => Math.abs(UNIT_TABLE[u].k / (Number(kn) / Number(kd)) - 1) > 1e-15).map(([u]) => u);
+for (const [u, kn, kd] of EXACT) {
+  const sys = UNIT_TABLE[u].system === "SI" ? "IMP" : "SI";
+  for (const [scale, last] of [[100n, 20000n], [1n, 999n]]) {          // the figure is i / scale
+    const e = Math.floor(Math.log10(Number(kn) / Number(kd) / Number(scale)) + 1e-9);
+    for (let i = 1n; i <= last; i++) {
+      const v = scale === 1n ? String(i) : `${i / 100n}.${String(i % 100n).padStart(2, "0")}`;
+      const N = i * kn * (e < 0 ? 10n ** BigInt(-e) : 1n), D = scale * kd * (e > 0 ? 10n ** BigInt(e) : 1n);
+      const q = N / D, r2 = 2n * (N % D);                                // the product in units of the kept digit
+      const k = r2 > D || (r2 === D && q % 2n === 1n) ? q + 1n : q;     // more than a half, or a tie on an odd digit
+      let want = k.toString();
+      if (e < 0) { want = want.padStart(1 - e, "0"); want = `${want.slice(0, e)}.${want.slice(e)}`; }
+      else if (k !== 0n) want += "0".repeat(e);
+      const got = convertDisplay(v, u, sys).value.replace(/,/g, "");
+      ratN++;
+      if (got !== want) ratBad.push(`${v} ${u}: ${got}, want ${want}`);
+    }
+  }
+}
+check("every figure of two decimals to 200 and every whole one to 999, through eleven exactly defined factors, rounds as the exact product does",
+      ratBad.length === 0 && badK.length === 0,
+      badK.length ? `factor not as defined: ${badK.join(", ")}` : ratBad.length ? `${ratBad.length} of ${ratN}: ${ratBad.slice(0, 4).join(" | ")}` : `${ratN} conversions`);
+
 /* The thousands separator: kept as the original wrote it, and added where a figure under 1,000 converts past it, as the
    studios' fmt writes one ("910 kg" read "2006 lb" beside "3,763 lb"). An original of 1,000 or more written without one
    is its author's style. */
@@ -299,8 +362,8 @@ const PREPOSITION = /^\s(?:[\d"“'‘]|(?:the|a|an|series|parallel|between|clim
 const RESIDUALS = [
   { re: /\b\d+\/\d+\/\d+ lb\b/g, why: "FLOPS Eq 129-130's three figures by range, quoted in Methods: a slash list, which the text pass does not read as one quantity" },
   { re: /\b70 × 200 lb\b/g, why: "a passenger count times a standard mass in a quoted derivation: the × guard leaves it, as it leaves \"22 × 13 mm\"" },
-  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-058)" },
-  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-058)" },
+  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-059)" },
+  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-059)" },
 ];
 /* NO_PAIR: other-system units a page shows that the table has no pair for, so nothing can convert them (N-180). A unit
    found and not listed fails. The speed family (ft/s, fps, ft/min, fpm) left this list in CHG-057, when the holder chose
@@ -313,7 +376,7 @@ const NO_PAIR = {
     + "density is ISO 2533's constant; converted, neither fits the formula or the standard it belongs to",
   "t": "the name of a validation stratum, \"50 to 150 t, 2 engines\", the corpus's own band",
   "W/kg": "specific power: a pair (W/lb) would reach the drone trade table's column, the sizing chart's axis and the "
-    + "constraint chart's label at once, so it is taken with the charts (CHG-059)",
+    + "constraint chart's label at once, so it is taken with the charts (CHG-060)",
 };
 const CANDIDATES = {
   SI: ["lb/ft²", "lb/ft2", "psf", "fps", "ft/s", "ft/min", "fpm", "lb/hr", "gal", "mph", "°F", "inHg", "lbm", "slug", "mi",

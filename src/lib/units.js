@@ -55,6 +55,16 @@ export const UNIT_TABLE = Object.freeze({
   "kt":      { system: "IMP", to: "m/s",    k: 1852 / 3600 },
   "kt EAS":  { system: "IMP", to: "m/s EAS", k: 1852 / 3600 },
   "m/s EAS": { system: "SI",  to: "kt EAS",  k: 3600 / 1852 },
+  /* N-180 (CHG-057): the foot per second and the foot per minute, as 14 CFR 25.341 and 25.473 and the handbooks print
+     them ("56.0 ft/sec EAS", "10 fps", "730 fpm"). Each converts to m/s, and m/s goes on converting to the knot, so
+     these four are one-way: they share m/s with kt at a factor that is not a power of ten. units.mjs allows that only
+     for units it defines itself as one quantity (the holder's decision, 2026-12-03). NIST SP 811 (2008) App. B.8: a
+     foot per second is 0.3048 m/s and a foot per minute 0.00508 m/s, both exact. "fps" is the foot per second here;
+     studio-units.mjs lists every source line that writes a figure in it, so a frame rate would be noticed. */
+  "ft/s":    { system: "IMP", to: "m/s",    k: 0.3048 },
+  "fps":     { system: "IMP", to: "m/s",    k: 0.3048 },
+  "ft/min":  { system: "IMP", to: "m/s",    k: 0.3048 / 60 },
+  "fpm":     { system: "IMP", to: "m/s",    k: 0.3048 / 60 },
   /* ── force, pressure, power, energy ── */
   "N":       { system: "SI",  to: "lbf",    k: 1 / 4.4482216152605 },
   "kN":      { system: "SI",  to: "lbf",    k: 1000 / 4.4482216152605 },
@@ -272,7 +282,8 @@ export function convertLabelled(text, system = "SI") {
 export const TEXT_EXCLUDED = Object.freeze({
   "g": "a load factor is written in g (\"2.50 g manoeuvre limit\"); only the call site knows it is not grams",
   "oz": "the counterpart of g, excluded with it",
-  "in": "the English preposition (\"the 5 in 'stratum'\")",
+  "in": "the English preposition (\"the 5 in 'stratum'\"); a length in inches converts only inside an INCH_FIGURES "
+    + "phrase (CHG-057), or at a call site that names the unit (Q)",
   "W": "the aircraft weight (W/S, \"1.2 × W\")",
   "L": "a letter in a model's name (\"Zlin Z 242 L\"); the litre is in the table for the US gallon's sake (CHG-056)",
 });
@@ -282,7 +293,10 @@ const NUM_RE = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`;
 const UNIT_RE = TEXT_UNITS.map(escRe).join("|");
 /* A range is "a to b", "a–b", or (CHG-056) "a-b" with no spaces, "20-25 ft", "1,000-3,000 nm". A model number is not
    one, "ATR 72-600, 200 nm", because no unit follows its second half. */
-const TEXT_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])(${NUM_RE})(?:(\s?(?:to|–|—)\s?|-)(${NUM_RE}))?[ \u00a0\u202f](${UNIT_RE})(?![\p{L}\p{N}/·²³])`, "gu");
+const textRe = (units) => new RegExp(String.raw`(?<![\p{L}\p{N}.,_/\-×÷*^])(${NUM_RE})(?:(\s?(?:to|–|—)\s?|-)(${NUM_RE}))?[ \u00a0\u202f](${units})(?![\p{L}\p{N}/·²³])`, "gu");
+const TEXT_RE = textRe(UNIT_RE);
+/* The same, with the inch: used only inside an INCH_FIGURES phrase, where "in" is known to be the unit (CHG-057). */
+const INCH_TEXT_RE = textRe(`${UNIT_RE}|in`);
 
 /* A LIST UNDER ONE UNIT (CHG-056): "800, 1,200 and 1,800 m", "100 or 200 nm". Converting the figure the unit follows and
    not the others read "800, 1,200 and 5,910 ft" and "100 or 370 km": every figure in a list converts, or none does.
@@ -345,11 +359,36 @@ export const QUOTED_FIGURES = Object.freeze([
   { re: /(?<=fuselage bottom )1\.27–1\.55 m|(?<=, top )5\.05–5\.51 m/g, source: "Boeing 737-7 ACAP §2.3.1" },
   { re: /(?<=code-letter bands, )15 to 80 m/g, source: "ICAO Annex 14 Vol. I Table 1-1, as the corpus transcribes it" },
   { re: /800, 1,200 and 1,800 m, agree with NASA\/TM-20250002858 Table 10 \(2,625, 3,937 and 5,906 ft\)/g, how: "stated", source: "ICAO's bands beside NASA's feet, already in both systems" },
+  { re: /(?<=\bonly )56\.0 ft\/s(?= at sea)/g, source: "14 CFR 25.341(a)(5)(i): 56.0 ft/sec EAS at sea level, the reference gust velocity (N-180)" },
+]);
+
+/* LENGTHS IN INCHES IN TEXT (N-182; CHG-057). "in" is a word as well as a unit, so the text pass leaves it alone
+   (TEXT_EXCLUDED): "0.7 in the climb", "6 in series", "1.32 in 25.335(a)(2)". The SI page went on showing every length a
+   string gave in inches. These phrases say where "in" is the inch, each with its source; inside one, the pass reads it
+   as a unit. "printed": a figure quoted from a document or a catalogue, kept as printed with the page's units in
+   brackets, as QUOTED_FIGURES keeps one. "computed": the tool's own figure, which converts. Text written in a JSX file
+   names its unit at the call site instead (Q). studio-units.mjs fails on an SI page that shows a length in inches
+   outside them, and on an entry no page shows; an entry's later alternatives are the same sentence's other states. */
+export const INCH_FIGURES = Object.freeze([
+  { re: /\b\d+(?:\.\d+)?(?:-\d+)? in(?=(?:, mean \d+\.\d in)?: (?:Boeing IAS|FAA-H-8083-31B|ATCAS))|(?<=, mean )\d+\.\d in(?=: FAA-H-8083-31B)|(?<=outside the sourced )\d+-\d+ in(?= band)/g,
+    how: "printed", source: "the fuselage frame and stringer pitches: Boeing IAS (NASA CR-2000-209337) Fig. 5-4, ATCAS 5.1, FAA-H-8083-31B Fig. 1-88" },
+  { re: /(?<=Handbook \(Rev\. 4\) §1: )\d+ in(?=, fixed pitch)/g, how: "printed", source: "Cessna 172S POH §1: the propeller diameter" },
+  { re: /(?<=\d rows × )\d+ in(?= \(factsheet)/g, how: "printed", source: "the ATR factsheet's cabin layout: the seat pitch FLOPS Eq 201-205 takes" },
+  { re: /(?<=737-800's )\d+ in(?= by landing weight)/g, how: "printed", source: "the 737-800's main-gear oleo stroke, which the business jet's default is scaled from" },
+  { re: /(?<=published table \()[^()]*?\d in[^()]*(?=\))|(?<=clamped at the )10 in(?= end)|(?<=it starts at )10 in(?= and)/g,
+    how: "printed", source: "ArduPilot Copter, Setting up for tuning: the parameters by propeller size, in inches" },
+  { re: /\b\d+(?:\.\d+)? (?:in x \d+(?:\.\d+)? in|mm x \d+(?:\.\d+)? mm)(?= (?:· )?[a-z][a-z0-9]*\b)/g,
+    how: "printed", source: "a propeller's catalogue label, diameter x pitch (src/data/drone-propellers.js; 7 of 262 in millimetres)" },
+  { re: /\b\d\.\d{3} in(?=, assumed\b)|(?<=frame pitch lands at )\d+(?:\.\d+)? in/g,
+    how: "computed", source: "the aircraft's own lengths: the assumed minimum gauge (wing-structure.js, thicknessM) and the frame pitch" },
+  { re: /(?<=\bfor a )\d+(?:\.\d+)? in(?= propeller\b)|(?<=\bthis propeller is )\d+(?:\.\d+)? in|(?<=\brotors, )\d+(?:\.\d+)? in(?= propellers\b)|(?<=\bneeds about )\d+ in(?= rotors\b)|(?<=largest measured propeller of )\d+(?:\.\d+)? in/g,
+    how: "computed", source: "the drone's propeller diameter (autopilot.js) and the rotor size a mass needs (classify.js)" },
 ]);
 
 function quotedSpans(s) {
   const spans = [];
-  for (const q of QUOTED_FIGURES) for (const m of s.matchAll(q.re)) spans.push([m.index, m.index + m[0].length, q.how ?? "printed"]);
+  for (const q of QUOTED_FIGURES) for (const m of s.matchAll(q.re)) spans.push([m.index, m.index + m[0].length, q.how ?? "printed", false]);
+  for (const q of INCH_FIGURES) for (const m of s.matchAll(q.re)) spans.push([m.index, m.index + m[0].length, q.how, true]);
   spans.sort((x, y) => x[0] - y[0]);
   const out = [];
   let end = -1;
@@ -362,18 +401,19 @@ function prose(text, system, lastDigit, annotate) {
   const spans = quotedSpans(s);
   if (!spans.length) return textPass(s, system, lastDigit, annotate);
   let out = "", at = 0;
-  for (const [a, b, how] of spans) {
+  for (const [a, b, how, inch] of spans) {
     out += textPass(s.slice(at, a), system, lastDigit, annotate)
-      + (how === "stated" ? s.slice(a, b) : textPass(s.slice(a, b), system, lastDigit, true));
+      + (how === "stated" ? s.slice(a, b)
+        : textPass(s.slice(a, b), system, lastDigit, how === "computed" ? annotate : true, inch ? INCH_TEXT_RE : TEXT_RE));
     at = b;
   }
   return out + textPass(s.slice(at), system, lastDigit, annotate);
 }
 
-function textPass(text, system, lastDigit, annotate) {
+function textPass(text, system, lastDigit, annotate, re = TEXT_RE) {
   const s = String(text ?? "");
   let out = "", done = 0;
-  for (const m of s.matchAll(TEXT_RE)) {
+  for (const m of s.matchAll(re)) {
     if (m.index < done) continue;
     const q = quantityAt(s, m, system, lastDigit, annotate, done);
     if (!q) continue;

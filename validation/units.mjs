@@ -44,6 +44,11 @@ const DEFINED = [
   ["km", "nm", 1 / 1.852, "the nautical mile is DEFINED as 1852 m"],
   ["m²", "ft²", 1 / (0.3048 * 0.3048), "area follows the foot, squared"],
   ["m/s", "kt", 3600 / 1852, "a knot is one nautical mile per hour"],
+  /* N-180 (CHG-057): one-way, to m/s (below). NIST SP 811 (2008) App. B.8. */
+  ["ft/s", "m/s", 0.3048, "a foot per second: the foot is DEFINED as 0.3048 m"],
+  ["fps", "m/s", 0.3048, "fps is the foot per second, as 14 CFR 25.473 prints it"],
+  ["ft/min", "m/s", 0.3048 / 60, "a foot per minute is 0.00508 m/s exactly"],
+  ["fpm", "m/s", 0.3048 / 60, "fpm is the foot per minute, as the C172S POH prints it"],
 ];
 for (const [from, to, k, why] of DEFINED) {
   const spec = UNIT_TABLE[from];
@@ -92,7 +97,11 @@ for (const [unit, spec] of Object.entries(UNIT_TABLE)) {
 check(bad.length === 0, "k(a->b) * k(b->a) = 1 for every true inverse pair",
   bad.slice(0, 3).join(" | ") || "a flipped reciprocal cannot survive this");
 
-const prefix = Object.entries(UNIT_TABLE).filter(([u, s2]) => UNIT_TABLE[s2.to].to !== u);
+/* ONE-WAY UNITS (N-180, CHG-057; the holder's decision, 2026-12-03). The foot per second and the foot per minute
+   convert to m/s, and m/s converts on to the knot, not back to them. They are not prefix pairs, and their trip is
+   checked below on its own terms. */
+const ONE_WAY = ["ft/s", "fps", "ft/min", "fpm"];
+const prefix = Object.entries(UNIT_TABLE).filter(([u, s2]) => UNIT_TABLE[s2.to].to !== u && !ONE_WAY.includes(u));
 const prefixBad = prefix.filter(([u, s2]) => {
   const back = UNIT_TABLE[s2.to];
   const ratio = s2.k * back.k;                       // must be a clean power of ten
@@ -101,6 +110,16 @@ const prefixBad = prefix.filter(([u, s2]) => {
 check(prefixBad.length === 0,
   "and every prefix pair differs from unity by an exact power of ten",
   prefix.map(([u, s2]) => `${u}->${s2.to}`).join(", ") || "none");
+
+/* A one-way unit's trip out and on lands on the knot: ft/s -> m/s -> kt. The product of the two legs must be the unit
+   in knots as defined here, from the foot, the minute and the nautical mile, so a wrong factor on either leg fails. */
+const KT_PER = { "ft/s": 0.3048 * 3600 / 1852, "fps": 0.3048 * 3600 / 1852, "ft/min": 0.3048 * 60 / 1852, "fpm": 0.3048 * 60 / 1852 };
+const owBad = ONE_WAY.filter((u) => {
+  const s = UNIT_TABLE[u], on = s && UNIT_TABLE[s.to];
+  return !s || s.system !== "IMP" || !on || on.to !== "kt" || !near(s.k * on.k, KT_PER[u], 1e-12);
+});
+check(owBad.length === 0, "and each one-way unit is imperial and lands on the knot at its defined factor",
+  owBad.join(", ") || ONE_WAY.map((u) => `${u} -> m/s -> kt ${KT_PER[u].toPrecision(6)}`).join(", "));
 
 const sysBad = Object.entries(UNIT_TABLE).filter(([, s]) => !["SI", "IMP"].includes(s.system));
 check(sysBad.length === 0, "every unit declares which system it belongs to",
@@ -198,11 +217,19 @@ check(overlap.length === 0, "no unit is both convertible and not-converted", ove
     const e = Math.log10(Math.abs(r));
     return Math.abs(e - Math.round(e)) < 1e-9;
   };
+  /* ONE QUANTITY IN SEVERAL IMPERIAL UNITS (N-180, CHG-057). The knot, the foot per second and the foot per minute are
+     all speeds and all convert to m/s; their factors differ by 0.5925 and by 60, which are not prefixes. They pass only
+     because this gate defines each of them itself, from the foot, the minute and the nautical mile, and the table's
+     factor must equal that definition. A unit not defined here that shares a counterpart off a power of ten still
+     fails, which is what caught N/m² and kg/m² sharing lb/ft². */
+  const ONE_QUANTITY = { "m/s": { "kt": 1852 / 3600, "ft/s": 0.3048, "fps": 0.3048, "ft/min": 0.3048 / 60, "fpm": 0.3048 / 60 } };
+  const defined = (target, [u, k]) => !!ONE_QUANTITY[target] && u in ONE_QUANTITY[target]
+    && near(k, ONE_QUANTITY[target][u], 1e-12);
   const collisions = [];
   for (const [target, sources] of byTarget) {
     for (let i = 1; i < sources.length; i++) {
       const ratio = sources[i][1] / sources[0][1];
-      if (!isDecimal(ratio)) {
+      if (!isDecimal(ratio) && !(defined(target, sources[0]) && defined(target, sources[i]))) {
         collisions.push(`${sources[0][0]} and ${sources[i][0]} both -> ${target}, `
           + `factors differ by ${ratio.toPrecision(6)}, which is not a decimal prefix`);
       }
@@ -211,7 +238,8 @@ check(overlap.length === 0, "no unit is both convertible and not-converted", ove
   check(collisions.length === 0,
     "units sharing a counterpart differ only by a decimal prefix, never by a quantity",
     collisions.join("; ")
-      || `${Object.keys(UNIT_TABLE).length} units over ${byTarget.size} targets, every collision a prefix`);
+      || `${Object.keys(UNIT_TABLE).length} units over ${byTarget.size} targets, every collision a prefix or one `
+        + `quantity defined here (${Object.keys(ONE_QUANTITY["m/s"]).join(", ")} -> m/s)`);
 
   /* And every target is itself a key, or the round trip has nowhere to
      land. A one-way entry would convert out and never come back. */

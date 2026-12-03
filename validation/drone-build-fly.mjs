@@ -155,9 +155,13 @@ console.log("\n2. The Build tab, rendered");
   check("the frame step's diagrams share one caption, not one each", caps === 1, `${caps} caption(s)`);
   const af = buildAirframe({ frame: QUAD_X, propellerDiameterM: s0.d.built.propeller.diameterM, tipGapFraction: 0.10 });
   const bom = billOfMaterials(s0.d, QUAD_X, af);
+  /* A propeller's catalogue label is printed in inches, and since CHG-057 the SI page gives its millimetres in brackets:
+     "14 in (360 mm) x 7 in (180 mm) apce". With the brackets after an inch figure taken out, the row must read exactly
+     as the bill of materials writes it, so a label converted, or a row dropped, still fails. */
+  const printed = s0.txt.replace(/(\d in) \(\d[\d,.]* mm\)/g, "$1");
   check("the parts step lists the whole bill of materials, every step's rows",
     /Bill of materials/.test(s0.txt) && s0.txt.includes(`0 / ${bom.length}`) && bom.length >= 12
-    && bom.every((x) => s0.txt.includes(x.text)), `${bom.length} rows`);
+    && bom.every((x) => printed.includes(x.text)), `${bom.length} rows`);
   check("the frame step's instructions quote the airframe builder's arm length and tip gap",
     fr.txt.includes(`each motor centre is ${Math.round(af.armLengthM * 1000)} mm from the frame centre`)
     && fr.txt.includes(`clear each other by ${Math.round(2 * af.tipGapFraction * af.propRadiusM * 1000)} mm`));

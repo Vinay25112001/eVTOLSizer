@@ -249,8 +249,9 @@ export function StructureTab({ type, result }) {
             <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, marginTop: S.md }}>
               {/* N-170 (CHG-054): a load factor, not grams; converted, the US page read "0.09 oz" */}
               <Kpi label="Manoeuvre limit" value={fmt(env.manoeuvreN, 2)} unit="g" convert={false} sub="25.337(b)" />
+              {/* N-180 (CHG-057): U_ds is computed, so it converts. This tile's convert={false} is for its g, so the speed goes through Q */}
               <Kpi label="Gust at V_C" value={fmt(env.nGustMax, 2)} unit="g" convert={false}
-                   sub={`Pratt estimate · K_g ${fmt(env.gustModel.kg, 3)} · U_ds ${fmt(env.gustModel.uDsFtS, 1)} ft/s`} />
+                   sub={<>Pratt estimate · K_g {fmt(env.gustModel.kg, 3)} · U_ds <Q v={fmt(env.gustModel.uDsFtS, 1)} u="ft/s" /></>} />
               {/* N-163 (CHG-054): every number in a sub-line goes through Q, so it is in the page's units. "V_C / V_D"
                   was one string, which no conversion could read, and V_S1 and V_B had no unit at all. */}
               <Kpi label="V_A" value={fmt(env.speeds.vaKt, 0)} unit="kt EAS"
@@ -273,7 +274,7 @@ export function StructureTab({ type, result }) {
             <Note>
               The gust lines are straight through n = 1 with slopes in the ratio 1 : 1 : 0.5 at V_B, V_C and
               V_D, because the current rule uses the same U_ref from V_B to V_C and half of it at V_D. A
-              diagram with a steeper line at V_B is drawing the pre-1996 rule, whose 66 ft/s at V_B survives
+              diagram with a steeper line at V_B is drawing the pre-1996 rule, whose <span data-units="as-printed">66 ft/s</span> at V_B survives
               only as the 1.32 in 25.335(a)(2).
             </Note>
             <ul style={{ margin: `${S.sm}px 0 0`, paddingLeft: 18, fontSize: T.label, color: SC.muted, lineHeight: 1.7 }}>
@@ -617,10 +618,14 @@ export function LandingGearTab({ type, result }) {
 
       <Card title="Strut, and the tyre efficiency the textbooks assert">
         <div style={{ display: "flex", gap: S.lg, flexWrap: "wrap" }}>
+          {/* N-180 (CHG-057): Part 25's sink speed is the rule's, 25.473(a)(2) "10 fps", so it reads as printed; Part 23's is
+              computed, 4.4 (W/S)^0.25 inside 23.473(d)'s band, and converts. */}
           <Kpi label="Stroke" value={st.resolved ? fmt(st.strokeM, 3) : "—"}
                unit={st.resolved ? "m" : ""}
                sub={st.resolved
-                 ? <>{gear.sink.cases[0].vFps} fps sink, N = {gear.reaction.N}</>
+                 ? <>{gear.sink.basis === "part25"
+                      ? <span data-units="as-printed">{gear.sink.cases[0].vFps} fps</span>
+                      : <Q v={fmt(gear.sink.cases[0].vFps, 1)} u="fps" />} sink, N = {gear.reaction.N}</>
                  : st.why} />
           <Kpi label="η strut" value={st.resolved ? fmt(st.etaS, 2) : "—"}
                sub="MIL-L-8552C §3.5.2 floor, variable orifice" />
@@ -741,8 +746,9 @@ export function FuselageTab({ type, result }) {
   const sf = useMemo(() => fuselageShearFlow(result, { deltaPPa: dpPa, material: shellMat }),
                      [result, dpPa, shellMat]);
   if (!f) return <Empty>This type does not report a fuselage length, width and height, which the arrangement needs.</Empty>;
+  /* N-182 (CHG-057): the pitches are written in inches, the unit they are sourced in, and go through Q, so the SI page
+     shows millimetres. Written as text, "in" was never converted. */
   const IN_ = 0.0254;
-  const inches = (v) => `${(v / IN_).toFixed(2)} in`;
   const p = f.pressure;
   return (
     <>
@@ -753,10 +759,10 @@ export function FuselageTab({ type, result }) {
           <Kpi label="Cross-section" value={fmt(f.shell.crossSectionFt2, 1)} unit="ft²"
                sub={<><Q v={fmt(f.shell.widthM, 2)} u="m" /> × <Q v={fmt(f.shell.heightM, 2)} u="m" /> · equivalent diameter <Q v={fmt(f.shell.equivDiaM, 2)} u="m" /></>} />
           <Kpi label="Frames" value={f.frames.drawn ? f.frames.count : "—"} unit=""
-               sub={f.frames.drawn ? `at ${inches(f.frames.pitchM)}${f.frames.inBand ? ", inside the sourced band" : ", outside the sourced band"}`
+               sub={f.frames.drawn ? <>at <Q v={(f.frames.pitchM / IN_).toFixed(2)} u="in" />{f.frames.inBand ? ", inside the sourced band" : ", outside the sourced band"}</>
                                    : "no published pitch for this class"} />
           <Kpi label="Stringers" value={f.stringers.count} unit=""
-               sub={<>at {inches(f.stringers.pitchM)} around <Q v={fmt(f.stringers.perimeterM, 2)} u="m" /></>} />
+               sub={<>at <Q v={(f.stringers.pitchM / IN_).toFixed(2)} u="in" /> around <Q v={fmt(f.stringers.perimeterM, 2)} u="m" /></>} />
           {f.panel && <Kpi label="Skin panel" value={`${fmt(f.panel.lengthM * 1e3, 0)} × ${fmt(f.panel.widthM * 1e3, 0)}`} unit="mm"
                sub={`aspect ${fmt(f.panel.aspect, 2)} · ${fmt(f.panel.count)} panels in the shell`} />}
           {p.applies && <Kpi label="Decompression opening H₀" value={fmt(p.vent.hoFt2, 2)} unit="ft²"

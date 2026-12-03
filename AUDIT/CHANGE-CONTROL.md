@@ -7220,3 +7220,211 @@ aircraft pages, for punctuation, a closing inline tag, then a letter, found this
   read-only from this repo.
 - **Figures in drawings and charts** in the other system remain until CHG-057 and CHG-058. On the US page, the Weights
   tab's card titles in lb still sit over bars in kg.
+---
+
+## CHG-057 — Feet per second and per minute convert to m/s; lengths in inches convert on the SI page (N-180, N-182)
+
+**Findings:** N-180 and N-182 (both found in CHG-056) fixed here. N-184 found here, not fixed here. N-171's drawings and
+charts move to CHG-058 and CHG-059.
+**Decision (user, 2026-12-03):** N-180, "Allow the pair". The units gate's one-target rule is amended so that ft/s, fps,
+ft/min and fpm convert to m/s, beside the knot. A quoted rule figure reads as printed, with m/s in brackets (CHG-056's
+decision), and a computed one converts.
+**Files:**
+- `src/lib/units.js`:
+  - four one-way pairs to m/s: ft/s, fps, ft/min and fpm;
+  - `INCH_FIGURES`, eight phrases in which "in" is the inch, each printed or computed and each with its source;
+  - `prose` applies them beside `QUOTED_FIGURES`, and the text pass reads "in" as a unit only inside one;
+  - a `QUOTED_FIGURES` entry for 25.341(a)(5)(i)'s 56.0 ft/s;
+  - `TEXT_EXCLUDED`'s reason for "in" names the new route.
+- `src/classes/aircraft/tabs.jsx`:
+  - U_ds goes through `Q`;
+  - the pre-1996 rule's 66 ft/s and Part 25's 10 fps sink are marked as printed;
+  - Part 23's sink, which is computed, goes through `Q`;
+  - the fuselage tab's frame and stringer pitches go through `Q` in inches, and the `inches` helper is gone.
+- `validation/units.mjs`: the four pairs defined; the one-way units checked on their own terms; the one-target rule
+  amended (below).
+- `validation/studio-units.mjs`: the speed family's no-pair pins removed; an inch net on the SI page; `INCH_FIGURES`
+  checked; every figure written in fps pinned; 15 new string cases.
+- `validation/drone-build-fly.mjs`: its bill-of-materials check reads the propeller label as the SI page now shows it
+  (below).
+
+**Register rows:** none move. No engine number changes. No registered file is touched: `flight-envelope.js`'s 56.0 ft/s
+is reached through `QUOTED_FIGURES`, not by an edit.
+
+### BEFORE
+
+- **N-180.** The speed family had no pair, so the SI page showed it in feet:
+  - computed: U_ds on the Structure tab, "U_ds 37.4 ft/s" (turboprop), "35.3 ft/s" (bizjet), "40.1 ft/s" (transport);
+  - quoted: 25.341's "66 ft/s" and "only 56.0 ft/s at sea level", 25.473's "10 fps sink", the POH's "730 fpm", SUGAR's
+    and Airbus's "300 ft/min".
+
+  The reason was a rule in `units.mjs`, not an oversight. Two units may share a counterpart only if they differ by a
+  decimal prefix, because a non-decimal ratio was how N/m² and kg/m² were once found sharing lb/ft². The knot already
+  pairs with m/s, and ft/s to kt is 0.5925.
+- **N-182.** "in" is never read as a unit in text, because it is a preposition ("6 in series"). So no length in inches
+  converted, and the gate could not see one. On the SI page:
+  - computed: the fuselage tab's "at 16.30 in, inside the sourced band" and "at 9.11 in around 3.94 m" (frames and
+    stringers); the Structure tab's "(0.040 in, assumed)" minimum gauge; the drone autopilot's "for a 14.0 in
+    propeller";
+  - quoted: FAA-H-8083-31B's "10-23 in, mean 16.8 in", Boeing IAS's "9.25 in" and "20-21 in", the POH's "76 in", the
+    ATR seat pitch "29 in", the 737-800's "84 in", ArduPilot's tables "(0.55 at 5 in, 0.65 at 10 in, 0.75 at 20 in)";
+  - a catalogue label: the drone build's "14 in x 7 in apce".
+
+### AFTER
+
+- **The speed family converts.** `UNIT_TABLE` gains ft/s and fps (0.3048 m/s) and ft/min and fpm (0.3048/60 m/s). They
+  are one-way: m/s goes on converting to the knot, as before.
+- **The amended rule (`units.mjs`).**
+  - §2: a one-way unit is not a prefix pair. Its trip out and on (ft/s → m/s → kt) must equal the unit in knots as the
+    gate defines it, from the foot, the minute and the nautical mile.
+  - §5b: units sharing a counterpart off a power of ten pass only when the gate itself defines each as one quantity
+    (`ONE_QUANTITY`: kt, ft/s, fps, ft/min, fpm → m/s), and only when the table's factor equals that definition to
+    1e-12. Any other non-decimal collision still fails. That is what caught N/m² and kg/m², and a plant (below) shows it
+    still does.
+- **A quoted figure reads as printed.**
+  - The 66 ft/s and Part 25's 10 fps sink are marked in JSX.
+  - 25.341's 56.0 ft/s gets a `QUOTED_FIGURES` entry.
+  - The Methods source lines were already marked (CHG-056), so the POH's 730 fpm and the 300 ft/min annotate.
+- **Inches.**
+  - A JSX call site names its unit: the frame and stringer pitches go through `Q` in inches, the unit their sources use.
+    The US page reads as before, and the SI page in millimetres, converted from the figure as displayed, as every figure
+    is.
+  - Text from a module goes through `INCH_FIGURES`. Each phrase says where "in" is the inch, whether the figure is
+    printed (annotated) or computed (converted), and its source.
+  - Outside a phrase, "in" is still a word: "times 6 in series", "ε = 0.7 in the climb", "the 1.32 in 25.335(a)(2)",
+    "the 61 in "50 to 150 t"", "21 in a block" all read as before.
+- **Propeller labels are catalogue designations,** so they read as printed: "14 in (360 mm) x 7 in (180 mm) apce". The
+  seven labels the catalogue prints in millimetres read "130 mm (5.12 in) x 70 mm (2.76 in)" on the US page.
+- **"fps" is the foot per second.** No page writes a frame rate in fps with a space; the gate pins every figure `src/`
+  writes in fps, so one would be noticed.
+
+### MOVED NUMBERS
+
+Every page of both studios was dumped before and after (224 aircraft pages, 30 drone pages). 22 changed; every change
+was read. **The US page: no figure moved.** Its text nodes split where a span was added; the rendered HTML reads "whose
+66 ft/s at V_B" and "10 fps sink" as before.
+
+SI page, computed, converted:
+
+| Where | Before | After |
+|---|---|---|
+| Structure, U_ds: turboprop, bizjet, transport | 37.4, 35.3, 40.1 ft/s | 11.40, 10.76, 12.22 m/s |
+| Structure, minimum gauge, assumed: turboprop, bizjet, transport | 0.040, 0.050, 0.063 in | 1.02, 1.27, 1.60 mm |
+| Fuselage, frame pitch: trainer, transport | 16.30, 20.41 in | 414.0, 518.4 mm |
+| Fuselage, stringer pitch: trainer, turboprop, bizjet, transport | 9.11, 9.32, 9.28, 9.19 in | 231.4, 236.7, 235.7, 233.4 mm |
+| Drone autopilot, MOT_THST_EXPO | for a 14.0 in propeller | for a 356 mm propeller |
+
+SI page, quoted, as printed with the page's units in brackets:
+
+| Where | After |
+|---|---|
+| Structure, all three | 66 ft/s (20.1 m/s); only 56.0 ft/s (17.07 m/s) at sea level |
+| Gear, all three | 10 fps (3.0 m/s) sink |
+| Methods, trainer | 730 fpm (3.708 m/s); 76 in (1,930 mm) |
+| Methods, bizjet and transport | 300 ft/min (1.524 m/s) |
+| Methods, turboprop | 18 rows × 29 in (740 mm) |
+| Methods, bizjet | the 737-800's 84 in (2,130 mm) |
+| Fuselage, trainer | 10-23 in (250-580 mm), mean 16.8 in (427 mm) |
+| Fuselage, transport | 20-21 in (510-530 mm) |
+| Fuselage, all four | 9.25 in (234.9 mm): N-184, below |
+| Drone autopilot, ArduPilot's tables | 5 in (130 mm), 10 in (250 mm), 20 in (510 mm), 30 in (760 mm) |
+| Drone build | 14 in (360 mm) x 7 in (180 mm) apce |
+
+Each converted figure was checked by hand against the rule: for example, 9.11 in × 25.4 = 231.39 mm, last digit 0.01 in ×
+25.4 = 0.254 mm, so tenths, 231.4 mm. The Part 23 sink path (trainer) goes through `Q` but is not on a default page: the
+trainer's gear needs a wheelbase its class does not report.
+
+### FORMULA / SOURCE
+
+- **No formula.** NIST SP 811 (2008) App. B.8: 1 ft/s = 0.3048 m/s and 1 ft/min = 0.00508 m/s, both exact; 1 in = 25.4 mm,
+  already in the table.
+- **The printed forms were read at the source this session:**
+  - 14 CFR 25.473(a)(2), "a limit descent velocity of 10 fps", and (a)(3), "6 fps" (LII);
+  - ArduPilot Copter, *Setting up for tuning*: MOT_THST_EXPO, INS_GYRO_FILTER and ATC_ACC_*_MAX by propeller size in
+    inches.
+- **The rounding** is CHG-055's (NIST SP 811 B.7.2).
+- **What counts as quoted** is CHG-056's judgement, written down per entry: each `INCH_FIGURES` and `QUOTED_FIGURES`
+  entry names its document, and each JSX marker sits on a rule's sentence.
+
+### VALIDATION
+
+- **`validation/units.mjs`: UNITS GATE PASSED (31 checks).**
+  - ft/s, fps, ft/min and fpm → m/s are exact against the gate's own definitions.
+  - Every prefix pair differs from unity by a power of ten.
+  - Each one-way unit lands on the knot at its defined factor: ft/s 0.592484 kt, ft/min 0.00987473 kt.
+  - 50 units over 40 targets; every collision is a prefix or one quantity defined in the gate.
+- **`validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (23 checks).**
+  - 63 strings convert, or are left alone, as written. Among them: U_ds, 730 fpm, 300 ft/min, 10 fps, "11.40 m/s" to
+    "22.16 kt" on the US page, the 56.0 ft/s quotation, the inch phrases printed and computed, the catalogue label both ways, "414 mm x
+    231 mm" (not a label), and "times 6 in series", "the 1.32 in 25.335(a)(2)" and a bare "9.11 in" left alone.
+  - Every `INCH_FIGURES` entry says printed or computed and names its source (8 entries), and every entry matches a
+    rendered page.
+  - On the SI page, "in" left alone after a figure is the preposition, by what follows: "the" ×2, "climb" ×2, a figure
+    or a quotation ×10, "between" ×6, "a" ×1, "series" ×2. Every other inch is converted or in both systems.
+  - On all 478 pages, no text carries a figure in the other system (24,130 pieces of text).
+  - The no-pair pins are KCAS, KTAS, °F, kg/m³, t and W/kg; the speed family has left the list.
+  - The as-printed markers are exactly the pinned ones (tabs.jsx 5), and 1,178 reach the pages.
+  - Every figure `src/` writes in fps is pinned: tabs.jsx 2, sink-speed.js 3 (a note no page shows), and the drone
+    camera catalogue 2 ("720p@30fps", glued to the figure, which the text pass never reads).
+- **Each new check can fail.** 15 plants, each applied to a scratch copy alone:
+  - the ft/s pair removed (both gates);
+  - a wrong ft/min factor (the definition, the one-way trip and the one-quantity rule all fail);
+  - an undefined unit, mph, sharing m/s;
+  - U_ds written as a template string again (both gates);
+  - the frame pitch written as text in inches again;
+  - an `INCH_FIGURES` phrase removed, one reworded, and one without a source;
+  - a computed phrase annotated as if printed;
+  - a frame rate written in fps;
+  - the 66 ft/s marker removed;
+  - Part 25's sink converted as if computed.
+
+  Every plant failed the gate on the check it aims at, and with the file restored the gate passed.
+- **On the scratch copy,** all exit 0: units, studio-units, unit-system, drone-autopilot, pilot-training, landing-gear,
+  chart-markers, load-cases, gear-geometry, drone-sizing, drone-rotor, transport, loading-diagram, constants,
+  harness-manifest.
+  - `report.mjs`, which runs the harnesses in turn, was stopped by a 600 s limit. Before that it showed
+    `monte-carlo-text` failing once, and the limit cut its output. Run alone four times, it passed (17 of 17). The lanes
+    and the full suite run it again on the repo (below).
+  - Every gate ran again on the repo (below).
+- **Found by the gate lanes on the repo, not on the scratch copy.** `drone-build-fly` was not run on the scratch copy,
+  because it already fails at HEAD on N-31. On the repo it failed one more check: the Build tab's bill of materials
+  was looked for row by row as written, and the SI page now shows the propeller row as "2× 14 in (360 mm) x 7 in
+  (180 mm) apce".
+  - The expectation moved, without going through `units.js`: with the brackets after an inch figure taken out, each
+    row must read exactly as the bill of materials writes it.
+  - Plant: the label converted instead of printed ("360 mm x 180 mm"). The check failed, and with the file restored
+    it passed; the gate's one remaining failure is N-31's.
+  - Lane C was then run again on the repo, with the four gates that read the validation files (`harness-manifest`,
+    `report-manifest`, `unverified-triage`, `studio-units`). The lines below are from that run.
+- **The moved numbers:** every page dumped before and after, every change read (above).
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-184: a converted figure at an exact tie can round the wrong way.** 9.25 in is 234.95 mm exactly, and to tenths
+  that is 235.0 mm by any tie rule (half up, or half to even). The page shows 234.9 mm. `convertDisplay` rounds the
+  binary product, 234.94999999999998863…, with `toFixed`. Only exact ties are affected; on the default pages this is the
+  one (four fuselage pages).
+  - The cure is a decimal rounding in `convertDisplay`, with a gate case.
+  - The tie rule must first be read in NIST SP 811 itself. It touches every converted figure, so it is a change of its
+    own.
+- **The wing structure drawing's caption** (NASA CR-166173's "stringer 4.5 in, rib 25.0 in") and the fuselage drawing's
+  "13 frames at 16.3 in" are inside the SVG, which the text pass leaves alone. They go with the drawings (CHG-058). So
+  does the US page's drawing "28 ribs at 635 mm".
+- **The drone sizing tab's propeller list** ("7.0in apcsp_7x6…") is a `select`, an input, which N-171 leaves alone.

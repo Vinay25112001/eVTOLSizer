@@ -1,5 +1,5 @@
 /* =====================================================================
-   STUDIO UNITS GATE (N-171, CHG-055, CHG-056)
+   STUDIO UNITS GATE (N-171, CHG-055, CHG-056, CHG-057)
    =====================================================================
    The SI/imperial toggle converted Kpi's own value and unit, and the
    figures a call site handed to Q. Everything else stayed in the units
@@ -38,6 +38,10 @@
       ("6,460 kg = 14,242 lb"); the five pairs N-180 added; annotateText
       (the page's units in brackets); and QUOTED_FIGURES, the quoted
       figures in strings, annotated where they occur and nowhere else.
+      Since CHG-057: the foot per second and the foot per minute convert
+      to m/s (N-180), and a length in inches converts inside an
+      INCH_FIGURES phrase and nowhere else (N-182): a quoted one keeps
+      its figure, a computed one converts, and "6 in series" is left.
 
    2. The words it may not convert are PINNED: TEXT_EXCLUDED is exactly
       g, oz, in, W and L. A sixth exclusion would hide a unit from the
@@ -48,7 +52,7 @@
       text on the page (since CHG-056; CHG-055 held table cells and
       headings, card titles and tile sub-lines), no figure may carry a
       unit of the other system. The SVG drawings and charts are left
-      to CHG-057 and CHG-058, and form controls are inputs, which N-171
+      to CHG-058 and CHG-059, and form controls are inputs, which N-171
       does not reach. The net here is wider than the converter's (it
       also catches "12kg" with no space, and a figure glued to a
       symbol), so a quantity the converter cannot reach fails rather
@@ -68,6 +72,11 @@
       written in m or ft, which convert to each other. The Regulations
       table's masses convert to whole pounds, the kilogram they were
       written to, restated here from the engine's own figures.
+      Since CHG-057 (N-182) a figure followed by "in" on the SI page is
+      an inch unless the word after it makes "in" the preposition (a
+      word in PREPOSITION, a number or section, a quotation); an inch
+      must be converted or given in both systems, and every
+      INCH_FIGURES entry must match a rendered page.
 
    4. The as-stated markers are PINNED, file by file, each with its
       reason: a rule's threshold in the rule's own unit ("55 lb" is the
@@ -79,7 +88,7 @@
 
    ── WHAT IS NOT CHECKED (yet) ────────────────────────────────────────
    The SVG drawings and the charts. They are N-171's later parts
-   (CHG-057, CHG-058) and this gate widens as each lands. Inputs are
+   (CHG-058, CHG-059) and this gate widens as each lands. Inputs are
    out of N-171's scope.
    ===================================================================== */
 import { build } from "esbuild";
@@ -88,7 +97,7 @@ import React from "react";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { UNIT_TABLE, NO_CONVERT, TEXT_EXCLUDED, QUOTED_FIGURES, convertText, annotateText, convertHeading, headingUnit, convertDisplay }
+import { UNIT_TABLE, NO_CONVERT, TEXT_EXCLUDED, QUOTED_FIGURES, INCH_FIGURES, convertText, annotateText, convertHeading, headingUnit, convertDisplay }
   from "../src/lib/units.js";
 
 let pass = 0, fail = 0;
@@ -132,9 +141,25 @@ const CASES = [
   ["3,083 shp", "SI", "2,299.0 kW"],
   ["0.5 lb/hp", "SI", "0.30 kg/kW"],
   ["50 US gal", "SI", "189 L"],
+  // CHG-057: the speed family (N-180) and lengths in inches (N-182)
+  ["U_ds 37.4 ft/s", "SI", "U_ds 11.40 m/s"],
+  ["730 fpm", "SI", "3.708 m/s"],
+  ["300 ft/min", "SI", "1.524 m/s"],
+  ["10 fps sink", "SI", "3.0 m/s sink"],
+  ["11.40 m/s", "IMP", "22.16 kt"],
+  ["only 56.0 ft/s at sea level", "SI", "only 56.0 ft/s (17.07 m/s) at sea level"],                    // quoted
+  ["20-21 in: Boeing IAS (NASA CR-2000-209337) Fig. 5-4", "SI", "20-21 in (510-530 mm): Boeing IAS (NASA CR-2000-209337) Fig. 5-4"],
+  ["Assumed, not sourced (0.063 in, assumed).", "SI", "Assumed, not sourced (1.60 mm, assumed)."],   // computed
+  ["for a 14.0 in propeller", "SI", "for a 356 mm propeller"],
+  ["14 in x 7 in apce, turning CW", "SI", "14 in (360 mm) x 7 in (180 mm) apce, turning CW"],          // a catalogue label
+  ["130 mm x 70 mm apce", "IMP", "130 mm (5.12 in) x 70 mm (2.76 in) apce"],
+  ["414 mm x 231 mm", "IMP", "16.30 in x 9.09 in"],                                                    // not a label
   // left alone
   ["3.75 g ultimate", "IMP", "3.75 g ultimate"],
   ['the 5 in "stratum"', "SI", 'the 5 in "stratum"'],
+  ["times 6 in series", "SI", "times 6 in series"],
+  ["survives only as the 1.32 in 25.335(a)(2)", "SI", "survives only as the 1.32 in 25.335(a)(2)"],
+  ["at 9.11 in around 3.94 m", "SI", "at 9.11 in around 3.94 m"],   // outside a phrase it is left, and the page net finds it
   ["1.2 × W at 3 W/S", "IMP", "1.2 × W at 3 W/S"],
   ["30.7 kN (6,902 lbf)", "IMP", "30.7 kN (6,902 lbf)"],
   ["1,060 lb (481 kg)", "IMP", "1,060 lb (481 kg)"],
@@ -199,13 +224,18 @@ check("a caller's own last digit replaces the one read from the text: 8,730 kg t
    as printed. */
 const AN = [[annotateText("2,550 lb", "SI"), "2,550 lb (1,157 kg)"], [annotateText("2,550 lb", "IMP"), "2,550 lb"],
             [annotateText("100 or 200 nm", "SI"), "100 or 200 nm (185 or 370 km)"], [annotateText("27 ft 2 in", "SI"), "27 ft 2 in (8.28 m)"],
-            [annotateText("30 m, or 5 m", "IMP"), "30 m (98 ft), or 5 m (16 ft)"]];
+            [annotateText("30 m, or 5 m", "IMP"), "30 m (98 ft), or 5 m (16 ft)"],
+            [annotateText("10 fps", "SI"), "10 fps (3.0 m/s)"], [annotateText("730 fpm", "IMP"), "730 fpm"]];
 check("a quoted figure stays as printed, with the page's units in brackets: 2,550 lb (1,157 kg)",
       AN.every(([got, want]) => got === want), AN.map(([got, want]) => `${got}${got === want ? "" : ` (want ${want})`}`).join(" · "));
 const qBad = QUOTED_FIGURES.filter((q) => !(q.re instanceof RegExp) || !q.re.global || String(q.source ?? "").length < 10
   || !["printed", "stated", undefined].includes(q.how));
 check("every quoted figure in QUOTED_FIGURES names its source", qBad.length === 0,
       qBad.map((q) => String(q.re)).join(" | ") || `${QUOTED_FIGURES.length} entries`);
+const iBad = INCH_FIGURES.filter((q) => !(q.re instanceof RegExp) || !q.re.global || String(q.source ?? "").length < 10
+  || !["printed", "computed"].includes(q.how));
+check("every phrase in INCH_FIGURES says whether it is printed or computed, and names its source", iBad.length === 0,
+      iBad.map((q) => String(q.re)).join(" | ") || `${INCH_FIGURES.length} entries`);
 
 /* ── 2. THE EXCLUSIONS ARE PINNED ───────────────────────────────────── */
 console.log("\n2. The words a text pass may not convert");
@@ -258,23 +288,24 @@ const twinAfter = (sys) => new RegExp(String.raw`^\s*[=≈]\s*${SNUM}\s?(?:${PAG
 const twinBefore = (sys) => new RegExp(String.raw`${SNUM}\s?(?:${PAGE_UNIT(sys)})\s*[=≈]\s*$`, "u");
 const INCHES = /^[  ]\d+(?:\.\d+)?[  ]in(?![\p{L}\p{N}])/u;
 
+/* INCHES ON THE SI PAGE (N-182, CHG-057). "in" is a word too, so the net above leaves it out. Here a figure followed by
+   "in" is the inch unless what follows makes "in" the preposition: a word listed, a number or a section ("1.32 in
+   25.335(a)(2)"), or a quotation ('the 61 in "50 to 150 t"'). An inch must be converted or given in both systems. */
+const INCH_NET = /(?<![\p{L}\p{N}_.,])\d[\d,]*(?:\.\d+)?(?:-\d[\d,]*(?:\.\d+)?)?\s?in(?![\p{L}\p{N}])/gu;
+const PREPOSITION = /^\s(?:[\d"“'‘]|(?:the|a|an|series|parallel|between|climb)\b)/u;
+
 /* RESIDUALS: other-system figures in text that this change leaves, each with its reason and the change that takes it.
    Each must still occur on some page, so one that is fixed or reworded leaves this list. */
 const RESIDUALS = [
   { re: /\b\d+\/\d+\/\d+ lb\b/g, why: "FLOPS Eq 129-130's three figures by range, quoted in Methods: a slash list, which the text pass does not read as one quantity" },
   { re: /\b70 × 200 lb\b/g, why: "a passenger count times a standard mass in a quoted derivation: the × guard leaves it, as it leaves \"22 × 13 mm\"" },
-  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-057)" },
-  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-057)" },
+  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-058)" },
+  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-058)" },
 ];
 /* NO_PAIR: other-system units a page shows that the table has no pair for, so nothing can convert them (N-180). A unit
-   found and not listed fails. The speed family would share m/s with kt, which the units gate's one-target rule refuses
-   unless the two differ by a decimal prefix; that rule is the holder's to change. */
+   found and not listed fails. The speed family (ft/s, fps, ft/min, fpm) left this list in CHG-057, when the holder chose
+   a one-way pair to m/s (2026-12-03). */
 const NO_PAIR = {
-  "ft/s": "N-180, the holder's to decide: 14 CFR 25.341's gust velocities, 66 and 56.0 ft/s as the rule prints them, and "
-    + "U_ds computed from them. A pair to m/s would share m/s with kt, which units.mjs's one-target rule refuses",
-  "fps": "N-180, as ft/s: 14 CFR 25.473's 10 fps limit sink rate, as the rule prints it",
-  "fpm": "N-180, as ft/s: the C172S POH's 730 fpm climb rate, quoted",
-  "ft/min": "N-180, as ft/s: the 300 ft/min climb ceiling of NASA's SUGAR study and Airbus, quoted",
   "KTAS": "an airspeed as a factsheet publishes it (ATR's 275 KTAS); airspeeds are flown in knots in both systems, as "
     + "KCAS is (units.js NO_CONVERT)",
   "°F": "Boeing's 86 °F take-off day, quoted beside its ISA+15; a temperature is affine, and the table holds factors only",
@@ -282,7 +313,7 @@ const NO_PAIR = {
     + "density is ISO 2533's constant; converted, neither fits the formula or the standard it belongs to",
   "t": "the name of a validation stratum, \"50 to 150 t, 2 engines\", the corpus's own band",
   "W/kg": "specific power: a pair (W/lb) would reach the drone trade table's column, the sizing chart's axis and the "
-    + "constraint chart's label at once, so it is taken with the charts (CHG-058)",
+    + "constraint chart's label at once, so it is taken with the charts (CHG-059)",
 };
 const CANDIDATES = {
   SI: ["lb/ft²", "lb/ft2", "psf", "fps", "ft/s", "ft/min", "fpm", "lb/hr", "gal", "mph", "°F", "inHg", "lbm", "slug", "mi",
@@ -324,7 +355,7 @@ const offenders = new Map();
 const HEIGHT_AS_DISTANCE = /\b(?:altitude|height|tropopause|isothermal layer|stratosphere)\b[^.;:]{0,20}?\d[\d,]*(?:\.\d+)?\s?(?:km|nm)\b/giu;
 const heights = [];
 let pages = 0, chunks = 0, asStated = 0, asPrinted = 0;
-const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set();
+const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set(), inchSeen = new Set(), prepSeen = new Map();
 const note = (where, what) => { const k = `${where}: ${what}`; offenders.set(k, (offenders.get(k) ?? 0) + 1); };
 function scan(html, sys, where) {
   pages++;
@@ -361,6 +392,7 @@ function scan(html, sys, where) {
     if (!text) continue;
     chunks++;
     QUOTED_FIGURES.forEach((q, i) => { if (text.search(q.re) >= 0) quotedSeen.add(i); });
+    INCH_FIGURES.forEach((q, i) => { if (text.search(q.re) >= 0) inchSeen.add(i); });
     for (const q of STATED) text = text.replace(q.re, " ");
     for (const h of text.matchAll(HEIGHT_AS_DISTANCE)) heights.push(`${where}: ${tg} "${h[0]}"`);
     const spans = RESIDUALS.flatMap((r, k) => [...text.matchAll(r.re)].map((m) => [m.index, m.index + m[0].length, k]));
@@ -372,6 +404,12 @@ function scan(html, sys, where) {
       const r = spans.find(([s, e]) => i >= s && i < e);
       if (r) { residualSeen.set(r[2], (residualSeen.get(r[2]) ?? 0) + 1); continue; }
       note(where, `${tg} "${text.slice(Math.max(0, i - 40), i + h[0].length + 12)}"`);
+    }
+    if (sys === "SI") for (const h of text.matchAll(INCH_NET)) {
+      const head = text.slice(0, h.index), tail = text.slice(h.index + h[0].length), p = PREPOSITION.exec(tail);
+      if (p) { const w = /^\s[a-z]/.test(p[0]) ? p[0].trim() : "a figure or a quotation"; prepSeen.set(w, (prepSeen.get(w) ?? 0) + 1); continue; }
+      if (after.test(tail) || before.test(head) || tAfter.test(tail) || tBefore.test(head)) continue;
+      note(where, `${tg} inch "${text.slice(Math.max(0, h.index - 40), h.index + h[0].length + 12)}"`);
     }
     for (const h of text.matchAll(cand)) {
       const e = noPair.get(h[1]) ?? { n: 0, ex: `${where}: "${text.slice(Math.max(0, h.index - 40), h.index + h[0].length + 10)}"` };
@@ -440,6 +478,10 @@ try {
   const unseen = QUOTED_FIGURES.map((q, i) => i).filter((i) => !quotedSeen.has(i)).map((i) => String(QUOTED_FIGURES[i].re).slice(0, 60));
   check("every QUOTED_FIGURES entry matches a rendered page, so a reworded sentence is noticed", unseen.length === 0,
         unseen.join(" | ") || `${QUOTED_FIGURES.length} entries`);
+  const inchUnseen = INCH_FIGURES.map((q, i) => i).filter((i) => !inchSeen.has(i)).map((i) => String(INCH_FIGURES[i].re).slice(0, 60));
+  check("every INCH_FIGURES entry matches a rendered page, and \"in\" left alone on the SI page is the preposition",
+        inchUnseen.length === 0, inchUnseen.join(" | ")
+          || `${INCH_FIGURES.length} entries; the preposition, by what follows: ${[...prepSeen].map(([w, n]) => `${w} ×${n}`).join(", ")}`);
 
   /* The Regulations table passes its masses' last digit, a kilogram, so each converts to whole pounds. Restated here
      from the engine's own figures, not through units.js. Today bizjet's required 8,730 kg is the cell this tells apart
@@ -484,8 +526,9 @@ const AS_STATED = {
 };
 /* A quotation, as printed with the page's units in brackets (CHG-056). Marked where it is written, so pinned here. */
 const AS_PRINTED = {
-  "src/classes/aircraft/tabs.jsx": [3, "each default's source in Methods; 25.337(b)'s 50,000 lb, where its 2.5 floor binds; "
-    + "the 3,800 lb the control-surface conventions were measured under"],
+  "src/classes/aircraft/tabs.jsx": [5, "each default's source in Methods; 25.337(b)'s 50,000 lb, where its 2.5 floor binds; "
+    + "the 3,800 lb the control-surface conventions were measured under; the pre-1996 rule's 66 ft/s; Part 25's 10 fps "
+    + "sink, 25.473(a)(2) (CHG-057)"],
   "src/classes/drone/DroneStudio.jsx": [2, "what the next threshold turns on, in its rule's words; NATO's 2 kg MICRO"],
   "src/classes/drone/build-fly/FlyTab.jsx": [1, "the airspeed audit finding F-101 was measured at"],
   "src/classes/aircraft/pilot-training/SourcesPanel.jsx": [1, "a handbook's relation, with its own constants in knots and feet"],
@@ -515,6 +558,33 @@ check("the as-printed markers in src/ are exactly the pinned ones, each with its
       Object.entries(foundP).map(([f, n]) => `${f.split("/").pop()} ${n}`).join(", ")
       + (sameP ? "" : ` (pinned: ${Object.entries(AS_PRINTED).map(([f, [n]]) => `${f.split("/").pop()} ${n}`).join(", ")})`));
 check("and the rendered pages carry them", asPrinted > 0, `${asPrinted} as-printed elements rendered`);
+
+/* ── 5. "fps" IS THE FOOT PER SECOND ───────────────────────────────────
+   Since CHG-057 the text pass converts "10 fps" to m/s. A frame rate written the same way would convert as a speed and
+   pass every check above, so every figure src/ writes in fps outside a comment is pinned, file by file. */
+console.log("\n5. Every figure written in fps is a speed");
+const FPS = {
+  "src/classes/aircraft/tabs.jsx": [2, "the gear tile's sink speed: Part 25's as printed, Part 23's through Q"],
+  "src/engine/gear/sink-speed.js": [3, "23.473(d)'s 7 and 10 fps bounds, in the Part 23 sink note, which no page shows"],
+  "src/data/drone-components.js": [2,"a camera's video modes (\"720p@30fps\"), glued to the figure, which the "
+    + "text pass never reads (it needs a space)"],
+};
+const fpsFound = {};
+const walkFps = (d) => {
+  for (const e of readdirSync(d)) {
+    const p = join(d, e);
+    if (statSync(p).isDirectory()) { walkFps(p); continue; }
+    if (!/\.jsx?$/.test(e)) continue;
+    const s = readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|\s)\/\/.*$/gm, "$1");
+    const n = (s.match(/(?:\d|\})\s?fps\b|\bu="fps"/g) || []).length;
+    if (n) fpsFound[p.replace(/\\/g, "/")] = n;
+  }
+};
+walkFps("src");
+const sameF = Object.keys({ ...fpsFound, ...FPS }).every((f) => fpsFound[f] === FPS[f]?.[0]);
+check("every figure src/ writes in fps is pinned with what it is, so a frame rate is noticed", sameF,
+      Object.entries(fpsFound).map(([f, n]) => `${f.split("/").pop()} ${n}`).join(", ")
+      + (sameF ? "" : ` (pinned: ${Object.entries(FPS).map(([f, [n]]) => `${f.split("/").pop()} ${n}`).join(", ")})`));
 
 console.log("");
 console.log(fail ? `STUDIO UNITS GATE FAILED: ${fail} check(s)` : `STUDIO UNITS GATE PASSED (${pass} checks)`);

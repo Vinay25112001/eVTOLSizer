@@ -461,9 +461,34 @@ const heights = [];
 let pages = 0, chunks = 0, asStated = 0, asPrinted = 0;
 const drawn = { text: 0, title: 0, aria: 0 };
 const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set(), inchSeen = new Set(), prepSeen = new Map();
+const liveSeen = { flight: 0, trade: 0 }, hover = { n: 0 };
+/* CHG-061: an element's title attribute is text a reader reads under the pointer, and the net read none: the Flight sim
+   pad's "climb 1 m" was a hover title on the US page. Each is read as one more paragraph of its page, by the same net
+   and its exceptions. (An <svg>'s own label is read with its drawing, below.) */
+const HOVER = /<(?!svg\b)[a-z]+\b[^>]*?\stitle="([^"]*)"/g;
+/* CHG-061: a table's figures move with its unit. A cell holds a bare figure under a heading that names its unit
+   ("mass (lb)"), or beside a row label that does ("All-up mass (lb)"), and no net can tell a figure converted from one
+   left as it came: the trade study's masses were kilograms on the US page (N-189). Each page's tables are kept, and once
+   both systems have rendered, a cell whose unit changes must read its SI twin's figure times the pair's factor, as a
+   chart's axis must (twin), and a cell whose unit stays must read the same figure. */
+const tableStore = new Map();
+const rowUnit = (r) => { const u = /\(([^()]+)\)\s*$/.exec(r[0] ?? "")?.[1].trim(); return u in UNIT_TABLE && !(u in TEXT_EXCLUDED) ? u : null; };
+/* Only a bare figure: one with its unit beside it ("38 %", "2.79 kg") is the net's to read. */
+const figOf = (c) => { const m = /^\s*-?\d[\d,]*(?:\.\d+)?\s*$/.exec(c.replace(/−/g, "-")); return m ? Number(m[0].replace(/,/g, "")) : null; };
+function keepTables(html, sys, where) {
+  const key = where.replace(/^(SI|IMP) /, "");
+  const tabs = [...html.replace(/<table data-units="as-stated"[\s\S]*?<\/table>/g, "").matchAll(TABLE)].map((t) => ({
+    heads: [...t[0].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((x) => headingUnit(decode(x[1])) ?? null),
+    rows: [...t[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
+      .map((r) => [...r[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((c) => decode(c[1]))).filter((r) => r.length),
+  }));
+  if (!tableStore.has(key)) tableStore.set(key, {});
+  tableStore.get(key)[sys] = tabs;
+}
 const note = (where, what) => { const k = `${where}: ${what}`; offenders.set(k, (offenders.get(k) ?? 0) + 1); };
 function scan(html, sys, where, page = true) {
-  if (page) pages++;
+  if (page) { pages++; keepTables(html, sys, where); }
+  html += [...html.matchAll(HOVER)].map((a) => { hover.n++; return `<p>${a[1]}</p>`; }).join("");
   asPrinted += (html.match(/data-units="as-printed"/g) || []).length;
   /* An <svg>'s aria-label is the drawing as a screen reader gives it: read as one more <title> of it (CHG-059). */
   html = html.replace(/<svg\b[^>]*?\saria-label="([^"]*)"[^>]*>/g, (t, a) => { drawn.aria++; return `${t}<title>${a}</title>`; });
@@ -628,12 +653,52 @@ function readCharts(sys, where, Units) {
   }
 }
 
+/* CHG-061: two views draw only after something static markup never does. The Flight sim tab draws its flown view, its
+   controls and its outcome once the worker's flight arrives, and until then reads "Integrating the flight…"; the trade
+   tab draws its front, its ranking and its rejections once Run is pressed. So the gate read neither (N-186, N-189). The
+   bundle seeds each with what it would hold: the flight the worker computes, by the worker's own code on the panel's
+   own request, and the study Run computes, on the panel's own pools. A seed that stops matching fails the build. */
+const SEED = {
+  FlightPanel: ["useState({ run: null, error: null, pending: true })",
+    "useState(() => globalThis.__flyNow({ model, scenarioArgs: args, declared, failed: [...failedMotors], scenery, impact, energy: energyModel }))"],
+  TradePanel: ["  const run = () => {",
+    "  if (study == null) setStudy(globalThis.__tradeNow({ mission, declared, pools, altitudeM }));\n  const run = () => {"],
+};
+const live = { flight: 0, trade: 0, designs: 0 };
+let reply;
+globalThis.self = { postMessage: (m) => { reply = m; } };
+await import(pathToFileURL(join(process.cwd(), "src/classes/drone/flight-worker.js")).href);
+const onFly = globalThis.self.onmessage;
+delete globalThis.self;
+globalThis.__flyNow = (req) => {
+  if (!req.model) return { run: null, error: null, pending: true };
+  globalThis.self = { postMessage: (m) => { reply = m; } };
+  try { onFly({ data: { id: 1, ...req } }); } finally { delete globalThis.self; }
+  live.flight++;
+  return reply.error ? { run: null, error: reply.error, pending: false } : { run: reply.run, error: null, pending: false };
+};
+const { enumerateDesigns } = await import(pathToFileURL(join(process.cwd(), "src/classes/drone/trade.js")).href);
+let study;
+globalThis.__tradeNow = ({ mission, declared, pools, altitudeM }) => {
+  /* Run's own options (TradePanel.jsx), restated: the study is a fixture here, any real one serves. */
+  study ??= enumerateDesigns({ mission, declared, pools,
+    options: { propellerMassG: 45, packOverhead: 0.15, altitudeM, maxCandidates: 6000 } });
+  live.trade++; live.designs = study.designs.length;
+  return study;
+};
+
 try {
   await build({ entryPoints: [join(dir, "entry.jsx")], outfile, bundle: true, format: "esm", platform: "node", jsx: "automatic",
     logLevel: "silent", define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
     external: ["react", "react-dom", "react/jsx-runtime"],
     plugins: [{ name: "recharts-shim", setup(b) {
       b.onResolve({ filter: /^recharts$/ }, (a) => (a.importer === SHIM ? { path: "recharts", external: true } : { path: SHIM }));
+    } }, { name: "live-seed", setup(b) {
+      b.onLoad({ filter: /[\\/](FlightPanel|TradePanel)\.jsx$/ }, (a) => {
+        const s = readFileSync(a.path, "utf8"), [from, to] = SEED[a.path.match(/(\w+)\.jsx$/)[1]];
+        if (s.split(from).length !== 2) throw new Error(`${a.path.match(/\w+\.jsx$/)[0]}: "${from.slice(0, 50)}" moved; the gate seeds there`);
+        return { contents: s.replace(from, to), loader: "jsx" };
+      });
     } }] });
   const M = await import(pathToFileURL(outfile).href);
   const tabs = M.STUDIO_GROUPS.flatMap((g) => g.tabs);
@@ -663,12 +728,18 @@ try {
       window.location.search = `?mode=drone&dtab=${d}&units=${sys}`;
       try {
         const m = await import(`${pathToFileURL(outfile).href}?d=${d}&u=${sys}`);
-        scan(renderToStaticMarkup(React.createElement(m.UnitSystemProvider, null, React.createElement(m.DroneStudio))), sys, `${sys} drone ${d}`);
+        const html = renderToStaticMarkup(React.createElement(m.UnitSystemProvider, null, React.createElement(m.DroneStudio)));
+        if (d === "flight" && html.includes("drag to orbit")) liveSeen.flight++;
+        if (d === "trade" && html.includes("this half is an opinion") && html.includes("Rejected")) liveSeen.trade++;
+        scan(html, sys, `${sys} drone ${d}`);
         readCharts(sys, `${sys} drone ${d}`, m.UnitSystemProvider);
       } catch (e) { threw.push(`${sys}/drone/${d}: ${e.message.slice(0, 80)}`); }
     }
   }
   check("every page renders", threw.length === 0, threw.slice(0, 3).join(" | ") || `${pages} pages`);
+  check("and the views that draw only live are read: the Flight sim tab's flown view, and a trade study's front, ranking and rejections (CHG-061)",
+        liveSeen.flight === 2 && liveSeen.trade === 2 && live.flight >= 2 && live.designs > 0 && hover.n > 0,
+        `flight ${liveSeen.flight} of 2 pages (${live.flight} flights flown), trade ${liveSeen.trade} of 2 (${live.designs} feasible designs); ${hover.n} hover titles read`);
 
   /* convertNode reads a cell's text as one run, and leaves a marked element alone. */
   const el = React.createElement;
@@ -692,6 +763,30 @@ try {
   check("and a chart's figures move with its title: on the US page each axis reads its SI twin's figure times its unit pair's factor, or the same figure where the title is the same",
         twinBad.length === 0 && moved.conv > 0 && moved.same > 0,
         twinBad.slice(0, 3).join(" | ") || `${moved.conv} axes that change unit, ${moved.same} that keep it; the furthest apart ${(100 * Math.expm1(moved.worst)).toFixed(2)} % (bound ${(100 * Math.expm1(TWIN_BOUND)).toFixed(1)} %), ${moved.at}`);
+  const tblBad = [], tbl = { conv: 0, same: 0, worst: 0, worstAt: "" };
+  for (const [key, p] of tableStore) {
+    if (!p.SI || !p.IMP || p.SI.length !== p.IMP.length) { if (p.SI && p.IMP) tblBad.push(`${key}: ${p.SI.length} tables on the SI page, ${p.IMP.length} on the US`); continue; }
+    p.SI.forEach((tS, ti) => tS.rows.forEach((rS, ri) => {
+      const tI = p.IMP[ti], rI = tI.rows[ri];
+      if (!rI || rI.length !== rS.length) return;
+      rS.forEach((cS, ci) => {
+        const uS = (tS.heads.length === rS.length && tS.heads[ci]) || (ci > 0 && rowUnit(rS)) || null;
+        const uI = (tI.heads.length === rI.length && tI.heads[ci]) || (ci > 0 && rowUnit(rI)) || null;
+        const a = figOf(cS), b = figOf(rI[ci]);
+        if (!uS || !uI || a == null || b == null || a === 0) return;
+        const at = `${key}: table ${ti + 1} row ${ri + 1} "${rS[0].slice(0, 30)}" column ${ci + 1}`;
+        if (uS === uI) { tbl.same++; if (a !== b) tblBad.push(`${at} reads ${b} ${uI} against ${a} ${uS} on the SI page`); return; }
+        if (UNIT_TABLE[uS]?.to !== uI) return;   // headings that disagree otherwise are the heading check's
+        const off = Math.abs(Math.log(Math.abs(b) / Math.abs(a * UNIT_TABLE[uS].k)));
+        tbl.conv++;
+        if (off > tbl.worst) { tbl.worst = off; tbl.worstAt = `${at}, ${a} ${uS} to ${b} ${uI}`; }
+        if (!(off <= TWIN_BOUND) || Math.sign(a) !== Math.sign(b)) tblBad.push(`${at} reads ${b} ${uI} against ${a} ${uS} on the SI page, want ${(a * UNIT_TABLE[uS].k).toPrecision(4)}`);
+      });
+    }));
+  }
+  check("and a table's figures move with its unit: on the US page a cell whose heading or row names a unit that changes reads its SI twin's figure times the pair's factor, and one whose unit stays reads the same figure (CHG-061)",
+        tblBad.length === 0 && tbl.conv > 0 && tbl.same > 0,
+        tblBad.slice(0, 4).join(" | ") || `${tbl.conv} cells that change unit, ${tbl.same} that keep it; the furthest apart ${(100 * Math.expm1(tbl.worst)).toFixed(2)} % (bound ${(100 * Math.expm1(TWIN_BOUND)).toFixed(1)} %), ${tbl.worstAt}`);
   check("and no height is written in km or nm, which the toggle reads as distances",
         heights.length === 0, heights.length ? [...new Set(heights)].slice(0, 3).join(" | ") : `${chunks} pieces of text`);
   const stale = RESIDUALS.filter((r, k) => !residualSeen.has(k)).map((r) => String(r.re));

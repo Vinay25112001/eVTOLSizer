@@ -25,7 +25,7 @@ import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, th, td } from "../ui-kit.jsx";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
-import { chartTitle } from "../../lib/units.js";
+import { chartTitle, convertHeading } from "../../lib/units.js";
 import { PROPELLERS } from "../../data/drone-propellers.js";
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
 import { enumerateDesigns, paretoFront, rankByWeights, OBJECTIVES, discriminatingObjectives } from "./trade.js";
@@ -33,6 +33,9 @@ import { enumerateDesigns, paretoFront, rankByWeights, OBJECTIVES, discriminatin
 const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 
 const AXES = ["massKg", "enduranceMin", "thrustMargin", "hoverPowerW", "specificPowerWPerKg"];
+/* The figures each objective is written to, in both tables (the ranking's own; CHG-061). The objectives table wrote
+   every one to two decimals, a hover power to the hundredth of a watt. */
+const DP = { massKg: 2, enduranceMin: 1, thrustMargin: 2, hoverPowerW: 0, specificPowerWPerKg: 0 };
 
 export default function TradePanel({ mission, declared, altitudeM = 0, onSelect }) {
   const [x, setX] = useState("massKg");
@@ -41,6 +44,10 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
   const { system } = useUnitSystem();
   const X = chartTitle(`${OBJECTIVES[x].label} (${OBJECTIVES[x].units})`, system);
   const Y = chartTitle(`${OBJECTIVES[y].label} (${OBJECTIVES[y].units})`, system);
+  /* The tables a run draws, in the page's units (CHG-061, N-189): each objective names its unit, in its row or its
+     column's heading, and every figure under it converts through the same pair. Until then both printed SI figures on
+     either page, the masses with no unit at all, under a US chart in pounds. */
+  const U = Object.fromEntries(AXES.map((k) => [k, chartTitle(`${OBJECTIVES[k].label} (${OBJECTIVES[k].units})`, system)]));
   const [weights, setWeights] = useState({ massKg: 1, enduranceMin: 2, thrustMargin: 1 });
   const [sizeBand, setSizeBand] = useState([0.20, 0.48]);
   const [running, setRunning] = useState(false);
@@ -172,9 +179,9 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
               <tbody>
                 {discrim.map((d) => (
                   <tr key={d.objective}>
-                    <td style={td()}>{OBJECTIVES[d.objective].label}</td>
-                    <td style={td(true)}>{num(d.min, 2)}</td>
-                    <td style={td(true)}>{num(d.max, 2)}</td>
+                    <td style={td()}>{U[d.objective].title}</td>
+                    <td style={td(true)}>{U[d.objective].fmt(num(d.min, DP[d.objective]))}</td>
+                    <td style={td(true)}>{U[d.objective].fmt(num(d.max, DP[d.objective]))}</td>
                     <td style={td(true)}>{d.spreadPct == null ? "—" : `${num(d.spreadPct, 0)} %`}</td>
                     <td style={{ ...td(), fontSize: 10, color: SC.muted }}>{OBJECTIVES[d.objective].from}</td>
                   </tr>
@@ -203,8 +210,9 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead><tr>
                     <th style={th()}>#</th><th style={th()}>Propeller</th><th style={th()}>Motor</th>
-                    <th style={th(true)}>N</th><th style={th(true)}>mass</th><th style={th(true)}>endur</th>
-                    <th style={th(true)}>T/W</th><th style={th(true)}>W/kg</th><th style={th(true)}>score</th>
+                    <th style={th(true)}>rotors</th><th style={th(true)}>{convertHeading("mass (kg)", system)}</th>
+                    <th style={th(true)}>endur (min)</th><th style={th(true)}>T/W</th>
+                    <th style={th(true)}>{convertHeading("W/kg", system)}</th><th style={th(true)}>score</th>
                   </tr></thead>
                   <tbody>
                     {ranking.ranked.slice(0, 10).map((d, i) => (
@@ -212,13 +220,16 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
                           style={{ cursor: onSelect ? "pointer" : "default",
                                    background: i === 0 ? `${SC.caution}18` : "transparent" }}>
                         <td style={td(true)}>{i + 1}</td>
-                        <td style={{ ...td(), fontSize: 11 }}>{num(d.propellerDiameterIn, 1)}in {d.propeller.id.slice(0, 22)}</td>
+                        <td style={{ ...td(), fontSize: 11 }}>
+                          {`${d.propeller.label} · ${d.propeller.family}`}
+                          <div style={{ fontSize: 10, color: SC.muted }}>{d.propeller.id}</div>
+                        </td>
                         <td style={{ ...td(), fontSize: 11 }}>{d.motor.model}</td>
                         <td style={td(true)}>{d.rotors}</td>
-                        <td style={td(true)}>{num(d.massKg, 2)}</td>
+                        <td style={td(true)}>{U.massKg.fmt(num(d.massKg, DP.massKg))}</td>
                         <td style={td(true)}>{num(d.enduranceMin, 1)}</td>
                         <td style={td(true)}>{num(d.thrustMargin, 2)}</td>
-                        <td style={td(true)}>{num(d.specificPowerWPerKg, 0)}</td>
+                        <td style={td(true)}>{U.specificPowerWPerKg.fmt(num(d.specificPowerWPerKg, DP.specificPowerWPerKg))}</td>
                         <td style={td(true)}>{num(d.score, 3)}</td>
                       </tr>
                     ))}

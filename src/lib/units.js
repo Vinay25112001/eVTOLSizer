@@ -270,6 +270,15 @@ export function convertDisplay(value, unit, system = "SI", lastDigit = undefined
     minimumFractionDigits: dp, maximumFractionDigits: dp }) : out, unit: padL + spec.to + padR };
 }
 
+/* A figure a view is ruled in (CHG-059), as text: "5 m" on its own system's page, "5 m ≈ 16 ft" on the other's. The
+   ruling does not change with the page, so the figure reads as drawn and its value there follows after "≈" (ui-kit's
+   Ruled says why not "="). A string, so a caption in an <svg>, which no text pass walks, and a hover title can carry
+   it as a drawing's label does (CHG-061). */
+export function ruledText(v, u, system = "SI") {
+  const c = convertDisplay(v, u, system);
+  return c.unit === u ? `${v} ${u}` : `${v} ${u} ≈ ${c.value} ${c.unit}`;
+}
+
 /* Every unit this build displays, for the gate to check against. */
 export function isKnownUnit(unit) {
   const key = String(unit ?? "").trim();

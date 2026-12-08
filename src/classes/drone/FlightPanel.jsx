@@ -55,7 +55,7 @@ import { useDarkMode } from "../../lib/display.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
-import { chartAxis } from "../../lib/units.js";
+import { chartAxis, convertDisplay, ruledText } from "../../lib/units.js";
 import { buildAirframe, DEG } from "./geometry3d.js";
 import {
   buildModel, DECLARED_DYNAMICS_INPUTS, ARDUPILOT_GAINS,
@@ -188,6 +188,14 @@ const REQUEST_DEBOUNCE_MS = 180;
    grows and the point count holds. */
 const TRAIL_POINTS = 1500;
 
+/* An obstacle's size in the page's unit (CHG-061, N-186). The live view is an <svg>, which no text pass walks, and it
+   draws only while a flight plays, so its labels convert here: each figure by its own last digit, the unit named once,
+   "hangar 14×10×8 m" or "hangar 46×33×26 ft". The scene is declared in metres (obstacles.js). */
+const sized = (vals, system) => {
+  const c = vals.map((x) => convertDisplay(x, "m", system));
+  return `${c.map((x) => x.value).join("×")} ${c[0].unit}`;
+};
+
 /* World -> screen. Orthographic, z DOWN, so a positive z is lower on
    screen. The camera orbits the FOLLOW POINT rather than the origin, so
    the aircraft stays in frame as it moves. */
@@ -207,6 +215,7 @@ export function makeView({ yaw, pitch, scale, cx, cy, follow }) {
 
 export default function FlightPanel({ design, frame }) {
   const { built, result, ok, v, selection, declared: sizingDeclared } = design;
+  const { system } = useUnitSystem();   // the live view's labels convert where they are written (CHG-061)
   const [preset, setPreset] = useState("disturbance");
   const [scen, setScen] = useState(() => presetToState(SCENARIO_PRESETS.disturbance));
   const [editing, setEditing] = useState(false);
@@ -378,9 +387,9 @@ export default function FlightPanel({ design, frame }) {
       mut: (b) => ({ ...b, yawDeg: b.yawDeg - STEP_YAW_DEG }) },
     { k: "yawR", glyph: "↻", title: `yaw right ${STEP_YAW_DEG}°`,
       mut: (b) => ({ ...b, yawDeg: b.yawDeg + STEP_YAW_DEG }) },
-    { k: "up",   glyph: "↑", title: `climb ${STEP_ALT_M} m`,
+    { k: "up",   glyph: "↑", title: `climb ${ruledText(STEP_ALT_M, "m", system)}`,
       mut: (b) => ({ ...b, altitudeM: Math.min(SCENARIO_LIMITS.maxAltitudeM, b.altitudeM + STEP_ALT_M) }) },
-    { k: "down", glyph: "↓", title: `descend ${STEP_ALT_M} m`,
+    { k: "down", glyph: "↓", title: `descend ${ruledText(STEP_ALT_M, "m", system)}`,
       mut: (b) => ({ ...b, altitudeM: Math.max(0, b.altitudeM - STEP_ALT_M) }) },
     { k: "hold", glyph: "⌂", title: "hold position here",
       mut: (b) => ({ ...b }) },
@@ -1384,7 +1393,7 @@ export default function FlightPanel({ design, frame }) {
                                  stroke={edge} strokeWidth="1.2" />
                         <text x={base.sx} y={base.sy + 13} textAnchor="middle"
                               fill={strook ? "#ffb4aa" : VIEW.muted} fontSize="9" fontFamily={MONO}>
-                          {`${o.name} ${o.wx}×${o.wy}×${o.h} m`}
+                          {`${o.name} ${sized([o.wx, o.wy, o.h], system)}`}
                         </text>
                       </g>
                     );
@@ -1401,7 +1410,7 @@ export default function FlightPanel({ design, frame }) {
                               fill={strook ? "#4a1f1c" : "#1d3326"} stroke={edge} strokeWidth="1" opacity="0.92" />
                       <text x={base.sx} y={base.sy + 13} textAnchor="middle"
                             fill={strook ? "#ffb4aa" : VIEW.muted} fontSize="9" fontFamily={MONO}>
-                        {`${o.name} ${o.h} m`}
+                        {`${o.name} ${sized([o.h], system)}`}
                       </text>
                     </g>
                   );
@@ -1491,7 +1500,7 @@ export default function FlightPanel({ design, frame }) {
             })()}
 
             <text x={10} y={H - 10} fill={VIEW.muted} fontSize="10" fontFamily={MONO}>
-              {`drag to orbit · grid ${gridStep} m, every ${MAJOR_EVERY * gridStep} m labelled in world metres · green = computed thrust per rotor · orthographic`}
+              {`drag to orbit · grid ${ruledText(gridStep, "m", system)}, every ${ruledText(MAJOR_EVERY * gridStep, "m", system)} labelled in world metres · green = computed thrust per rotor · orthographic`}
             </text>
           </svg>
 

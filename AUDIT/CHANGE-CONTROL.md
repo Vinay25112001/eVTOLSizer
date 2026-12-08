@@ -8136,3 +8136,223 @@ conversion, where 51,855 kg × 2.2046 would read 114,321.
 - **The avionics rate tooltip names its unit twice:** "74.68 nm nm", as it read "138.3 km km". Also for N-161.
 - **Still unread:** the line family's series names now carry their unit, "MTOW 2,300 kg". The tooltip's emulation
   reads one row, so a tooltip that reads a field it is not handed is read only as far as that row goes.
+---
+
+## CHG-061 — The SI/imperial toggle reaches the views drawn only live: the Flight sim tab's flown view and a drone trade study's tables (N-186, N-189)
+
+**Findings:** N-186 (found in CHG-059) and N-189 (found in CHG-060) fixed here. With them N-171 is closed: no page,
+static or drawn only after a flight or a run, prints a figure in the other system. Form controls (inputs and selects)
+stay outside N-171, as before. N-192 found here, not fixed.
+**Decision:** no new decision. This carries out the user's "Convert all of it" (2026-12-02, CHG-055) and "As printed +
+page units in brackets" (2026-12-02, CHG-056) on the two live views. Three choices are the author's and are recorded
+under FORMULA / SOURCE: the flown view keeps metres first, the "N" column is renamed "rotors", and the discriminate
+table prints each objective to the ranking table's digits.
+**Files:**
+- `src/lib/units.js`: `ruledText`, the string `Ruled` draws, for the places a component cannot go: SVG text and hover
+  titles.
+- `src/classes/ui-kit.jsx`: `Ruled` draws through `ruledText`. Its output does not change.
+- `src/classes/drone/FlightPanel.jsx`: the grid caption, the obstacle labels and the control pad's step titles (N-186).
+- `src/classes/drone/TradePanel.jsx`: the discriminate table and the ranking table (N-189).
+- `validation/studio-units.mjs`:
+  - the two live views are drawn on the first render (a build plugin seeds them);
+  - every hover title is read as text;
+  - a check that both views were drawn and read;
+  - a twin check, US page against SI page, that a table's figures move with the unit its heading or row names.
+
+**Register rows:** none move. No engine number changes. No registered file is touched.
+
+### BEFORE
+
+- **The gate read neither live view.**
+  - The Flight sim tab shows "Integrating the flight…" until its worker replies, and a trade study's tables appear
+    only after Run. The gate renders static markup, so it had neither (CHG-059 and CHG-060 record this).
+  - No hover title (a `title` attribute) was read on any page.
+  - No table cell was set beside its twin: a cell under a heading in kg could print kg on the US page unnoticed.
+- **The Flight sim tab, US page.** Every figure printed in metres:
+  - the obstacle labels: "low wall 1×18×2.5 m" and "oak 9 m" (the two the default flight's view draws);
+  - the grid caption: "grid 1 m, every 5 m labelled in world metres" (or 2 m and 10 m in a larger world);
+  - the control pad's step titles: "climb 1 m" and "descend 1 m".
+- **A trade study's tables, both pages.**
+  - The discriminate table named each objective with no unit and printed the engine's figure to two decimals on either
+    page: All-up mass 2.79 to 3.83 (kg), Hover power 234.97 to 733.96 (W), Specific power 83.84 to 199.82 (W/kg).
+  - The ranking table's headings were "N", "mass", "endur" and "W/kg". "N" is the rotor count, and the gate reads it
+    as newtons. On the US page the mass column printed kg and the W/kg column printed W/kg.
+  - The propeller cell printed the diameter in inches on the SI page, "18.0in", with the catalogue id cut at 22
+    characters ("apce_18x8_static_2184o", its last letter lost).
+- **The new gate, run on the old source, fails one check:** the text check, 10 sites.
+  - SI: the propeller cell, "18.0in apce_18x8_s…" ×7 and "18.0in apce_18x12_…" ×3.
+  - US: the headings "(N)" and "(W/kg)"; "low wall 1×18×2.5 m"; "oak 9 m"; the grid caption (two text pieces);
+    "climb 1 m"; "descend 1 m".
+  - The table twin check passes on the old source (652 cells that change unit, 116 that keep it): the cells that did
+    not convert sat under headings that named no unit, or named W/kg on both pages.
+
+### AFTER
+
+- **The Flight sim tab, US page:** "low wall 3×59×8.2 ft", "oak 30 ft"; "grid 1 m ≈ 3 ft, every 5 m ≈ 16 ft labelled
+  in world metres"; "climb 1 m ≈ 3 ft", "descend 1 m ≈ 3 ft". The SI page is unchanged.
+- **The discriminate table:** each objective names its unit in the page's system, "All-up mass (lb)", "Hover power
+  (hp)", "Specific power (hp/lbm)" on the US page, and its figures convert.
+- **The ranking table:** headings "rotors", "mass (kg)" or "mass (lb)", "endur (min)", "T/W", "W/kg" or "hp/lbm";
+  mass and specific power convert on the US page.
+- **The propeller cell** prints the catalogue label as printed, with the page's units in brackets on the SI page
+  (CHG-056), and its family: "18 in (460 mm) x 8 in (200 mm) · apce". The full catalogue id sits under it in small
+  type, so two propellers that share a label stay apart (the four DA4002 5 in propellers share one, below).
+
+### MOVED NUMBERS
+
+**What was dumped.** Every page the units gate renders (478: both studios, both pages, with the charts, the drawings,
+the two live views and the hover titles) was dumped before and after, as markup and as text.
+- Three pages changed, and no other, as text or as markup: the US Flight sim tab, and the trade tab on both pages.
+- The US Flight sim tab: 5 pieces of text changed, 219 before and after. The trade tab: 247 pieces to 257 on each page;
+  the 10 more are the catalogue ids, now on a line of their own under each propeller.
+- So `Ruled`, now drawn through `ruledText`, prints what it printed: no aircraft or drone drawing moved.
+- No "undefined", NaN or Infinity appears on the three pages, before or after.
+
+**How the figures were checked.** Each converted figure below was checked by hand against the NIST factor and the
+B.7.2 digit. The trade figures are those of the default study (624 feasible designs) on both pages.
+
+**The Flight sim tab, US page:**
+
+| Where | Before | After |
+|---|---|---|
+| obstacle label, box | low wall 1×18×2.5 m | low wall 3×59×8.2 ft |
+| obstacle label, tree | oak 9 m | oak 30 ft |
+| grid caption | grid 1 m, every 5 m labelled in world metres | grid 1 m ≈ 3 ft, every 5 m ≈ 16 ft labelled in world metres |
+| pad step titles | climb 1 m; descend 1 m | climb 1 m ≈ 3 ft; descend 1 m ≈ 3 ft |
+
+The default flight's view draws two of the scene's six obstacles. One line writes every box label and one every tree
+label, so the other four read, by `convertDisplay` (computed, not read off a page): hangar 46×33×26 ft (14×10×8 m),
+tower 20×20×72 ft (6×6×22 m), pine 39 ft (12 m), elm 33 ft (10 m). In a larger world the caption reads "grid 2 m ≈ 7 ft,
+every 10 m ≈ 33 ft".
+
+**The discriminate table (minimum and maximum over the front):**
+
+| Row | SI before | SI after | US before | US after |
+|---|---|---|---|---|
+| All-up mass | 2.79, 3.83 | (kg) 2.79, 3.83 | 2.79, 3.83 | (lb) 6.15, 8.44 |
+| Hover endurance | 15.01, 46.94 | (min) 15.0, 46.9 | 15.01, 46.94 | (min) 15.0, 46.9 |
+| Thrust margin | unchanged | (T/W) unchanged | unchanged | (T/W) unchanged |
+| Hover power | 234.97, 733.96 | (W) 235, 734 | 234.97, 733.96 | (hp) 0.315, 0.984 |
+| Specific power | 83.84, 199.82 | (W/kg) 84, 200 | 83.84, 199.82 | (hp/lbm) 0.0511, 0.1217 |
+
+The SI page's figures move only in their digits (FORMULA / SOURCE).
+
+**The ranking table, ten rows, US page:**
+
+| Column | Before | After |
+|---|---|---|
+| mass | 3.28, 2.79, 2.79, 3.34, 3.28, 3.77, 2.79, 2.85, 3.27, 2.79 (kg, unnamed) | 7.23, 6.15, 6.15, 7.36, 7.23, 8.31, 6.15, 6.28, 7.21, 6.15 lb |
+| W/kg | 89, 84, 93, 89, 98, 95, 84, 84, 89, 92 W/kg | 0.0541, 0.0511, 0.0566, 0.0541, 0.0596, 0.0578, 0.0511, 0.0511, 0.0541, 0.0560 hp/lbm |
+| propeller | 18.0in apce_18x8_static_2184o (×7), 18.0in apce_18x12_static_2201 (×3) | 18 in x 8 in · apce, 18 in x 12 in · apce, each over its full id |
+
+On the SI page the ranking's figures are unchanged; its propeller cells read "18 in (460 mm) x 8 in (200 mm) · apce"
+(×7) and "18 in (460 mm) x 12 in (300 mm) · apce" (×3).
+
+### FORMULA / SOURCE
+
+- **NIST SP 811 (2008) App. B.8,** exact factors: 1 ft = 0.3048 m; 1 in = 25.4 mm; 1 lb = 0.45359237 kg;
+  1 hp (550 ft·lbf/s) = 745.6998715822702 W; so 1 W/kg = 0.45359237 / 745.6998715822702 = 6.0828 × 10⁻⁴ hp/lbm
+  (CHG-060).
+- **Rounding:** B.7.2 by the printed figure's last digit (CHG-055); B.7.1 ties to even (CHG-058). Unchanged here.
+  For example 2.5 m → 8.2 ft (0.1 m × 3.2808 = 0.33 ft, so 0.1 ft); 18 in → 460 mm (1 in × 25.4 = 25.4 mm, so 10 mm).
+- **The flown view keeps metres first,** "1 m ≈ 3 ft", the form CHG-059 gave a drawing ruled in metres. The world's
+  grid is laid in whole metres ("labelled in world metres"), so its step is a metre figure by construction; the
+  obstacle labels are not rulings and convert outright.
+- **"N" becomes "rotors".** The column prints `d.rotors`, the rotor count. A bare "N" in a heading is the newton
+  everywhere else in the tool, and the gate read it so.
+- **The discriminate table's digits** follow the ranking table's for the same objective: mass and thrust margin to
+  0.01, endurance to 0.1 min, specific power to 1 W/kg; hover power, which the ranking does not show, to 1 W. Two
+  decimals of a watt overstated the figure's precision, and B.7.2 would have carried them into the US figure
+  (234.97 W → 0.31510 hp).
+- **The live seeds are the gate's own restatement of a run.** The Flight sim tab's first state is computed by the
+  flight worker's own message handler, imported under a stand-in `self`. A trade study is enumerated with Run's
+  options restated in the gate (propeller 45 g, pack overhead 0.15, at most 6,000 candidates). Each seed is applied
+  at an exact source anchor; if the anchor moves, the gate's build stops with "[plugin: live-seed] … moved".
+
+### VALIDATION
+
+- **`validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (31 checks).**
+  - On all 478 pages, no text carries a figure in the other system: 32,081 pieces of text, the two live views and
+    424 hover titles among them.
+  - The live views were drawn and read: the Flight sim tab on 2 of 2 pages (2 flights flown), a trade study on 2 of 2
+    (624 feasible designs).
+  - The table twin check: 676 cells that change unit and 96 that keep it.
+    - The furthest apart is 2.88 %: the trainer's balance table, "Oil", 7 kg to 15 lb. The figure compared is the one
+      the cell prints, so it carries the B.7.2 rounding.
+    - The bound is 15.8 %, the chart twin check's (CHG-060).
+    - The check holds a cell only where the heading or the row label names a unit in the pair table that a text pass
+      may convert. The discriminate table's "Hover power (W)" row is not held: W is a word the text pass may not
+      convert (section 2 of the gate). Its figures were checked by hand (MOVED NUMBERS).
+  - The chart counts rise with the two live views: 334 charts (28 in the drone studio), 562 axis titles, 334 tooltips;
+    the chart twin check, 249 axes that change unit and 139 that keep it, the furthest apart 4.39 % as in CHG-060.
+  - Run on the old source, the same gate fails one check; the sites are under BEFORE.
+- **Each new piece can fail.** 15 plants, each applied alone to the scratch copy. Each turned red the check it aims at,
+  and no other; with the file restored, the gate passed.
+
+| Plant | Red, as the gate prints it |
+|---|---|
+| grid caption back to bare metres | the text check, 2 sites ("drag to orbit · grid 1 m, every 5 m …") |
+| box label back to metres | the text check, 1 site ("low wall 1×18×2.5 m") |
+| tree label back to metres | the text check, 1 site ("oak 9 m") |
+| climb step title back to metres | the text check, 1 site, through the hover titles ("climb 1 m") |
+| "rotors" back to "N" | the text check, 1 site (th "(N)") |
+| W/kg heading not converted | the text check (th "(W/kg)"); the table twin check ("reads 0.0541 W/kg against 89 W/kg") |
+| W/kg cells not converted, heading converted | the table twin check alone ("reads 89 hp/lbm against 89 W/kg … want 0.05414") |
+| mass cells not converted, heading converted | the table twin check alone ("reads 3.28 lb against 3.28 kg … want 7.231") |
+| discriminate minimum not converted | the table twin check alone, through the row label ("All-up mass (kg)" … "reads 2.79 lb against 2.79 kg … want 6.151") |
+| discriminate row label not converted | the table twin check alone ("reads 6.15 kg against 2.79 kg") |
+| propeller cell back to "18.0in" | the text check, 1 site (SI td inch "18.0in" ×10) |
+| `Ruled` back to bare metres | the text check, 9 sites, on the aircraft build pages ("floor ruled in metres (heavy line every 5 m) · person 5…") |
+| Flight sim seed anchor moved | the build stops ("[plugin: live-seed] FlightPanel.jsx: … moved"), exit 1 |
+| trade seed anchor moved | the build stops, exit 1 |
+| hover titles not read | the live-view check alone ("0 hover titles read") |
+
+  The `Ruled` plant shows that the drawings CHG-059 converted now go through `ruledText`.
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-192: the trade study's sensitivity reports the largest cut, not the smallest change.**
+  - `trade.js` `rankByWeights`, under the comment "find the smallest change to its weight that changes which design
+    ranks first", steps `for (let f = 0.05; f <= 20; f += 0.05)`. Its first factor is ×0.05, a 95 % cut. Wherever that
+    cut flips the winner, the loop stops there and reports ×0.05.
+  - In the default study (624 feasible designs, 24 on the front, weights mass 1, endurance 2, thrust margin 1) the
+    panel says "the winner changes when this weight moves by ×0.05" for all three objectives.
+  - An independent restatement (min-max scores over the front, steps of 20^(1/2000) each way from ×1) finds the
+    nearest flips at:
+    - mass ×0.553 down, ×1.141 up;
+    - endurance ×0.935 down, ×1.339 up;
+    - thrust margin ×0.416 down, ×1.136 up.
+  - So the winner is far less firm than the panel suggests: a 7 % cut to the endurance weight changes it.
+  - `validation/drone-trade.mjs` checks only that each objective has the fields and that some weight can flip the
+    winner; it does not check the factor. For CHG-062, with a gate that restates the search.
+- **The Flight sim tab's inertia row,** "Ixx / Iyy / Izz" with "0.060 / 0.060 / 0.118", names no unit (kg·m²) on
+  either page. For the layout batch (N-161).
+- **The trade tab's Pareto tooltip** names each value by its objective with no unit (the axis titles name it), and
+  prints every value to two decimals after conversion (`num(val, 2)`). On the US page a specific power of 84 or
+  200 W/kg would read 0.05 or 0.12 hp/lbm. This is read from the code, not seen on a page: the default axes are mass
+  and endurance, which two decimals carry. Also for N-161.
+- **The Flight sim tab's "blades break m/s (declared)" control** names m/s beside an input on the US page. Form controls are inputs, which
+  N-171 does not reach; so are the trade tab's propeller band inputs and selects.
+- **A lead, not checked against the source:** the four DA4002 5 in propellers in `src/data/drone-propellers.js` share
+  one label and pitch, "5 in x 3.75 in" (`pitchIn: 3.75`), while their UIUC files name four pitches
+  (`da4002_5x1.58`, `5x2.65`, `5x3.75`, `5x4.92`) and their static thrust coefficients rise with the file's pitch
+  (CT about 0.059, 0.088, 0.118, 0.141 at the lowest rpm). The four 9 in files do the same: all labelled
+  "9 in x 6.75 in", the files named 9x2.85, 9x4.76, 9x6.75 and 9x8.95. The UIUC Volume 2 page has not been read here. The pitch drives only the Build tab's drawn twist and
+  its rows, not the sizing; to be read against the UIUC page before any change.

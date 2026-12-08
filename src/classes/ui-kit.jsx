@@ -11,7 +11,7 @@ import { SC } from "../lib/theme.js";
 import { Slider } from "../ui/primitives.jsx";
 import { T, S, MONO, SANS } from "../ui/tokens.js";
 import { useUnitSystem } from "../lib/unit-system.jsx";
-import { convertDisplay, convertText, annotateText, convertLabelled } from "../lib/units.js";
+import { convertDisplay, convertText, annotateText, convertLabelled, ruledText } from "../lib/units.js";
 
 export const fmt = (v, d = 0) =>
   (Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—");
@@ -192,8 +192,7 @@ export function Q({ v, u }) {
    and 5 m is 16.40 ft, which "5 m = 16 ft" would misstate. */
 export function Ruled({ v, u }) {
   const { system } = useUnitSystem();
-  const c = convertDisplay(v, u, system);
-  return c.unit === u ? <>{v} {u}</> : <>{v} {u} ≈ {c.value} {c.unit}</>;
+  return ruledText(v, u, system);
 }
 
 export function Kpi({ label, value, unit, sub, convert = true }) {

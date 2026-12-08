@@ -25,6 +25,9 @@ import { grid, axis, tooltip, legend } from "../../ui/chart.js";
 import { numberAxis } from "../../ui/axis-ticks.js";
 import { MONO } from "../../ui/tokens.js";
 import { fuselageSideOutline, outlinePath } from "./geometry.js";
+import { Q } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { convertDisplay, convertText } from "../../lib/units.js";
 
 const topLegend = () => ({ ...legend(), verticalAlign: "top", align: "right", height: 34,
                            wrapperStyle: { ...(legend().wrapperStyle || {}), paddingBottom: 4 } });
@@ -78,7 +81,17 @@ export function LoadingDiagram({ bal, height = 320 }) {
 }
 
 /* ── mass stations on the fuselage ────────────────────────────────────── */
+/* A station's tooltip in the page's units (CHG-059). The mass is rounded to the kilogram, so its last digit is a
+   kilogram whatever its trailing zeros (B.7.2, CHG-055); a note quoting the TASOPT deck in feet reads as printed, the
+   page's units in brackets (QUOTED_FIGURES). */
+function stationTitle(i, system) {
+  const kg = convertDisplay(Math.round(i.kg).toLocaleString("en-US"), "kg", system, 1);
+  const x = convertDisplay(i.x.toFixed(2), "m", system);
+  return `${i.name}: ${kg.value} ${kg.unit} at ${x.value} ${x.unit} — ${convertText(i.why, system)}`;
+}
+
 export function StationDiagram({ bal, fus, height = 300 }) {
+  const { system } = useUnitSystem();
   if (!bal) return null;
   const L = bal.fuselageLengthM;
   const H = fus ? fus.shell.heightM : L / 9;
@@ -104,7 +117,7 @@ export function StationDiagram({ bal, fus, height = 300 }) {
 
   return (
     <svg viewBox={`0 0 ${W} ${VH}`} style={{ width: "100%", height, display: "block" }} role="img"
-         aria-label={`Mass stations: ${bal.items.length} items on a ${L.toFixed(1)} m fuselage`}>
+         aria-label={convertText(`Mass stations: ${bal.items.length} items on a ${L.toFixed(1)} m fuselage`, system)}>
       <path d={outline} fill={SC.panel} fillOpacity={0.35} stroke={SC.dim} strokeWidth={u * 1.2} />
       <line x1={X(0)} y1={Z(0)} x2={X(L)} y2={Z(0)} stroke={SC.dim} strokeWidth={u * 0.5}
             strokeDasharray={`${u * 8} ${u * 4} ${u * 2} ${u * 4}`} />
@@ -113,7 +126,7 @@ export function StationDiagram({ bal, fus, height = 300 }) {
       <rect x={X(bal.xLemac)} y={Z(-H * 0.62)} width={bal.mac} height={H * 0.12}
             fill={SC.primary} fillOpacity={0.30} stroke={SC.primary} strokeWidth={u * 1.2} />
       <text x={X(bal.xLemac + bal.mac / 2)} y={Z(-H * 0.62) + u * 26} {...small} fill={SC.primary} textAnchor="middle">
-        MAC {bal.mac.toFixed(2)} m — wing placed by Scholz (10.24)
+        MAC <Q v={bal.mac.toFixed(2)} u="m" /> — wing placed by Scholz (10.24)
       </text>
 
       {/* every mass, area proportional to the mass it carries */}
@@ -121,7 +134,7 @@ export function StationDiagram({ bal, fus, height = 300 }) {
         <circle key={k} cx={X(i.x)} cy={Z(0)} r={rOf(i.kg)}
                 fill={i.group === "wing" ? SC.primary : SC.caution}
                 fillOpacity={0.30} stroke={i.group === "wing" ? SC.primary : SC.caution} strokeWidth={u * 0.8}>
-          <title>{`${i.name}: ${Math.round(i.kg).toLocaleString("en-US")} kg at ${i.x.toFixed(2)} m — ${i.why}`}</title>
+          <title>{stationTitle(i, system)}</title>
         </circle>
       ))}
 

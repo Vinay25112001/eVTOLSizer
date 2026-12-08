@@ -40,9 +40,10 @@ import { SURFACE_CONVENTIONS } from "./control-surfaces.js";
 import { surfaceStations, TAIL_SURFACE_SPAN_IMPLIED } from "./control-surface-stations.js";
 import { balanceOf } from "./balance.js";
 import { gearOf } from "./gear.js";
-import { Converted } from "../ui-kit.jsx";
+import { Converted, Q } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { convertDisplay, convertText } from "../../lib/units.js";
 
-const FT = 0.3048;
 const IN = 0.0254;
 const LOCATION_WORDS = {
   wing: "wing-mounted", "aft-fuselage": "on the rear fuselage",
@@ -78,6 +79,7 @@ function sliver(x0, chord, z0, thick) {
 }
 
 export function GeneralArrangement({ result, height = 460, showTitleBlock = true }) {
+  const { system } = useUnitSystem();
   /* The PLACED arrangement: the wing at the station the balance model solves,
      which is the datum of the MAC bar, the CG envelope and the gear drawn
      below. Drawing the wing anywhere else drew two aeroplanes (F-G01). */
@@ -320,7 +322,14 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
       </g>
     );
   };
-  const both = (metres) => `${metres.toFixed(2)} m  ·  ${(metres / FT).toFixed(1)} ft`;
+  /* A dimension in both systems, the page's own first and the other in brackets (CHG-059). The airport-planning
+     three-views this sheet imitates dimension in both; "8.28 m  ·  27.2 ft" put a metre first on the imperial page.
+     The feet are rounded by B.7.2, as every converted figure is (CHG-055), so they agree with the title block: a length
+     to the centimetre is 27.17 ft, where toFixed(1) wrote 27.2. */
+  const both = (metres) => {
+    const m = metres.toFixed(2), ft = convertDisplay(m, "m", "IMP").value;
+    return system === "SI" ? `${m} m (${ft} ft)` : `${ft} ft (${m} m)`;
+  };
 
   /* The aeronautical centre-of-gravity symbol: a circle in four quadrants
      with two opposite ones filled. Drawn rather than lettered because that
@@ -348,8 +357,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
     <>
     <svg viewBox={`0 0 ${sheetW} ${sheetH}`} preserveAspectRatio="xMidYMid meet"
          style={{ width: "100%", height: "auto", maxHeight: height, display: "block" }} role="img"
-         aria-label={`General arrangement: span ${b.toFixed(1)} m, length ${L.toFixed(1)} m, `
-                   + `${g.engines} engine${g.engines === 1 ? "" : "s"}`}>
+         aria-label={convertText(`General arrangement: span ${b.toFixed(1)} m, length ${L.toFixed(1)} m, `
+                   + `${g.engines} engine${g.engines === 1 ? "" : "s"}`, system)}>
       {/* ── PLAN ──────────────────────────────────────────────────────── */}
       <g>
         <line x1={pX(-m * 0.4)} y1={pY(0)} x2={pX(L + m * 0.4)} y2={pY(0)} {...centre} />
@@ -416,7 +425,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                   stroke={SC.primary} strokeWidth={u * 1.5} />
             <text x={pX(cg.lemac + cg.mac) + u * 12} y={pY(cg.yMac) + u * 3.5} {...txt} fill={SC.primary}
                   textAnchor="start" fontSize={u * 10}>
-              MAC {cg.mac.toFixed(2)} m
+              MAC <Q v={cg.mac.toFixed(2)} u="m" />
             </text>
           </g>
         )}
@@ -455,7 +464,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                  label={`outboard aileron  ${both((e1 - e0) * semi)}`} />
           );
         })()}
-        {viewLabel(pX(0), planTop - u * 8, "PLAN", `wing ${g.wing.area.toFixed(1)} m²  ·  sweep ${g.wing.sweepDeg.toFixed(1)}° at c/4`)}
+        {viewLabel(pX(0), planTop - u * 8, "PLAN", <>wing <Q v={g.wing.area.toFixed(1)} u="m²" />{"  ·  "}sweep {g.wing.sweepDeg.toFixed(1)}° at c/4</>)}
       </g>
 
       {/* ── SIDE ──────────────────────────────────────────────────────── */}
@@ -536,7 +545,7 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
                x2={sX(gear.geometry.xCg + gear.geometry.B)} y2={sZ(zBot) + u * 22 + (cg ? u * 30 : 0)}
                label={`wheelbase  ${both(gear.geometry.wheelbase)}  ·  TASOPT deck stations`} />
         )}
-        {viewLabel(sX(0), sideTop - u * 8, "SIDE", `fin ${g.vt.area.toFixed(1)} m²  ·  tailplane ${g.ht.area.toFixed(1)} m²`)}
+        {viewLabel(sX(0), sideTop - u * 8, "SIDE", <>fin <Q v={g.vt.area.toFixed(1)} u="m²" />{"  ·  "}tailplane <Q v={g.ht.area.toFixed(1)} u="m²" /></>)}
       </g>
 
       {/* ── FRONT ─────────────────────────────────────────────────────── */}
@@ -578,8 +587,8 @@ export function GeneralArrangement({ result, height = 460, showTitleBlock = true
         const cols = [0.26, 0.23, 0.24, 0.27];
         const cells = [
           ["designation", g.label],
-          ["wing area · aspect ratio", `${g.wing.area.toFixed(1)} m²  ·  ${(b * b / g.wing.area).toFixed(2)}`],
-          ["span · length", `${b.toFixed(2)} m  ·  ${L.toFixed(2)} m`],
+          ["wing area · aspect ratio", <><Q v={g.wing.area.toFixed(1)} u="m²" />{"  ·  "}{(b * b / g.wing.area).toFixed(2)}</>],
+          ["span · length", <><Q v={b.toFixed(2)} u="m" />{"  ·  "}<Q v={L.toFixed(2)} u="m" /></>],
           /* NOT a scale ratio. This sheet renders at width:100%, so its
              printed size is whatever the container is and "1 : N on a
              280 mm sheet" asserted a number no reader could ever measure.

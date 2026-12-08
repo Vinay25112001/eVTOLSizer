@@ -15,6 +15,7 @@ import { useDarkMode } from "../../../lib/display.js";
 import { T, S, SANS } from "../../../ui/tokens.js";
 import { buildPlanOf, STEP_GROUPS } from "./plan.js";
 import { ProvChip, FactValue, chip, primaryBtn, panel, kicker, useLazyScene } from "./ui.jsx";
+import { Q, Ruled } from "../../ui-kit.jsx";
 
 const pad2 = (i) => String(i + 1).padStart(2, "0");
 
@@ -58,7 +59,7 @@ export function AircraftBuildTab({ result, setTab }) {
           </h2>
         </div>
         <div style={{ fontSize: T.label, color: SC.muted, fontFamily: SANS }}>
-          True scale · floor ruled in metres (heavy line every 5 m) · person 1.8 m
+          True scale · floor ruled in metres (heavy line every <Ruled v="5" u="m" />) · person <Q v="1.8" u="m" />
         </div>
       </div>
 

@@ -28,6 +28,9 @@ import { numberAxis } from "../../ui/axis-ticks.js";
 import { grid, axis, tooltip, legend } from "../../ui/chart.js";
 import { T, MONO } from "../../ui/tokens.js";
 import { leSweepRad } from "./geometry.js";
+import { Q, Converted } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { convertText } from "../../lib/units.js";
 
 const r3 = (v) => (Number.isFinite(v) ? +v.toPrecision(4) : null);
 const topLegend = () => ({ ...legend(), verticalAlign: "top", align: "right", height: 36,
@@ -173,6 +176,7 @@ export function StressMarginPlot({ box, height = 260 }) {
 
 /* ── the box at one station, to scale ─────────────────────────────────── */
 export function BoxSection({ box, stationIndex = 0, height = 210 }) {
+  const { system } = useUnitSystem();
   if (!box) return null;
   const s = box.stations[Math.min(stationIndex, box.stations.length - 1)];
   const w = s.boxWidthM, h = s.boxDepthM;
@@ -185,10 +189,9 @@ export function BoxSection({ box, stationIndex = 0, height = 210 }) {
   const u = W / 800;
   const txt = { fill: SC.subtle, fontFamily: MONO, fontSize: u * 13 };
   const dimc = { stroke: SC.subtle, strokeWidth: u * 0.9, fill: "none" };
-  const mm = (v) => `${(v * 1e3).toFixed(1)} mm`;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height, display: "block" }} role="img"
-         aria-label={`Wing box section at y = ${s.yM.toFixed(1)} m`}>
+         aria-label={convertText(`Wing box section at y = ${s.yM.toFixed(1)} m`, system)}>
       {/* the section's chord and maximum thickness, for context */}
       <rect data-part="section-envelope" x={xLE} y={y0} width={c} height={h} rx={h * 0.28}
             fill="none" stroke={SC.dim} strokeWidth={u * 0.9} strokeDasharray={`${u * 5} ${u * 4}`} />
@@ -201,17 +204,17 @@ export function BoxSection({ box, stationIndex = 0, height = 210 }) {
       {/* dimensions */}
       <line x1={x0} y1={y0 + h + u * 30} x2={x0 + w} y2={y0 + h + u * 30} {...dimc} />
       <text x={x0 + w / 2} y={y0 + h + u * 25} {...txt} textAnchor="middle">
-        box width {w.toFixed(2)} m ({(box.geometry.boxWidthRatio * 100).toFixed(0)} % chord)
+        box width <Q v={w.toFixed(2)} u="m" /> ({(box.geometry.boxWidthRatio * 100).toFixed(0)} % chord)
       </text>
       <line x1={xLE} y1={y0 + h + u * 62} x2={xLE + c} y2={y0 + h + u * 62} {...dimc} strokeDasharray={`${u * 5} ${u * 4}`} />
-      <text x={xLE + c / 2} y={y0 + h + u * 57} {...txt} textAnchor="middle">chord {c.toFixed(2)} m</text>
+      <text x={xLE + c / 2} y={y0 + h + u * 57} {...txt} textAnchor="middle">chord <Q v={c.toFixed(2)} u="m" /></text>
       <line x1={xLE - u * 14} y1={y0} x2={xLE - u * 14} y2={y0 + h} {...dimc} />
       <text x={xLE - u * 20} y={y0 + h / 2} {...txt} textAnchor="middle"
-            transform={`rotate(-90 ${xLE - u * 20} ${y0 + h / 2})`}>depth {h.toFixed(2)} m</text>
-      <text x={x0 + w + u * 8} y={y0 + u * 20} {...txt} fill={SC.primary}>cover {mm(s.capThickM)}</text>
-      <text x={x0 + w + u * 8} y={y0 + u * 40} {...txt} fill={SC.caution}>web {mm(s.webThickM)}</text>
+            transform={`rotate(-90 ${xLE - u * 20} ${y0 + h / 2})`}>depth <Q v={h.toFixed(2)} u="m" /></text>
+      <text x={x0 + w + u * 8} y={y0 + u * 20} {...txt} fill={SC.primary}>cover <Q v={(s.capThickM * 1e3).toFixed(1)} u="mm" /></text>
+      <text x={x0 + w + u * 8} y={y0 + u * 40} {...txt} fill={SC.caution}>web <Q v={(s.webThickM * 1e3).toFixed(1)} u="mm" /></text>
       <text x={xLE} y={H - u * 4} {...txt}>
-        y = {s.yM.toFixed(1)} m · σ {(s.sigmaUltPa / 1e6).toFixed(0)} MPa at ultimate · {(s.strainUlt * 1e6).toFixed(0)} µε · {s.governedBy}
+        y = <Q v={s.yM.toFixed(1)} u="m" /> · σ <Q v={(s.sigmaUltPa / 1e6).toFixed(0)} u="MPa" /> at ultimate · {(s.strainUlt * 1e6).toFixed(0)} µε · {s.governedBy}
       </text>
     </svg>
   );
@@ -279,10 +282,10 @@ export function StructuralPlanform({ box, height = 300 }) {
         rear spar {(g.sparRear * 100).toFixed(0)} % chord
       </text>
       <text x={X(0)} y={H - u * 20} {...txt}>
-        {L.ribCount} ribs at {(L.ribPitchM * 1e3).toFixed(0)} mm · {L.stringerCount} stringers at {(L.stringerPitchM * 1e3).toFixed(0)} mm
+        {L.ribCount} ribs at <Q v={(L.ribPitchM * 1e3).toFixed(0)} u="mm" /> · {L.stringerCount} stringers at <Q v={(L.stringerPitchM * 1e3).toFixed(0)} u="mm" />
       </text>
       <text x={X(0)} y={H - u * 5} {...txt} fill={SC.dim} fontSize={u * 11}>
-        {L.source}{g.sparsSourced ? "" : ` · spar positions: ${g.sparSource}`}
+        <Converted as="tspan">{L.source}{g.sparsSourced ? "" : ` · spar positions: ${g.sparSource}`}</Converted>
       </text>
     </svg>
   );

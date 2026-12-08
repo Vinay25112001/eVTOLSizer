@@ -28,6 +28,9 @@
 import { SC } from "../../lib/theme.js";
 import { MONO } from "../../ui/tokens.js";
 import { fuselageSideOutline, outlinePath, sectionStringerPoints } from "./geometry.js";
+import { Q } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { convertDisplay } from "../../lib/units.js";
 
 const IN = 0.0254;
 
@@ -107,7 +110,7 @@ export function FuselageProfile({ fus, height = 300 }) {
               the shorter classes a full sentence here runs into the frame
               label coming the other way. */}
           <text x={X(L)} y={u * 15} {...small} fill={SC.caution} textAnchor="end">
-            floor −{fus.floor.dropM.toFixed(2)} m
+            floor −<Q v={fus.floor.dropM.toFixed(2)} u="m" />
           </text>
         </>
       )}
@@ -115,11 +118,11 @@ export function FuselageProfile({ fus, height = 300 }) {
       {/* labels */}
       <text x={X(0)} y={u * 15} {...txt}>
         {fus.frames.drawn
-          ? `${fus.frames.count} frames at ${(fus.frames.pitchM / IN).toFixed(1)} in`
+          ? <>{fus.frames.count} frames at <Q v={(fus.frames.pitchM / IN).toFixed(1)} u="in" /></>
           : "frames not drawn — no published pitch for this class"}
       </text>
       <text x={X(0)} y={VH - u * 5} {...small} fontSize={u * 11}>
-        {fus.pressure.applies ? `pressurized shell ${fus.pressure.shellLengthM.toFixed(1)} m · ` : ""}
+        {fus.pressure.applies ? <>pressurized shell <Q v={fus.pressure.shellLengthM.toFixed(1)} u="m" /> · </> : ""}
         computed: shell, counts, panel · convention: frame pitch, floor drop, nose and tail-cone length,
         and every station’s absolute position
       </text>
@@ -129,6 +132,7 @@ export function FuselageProfile({ fus, height = 300 }) {
 
 /* ── cross-section ────────────────────────────────────────────────────── */
 export function FuselageSection({ fus, height = 300 }) {
+  const { system } = useUnitSystem();
   if (!fus) return null;
   const w = fus.shell.widthM, h = fus.shell.heightM;
   const padX = w * 0.10, W = w + 2 * padX;
@@ -164,10 +168,11 @@ export function FuselageSection({ fus, height = 300 }) {
   /* The 25.365(e)(2) opening, as a square of the same area, to scale. */
   const vent = fus.pressure.applies ? fus.pressure.vent : null;
   const ventSide = vent ? Math.sqrt(vent.hoM2) : null;
+  const area = convertDisplay(fus.shell.crossSectionFt2.toFixed(0), "ft²", system);   // for the screen reader (CHG-059)
 
   return (
     <svg viewBox={`0 0 ${W} ${VH}`} style={{ width: "100%", height, display: "block" }} role="img"
-         aria-label={`Fuselage cross-section: ${n} stringers, ${fus.shell.crossSectionFt2.toFixed(0)} sq ft`}>
+         aria-label={`Fuselage cross-section: ${n} stringers, ${area.value} ${area.unit}`}>
       <ellipse cx={cx} cy={cy} rx={a} ry={b} fill={SC.panel} fillOpacity={0.45}
                stroke={SC.primary} strokeWidth={u * 1.6} />
       {pts.map(([x, y], i) => (
@@ -195,7 +200,7 @@ export function FuselageSection({ fus, height = 300 }) {
           <line x1={cx} y1={cy - b * 0.46} x2={cx} y2={u * 19} stroke={SC.warning}
                 strokeWidth={u * 0.5} opacity={0.5} />
           <text x={W - u * 2} y={u * 15} {...small} fill={SC.warning} textAnchor="end">
-            H₀ {vent.hoFt2.toFixed(2)} ft²{vent.capped ? " (capped)" : ""}, to scale
+            H₀ <Q v={vent.hoFt2.toFixed(2)} u="ft²" />{vent.capped ? " (capped)" : ""}, to scale
           </text>
         </g>
       )}
@@ -204,10 +209,10 @@ export function FuselageSection({ fus, height = 300 }) {
       <line x1={cx - a} y1={cy + b + u * 14} x2={cx + a} y2={cy + b + u * 14}
             stroke={SC.subtle} strokeWidth={u * 0.9} />
       <text x={cx} y={cy + b + u * 30} {...txt} textAnchor="middle">
-        {w.toFixed(2)} m wide × {h.toFixed(2)} m deep · A_s {fus.shell.crossSectionFt2.toFixed(1)} ft²
+        <Q v={w.toFixed(2)} u="m" /> wide × <Q v={h.toFixed(2)} u="m" /> deep · A_s <Q v={fus.shell.crossSectionFt2.toFixed(1)} u="ft²" />
       </text>
       <text x={cx} y={cy + b + u * 48} {...small} fill={SC.caution} textAnchor="middle">
-        {n} stringers at {(fus.stringers.pitchM / IN).toFixed(2)} in
+        {n} stringers at <Q v={(fus.stringers.pitchM / IN).toFixed(2)} u="in" />
       </text>
       <text x={cx} y={cy + b + u * 61} {...small} fontSize={u * 11} textAnchor="middle">
         pitch: convention · count, area: computed

@@ -61,7 +61,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
-import { Card, Q } from "../ui-kit.jsx";
+import { Card, Q, Ruled } from "../ui-kit.jsx";
 import {
   buildAirframe, project, yawBalance, parseDimsMm, cellLayout, DEG,
 } from "./geometry3d.js";
@@ -334,11 +334,11 @@ export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipG
           })()}
 
           <text x={10} y={H - 24} fill={VIEW.muted} fontSize="10" fontFamily={MONO}>
-            drag to orbit · click a rotor to fail it · grid 100 mm · orthographic
+            drag to orbit · click a rotor to fail it · grid <Ruled v="100" u="mm" /> · orthographic
           </text>
           <text x={10} y={H - 10} fill={VIEW.muted} fontSize="10" fontFamily={MONO} opacity="0.85">
-            {stator ? `stator ${stator.d}×${stator.h} mm published` : "motor size not published"}
-            {cells ? ` · ${cells.cells.length} cells ${num(cells.diameterM * 1000, 1)}×${num(cells.heightM * 1000, 1)} mm published, layout declared` : ""}
+            {stator ? <>stator <Q v={stator.d} u="mm" /> × <Q v={stator.h} u="mm" /> published</> : "motor size not published"}
+            {cells ? <> · {cells.cells.length} cells <Q v={num(cells.diameterM * 1000, 1)} u="mm" /> × <Q v={num(cells.heightM * 1000, 1)} u="mm" /> published, layout declared</> : ""}
             {" · pod and plane drop declared"}
           </text>
         </svg>

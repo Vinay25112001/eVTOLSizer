@@ -186,6 +186,16 @@ export function Q({ v, u }) {
   return <>{c.value} {c.unit}</>;
 }
 
+/* A scale a drawing is ruled in (CHG-059). The ruling does not change with the page: the aircraft build floor is ruled
+   in metres and the drone view's grid in 100 mm squares on either page. So the figure reads as drawn, and on the other
+   system's page its value there follows after "≈": "grid 100 mm ≈ 3.94 in". Not "=": the value is rounded by B.7.2,
+   and 5 m is 16.40 ft, which "5 m = 16 ft" would misstate. */
+export function Ruled({ v, u }) {
+  const { system } = useUnitSystem();
+  const c = convertDisplay(v, u, system);
+  return c.unit === u ? <>{v} {u}</> : <>{v} {u} ≈ {c.value} {c.unit}</>;
+}
+
 export function Kpi({ label, value, unit, sub, convert = true }) {
   const { system } = useUnitSystem();
   /* convert={false} for a unit name the table reads as something else: a load factor's "g" is not grams, and the

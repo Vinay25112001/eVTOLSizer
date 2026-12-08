@@ -7566,3 +7566,271 @@ record, are now CHG-059 and CHG-060.
 ### FOUND HERE, NOT FIXED HERE
 
 - Nothing new.
+---
+
+## CHG-059 — The SI/imperial toggle reaches the drawings: their labels, tooltips and screen-reader labels (N-171, part 3; N-185)
+
+**Findings:** N-171 part 3 (the drawings) and N-185 (found here) fixed here. N-186 and N-187 found here, not fixed. The
+charts stay CHG-060.
+**Decision:** no new decision. This carries out the user's "Convert all of it" (2026-12-02, CHG-055) and "As printed +
+page units in brackets" (2026-12-02, CHG-056) on the drawings.
+**Files:**
+- `src/classes/ui-kit.jsx`: `Ruled`, for a scale a drawing is ruled in.
+- `src/classes/aircraft/GeneralArrangement.jsx`, `BalanceViews.jsx`, `StructureViews.jsx`, `FuselageViews.jsx`,
+  `build-fly/BuildTab.jsx`, `tabs.jsx` (the fuselage tab's skin-panel tile), `src/classes/drone/Drone3D.jsx`: each
+  drawn figure converts at its call site.
+- `src/lib/units.js`:
+  - the TASOPT entry of `QUOTED_FIGURES` takes the deck's other stations (N-185);
+  - an `INCH_FIGURES` entry for NASA CR-166173's pitches, printed.
+- `validation/studio-units.mjs`:
+  - the page scan reads the drawings;
+  - a check that it did;
+  - 8 hand-worked rows;
+  - two residual pins removed.
+
+**Register rows:** none move. No engine number changes. No registered file is touched.
+
+### BEFORE
+
+- **No drawing was checked.** The units gate cut every `<svg>` out of a page before reading it.
+- **No drawing was converted**, except where its own code did so. Card's text pass leaves an `<svg>` alone, and only the
+  general arrangement's dimensions named a second unit, metre first on either page: "8.28 m · 27.2 ft".
+- **Widened to read the drawings, the gate found 174 distinct texts** with a figure in the other system.
+  - **On the US page:**
+    - the general arrangement's MAC, areas, title block and screen-reader label, all in metres;
+    - the wing-box sections in m, mm and MPa, with the rib and stringer pitches in mm;
+    - the fuselage profile (floor drop, pressurized shell) and the section's size in metres;
+    - the balance diagram's MAC, and every mass station's tooltip in kg and m;
+    - the build floor's caption, "person 1.8 m";
+    - the drone view's grid, stator and cells in mm;
+    - the fuselage tab's skin-panel tile, "414 × 231 mm" (HTML, not a drawing).
+  - **On the SI page:**
+    - the fuselage drawings in inches and square feet: "45 frames at 20.4 in", "A_s 126.1 ft²", "H₀ 5.57 ft²", and "126
+      sq ft" to a screen reader;
+    - NASA's printed pitches in inches with no millimetres;
+    - TASOPT's stations in the balance tooltips in feet with no metres;
+    - the general arrangement's "m · ft" pairs, which neither the gate's bracket rule nor its "=" rule accepts.
+- **N-185: five of TASOPT's stations were converted, not quoted.** On the SI balance tab, the deck's xeng, xapu, xlgnose,
+  xhtail and xvtail, and the 200-seat variant's nose gear, read in metres ("xeng 15.85 m against xwing 18.940 m"). CHG-056's
+  rule keeps a quoted figure as printed, with the page's units in brackets. `QUOTED_FIGURES` listed only xhpesys, xLGmain
+  and the fixed cockpit weight.
+- **A residual pin's reason was wrong.** CHG-057 pinned "N × Nmm" as "the fuselage section drawing's caption". It is the
+  fuselage tab's skin-panel tile, as the widened scan shows. The pin is removed here, with the tile's fix.
+
+### AFTER
+
+- **The gate reads a drawing as it reads the text around it.**
+  - Each `<text>` and `<title>` is a piece of its own, and an `<svg>`'s aria-label is read as a `<title>`.
+  - A new check requires that the drawings were read, and counts what it read: 1,075 labels, 364 tooltips, 124
+    screen-reader labels.
+  - Each label is its own piece because the gate's decode drops a tag without a space. Read as one run, "MAC 1.50 m"
+    followed by the next label reads "MAC 1.50 mlength 8.28 m…", and the letter after "m" hides the figure. A control
+    (below) shows this.
+  - The charts are recharts, which draws nothing into static markup. They are CHG-060's.
+- **The general arrangement** writes each dimension in the page's unit, with the other in brackets: "27.17 ft (8.28 m)"
+  on the US page, "8.28 m (27.17 ft)" on the SI page.
+  - The bracketed figure is now rounded by B.7.2 through `convertDisplay` (CHG-055), as the title block's is, so the two
+    agree. A length to the centimetre is 27.17 ft, where `toFixed(1)` wrote 27.2.
+  - The MAC, the wing, fin and tailplane areas and the title block go through `Q`.
+  - The screen-reader label goes through `convertText`.
+- **The balance diagram:**
+  - each station's tooltip converts its mass to the pound and its station by B.7.2;
+  - the reason it quotes goes through `convertText`, so TASOPT's figures stay as printed with the page's units in
+    brackets;
+  - the MAC caption and the screen-reader label convert.
+- **The wing-box sections and the structural planform:**
+  - box width, chord, depth, station y, cover, web, σ, and the rib and stringer pitches go through `Q`;
+  - NASA's caption goes through `Converted`, so its printed inches gain millimetres on the SI page.
+- **The fuselage profile and section:**
+  - floor drop, pressurized shell, frame pitch, width and depth, A_s, H₀ and stringer pitch go through `Q`;
+  - the screen-reader label states the area in the page's unit, "11.71 m²" or "126 ft²", where it said "126 sq ft" on
+    both.
+- **A scale a drawing is ruled in stays as ruled.** `Ruled` writes the other system's value after "≈": "grid 100 mm ≈
+  3.94 in", "heavy line every 5 m ≈ 16 ft".
+  - The floor is ruled in metres and the drone grid in 100 mm squares on either page, so relabelling the ruling would
+    misstate the drawing.
+  - "≈", not "=": the value is rounded by B.7.2, and 5 m is 16.40 ft.
+- **The skin-panel tile** converts each dimension, with the unit from the table.
+- **The drone's stator and cells** are written "42 mm × 13 mm", each figure through `Q`, as the table beside them
+  (Drone3D.jsx, "Motor stator") already was.
+- **A screen-reader label converts the figure it states**, as running text does (CHG-056). It can therefore differ by one
+  in its last digit from the drawn label, which converts the figure to the centimetre. The trainer's span is "36.4 ft"
+  to a screen reader (from "11.1 m") and "36.45 ft" on the drawing.
+
+### MOVED NUMBERS
+
+Every page of both studios was dumped before and after, as text and as drawings (224 aircraft pages, 30 drone pages).
+The drawing dump keeps each screen-reader label. Changed: as text, 34 aircraft pages and 2 drone pages; as drawings, 30
+aircraft pages and 2 drone pages. Every change was read. No "undefined", NaN or Infinity appears in any dump.
+
+US page, computed, converted. Values are given in the order trainer, turboprop, bizjet, transport, or for the types a
+row names. The wing-box and planform rows are the turboprop, bizjet and transport, each wing-box figure given
+root/outboard.
+
+| Where | Before | After |
+|---|---|---|
+| GA, span | 11.11, 28.59, 20.06, 35.15 m · 36.5, 93.8, 65.8, 115.3 ft | 36.45, 93.80, 65.81, 115.32 ft (m) |
+| GA, length | 8.28, 27.17, 17.65, 38.02 m · 27.2, 89.1, 57.9, 124.8 ft | 27.17, 89.14, 57.91, 124.74 ft (m) |
+| GA, height: transport | 13.05 m · 42.8 ft | 42.81 ft (13.05 m) |
+| GA, outboard aileron: transport | 3.83 m · 12.6 ft | 12.57 ft (3.83 m) |
+| GA, CG range | 0.57, 1.41, 0.12, 1.83 m · 1.9, 4.6, 0.4, 6.0 ft | 1.87, 4.63, 0.39, 6.00 ft (m) |
+| GA, wheelbase: turboprop, bizjet, transport | 9.39, 8.34, 13.59 m · 30.8, 27.3, 44.6 ft | 30.81, 27.36, 44.59 ft (m) |
+| GA, MAC | 1.50, 2.46, 2.28, 4.19 m | 4.92, 8.07, 7.48, 13.75 ft |
+| GA, wing area (and title block) | 16.5, 68.1, 41.8, 130.7 m² | 178, 733, 450, 1,407 ft² |
+| GA, fin · tailplane | 1.5 · 2.8, 13.6 · 13.6, 9.1 · 7.7, 27.7 · 39.7 m² | 16 · 30, 146 · 146, 98 · 83, 298 · 427 ft² |
+| GA title block, span · length | 11.11 · 8.28 … 35.15 · 38.02 m | 36.45 · 27.17, 93.80 · 89.14, 65.81 · 57.91, 115.32 · 124.74 ft |
+| GA screen reader, span, length | 11.1, 8.3 … 35.1, 38.0 m | 36.4, 27.2; 93.8, 89.2; 65.9, 58.1; 115.2, 124.7 ft |
+| Wing box, station y: turboprop, bizjet, transport | 0.0/5.0, 0.0/3.5, 0.0/6.2 m | 0.0/16.4, 0.0/11.5, 0.0/20.3 ft |
+| Wing box, box width | 1.57/1.30, 1.60/1.21, 3.01/2.20 m | 5.15/4.27, 5.25/3.97, 9.88/7.22 ft |
+| Wing box, chord | 3.13/2.61, 3.20/2.42, 6.01/4.41 m | 10.27/8.56, 10.50/7.94, 19.72/14.47 ft |
+| Wing box, depth | 0.47/0.39, 0.38/0.29, 0.79/0.58 m | 1.54/1.28, 1.25/0.95, 2.59/1.90 ft |
+| Wing box, cover | 8.5/4.6, 4.0/4.0, 9.4/6.5 mm | 0.335/0.181, 0.157/0.157, 0.370/0.256 in |
+| Wing box, web | 1.6/1.1, 1.3/1.3, 2.7/2.2 mm | 0.063/0.043, 0.051/0.051, 0.106/0.087 in |
+| Wing box, σ at ultimate | 403/403, 343/229, 403/404 MPa | 58.5/58.5, 49.7/33.2, 58.5/58.6 ksi |
+| Planform, rib pitch | 356, 406, 635 mm | 14.02, 15.98, 25.00 in (N-187) |
+| Planform, stringer pitch | 51, 102, 114 mm | 2.01, 4.02, 4.49 in (N-187) |
+| Fuselage section, width × depth | 1.13 × 1.37, 2.72 × 3.00, 2.20 × 2.30, 3.76 × 3.97 m | 3.71 × 4.49, 8.92 × 9.84, 7.22 × 7.55, 12.34 × 13.02 ft |
+| Fuselage profile, floor: turboprop, bizjet, transport | −0.60 m | −1.97 ft |
+| Fuselage profile, pressurized shell: turboprop, bizjet, transport | 16.3, 10.6, 22.8 m | 53.5, 34.8, 74.8 ft |
+| Fuselage section, screen reader | 13, 69, 43, 126 sq ft | 13, 69, 43, 126 ft² (the word only) |
+| Fuselage tab, skin panel: trainer, transport | 414 × 231, 519 × 233 mm | 16.30 × 9.09, 20.43 × 9.17 in |
+| Balance, MAC caption | 1.50, 2.46, 2.28, 4.19 m | 4.92, 8.07, 7.48, 13.75 ft |
+| Balance, screen reader, fuselage length | 8.3, 27.2, 17.7, 38.0 m | 27.2, 89.2, 58.1, 124.7 ft |
+| Balance, every station's tooltip (13, 25, 25, 28) | kg at m, e.g. Wing 7,090 kg at 16.87 m (transport) | lb at ft, e.g. 15,631 lb at 55.35 ft |
+| Build floor, all four | heavy line every 5 m · person 1.8 m | 5 m ≈ 16 ft · person 5.9 ft |
+| Drone view, grid | 100 mm | 100 mm ≈ 3.94 in |
+| Drone view, stator · cells | 42×13 mm · 21.6×70.2 mm | 1.65 in × 0.51 in · 0.850 in × 2.764 in |
+
+SI page, computed, converted:
+
+| Where | Before | After |
+|---|---|---|
+| GA, every bracketed dimension | "m · ft", feet to 0.1 | "m (ft)", feet by B.7.2 to 0.01: the US table's figures |
+| Fuselage profile, frame pitch: trainer, transport | 16.3, 20.4 in | 414, 518 mm |
+| Fuselage section, stringer pitch | 9.11, 9.32, 9.28, 9.19 in | 231.4, 236.7, 235.7, 233.4 mm |
+| Fuselage section, A_s | 13.1, 69.1, 42.8, 126.1 ft² | 1.217, 6.420, 3.976, 11.715 m² |
+| Fuselage section, H₀: turboprop, bizjet, transport | 2.42, 1.32, 5.57 ft² | 0.2248, 0.1226, 0.5175 m² |
+| Fuselage section, screen reader | 13, 69, 43, 126 sq ft | 1.21, 6.41, 3.99, 11.71 m² |
+| Drone view, stator · cells | 42×13 mm · 21.6×70.2 mm | 42 mm × 13 mm · 21.6 mm × 70.2 mm (no figure moves) |
+
+SI page, quoted, as printed with the page's units in brackets:
+
+| Where | Before | After |
+|---|---|---|
+| Planform caption, NASA CR-166173: turboprop, bizjet, transport | stringer 2.0, 4.0, 4.5 in; rib 14.0, 16.0, 25.0 in | stringer 2.0 in (51 mm), 4.0 in (102 mm), 4.5 in (114 mm); rib 14.0 in (356 mm), 16.0 in (406 mm), 25.0 in (635 mm) |
+| Balance tab text (N-185): turboprop, bizjet, transport | xlgnose 4.27 m … uses 8.53 m | xlgnose 14.0 ft (4.27 m) … uses 28.0 ft (8.53 m) |
+| Balance tab text (N-185): turboprop, transport | xeng 15.85 m against xwing 18.940 m | xeng 52.0 ft (15.85 m) against xwing 62.14 ft (18.940 m) |
+| Balance tab text (N-185): all four | xhtail centroid, 36.104 m; xvtail centroid, 34.951 m | 118.45 ft (36.104 m); 114.67 ft (34.951 m) |
+| Balance tab text (N-185): bizjet, transport | xapu 36.58 m | xapu 120.0 ft (36.58 m) |
+| Balance tooltips, 64 of 91 | the same stations, and xhpesys, xLGmain and xfix, in feet alone | each with its metres: xhpesys 62.0 ft (18.90 m) ×30, xeng ×9, xfix 7.00 ft (2.134 m) of 124 ft (37.8 m) ×9, xhtail ×4, xvtail ×4, xLGmain 65.43 ft (19.943 m) ×3, xlgnose ×3, xapu ×2 |
+
+- **Each converted figure was checked by hand against the rule.**
+  - σ: 403 MPa is 58.450 ksi; the last digit, 1 MPa, is 0.145 ksi, so tenths: 58.5 ksi.
+  - A_s: 126.1 ft² × 0.09290304 is 11.7151 m²; 0.1 ft² is 0.0093 m², so thousandths: 11.715 m².
+  - Cells: 21.6 mm is 0.85039 in; 0.1 mm is 0.0039 in, so thousandths: 0.850 in.
+  - Wing: 7,090 kg is 15,630.8 lb, to the pound 15,631 (the caller's last digit, 1 kg).
+- **The US page's pitches go through millimetres** because the engine holds them there. `wing-structure.js` stores 0.114 m
+  for NASA's 4.5 in. So "4.49 in" is the pitch the engine uses, and it stands beside NASA's printed "4.5 in" in the
+  caption (N-187, below).
+- **The 34 pages changed as text** are the 30 changed as drawings, and the US page's build tab for each of the four
+  types. The fuselage tab's tile is on two of the 30.
+
+### FORMULA / SOURCE
+
+- **Factors:** NIST SP 811 (2008) App. B.8, as in `units.js` and unchanged:
+  - the foot, 0.3048 m;
+  - the inch, 25.4 mm;
+  - the square foot, 0.09290304 m²;
+  - the pound, 0.45359237 kg;
+  - the psi, 6.894 757 E+03 Pa, so 1 ksi is 6.894757 MPa.
+- **Rounding:** the kept digit by B.7.2 (CHG-055), dropped by B.7.1 (CHG-058), both unchanged.
+- **Quoted figures:**
+  - TASOPT's 737 deck stations, as `QUOTED_FIGURES` names them since CHG-056 (`balance.js` holds the notes);
+  - NASA CR-166173 App. B's stringer and rib pitches, as `wing-structure.js` cites them.
+
+### VALIDATION
+
+- **`validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (26 checks).**
+  - **71 strings convert, or are left alone, as written.** The 8 new rows, hand-worked:
+    - "xeng 52.0 ft (15.85 m) against xwing 62.14 ft (18.940 m)";
+    - xapu 120.0 ft (36.58 m);
+    - xlgnose 14.0 ft (4.27 m) … 28.0 ft (8.53 m);
+    - xhtail 118.45 ft (36.104 m);
+    - xvtail 114.67 ft (34.951 m);
+    - xcabin 59.5 ft (18.14 m), a note `balance.js` shows only when no pressure shell is known;
+    - NASA's T-2A "stringer 6.0 in (152 mm), rib 9.0 in (229 mm)";
+    - xapu left as printed on the US page.
+  - 17 `QUOTED_FIGURES` and 9 `INCH_FIGURES` entries, each with its source, and each matching a rendered page.
+  - On all 478 pages, no text carries a figure in the other system: 25,693 pieces of text, the drawings among them.
+  - The drawings were read: 1,075 labels, 364 tooltips, 124 screen-reader labels.
+  - The two remaining residuals still occur: the slash list and "70 × 200 lb".
+- **Each new check can fail.** 20 plants, each applied alone to a scratch copy:
+  - the gate cutting `<svg>` again, and the gate not reading an aria-label (the drawings-read check);
+  - the general arrangement's dimension back to "m  ·  ft", its MAC and title-block area written in metric, and its
+    screen-reader label not converted;
+  - the balance tooltip as before;
+  - the wing box's cover written in mm, and NASA's caption kept out of the text pass;
+  - NASA's `INCH_FIGURES` entry removed (the rows, and the pages);
+  - the TASOPT entry back to three stations (the rows);
+  - the fuselage's A_s in ft², frame pitch in inches, and screen-reader area in ft², on every page;
+  - the drone grid written "100 mm", and the stator "42×13 mm";
+  - the build caption as before;
+  - `Ruled` joining with "·";
+  - the skin-panel tile as before.
+
+  Every plant failed the gate on the check it aims at, and with the file restored the gate passed.
+- **A control for the gate's reason to split labels.** With `text` and `title` out of `BLOCK`, a MAC label reverted to
+  metres is not named by the other-system check. It reads "MAC 1.50 mlength …". The gate still fails, through the
+  drawings-read count, which is taken in the same loop. With `BLOCK` as written, the same label is named at 8 sites.
+- **The gates that render these drawings and sit outside the lanes, run on the scratch copy, all exit 0:**
+  - `general-arrangement` (77 checks), which pins "CG range  X m" and "MAC X m" on the SI page;
+  - `control-surface-stations` (60);
+  - `drawing-datums`;
+  - `fuselage-outline` (104);
+  - `lifting-surface-consistency` (41);
+  - `wing-station` (41).
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-186: the Fly live view's captions are on no static page.** `FlightPanel` draws them only while flying:
+  - the grid caption ("grid 1 m, every 5 m labelled in world metres", or 2 m and 10 m in a larger world;
+    FlightPanel.jsx:1490);
+  - the obstacle labels;
+  - the step titles.
+
+  So neither the gate nor the dumps reach them. They go with CHG-060, which renders live in a browser.
+- **N-187: `wing-structure.js` stores NASA's inch pitches rounded to the millimetre.**
+  - The stored values:
+
+    | Pitch | NASA | Exact | Stored |
+    |---|---|---|---|
+    | Transport stringer | 4.5 in | 0.1143 m | 0.114 m |
+    | Turboprop stringer | 2.0 in | 0.0508 m | 0.051 m |
+    | Turboprop rib | 14.0 in | 0.3556 m | 0.356 m |
+    | Bizjet stringer | 4.0 in | 0.1016 m | 0.102 m |
+    | Bizjet rib | 16.0 in | 0.4064 m | 0.406 m |
+    | Trainer stringer | 6.0 in | 0.1524 m | 0.152 m |
+    | Trainer rib | 9.0 in | 0.2286 m | 0.229 m |
+
+    The transport's rib, 25.0 in, is exactly 0.635 m. The largest difference is 0.39 %.
+  - The rib and stringer counts and the panel width are computed from the stored values. So on the US page the drawing
+    reads "stringers at 4.49 in" beside NASA's "4.5 in".
+  - Storing the exact values may move a count by one, and the panel-buckling figures with it. That is a model
+    correction, for A3.

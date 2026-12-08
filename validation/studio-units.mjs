@@ -1,5 +1,5 @@
 /* =====================================================================
-   STUDIO UNITS GATE (N-171, CHG-055, CHG-056, CHG-057, CHG-058)
+   STUDIO UNITS GATE (N-171, CHG-055, CHG-056, CHG-057, CHG-058, CHG-059)
    =====================================================================
    The SI/imperial toggle converted Kpi's own value and unit, and the
    figures a call site handed to Q. Everything else stayed in the units
@@ -56,9 +56,13 @@
       tab, rendered on the SI page and on the imperial page. In ALL the
       text on the page (since CHG-056; CHG-055 held table cells and
       headings, card titles and tile sub-lines), no figure may carry a
-      unit of the other system. The SVG drawings and charts are left
-      to CHG-059 and CHG-060, and form controls are inputs, which N-171
-      does not reach. The net here is wider than the converter's (it
+      unit of the other system. Since CHG-059 that takes in the SVG
+      drawings: each label (<text>) and tooltip (<title>) is a piece
+      of text, and so is an <svg>'s aria-label, the drawing as a
+      screen reader gives it. The charts are CHG-060's (recharts draws
+      nothing into static markup), and form controls are inputs,
+      which N-171 does not reach. The net here is wider than the
+      converter's (it
       also catches "12kg" with no space, and a figure glued to a
       symbol), so a quantity the converter cannot reach fails rather
       than passes unseen. The only other-system figures allowed are a
@@ -92,9 +96,10 @@
       quotation, because a marker is a way of not converting it alone.
 
    ── WHAT IS NOT CHECKED (yet) ────────────────────────────────────────
-   The SVG drawings and the charts. They are N-171's later parts
-   (CHG-059, CHG-060) and this gate widens as each lands. Inputs are
-   out of N-171's scope.
+   The charts: recharts draws nothing into static markup, so they
+   need a browser (N-171's last part, CHG-060). The drone Fly tab's
+   live view, which no static page shows (N-186). Inputs are out of
+   N-171's scope.
    ===================================================================== */
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -159,6 +164,18 @@ const CASES = [
   ["14 in x 7 in apce, turning CW", "SI", "14 in (360 mm) x 7 in (180 mm) apce, turning CW"],          // a catalogue label
   ["130 mm x 70 mm apce", "IMP", "130 mm (5.12 in) x 70 mm (2.76 in) apce"],
   ["414 mm x 231 mm", "IMP", "16.30 in x 9.09 in"],                                                    // not a label
+  // CHG-059: the TASOPT deck's stations, quoted (N-185), and NASA CR-166173's panel pitches under the planform
+  ["TASOPT 737 deck: xeng 52.0 ft against xwing 62.14 ft, i.e. 0.082", "SI",
+   "TASOPT 737 deck: xeng 52.0 ft (15.85 m) against xwing 62.14 ft (18.940 m), i.e. 0.082"],
+  ["xapu 120.0 ft", "SI", "xapu 120.0 ft (36.58 m)"],
+  ["xlgnose 14.0 ft — the 200-seat variant of the same deck uses 28.0 ft", "SI",
+   "xlgnose 14.0 ft (4.27 m) — the 200-seat variant of the same deck uses 28.0 ft (8.53 m)"],
+  ["xhtail centroid, 118.45 ft", "SI", "xhtail centroid, 118.45 ft (36.104 m)"],
+  ["xvtail centroid, 114.67 ft", "SI", "xvtail centroid, 114.67 ft (34.951 m)"],
+  ["xcabin, ½(xshell1+xshell2) = 59.5 ft", "SI", "xcabin, ½(xshell1+xshell2) = 59.5 ft (18.14 m)"],
+  ["NASA CR-166173 App. B: T-2A trainer, stringer 6.0 in, rib 9.0 in", "SI",
+   "NASA CR-166173 App. B: T-2A trainer, stringer 6.0 in (152 mm), rib 9.0 in (229 mm)"],
+  ["xapu 120.0 ft", "IMP", "xapu 120.0 ft"],
   // left alone
   ["3.75 g ultimate", "IMP", "3.75 g ultimate"],
   ['the 5 in "stratum"', "SI", 'the 5 in "stratum"'],
@@ -362,8 +379,6 @@ const PREPOSITION = /^\s(?:[\d"“'‘]|(?:the|a|an|series|parallel|between|clim
 const RESIDUALS = [
   { re: /\b\d+\/\d+\/\d+ lb\b/g, why: "FLOPS Eq 129-130's three figures by range, quoted in Methods: a slash list, which the text pass does not read as one quantity" },
   { re: /\b70 × 200 lb\b/g, why: "a passenger count times a standard mass in a quoted derivation: the × guard leaves it, as it leaves \"22 × 13 mm\"" },
-  { re: /heavy line every 5 m\) · person 1\.8 m/g, why: "the build floor's scale, ruled in metres: a drawing (CHG-059)" },
-  { re: /\b\d+ × \d+mm\b/g, why: "the fuselage section drawing's caption (CHG-059)" },
 ];
 /* NO_PAIR: other-system units a page shows that the table has no pair for, so nothing can convert them (N-180). A unit
    found and not listed fails. The speed family (ft/s, fps, ft/min, fpm) left this list in CHG-057, when the holder chose
@@ -407,8 +422,13 @@ function cut(html, open) {
   return [out + html.slice(i), n];
 }
 const MARKED = /<(\w+)\b[^>]*\bdata-units="as-stated"[^>]*>/g;
-const NOT_TEXT = /<(svg|select|textarea|style|script)\b[^>]*>/g;
-const BLOCK = /<(\/?)(p|li|div|label|button|summary|h[1-6]|figcaption|dt|dd|blockquote|pre|td|th|tr|table|ul|ol|section|details|figure|dl|header|footer)\b[^>]*>|<br\s*\/?>/g;
+/* Since CHG-059 an <svg> is read like the rest: a drawing's labels are text a reader reads, and a drawing converts at
+   its own call sites (Q, Ruled), since Card's pass leaves an <svg> alone. Each <text> and <title> is a piece of its own
+   (BLOCK), as each label stands alone on the drawing: decode drops a tag without a space, so read as one run one
+   label's last word ran into the next label's first. The charts are recharts, which draws nothing into static markup,
+   so they are CHG-060's. */
+const NOT_TEXT = /<(select|textarea|style|script)\b[^>]*>/g;
+const BLOCK = /<(\/?)(p|li|div|label|button|summary|h[1-6]|figcaption|dt|dd|blockquote|pre|td|th|tr|table|ul|ol|section|details|figure|dl|header|footer|text|title)\b[^>]*>|<br\s*\/?>/g;
 const TABLE = /<table\b[\s\S]*?<\/table>/g;
 const STATED = QUOTED_FIGURES.filter((q) => q.how === "stated");
 
@@ -418,11 +438,14 @@ const offenders = new Map();
 const HEIGHT_AS_DISTANCE = /\b(?:altitude|height|tropopause|isothermal layer|stratosphere)\b[^.;:]{0,20}?\d[\d,]*(?:\.\d+)?\s?(?:km|nm)\b/giu;
 const heights = [];
 let pages = 0, chunks = 0, asStated = 0, asPrinted = 0;
+const drawn = { text: 0, title: 0, aria: 0 };
 const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set(), inchSeen = new Set(), prepSeen = new Map();
 const note = (where, what) => { const k = `${where}: ${what}`; offenders.set(k, (offenders.get(k) ?? 0) + 1); };
 function scan(html, sys, where) {
   pages++;
   asPrinted += (html.match(/data-units="as-printed"/g) || []).length;
+  /* An <svg>'s aria-label is the drawing as a screen reader gives it: read as one more <title> of it (CHG-059). */
+  html = html.replace(/<svg\b[^>]*?\saria-label="([^"]*)"[^>]*>/g, (t, a) => { drawn.aria++; return `${t}<title>${a}</title>`; });
   /* A heading naming an other-system unit, unless its table also has a column in this system's counterpart. */
   for (const t of html.replace(/<table data-units="as-stated"[\s\S]*?<\/table>/g, "").matchAll(TABLE)) {
     const texts = [...t[0].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((x) => decode(x[1]));
@@ -454,6 +477,7 @@ function scan(html, sys, where) {
     let text = decode(raw);
     if (!text) continue;
     chunks++;
+    if (tg === "text" || tg === "title") drawn[tg]++;
     QUOTED_FIGURES.forEach((q, i) => { if (text.search(q.re) >= 0) quotedSeen.add(i); });
     INCH_FIGURES.forEach((q, i) => { if (text.search(q.re) >= 0) inchSeen.add(i); });
     for (const q of STATED) text = text.replace(q.re, " ");
@@ -527,6 +551,9 @@ try {
   const list = [...offenders].map(([k, n]) => `${k}${n > 1 ? ` ×${n}` : ""}`);
   check("no text on either page, prose, table, title or tile, carries a figure in the other system",
         list.length === 0, list.length ? `${list.length} sites: ${list.slice(0, 6).join(" | ")}` : `${chunks} pieces of text on ${pages} pages`);
+  check("and the drawings are read as the text around them is: every label, tooltip and screen-reader label (CHG-059)",
+        drawn.text > 0 && drawn.title > drawn.aria && drawn.aria > 0,
+        `${drawn.text} labels, ${drawn.title - drawn.aria} tooltips, ${drawn.aria} screen-reader labels`);
   check("and no height is written in km or nm, which the toggle reads as distances",
         heights.length === 0, heights.length ? [...new Set(heights)].slice(0, 3).join(" | ") : `${chunks} pieces of text`);
   const stale = RESIDUALS.filter((r, k) => !residualSeen.has(k)).map((r) => String(r.re));

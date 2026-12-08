@@ -733,6 +733,7 @@ export function ControlsTab({ type, result }) {
 export function FuselageTab({ type, result }) {
   const f = useMemo(() => placedFuselageStructure(result), [result]);
   const fl = useMemo(() => fuselageLoads(result), [result]);
+  const { system } = useUnitSystem();
   /* dp is a REQUIREMENT with no default, by the holder's decision: the
      field starts blank and the shell is reported not evaluated until a
      value is typed. Nothing here fills it in. */
@@ -763,7 +764,8 @@ export function FuselageTab({ type, result }) {
                                    : "no published pitch for this class"} />
           <Kpi label="Stringers" value={f.stringers.count} unit=""
                sub={<>at <Q v={(f.stringers.pitchM / IN_).toFixed(2)} u="in" /> around <Q v={fmt(f.stringers.perimeterM, 2)} u="m" /></>} />
-          {f.panel && <Kpi label="Skin panel" value={`${fmt(f.panel.lengthM * 1e3, 0)} × ${fmt(f.panel.widthM * 1e3, 0)}`} unit="mm"
+          {f.panel && <Kpi label="Skin panel" value={[f.panel.lengthM, f.panel.widthM].map((x) => convertDisplay(fmt(x * 1e3, 0), "mm", system).value).join(" × ")}
+               unit={system === "SI" ? "mm" : UNIT_TABLE.mm.to}
                sub={`aspect ${fmt(f.panel.aspect, 2)} · ${fmt(f.panel.count)} panels in the shell`} />}
           {p.applies && <Kpi label="Decompression opening H₀" value={fmt(p.vent.hoFt2, 2)} unit="ft²"
                sub={p.vent.capped ? "capped at 20 ft² by the rule" : `P = ${p.vent.P.toFixed(5)} · 25.365(e)(2)`} />}

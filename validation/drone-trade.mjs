@@ -121,6 +121,50 @@ check("the ranking reports how firm its winner is",
   ranked.sensitivity.every((s) => "firm" in s && "winnerChangesAtFactor" in s),
   ranked.sensitivity.map((s) => `${s.objective}:${s.firm ? "firm" : "×" + s.winnerChangesAtFactor?.toFixed(2)}`).join(" "));
 
+/* Firmness is the NEAREST change each way (CHG-062, N-192). Restated without the module's arithmetic: each design is
+   scored from the stated method (min-max over the front, weighted sum), the weight is stepped outward from x1 on a
+   geometric grid of 0.1 % steps to x1/20 and x20, and the winner recomputed at every step. The module's figure must
+   lie inside the step at which the winner first changes, each way, and must be absent exactly when no step changes
+   it. Run under three weightings. Before CHG-062 the module reported x0.05 for every objective. */
+{
+  const restate = (set, weights) => {
+    const keys = Object.keys(weights).filter((k) => weights[k] > 0);
+    const rng = Object.fromEntries(keys.map((k) => { const v = set.map((d) => d[k]); return [k, [Math.min(...v), Math.max(...v)]]; }));
+    const val = (d, w) => keys.reduce((t, k) => {
+      const [lo, hi] = rng[k];
+      const u = hi === lo ? 0 : OBJECTIVES[k].direction === "min" ? (hi - d[k]) / (hi - lo) : (d[k] - lo) / (hi - lo);
+      return t + w[k] * u;
+    }, 0);
+    const winner = (w) => set.reduce((a, b) => (val(b, w) > val(a, w) ? b : a)).id;
+    const top = winner(weights), N = Math.ceil(Math.log(20) / Math.log(1.001)), r = Math.exp(Math.log(20) / N);
+    const scan = (k, dir) => {
+      let prev = 1;
+      for (let i = 1; i <= N; i++) {
+        const f = Math.pow(r, dir * i);
+        if (winner({ ...weights, [k]: weights[k] * f }) !== top) return [prev, f];
+        prev = f;
+      }
+      return null;
+    };
+    return { top, scan };
+  };
+  const inStep = (v, step) => step == null ? v == null
+    : v != null && v >= Math.min(...step) * (1 - 1e-9) && v <= Math.max(...step) * (1 + 1e-9);
+  const rows = [], bad = [];
+  for (const w of [{ massKg: 1, enduranceMin: 2, thrustMargin: 1 }, { massKg: 8, enduranceMin: 0.2 }, { massKg: 0.2, enduranceMin: 8 }]) {
+    const r = rankByWeights(front, w), { top, scan } = restate(front, w);
+    if (r.ranked[0].id !== top) bad.push(`winner ${r.ranked[0].id} vs restated ${top}`);
+    for (const s of r.sensitivity) {
+      const down = scan(s.objective, -1), up = scan(s.objective, 1);
+      if (!inStep(s.changesBelowFactor, down)) bad.push(`${s.objective} cut: ${s.changesBelowFactor} vs scan ${down?.map((x) => x.toFixed(4))}`);
+      if (!inStep(s.changesAboveFactor, up)) bad.push(`${s.objective} raised: ${s.changesAboveFactor} vs scan ${up?.map((x) => x.toFixed(4))}`);
+      rows.push(`${s.objective} ×${s.changesBelowFactor?.toFixed(3) ?? "-"}/×${s.changesAboveFactor?.toFixed(3) ?? "-"}`);
+    }
+  }
+  check("how firm the winner is: the nearest change each way, as a scan of the weight finds it",
+    front.length === 1 || (!bad.length && rows.length > 0), bad.length ? bad.slice(0, 4).join("; ") : rows.slice(0, 3).join(" "));
+}
+
 /* On a front with real trade-offs, SOME weight must be able to move the
    winner. If none can, either the front is degenerate or the sensitivity
    analysis is not doing anything. */

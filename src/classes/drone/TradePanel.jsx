@@ -33,6 +33,16 @@ import { enumerateDesigns, paretoFront, rankByWeights, OBJECTIVES, discriminatin
 const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 
 const AXES = ["massKg", "enduranceMin", "thrustMargin", "hoverPowerW", "specificPowerWPerKg"];
+
+/* How far one weight can move before the winner changes, each way (CHG-062, N-192). A factor within 10 % of x1
+   gets a third digit, so a near change does not print as "x1.00". */
+const factor = (f) => num(f, Math.abs(f - 1) < 0.1 ? 3 : 2);
+const firmness = (s) => {
+  const lo = s.changesBelowFactor, hi = s.changesAboveFactor, [a, b] = s.searched;
+  if (lo != null && hi != null) return `the winner changes if this weight is cut to ×${factor(lo)} or raised to ×${factor(hi)}`;
+  if (lo != null) return `the winner changes if this weight is cut to ×${factor(lo)}; raised, it holds to ×${num(b, 0)}`;
+  return `the winner changes if this weight is raised to ×${factor(hi)}; cut, it holds to ×${num(a, 2)}`;
+};
 /* The figures each objective is written to, in both tables (the ranking's own; CHG-061). The objectives table wrote
    every one to two decimals, a hover power to the hundredth of a watt. */
 const DP = { massKg: 2, enduranceMin: 1, thrustMargin: 2, hoverPowerW: 0, specificPowerWPerKg: 0 };
@@ -245,7 +255,7 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
                       {s.firm
                         ? "the winner holds across a 20× change in this weight"
                         : <span style={{ color: SC.caution }}>
-                            the winner changes when this weight moves by ×{num(s.winnerChangesAtFactor, 2)}
+                            {firmness(s)}
                           </span>}
                     </div>
                   ))}

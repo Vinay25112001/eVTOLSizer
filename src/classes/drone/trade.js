@@ -285,20 +285,20 @@ export function rankByWeights(designs, weights) {
     .map((d) => ({ ...d, score: score(d, weights) }))
     .sort((a, b) => b.score - a.score);
 
-  /* How firm is the winner? For each objective, find the smallest change
-     to its weight that changes which design ranks first. */
-  const top = ranked[0];
+  /* How firm is the winner? For each objective, the nearest factor on its
+     weight, each way, at which another design ranks first (`crossings`). */
+  const SPAN = 20;   // searched from x1/20 to x20, as the panel states
   const sensitivity = keys.map((k) => {
-    let flipAt = null;
-    for (let f = 0.05; f <= 20; f += 0.05) {
-      const w = { ...weights, [k]: weights[k] * f };
-      const best = designs.reduce((a, b) => (score(b, w) > score(a, w) ? b : a));
-      if (best.id !== top.id) { flipAt = f; break; }
-    }
+    /* score_d(f) = rest_d + f * own_d: a straight line in the weight's factor f. */
+    const f = 0;   // the weight cut to nothing, where a design's score is rest_d
+    const w = { ...weights, [k]: weights[k] * f };
+    const lines = ranked.map((d) => ({ id: d.id, rest: score(d, w), own: d.score - score(d, w) }));
+    const { below, above } = crossings(lines, SPAN);
+    const nearest = below == null ? above : above == null ? below : (1 / below <= above ? below : above);
     return {
       objective: k, weight: weights[k],
-      winnerChangesAtFactor: flipAt,
-      firm: flipAt == null,
+      changesBelowFactor: below, changesAboveFactor: above, searched: [1 / SPAN, SPAN],
+      winnerChangesAtFactor: nearest, firm: below == null && above == null,
     };
   });
 
@@ -326,4 +326,41 @@ export function discriminatingObjectives(designs, objectiveKeys) {
     const spreadPct = min === 0 ? null : 100 * (max - min) / Math.abs(min);
     return { objective: k, min, max, spreadPct, discriminates: max > min };
   });
+}
+
+/* Where the winner of a weighted ranking stops winning as one weight is
+   scaled by a factor f (CHG-062, N-192). `lines[0]` is the winner at x1;
+   each entry is a design's score as a straight line in f,
+     score(f) = rest + f * own,
+   `own` being the objective's term at its stated weight and `rest` the
+   other terms (rankByWeights scores each design at f = 0 for `rest`).
+
+   The winner is on top on ONE interval of f around x1: the upper envelope
+   of straight lines meets each line at most once, so a design cannot lose
+   and win back. Each end of that interval is where another design's line
+   crosses the winner's, at f = (rest_t - rest_d) / (own_d - own_t).
+   Raising the weight lets through only a design with a larger own term
+   (crossings above x1); cutting it, only one with a smaller (below x1).
+   The nearest crossing each way is the answer, exactly, with no step to
+   round to. Past x1/span or x span the answer is none, and the panel
+   says the winner holds.
+
+   The nearer of the two, as a ratio either way (x0.5 and x2 are equally
+   near), stays on the result as `winnerChangesAtFactor`, the single
+   figure callers had before.
+
+   Until CHG-062 a loop stepped f up from x0.05 and stopped at the first
+   factor that changed the winner. A 95 % cut is a change almost any
+   winner fails, so every objective read "x0.05" (N-192). */
+function crossings(lines, span) {
+  const [t, ...others] = lines;
+  let below = null, above = null;
+  for (const d of others) {
+    if (!isFinite(d.rest) || !isFinite(d.own)) continue;
+    if (d.own === t.own) continue;   // parallel lines: this weight cannot reorder the pair
+    const f = (t.rest - d.rest) / (d.own - t.own);
+    if (d.own > t.own && f >= 1 && f <= span && (above == null || f < above)) above = f;
+    if (d.own < t.own && f <= 1 && f >= 1 / span && (below == null || f > below)) below = f;
+  }
+  return { below, above };
 }

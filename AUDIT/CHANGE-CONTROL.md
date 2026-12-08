@@ -8356,3 +8356,148 @@ On the SI page the ranking's figures are unchanged; its propeller cells read "18
   (CT about 0.059, 0.088, 0.118, 0.141 at the lowest rpm). The four 9 in files do the same: all labelled
   "9 in x 6.75 in", the files named 9x2.85, 9x4.76, 9x6.75 and 9x8.95. The UIUC Volume 2 page has not been read here. The pitch drives only the Build tab's drawn twist and
   its rows, not the sizing; to be read against the UIUC page before any change.
+---
+
+## CHG-062 — A drone trade study says how far each weight can be cut or raised before its winner changes, instead of "×0.05" for every weight (N-192)
+
+**Findings:** N-192 (found in CHG-061) fixed here. Nothing new found.
+**Decision:** the user's, 2026-12-08 (AskUserQuestion): "CHG-062 first", before the build-view programme. Two choices
+are the author's and are recorded under FORMULA / SOURCE: the firmness is reported both ways, and the search range
+stays the ×1/20 to ×20 the panel already stated.
+**Files:**
+- `src/classes/drone/trade.js`, edited in place: `rankByWeights` finds, for each weight, the nearest factor below ×1
+  and the nearest above ×1 at which another design ranks first. It finds them exactly, where the score lines cross
+  (a new helper, `crossings`, at the end of the file), not by stepping. Each sensitivity row gains
+  `changesBelowFactor`, `changesAboveFactor` and `searched`. `winnerChangesAtFactor` and `firm` stay, and now hold
+  the nearer of the two and "neither".
+- `src/classes/drone/TradePanel.jsx`: "How firm is that winner?" prints both factors.
+- `validation/drone-trade.mjs`: one new check restates the search by brute force and holds the module's figures to it.
+
+**Register rows:** none move. `trade.js` holds three registered formulas: FORMULA-MISC-025 (l.274, `const span =
+max - min;`), FORMULA-MISC-026 (l.294, `const w = { ...weights, [k]: weights[k] * f };`) and FORMULA-MISC-027 (l.326,
+`spreadPct`, also ledger row MISC-027). The old 16-line block, l.288 to 303, became a new 16-line block, and the
+method's comment and helper went after l.329, the old end of the file. So all three stay on their lines, word for word.
+- FORMULA-MISC-026 keeps its meaning, the weights with one of them scaled by f. It now scales it to f = 0, which
+  gives each design's score without that objective, the fixed part of its line. Before, the loop scaled it by each
+  step from ×0.05.
+- No engine number changes. The aircraft and eVTOL studios are not touched.
+
+### BEFORE
+
+- **The search.** `rankByWeights` stepped `for (let f = 0.05; f <= 20; f += 0.05)` and stopped at the first factor
+  that changed the winner. Its first factor, ×0.05, is a 95 % cut to the weight. Almost any winner loses to that, so
+  the loop stopped there.
+- **The panel, both pages,** in the default study (624 feasible designs, 24 on the front; weights mass 1, endurance 2,
+  thrust margin 1): "the winner changes when this weight moves by ×0.05", three times, once per objective.
+- **The gate** printed the same figure and passed: "massKg:×0.05 enduranceMin:×0.05 thrustMargin:×0.05". It checked
+  only that each row has the fields, and that some weight can change the winner.
+- **The new check, run on the old source,** fails: the old rows have no per-direction figure ("massKg cut: undefined
+  vs scan 0.2917,0.2914 …"). The old loop with the new fields filled from it (plant "first-step", below) reads
+  "massKg cut: 0.05 vs scan 0.2917,0.2914".
+
+### AFTER
+
+- **The panel, both pages,** same study and weights:
+  - All-up mass: "the winner changes if this weight is cut to ×0.55 or raised to ×1.14";
+  - Hover endurance: "the winner changes if this weight is cut to ×0.936 or raised to ×1.34";
+  - Thrust margin: "the winner changes if this weight is cut to ×0.42 or raised to ×1.14".
+- **One way only:** "… cut to ×a; raised, it holds to ×20", or "… raised to ×b; cut, it holds to ×0.05". The firm
+  case keeps its words: "the winner holds across a 20× change in this weight".
+- **The gate's own study** (637 feasible, 18 on the front, the same weights) now prints "massKg:×1.50
+  enduranceMin:×0.80 thrustMargin:×1.44" for the nearer figure. The new check prints both ways: "massKg ×0.292/×1.496
+  enduranceMin ×0.805/×1.664 thrustMargin ×0.086/×1.442".
+
+### MOVED NUMBERS
+
+**What was dumped.** Every page the units gate renders (478: both studios, both pages, with the charts, the drawings,
+the two live views and the hover titles) was dumped before and after, as markup and as text.
+- Two pages changed, and no other, as text or as markup: the drone trade tab, SI and US. On each, the three lines
+  above changed and nothing else (257 pieces of text before and after).
+
+**The panel's figures, exactly and as printed** (default study, weights mass 1, endurance 2, thrust margin 1):
+
+| Objective | Before | Cut to, exact | Printed | Raised to, exact | Printed |
+|---|---|---|---|---|---|
+| All-up mass | ×0.05 | 0.5531 | ×0.55 | 1.1397 | ×1.14 |
+| Hover endurance | ×0.05 | 0.9357 | ×0.936 | 1.3388 | ×1.34 |
+| Thrust margin | ×0.05 | 0.4165 | ×0.42 | 1.1350 | ×1.14 |
+
+- CHG-061's independent scan (steps of 20^(1/2000), about 0.15 %, from ×1 each way) found the first step past each
+  change at 0.553 / 1.141, 0.935 / 1.339 and 0.416 / 1.136. Every exact figure lies within one step of its scan
+  figure, on the near side, as it must.
+- N-192 said "a 7 % cut to the endurance weight changes it". The exact figure is a 6.4 % cut (×0.9357): the scan
+  rounded it to the step past.
+- A factor within 10 % of ×1 is printed to three decimals, so a change that near does not print as "×1.00". Hover
+  endurance's cut is the one case here.
+
+### FORMULA / SOURCE
+
+- **The method is the module's own,** unchanged: min-max normalisation over the front, then a weighted sum (stated on
+  the result as `normalisation`).
+- **Why the crossing is exact.** Multiplying one weight by f leaves every design's score a straight line in f:
+  score_d(f) = rest_d + f·own_d. Here own_d is the objective's own term at its stated weight, and rest_d is the
+  other terms.
+  - The winner t is on top on one interval of f around ×1. The upper envelope of straight lines meets each line at
+    most once, so the winner cannot lose and win back.
+  - Each end of that interval is where another design's line crosses t's, at f = (rest_t − rest_d) / (own_d − own_t).
+  - Raising the weight can only let through a design with a larger own term, so those crossings lie above ×1.
+    Cutting it can only let through a design with a smaller own term, so those crossings lie below ×1.
+  - The nearest crossing each way is the answer, with no step to round to. Pairs with equal own terms are parallel
+    lines: this weight cannot reorder them.
+- **Both ways (author's choice).** The question the panel asks, "How firm is that winner?", has two answers for a
+  weight: how far it can drop, and how far it can rise. A single figure hides the nearer side, as N-192 did. The old
+  single figure stays on the result as the nearer of the two (by ratio: ×0.5 and ×2 are equally near), for any other
+  caller.
+- **The range (author's choice).** ×1/20 to ×20, the span the old loop searched and the panel's firm case states
+  ("a 20× change"). It is carried on each row as `searched`.
+
+### VALIDATION
+
+- **`validation/drone-trade.mjs`: DRONE TRADE GATE PASSED (20 checks)**, one more than at HEAD.
+  - The new check restates the search without the module's arithmetic:
+    - it scores each design from the stated method;
+    - it steps the weight outward from ×1, both ways, on a geometric grid of 0.1 % steps to ×1/20 and ×20;
+    - it recomputes the winner at every step.
+  - The module's figure must lie inside the step where the winner first changes, each way. It must be absent exactly
+    when no step changes the winner.
+  - It runs under three weightings: the gate's (mass 1, endurance 2, thrust margin 1), mass-first (8, 0.2) and
+    endurance-first (0.2, 8). Its first winner must match the module's under each.
+- **The panel's figures were checked by the same restatement** on the default study the units gate seeds
+  (`p61/dump-b/study.json`). The table under MOVED NUMBERS lists the results.
+- **Each new piece can fail.** 9 plants, each applied alone to the scratch copy of `trade.js`. Each turned red the
+  check it aims at, and no other. With the file restored, the gate passed 20 of 20.
+
+| Plant | Red, as the gate prints it |
+|---|---|
+| first-step: the old loop from ×0.05, its first change filed as the cut (N-192 itself) | "massKg cut: 0.05 vs scan 0.2917,0.2914; massKg raised: null vs scan 1.4959,1.4973 …" |
+| raise-only: the cut never searched | "massKg cut: null vs scan 0.2917,0.2914 …" |
+| cut-only: the raise never searched | "massKg raised: null vs scan 1.4959,1.4973 …" |
+| farthest-up: the farthest crossing above ×1 kept | "massKg raised: 2.40… vs scan 1.4959,1.4973 …" |
+| farthest-down: the farthest crossing below ×1 kept | "massKg cut: 0.2803… vs scan 0.2917,0.2914 …" |
+| span: the range cut to ×1/2 to ×2 | "massKg cut: null vs scan 0.2917,0.2914; thrustMargin cut: null vs scan 0.0860,0.0859 …" |
+| own-sign: the crossing's sign flipped | "massKg cut: 0.3090… vs scan 0.2917,0.2914; massKg raised: null …" |
+| skip-runner-up: the second-ranked design left out | "massKg raised: null vs scan 16.7411,16.7578; enduranceMin cut: null vs scan 0.0597,0.0597" |
+| line-at-one: FORMULA-MISC-026's factor set to 1, not 0, so every line is flat | the new check ("massKg cut: null vs scan 0.2917,0.2914 …") and "some weight can change the winner" ("0 of 3 objectives can flip it") |
+
+- **The panel's wording is held by the dump, not by a gate.** No gate reads the "How firm" sentence. The two changed
+  pages and their three lines each are listed under MOVED NUMBERS.
+- **`validation/studio-units.mjs`** passes on the changed pages. The new sentences carry no unit, only factors.
+- **`validation/formula-register.mjs`** held the edit to the register. A first version of the change added lines
+  above l.274 and replaced l.294. The gate failed: "2426 matched, 3 differing of 2429", naming FORMULA-MISC-025, -026
+  and -027. The change was redone in place, as above. All 2,429 now match.
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

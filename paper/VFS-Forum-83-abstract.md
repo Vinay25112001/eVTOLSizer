@@ -42,7 +42,7 @@ commercial types.
 Three NASA all-electric concept vehicles are sized from their own published
 parameters, with no per-vehicle tuning, and **ten groups** of each published
 weight statement are scored — rather than the three or four usually reported.
-39 published comparisons result, with a mean absolute error of 10.2%.
+39 published comparisons result, with a mean absolute error of 10.4%.
 
 Those comparisons are not scored against a single self-chosen tolerance. Each
 group is compared against **AFDD's own published error for that group on the
@@ -60,16 +60,16 @@ changes. For the NASA lift+cruise all-electric concept:
 
 | group scored | published | predicted | error | AFDD's own in-population error |
 |---|---|---|---|---|
-| **structures (aggregate, as usually reported)** | 1170.3 kg | 1109.1 kg | **−5.2%** | 6.1% |
+| **structures (aggregate, as usually reported)** | 1170.3 kg | 1103.1 kg | **−5.7%** | 6.1% |
 | ↳ rotor group, blades and hub (a component of the above) | 303.0 kg | 367.8 kg | **+21.4%** | 8.6% |
-| ↳ remaining structural groups (implied) | 867.3 kg | 741.3 kg | **−14.5%** | — |
+| ↳ remaining structural groups (implied) | 867.3 kg | 735.3 kg | **−15.2%** | — |
 
 The rotor line is blades and hub against the published rotor group less the
 rotor-support term NASA's own NDARC deck carries inside it (8 × 35 lb of boom
 halves), because this tool books supports in its structures line; the aggregate
 contains the support on both sides and is unaffected.
 
-**This row read −0.7% three revisions ago, then −25.9%, and now −5.2% — inside
+**This row read −0.7% three revisions ago, then −25.9%, then −5.2%, and now −5.7% — inside
 AFDD's in-population error once more — and nothing in the structures models
 has changed at any of those steps.** The rotor group sat at −46.7% through the
 first three revisions and now reads +21.4%. What moved were, twice, groups the
@@ -82,14 +82,15 @@ structures total does not even contain, and then the rotor group's INPUTS:
 | boom load factor corrected | booms sized at an ultimate 5.25 (1.5 × 3.5 g) against MOC SC-VTOL Issue 2 (12 May 2021), MOC VTOL.2200(f), which requires the limit manoeuvring load factors to "be defined based on the maximum capability of the aircraft" with "the positive load factor … not less than 2.0" — 3.00 for rotors that produce 1.3 g. The paragraph is in the *Means of Compliance*; VTOL.2200 of the Special Condition itself (SC-VTOL-02 Issue 2, 10 June 2024) runs only to (e) | −19.9% | −4.4% |
 | fuselage audit | one wetted area where the weight and drag models had used two (37.3 vs 26.1 m²); NASA's own fuselage factors in NDARC §29-4's structure, χ_basic 0.76 and an additive crashworthiness term χ_cw 0.90 · f_cw, with f_cw 15% on the quadrotor and 6% otherwise; and six published drag areas scored for the first time | **−25.8%** | **−13.7%** |
 | rotor inputs read from NASA's own NDARC decks | the reference's decks are public: two blades on the lift rotors, not three; AFDD82 (NDARC's default, which no deck overrides), not AFDD00; technology factors 0.916 on blades and 0.759 on hubs; the mean geometric chord the equation is written in, not the thrust-weighted one; and the rotor-support term NASA books inside the rotor group removed from the scored line | **−5.2%** | −14.5% |
+| pack cells from a datasheet | battery cells counted on the pack's nameplate energy, not the mission's, and given the Molicel P50B sheet's 12.8 mΩ, not an unsourced 30 mΩ: less heat, a lighter thermal system, a lighter aircraft | **−5.7%** | −15.2% |
 
 The first three corrections each removed a load the aircraft cannot generate,
 and each made the headline worse. The fourth removed a set of guessed inputs
 and made the headline better again — to −5.2%, inside AFDD's own 6.1%, and by
 any conventional reading a validation success for the second time. It is not:
-the aggregate is now built from a rotor group 21.4% heavy and a remainder 14.5%
+the aggregate is now built from a rotor group 21.4% heavy and a remainder 15.2%
 light, and the two cancel. The original −0.7% was manufactured by two unrelated
-over-weight errors in groups nobody was scoring; the present −5.2% is
+over-weight errors in groups nobody was scoring; the present −5.7% is
 manufactured inside the group itself.
 
 **What is left is not yet a clean diagnosis, and the paper says so.** After
@@ -133,7 +134,7 @@ Battery mass is sized as the heavier of two requirements — energy for the
 mission, and power to hover: `W_battery = max(W_E, W_P)`. Reporting that a tool
 applies "dual energy and power constraints" says nothing about which of them
 ever governs. Measured across all six configurations at the reference mission,
-**energy binds on every one**, with W_P/W_E between 0.236 and 0.773. The `max`
+**energy binds on every one**, with W_P/W_E between 0.236 and 0.771. The `max`
 never selects W_P, so no weight difference at that mission is attributable to
 the power constraint, however prominently the dual formulation is described.
 
@@ -142,10 +143,10 @@ mission variables, not one:
 
 | configuration | W_P/W_E at 161 km | crossover range | W_P/W_E at 10 km |
 |---|---|---|---|
-| lift+cruise | 0.749 | 114.9 km | 1.488 |
-| hybrid (tilt+lift) | 0.773 | 119.5 km | 1.408 |
-| hybrid pusher | 0.718 | 109.0 km | 1.298 |
-| tiltrotor | 0.736 | 111.2 km | 1.082 |
+| lift+cruise | 0.748 | 114.6 km | 1.482 |
+| hybrid (tilt+lift) | 0.771 | 119.2 km | 1.403 |
+| hybrid pusher | 0.716 | 108.7 km | 1.293 |
+| tiltrotor | 0.734 | 110.5 km | 1.076 |
 | side-by-side | 0.329 | none in 2–161 km | 0.755 |
 | multicopter | 0.236 | none in 2–161 km | 0.547 |
 
@@ -158,7 +159,7 @@ The second variable is the reserve, and it changes the answer qualitatively. A
 fixed 20-minute reserve is a large constant floor under mission energy: as range
 falls, E_total does not fall towards zero but towards the reserve. At a 10 km
 mission the two rotor-borne layouts are energy-governed at a 20-minute reserve
-(0.547 and 0.755) and **power-governed at five minutes** (1.059 and 1.433). So
+(0.547 and 0.755) and **power-governed at five minutes** (1.059 and 1.432). So
 "this configuration is never power-limited" is a statement about the assumed
 reserve, not about the configuration — and it is true or false depending on a
 parameter that is often not reported at all.

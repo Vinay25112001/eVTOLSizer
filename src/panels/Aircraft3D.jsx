@@ -67,6 +67,17 @@ function ViewPane({ geo, yaw, pitch, label, w, h, showDims, uc }) {
     if (p.u < uMin) uMin = p.u; if (p.u > uMax) uMax = p.u;
     if (p.v < vMin) vMin = p.v; if (p.v > vMax) vMax = p.v;
   }
+  /* The size printed is the aircraft's along the pane's two axes, rounded once in the display unit (CHG-063).
+     The top view is drawn 1e-4 rad off vertical so its faces sort; measured in that view, the height leaked
+     into the length, and the top and side panes printed one length differently in the last place. And
+     U.len rounds a metre to three places, so a second rounding printed 10.1746 m as 10.18. */
+  const pitchDims = Math.abs(pitch - Math.PI / 2) < 1e-3 ? Math.PI / 2 : pitch;
+  let du0 = Infinity, du1 = -Infinity, dv0 = Infinity, dv1 = -Infinity;
+  for (const q of polys) for (const pt of q.pts) {
+    const p = project(pt, yaw, pitchDims);
+    if (p.u < du0) du0 = p.u; if (p.u > du1) du1 = p.u;
+    if (p.v < dv0) dv0 = p.v; if (p.v > dv1) dv1 = p.v;
+  }
   const pad = 0.10 * Math.max(uMax - uMin, vMax - vMin, 1e-6);
   const sx = (w - 16) / Math.max(1e-6, (uMax - uMin) + 2 * pad);
   const sy = (h - 26) / Math.max(1e-6, (vMax - vMin) + 2 * pad);
@@ -89,7 +100,7 @@ function ViewPane({ geo, yaw, pitch, label, w, h, showDims, uc }) {
       {showDims && (
         <text x={w - 8} y={h - 6} fill={SC.muted} fontSize={8.5} textAnchor="end"
           fontFamily="'IBM Plex Mono',monospace">
-          {(+uc.len(uMax - uMin)).toFixed(2)} × {(+uc.len(vMax - vMin)).toFixed(2)} {uc.lenU}
+          {`${(uc.lenK * (du1 - du0)).toFixed(2)} × ${(uc.lenK * (dv1 - dv0)).toFixed(2)} ${uc.lenU}`}
         </text>
       )}
     </svg>
@@ -132,7 +143,7 @@ export function Aircraft3D({ params, SR, U }) {
             onClick={() => { setYaw(v.yaw); setPitch(v.pitch); }}>{v.label}</button>
         ))}
         <span style={{ marginLeft: "auto", fontSize: 10, color: SC.muted, fontFamily: "'IBM Plex Mono',monospace" }}>
-          {ext && `L ${(+uc.len(ext.xMax - ext.xMin)).toFixed(2)} × W ${(+uc.len(ext.yMax - ext.yMin)).toFixed(2)} × H ${(+uc.len(ext.zMax - ext.zMin)).toFixed(2)} ${uc.lenU}`}
+          {ext && `L ${(uc.lenK * (ext.xMax - ext.xMin)).toFixed(2)} × W ${(uc.lenK * (ext.yMax - ext.yMin)).toFixed(2)} × H ${(uc.lenK * (ext.zMax - ext.zMin)).toFixed(2)} ${uc.lenU}`}
         </span>
       </div>
 

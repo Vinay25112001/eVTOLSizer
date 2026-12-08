@@ -4,7 +4,7 @@
    WHY THIS EXISTS
 
    The engine already computed the heat: `Pheat = I_hov^2 * R_int`, with
-   R_int = 0.030 * Ns/Np. At the default that is 108 kW — 12.8% of hover power.
+   R_int = R_cell*Ns/Np (PACK_CELL, end of file); at 30 mOhm it was 108 kW at the default.
    Nothing then rejected it, and nothing weighed the system that would have to.
    A pack that generates 108 kW of heat and carries no cooling mass is not a
    conservative model, it is an incomplete one.
@@ -249,3 +249,31 @@ export function batteryThermal(p, g, K = THERMAL_CONSTANTS) {
          + "cooling mass band (<20% of pack); Li-ion 55 C limit, cp 1050 J/kgK",
   };
 }
+
+/* ── THE CELL THE PACK IS BUILT FROM (CHG-063, F-E10) ─────────────────
+   engine.js counts the pack's cells (series, parallel) and its internal
+   resistance from this one record. It was 3.6 V / 5.0 Ah / 30 mOhm, written
+   inline twice with no source. These are a published cell's figures:
+   Molicel INR-21700-P50B, Product Data Sheet (80122), "Cell
+   characteristics" and "Physical characteristics" (one page; the copy
+   read 2026-12-08 is fsaeonline.com/content/Molicel-TDS--INR-21700-P50B-
+   80122.pdf). Its voltage and capacity are the ones the engine already
+   used. The resistance is the sheet's typical DC figure at 50 % SoC; the
+   busbars, welds and fuses between cells add to it and are not modelled,
+   nor is its rise as the cell cools or empties.
+   The MASS here sizes nothing: pack mass follows the specific-energy input
+   (sedCell), so a 300 Wh/kg pack is lighter than this cell's 260 Wh/kg
+   would make it. It is carried so a view of the pack can say so. */
+export const PACK_CELL = Object.freeze({
+  name: "Molicel INR-21700-P50B",
+  source: "Molicel INR-21700-P50B Product Data Sheet (80122)",
+  vNom: 3.6, vMax: 4.2, vMin: 2.5,     // V: nominal, charge, discharge cut-off
+  ahNom: 5.0, ahMin: 4.85,             // Ah: typical, minimum
+  whNom: 18.0,                         // Wh, typical
+  rDcOhm: 0.0128,                      // ohm, DC at 50 % SoC, typical
+  rAcOhm: 0.0065,                      // ohm, AC at 30 % SoC, typical
+  iContA: 60,                          // A, continuous discharge (80 C cut-off)
+  massKg: 0.071,                       // kg, max
+  diameterMm: 21.55, heightMm: 70.15,  // mm, max
+  whPerKg: 260,                        // Wh/kg, gravimetric, as the sheet states
+});

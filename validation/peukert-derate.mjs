@@ -27,10 +27,12 @@
         the constants and the algebra agree with the source;
      2. that k cannot leave the PUBLISHED RANGE, because a k outside
         1.01-1.05 is an unsourced number wearing a sourced name;
-     3. that the rate the derate is KEYED ON is the rate the engine
-        REPORTS — the bug this gate was written after, where the derate was
-        computed against pack NAMEPLATE while NDARC defines x against
-        USABLE capacity, a systematic factor of (1-socMin);
+     3. that the rate the derate is KEYED ON agrees with the rate the
+        engine REPORTS, each on its own basis — the bug this gate was
+        written after, where the derate was computed against pack
+        NAMEPLATE while NDARC defines x against USABLE capacity, a
+        systematic factor of (1-socMin). Since CHG-063 the reported rate
+        is the cells' own, on their rated capacity, so x(1-socMin) is it;
      4. that an override is honoured AND declared, so a sourced model
         cannot be replaced in silence;
      5. that the old flat 8% is not reachable by default anywhere.
@@ -104,29 +106,43 @@ check(!Number.isFinite(peukertDerate(NaN,1.05)) === false && peukertDerate(NaN,1
       "a non-finite rate yields 0 rather than NaN propagating into pack mass");
 
 /* ── 4. THE IDENTITY THAT CAUGHT A REAL BUG ──────────────────────────────
-   The rate the derate is keyed on must be the rate the engine reports.
-   These were once out by a constant (1-socMin) = 0.81, because the derate
-   was computed against pack NAMEPLATE energy while NDARC defines x against
-   USABLE capacity. A ratio pinned near 1.00 is what makes that unrepeatable.
+   The rate the derate is keyed on must agree with the rate the engine
+   reports. These were once out by a constant (1-socMin) = 0.81, because the
+   derate was computed against pack NAMEPLATE energy while NDARC defines x
+   against USABLE capacity. A ratio pinned near 1.00 is what makes that
+   unrepeatable.
+
+   EACH ON ITS OWN BASIS (CHG-063). NDARC ch.28 (R1.13): "C is the usable
+   capacity at low current and a reference temperature" and "I = xC", so
+   x stays on usable capacity. The reported CrateHov is current over the
+   cells' rated capacity, the datasheet's basis, and since CHG-063 the cells
+   hold the nameplate energy, of which the usable part is (1-socMin). So the
+   identity is x(1-socMin) = CrateHov. It holds in both sizing branches:
+   nameplate = max(E_req/(1-socMin), P_hov/maxCRate), x = min(P_hov/E_req,
+   maxCRate/(1-socMin)), so P_hov/nameplate = x(1-socMin) exactly. A derate
+   keyed on nameplate, or cells counted on usable energy again (F-E10), each
+   put the ratio near 1/0.81 = 1.23.
 
    The residual is NOT zero and should not be: CrateHov is reported from
    integer cell counts (Nseries x Npar) and rounded to 2 dp, while the
    sizing rate is the continuous value the loop used. The error is largest
    on the smallest pack, which is the direction cell-count rounding
    predicts, so the tolerance is set by that mechanism and not by taste. */
-console.log("\n4. The derate is keyed on the rate the engine reports:\n");
-console.log("   layout          cRateSizing  CrateHov    ratio   pack kWh");
+console.log("\n4. The derate is keyed on the rate the engine reports, each on its basis:\n");
+console.log("   layout          cRateSizing  CrateHov    ratio   pack kWh   (ratio = CrateHov / (cRateSizing x (1-socMin)))");
 let worstRatio = 0;
 for (const L of LAYOUTS) {
-  const r = runSizing(build(L));
-  const ratio = r.cRateSizing / r.CrateHov;
+  const p = build(L), r = runSizing(p);
+  const ratio = r.CrateHov / (r.cRateSizing * (1 - p.socMin));
   worstRatio = Math.max(worstRatio, Math.abs(ratio - 1));
   console.log("   " + L.padEnd(14) + (r.cRateSizing ?? NaN).toFixed(3).padStart(11)
     + (r.CrateHov ?? NaN).toFixed(3).padStart(10) + ratio.toFixed(4).padStart(9)
     + (r.PackInstalledkWh ?? NaN).toFixed(1).padStart(11));
 }
-check(worstRatio < 0.03, "sizing rate equals reported hover C-rate",
-      `worst departure ${(100*worstRatio).toFixed(2)}% — integer cell-count rounding, not a convention mismatch`);
+check(worstRatio < 0.03, "sizing rate x (1-socMin) equals the reported hover C-rate of the cells",
+      `worst departure ${(100*worstRatio).toFixed(2)}% — ${worstRatio < 0.03
+        ? "integer cell-count rounding, not a convention mismatch"
+        : "more than whole strings can round: the two rates are on different capacities (CHG-063)"}`);
 check(worstRatio > 1e-6, "the two are computed INDEPENDENTLY, not read from each other",
       "an exactly-zero residual would mean one is a copy of the other and this check is vacuous");
 

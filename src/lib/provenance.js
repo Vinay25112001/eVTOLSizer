@@ -231,22 +231,23 @@ export const OUTPUTS = {
   Wvt_total:   { status:"unverified", note:"V-tail weight. THE ATTRIBUTION IN THE CODE IS SELF-CONTRADICTORY: the comment names a Roskam UAV method and the formula is labelled a simplified Raymer eq 15.26. Neither was checked against the document, and no published V-tail mass for any eVTOL was located to score the result" },
   bvt_panel:{ status:"unverified", note:"panel span, sqrt(AR_vt*Svt_panel). standard trapezoid algebra -- the SAME formula the wing's registered-derived counterpart uses -- but on a V-tail taper of 0.4 that is HARDCODED in engine.js and is not a registered input at all, so this is NOT 'derived': derived means adding no new assumption, and this adds one that nothing can see or sweep. Registering the V-tail taper is the fix; see validation/unverified-triage.mjs" },
   sweep_vt:{ status:"unverified", note:"leading-edge sweep implied by root and tip chord over the semi-span. Geometry only -- a CONSEQUENCE of the planform rather than a design choice, and nothing compares it with a drawn tail" },
-  Nseries:     { status:"unverified", note:"pack architecture assumes 3.6 V / 5.0 Ah / 800 V bus, all hardcoded" },
-  Npar:        { status:"unverified", note:"parallel strings. Shares the Nseries reason: the pack architecture assumes 3.6 V / 5.0 Ah cells on an 800 V bus, all hardcoded, so every cell-count and pack-electrical output inherits ONE unverified architecture" },
-  Ncells:{ status:"unverified", note:"Nseries*Npar; inherits the hardcoded cell architecture. The integer rounding here is also what makes the reported CrateHov differ from the continuous sizing rate by up to ~2%" },
-  PackV:{ status:"unverified", note:"Nseries * cell voltage; inherits the hardcoded 3.6 V cell and the 800 V bus target" },
-  PackAh:      { status:"unverified", note:"Npar * cell capacity; inherits the hardcoded 5.0 Ah cell" },
-  CrateHov:{ status:"unverified", note:"hover C-rate against usable pack energy. NOT UNCHECKED: validation/peukert-derate.mjs holds it equal to the sizing rate computed INDEPENDENTLY as P_hover/E_req, agreeing to ~2% (integer cell-count rounding). That is an internal-consistency check, not a comparison against a real aircraft, so it is not validated -- and it still inherits the hardcoded pack architecture through PackV/PackAh" },
+  Nseries:     { status:"unverified", note:"round(800 V bus / cell voltage). The cell is the Molicel P50B datasheet's (3.6 V nominal, CHG-063); the 800 V bus is a design choice with no source" },
+  Npar:        { status:"unverified", note:"parallel strings. The strings hold the installed (nameplate) energy, rounded up (F-E10, CHG-063), of Molicel P50B cells (5.0 Ah typical, datasheet) on an 800 V bus with no source, so every cell-count and pack-electrical output inherits that bus" },
+  Ncells:{ status:"unverified", note:"Nseries*Npar; holds the installed energy to within one parallel string (F-E10, CHG-063). The integer rounding here is also what makes the reported CrateHov differ from cRateSizing x (1 - socMin) by up to ~2%" },
+  PackV:{ status:"unverified", note:"Nseries * cell voltage: the P50B's 3.6 V nominal (datasheet) and the 800 V bus target, which has no source" },
+  PackAh:      { status:"unverified", note:"Npar * cell capacity: the P50B's 5.0 Ah typical (datasheet; 4.85 Ah minimum)" },
+  CrateHov:{ status:"unverified", note:"hover C-rate of the cells: current over their rated capacity, the datasheet's basis (the cells hold the nameplate energy since CHG-063). NOT UNCHECKED: validation/peukert-derate.mjs holds it equal to the sizing rate computed INDEPENDENTLY as P_hover/E_req on NDARC's usable basis, times the usable fraction (1 - socMin), agreeing to ~2% (integer cell-count rounding). That is an internal-consistency check, not a comparison against a real aircraft, so it is not validated -- and it still inherits the hardcoded pack architecture through PackV/PackAh" },
   CrateCr:{ status:"unverified", note:"cruise C-rate, same basis and same inheritance as CrateHov, with no independent check of its own" },
   /* The C-rate derate as applied, and what produced it, so the number is
      auditable from the output alone. cRateSizing is the rate the derate was
-     keyed on; an identity gate holds it equal to CrateHov (they differ only by
-     integer cell-count rounding in the reported pack). */
+     keyed on, on NDARC's usable basis; an identity gate holds cRateSizing x
+     (1 - socMin) equal to CrateHov, the cells' rate on their rated capacity
+     (they differ only by integer cell-count rounding in the reported pack). */
   cRateDerate: { status:"derived", note:"1 - x^-(k-1) at x = cRateSizing, per NDARC ch.26 — see the peukertK input" },
   cRateSizing: { status:"derived", note:"the hover C-rate the derate is keyed on, on NDARC's usable-capacity basis: min(P_hover/E_req, maxCRate/(1-socMin))" },
   cRateOverridden: { status:"derived", note:"true when an explicit cRateDerate replaced the sourced model; surfaced so a substitution cannot pass silently" },
   peukertK: { status:"derived", note:"echo of the peukertK input AS CLAMPED to NDARC's published 1.01-1.05, so the report states the k actually used rather than the k requested" },
-  Pheat:       { status:"unverified", note:"0.030 ohm per cell assumed" },
+  Pheat:       { status:"unverified", note:"I^2 R with 12.8 mOhm per cell, the P50B datasheet's typical DC resistance at 50 % SoC (CHG-063). Interconnects, temperature and state of charge are not modelled" },
   SEDpack:     { status:"unverified", note:"pack-level specific energy, i.e. the cell figure after every derate and after the pack overheads (BMS, containment) are added to the mass. It is the number directly comparable with NASA published pack figure of 400 Wh/kg, and THAT comparison is exactly what is not made anywhere: it inherits the hardcoded cell architecture through the pack masses, and bmsMassKg carries its own note saying no published BMS mass basis was located" },
   Vstall:      { status:"unverified", note:"1-g stall speed from the wing CLmax. The ALGEBRA is standard; what is unverified is CLmax for these configurations, and no published stall speed exists for any eVTOL in the benchmark set to score it against. It feeds VA and the V-n envelope, so the whole manoeuvre boundary inherits it" }, VA:{ status:"unverified", note:"capped at VC; a feasibility check then FAILS whenever the cap binds" },
   VD:          { status:"unverified", note:"1.25 x VC assumed" }, vnData:{ status:"unverified", note:"manoeuvre boundary only, capped at this design's manoeuvre limits (vnBasis.capPos/capNeg). The gust lines travel in vnBasis.gustLines" },
@@ -402,7 +403,7 @@ export const OUTPUTS = {
      would. The retention loads here are REGULATORY; the runaway masses are
      not — the MOC gives no number, only a direction.
      ══════════════════════════════════════════════════════════════════ */
-  PheatCruise: { status:"unverified", note:"same 0.030 ohm/cell internal resistance as Pheat — assumed, not sourced. It is in WATTS: ~108 kW at hover is 12.8% of hover power, which is correct and not a unit error" },
+  PheatCruise: { status:"unverified", note:"same 12.8 mOhm per cell DC resistance as Pheat (P50B datasheet; interconnects not modelled). It is in WATTS, not kW" },
   btmsMassKg:  { status:"sourced", src:"published eVTOL liquid-cooling studies: system mass under 20% of pack, with specific designs at 46 kg (holding the pack below 49.5 C) and 65-80 kg for tighter control. AIAA J. Aircraft 10.2514/1.C037404 is the authority and is paywalled — the BAND is what is encoded, not the paper" },
   btmsFracPack:{ status:"sourced", src:"the under-20%-of-pack bound above, enforced so the model cannot silently produce an absurd cooling system" },
   btmsCapped:  { status:"derived", note:"true when that bound binds" },

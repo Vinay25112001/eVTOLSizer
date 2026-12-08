@@ -99,7 +99,7 @@ const CASES = [
   ["default", {}], ["default, fixed-point solver", { solver: "fixed-point" }],
   ["fraction weights (the secant at work)", { weightModel: "fraction" }], ["multicopter", { configType: "multicopter" }],
   ["tiltrotor, loose tolerance", { configType: "tiltrotor", convTolExp: -3 }],
-  ["does not close, 4 passes", { sedCell: 150, range: 150 }], ["does not close, 30 passes", { payload: 900 }],
+  ["does not close, 4 passes", { sedCell: 150, range: 150 }], ["does not close, 31 passes", { payload: 1000 }],   // CHG-063: 900 kg now closes (6,272.78 kg)
 ];
 
 /* ── 1 and 2 ─────────────────────────────────────────────────────────── */

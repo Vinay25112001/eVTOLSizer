@@ -14,9 +14,9 @@ export default {
     "vCruise": 50.42,
     "MTOW": 2939,
     "errorPct": {
-     "MTOW": -1.4,
-     "empty": -1.5,
-     "struct": 6.1
+     "MTOW": -1.6,
+     "empty": -1.8,
+     "struct": 6
     },
     "errorModel": "nasa-configs.mjs (NASA technology inputs)"
    },
@@ -31,9 +31,9 @@ export default {
     "vCruise": 50.42,
     "MTOW": 2223,
     "errorPct": {
-     "MTOW": -13.5,
-     "empty": -17.7,
-     "struct": -26.9
+     "MTOW": -13.7,
+     "empty": -17.9,
+     "struct": -27
     },
     "errorModel": "nasa-configs.mjs (NASA technology inputs)"
    },
@@ -48,9 +48,9 @@ export default {
     "vCruise": 57.62,
     "MTOW": 3724,
     "errorPct": {
-     "MTOW": -11.7,
-     "empty": -13.5,
-     "struct": -5.2
+     "MTOW": -12.4,
+     "empty": -14.4,
+     "struct": -5.7
     },
     "errorModel": "nasa-configs.mjs (NASA technology inputs)"
    },
@@ -65,7 +65,7 @@ export default {
     "vCruise": 42.7,
     "MTOW": 4301,
     "errorPct": {
-     "MTOW": 6.6
+     "MTOW": 4.7
     },
     "errorModel": "validate.mjs, build-up weight model"
    },
@@ -80,7 +80,7 @@ export default {
     "vCruise": 89.4,
     "MTOW": 2404,
     "errorPct": {
-     "MTOW": 1.9
+     "MTOW": -1
     },
     "errorModel": "validate.mjs, build-up weight model"
    },
@@ -95,7 +95,7 @@ export default {
     "vCruise": 66.9,
     "MTOW": 3175,
     "errorPct": {
-     "MTOW": -8.2
+     "MTOW": -9.1
     },
     "errorModel": "validate.mjs, build-up weight model"
    },
@@ -110,7 +110,7 @@ export default {
     "vCruise": 27.8,
     "MTOW": 900,
     "errorPct": {
-     "MTOW": 3.5
+     "MTOW": 3.2
     },
     "errorModel": "validate.mjs, build-up weight model"
    },

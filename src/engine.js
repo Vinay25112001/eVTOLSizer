@@ -33,7 +33,7 @@ import { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT,
 import { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS } from "./engine/wingbox.js";
 import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustBorneLimitFactor,
          SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR } from "./engine/loadcases.js";
-import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS } from "./engine/battery-thermal.js";
+import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL } from "./engine/battery-thermal.js";
 import { sizeTurboelectric, referredLapse, TURBOELECTRIC_DEFAULTS } from "./engine/turboelectric.js";
 import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor } from "./engine/configuration.js";
 import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor } from "./engine/coaxial.js";
@@ -163,8 +163,8 @@ export function peukertDerate(x, k = PEUKERT_K_DEFAULT) {
 /* The hover C-rate, on the USABLE-capacity basis Peukert is defined against.
    NDARC ch.26:10650 — "C is the usable capacity at low current and a
    reference temperature", and "I = xC". So x is hover power over the energy
-   the pack can actually deliver, NOT over nameplate. This is the same basis
-   the engine reports `CrateHov` on, and an identity gate holds the two equal.
+   the pack can actually deliver, NOT over nameplate. `CrateHov` is the cells'
+   rate on their rated capacity (CHG-063); a gate holds x(1-socMin) = CrateHov.
 
    sedEff CANCELS out of both sizing branches, which is what makes this
    computable before the derate is known, with no inner iteration:
@@ -228,7 +228,7 @@ export { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX };
 export { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT };
 export { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS };
 export { loadCases, SC_VTOL_GUSTS, airframeLoadFactors };
-export { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS };
+export { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL };
 export { resolveConfiguration, CONFIGURATIONS };
 export { applyMissionBasis, MISSION_BASES };
 export { applySizingDay, SIZING_DAYS };
@@ -1461,7 +1461,7 @@ function runSizingCore(p0) {
        chain closes inside the iteration. Uses this pass's value for the NEXT
        pass, which converges with the outer loop like every other coupling. */
     {
-      const Vc_=3.6, Ah_=5.0, Vp_=800;
+      const Vc_=PACK_CELL.vNom, Ah_=PACK_CELL.ahNom, Vp_=800;   // the P50B's (battery-thermal.js)
       const Ns_=Math.round(Vp_/Vc_);
       /* CONTINUOUS, deliberately — no Math.ceil here. The post-loop pack
          architecture rounds Np to whole cells, but rounding inside the loop
@@ -1469,12 +1469,12 @@ function runSizingCore(p0) {
          made the sizing loop limit-cycle between two states and never meet
          tolerance. Same discrete-feedback trap as the wing positioner. The
          integer count is recovered after convergence for reporting. */
-      /* The pack's architecture follows what the pack is sized for: the
-         mission (battery) or the emergency landing (turboelectric), in which
-         case it carries no current in cruise. */
-      const Epk_=isTE?teOut.batteryCapacityKWh:Etot;
+      /* The cells hold the pack's NAMEPLATE energy, the mass model's own
+         (PackInstalledkWh; F-E10), or the emergency landing's (turboelectric),
+         in which case it carries no current in cruise. */
+      const Epk_=isTE?teOut.batteryCapacityKWh:Wbat*sedEffOut/1000;
       const Np_=Math.max(1,(Epk_*1000/Vp_)/Ah_);
-      const PV_=Ns_*Vc_, Ri_=0.030*Ns_/Np_;
+      const PV_=Ns_*Vc_, Ri_=PACK_CELL.rDcOhm*Ns_/Np_;
       const Qh_=(Phov*1000/PV_)**2*Ri_, Qc_=isTE?0:(Pcr*1000/PV_)**2*Ri_;
       const bt_=batteryThermal(p,{Wbat,PackkWh:Epk_,Pheat:Qh_,PheatCruise:Qc_,
         Nseries:Ns_,Ncells:Ns_*Np_,
@@ -2239,11 +2239,11 @@ function runSizingCore(p0) {
   const Torque=PmotKW*1000/(RPM*Math.PI/30),MotMass=PmotKW/5.0;
 
   /* Battery */
-  /* Turboelectric: the pack is sized for the emergency, so its architecture
-     and specific energy follow that capacity, not the mission energy. */
-  const EpackArch=isTE?teOut.batteryCapacityKWh:Etot;
-  const SEDpack=EpackArch*1000/Wbat,Vcell=3.6,Ahcell=5.0,Vpack=800;
-  const Nseries=Math.round(Vpack/Vcell),PackAhReq=EpackArch*1000/Vpack;
+  /* The cells hold the nameplate energy (EcellArch, F-E10); SEDpack stays the
+     mission energy per kg. Turboelectric: both follow the emergency capacity. */
+  const EpackArch=isTE?teOut.batteryCapacityKWh:Etot, EcellArch=isTE?EpackArch:Wbat*(sedEffOut??p.sedCell)/1000;
+  const SEDpack=EpackArch*1000/Wbat,Vcell=PACK_CELL.vNom,Ahcell=PACK_CELL.ahNom,Vpack=800;
+  const Nseries=Math.round(Vpack/Vcell),PackAhReq=EcellArch*1000/(Nseries*Vcell);
   const Npar=Math.ceil(PackAhReq/Ahcell),PackV=Nseries*Vcell,PackAh=Npar*Ahcell;
   const Ncells=Nseries*Npar;
   // FIX: PackkWh from Wbat (ground truth), not integer cell count
@@ -2288,7 +2288,7 @@ function runSizingCore(p0) {
   /* Turboelectric: zero net battery flow in hover and cruise, which is how
      NASA reports it ("Hover C-rate 0.0", TM-20210017971 Table 12). */
   const CrateHov=isTE?0:(Phov*1000/PackV)/PackAh,CrateCr=isTE?0:(Pcr*1000/PackV)/PackAh;
-  const Rint=0.030*Nseries/Npar,Pheat=(Phov*1000/PackV)**2*Rint;
+  const Rint=PACK_CELL.rDcOhm*Nseries/Npar,Pheat=(Phov*1000/PackV)**2*Rint;
   /* Cruise ohmic heat — the SUSTAINED case, which is what sizes the cooling
      loop. Hover is hotter but short enough that pack thermal mass absorbs much
      of it; cruise runs for the whole leg. */
@@ -3913,7 +3913,7 @@ function runSizingCore(p0) {
     indeterminates:checksScoped.filter(chk=>chk.kind==="indeterminate"),
     checksNotApplicable:checksNA,
     missionRange:+(p.range-reserveDistM/1000).toFixed(1), reserveDistKm:+(reserveDistM/1000).toFixed(1), totalRange:+p.range.toFixed(1),
-    Trotor:+Trotor.toFixed(1),TW_hover:+TW_hover.toFixed(3),TW_cruise:+TW_cruise.toFixed(3), drv:{inp:p,LDcr:LDcrOut,Wfuel:WfuelOut,ewf,T_hov:T_hov_out,DL_hov:DL_hover_out,kCoax,kTwin,Deff:propDiamEff,rhoHov,rhoCr,aCr,Tcr,muCr,Vcl,clAng,RoC,LDcl,LDdc,desAng,Vdc,RoD,Vres,hops:missionHops,climbH:climbHeight,ClimbR,DescR,CruiseRange,reserveDistM,tres_s,hasWing,etaRotorborne,PdcRaw:PdcRawOut,Lreq,qCr,S_ws:wingSize.S_ws,S_cl:wingSize.S_cl,Sww,Swf,Swhs,Swvs,Swn,Refus,Cfw,Cff,FFw,FFf,FFtail:tailD.FF,CD0w,CD0f,CD0h,CD0v,CD0n,CD0g,CD0hub,CD0blade,CD0m,fL,fD,Ttot,Protor_W,PhovPerRotorKW,Mtip_design,aMSL:aMSL_,EpackArch,Vcell,Ahcell,Vpack,PackAhReq,sedEffPack,etaBPack,xCGwing,xCGbat,xCGpay,lh,Sh,dw,etaH,CmaFus,dxNPfus},   // drv: report derivation trace, references only (CHG-013)
+    Trotor:+Trotor.toFixed(1),TW_hover:+TW_hover.toFixed(3),TW_cruise:+TW_cruise.toFixed(3), drv:{inp:p,LDcr:LDcrOut,Wfuel:WfuelOut,ewf,T_hov:T_hov_out,DL_hov:DL_hover_out,kCoax,kTwin,Deff:propDiamEff,rhoHov,rhoCr,aCr,Tcr,muCr,Vcl,clAng,RoC,LDcl,LDdc,desAng,Vdc,RoD,Vres,hops:missionHops,climbH:climbHeight,ClimbR,DescR,CruiseRange,reserveDistM,tres_s,hasWing,etaRotorborne,PdcRaw:PdcRawOut,Lreq,qCr,S_ws:wingSize.S_ws,S_cl:wingSize.S_cl,Sww,Swf,Swhs,Swvs,Swn,Refus,Cfw,Cff,FFw,FFf,FFtail:tailD.FF,CD0w,CD0f,CD0h,CD0v,CD0n,CD0g,CD0hub,CD0blade,CD0m,fL,fD,Ttot,Protor_W,PhovPerRotorKW,Mtip_design,aMSL:aMSL_,EpackArch,EcellArch,Vcell,Ahcell,Vpack,PackAhReq,sedEffPack,etaBPack,xCGwing,xCGbat,xCGpay,lh,Sh,dw,etaH,CmaFus,dxNPfus},   // drv: report derivation trace, references only (CHG-013)
     vnBasis,
     itersR1,itersR2,r2Converged,r2Diverged,
     /* Round 1's own outcome. itersR1 alone cannot distinguish "converged in 39"

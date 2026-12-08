@@ -772,19 +772,25 @@ iteration's empty weight as `packSystems`. The pack systems are:
 - mounts;
 - thermal-runaway protection.
 
-The pack architecture is continuous in the loop (`src/engine.js:1241-1262`):
+The pack architecture is continuous in the loop (`src/engine.js:1463-1478`):
 
 ```
-V_cell = 3.6 V,  Ah_cell = 5.0,  V_pack = 800 V
+V_cell = 3.6 V,  Ah_cell = 5.0,  R_cell = 0.0128 ohm   Molicel INR-21700-P50B datasheet (PACK_CELL)
+V_pack = 800 V
+E_pk   = W_bat · SED_eff / 1000             nameplate, the mass model's PackInstalledkWh
 N_s    = round(800/3.6)
 N_p    = max(1, (E_pk·1000/800)/5)          continuous (no ceil) inside the loop
-R_int  = 0.030 · N_s / N_p
+R_int  = R_cell · N_s / N_p
 Q_hov  = (P_hov·1000 / (N_s·V_cell))² · R_int
 Q_cr   = (P_cr ·1000 / (N_s·V_cell))² · R_int      (0 for turboelectric)
 ```
 
-- `E_pk` is `E_tot` for a battery aircraft, or the emergency pack capacity
-  for a turboelectric one (`:1253`).
+- `E_pk` is the nameplate energy for a battery aircraft, or the emergency
+  pack capacity for a turboelectric one (`:1475`). Until CHG-063 it was
+  `E_tot`, the usable mission energy, which left the layout about a fifth
+  short of the pack the mass model weighs (F-E10).
+- `R_cell` is the datasheet's typical DC resistance at 50 % state of charge.
+  Busbars, welds and fuses add to it and are not modelled.
 - The continuous `N_p` avoids a limit cycle that the rounding caused
   (`:1244-1249`).
 - `batteryThermal` (section 11.2) returns the systems mass. The mass is

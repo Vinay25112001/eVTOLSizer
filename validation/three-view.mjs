@@ -224,6 +224,11 @@ function fourUpFindings(V, c) {
       if (!m || m[3] !== unit || Math.abs(+m[1] - a) > 0.0051 || Math.abs(+m[2] - b) > 0.0051)
         out.push(`${pane} pane: "${m ? m[0].replace(/¦/g, "") : "no size"}", drawn ${a.toFixed(2)} × ${b.toFixed(2)} ${unit}`);
     }
+    /* the size line above the panes: the geometry's extents, rounded once in the unit shown (CHG-063) */
+    const e = c.geo.extents, L = /¦L ([\d.]+) × W ([\d.]+) × H ([\d.]+) (\w+)¦/.exec(v);
+    const e3 = e ? [e.xMax - e.xMin, e.yMax - e.yMin, e.zMax - e.zMin].map((x) => x * k) : [];
+    if (!e || !L || L[4] !== unit || e3.some((x, i) => Math.abs(+L[i + 1] - x) > 0.0051))
+      out.push(`size line: "${L ? L[0].replace(/¦/g, "") : "none"}", extents ${e3.map((x) => x.toFixed(2)).join(" × ")} ${unit}`);
   }
   return out;
 }
@@ -325,7 +330,7 @@ const MUTANTS = [
   ["the nacelle left in airplane mode", PRJ, "else if (mate) out.push(...turned(b, mate.hinge || mate, bodyPolys(b)));", ""],
   ["a disc turned about its own hub", PRJ, "turned(b, b.hinge || b, [", "turned(b, b, ["],
   ["the legend the same on every layout (the old view)", FUP, 'amber.length && ["amber", amber.join(" / ")]', '["amber", "cruise propulsor / V-tail"]'],
-  ["the panes' sizes in metres under feet (the old view)", FUP, "{(+uc.len(uMax - uMin)).toFixed(2)} × {(+uc.len(vMax - vMin)).toFixed(2)}", "{(uMax - uMin).toFixed(2)} × {(vMax - vMin).toFixed(2)}"],
+  ["the panes' sizes in metres under feet (the old view)", FUP, "(uc.lenK * (du1 - du0)).toFixed(2)} × ${(uc.lenK * (dv1 - dv0)).toFixed(2)}", "(du1 - du0).toFixed(2)} × ${(dv1 - dv0).toFixed(2)}"],
   ["phase names not held inside the drawing", MIS, "lx = Math.max(4, Math.min(w - 4 - tw, sx(s.groundM) + 4));", "lx = sx(s.groundM) + 4;"],
   ["every phase name on the first line", MIS, "if (row < 0) { row = rows.length; rows.push([]); }", "if (!rows.length) rows.push([]); row = 0;"],
   ["the readout not held inside the drawing", MIS, "x: Math.max(4 + half, Math.min(w - 4 - half, sx(now.groundM))), y: 12,", "x: sx(now.groundM), y: 12,"],

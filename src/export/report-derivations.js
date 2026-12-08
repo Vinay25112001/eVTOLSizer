@@ -41,6 +41,7 @@ import { SIZING_DAYS } from "../engine/atmosphere.js";
 import { WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT } from "../engine/wing.js";
 import { smBandText, smStatus } from "../lib/wing-borne.js";
 import { reserveSpeedFactor } from "../lib/designfile.js";
+import { PACK_CELL } from "../engine/battery-thermal.js";
 
 const L = String.raw;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -324,20 +325,21 @@ export function reportDerivations(SR, h) {
     out.sd8 = sec("battcalc", "D8. Battery Pack Architecture & Sizing", `
   <p>Pack mass comes from the dual constraint in D2. Two different energies follow from it and are kept apart here:
   the <b>installed</b> energy (mass × specific energy) and the <b>cell layout</b> (series × parallel), which the engine sizes
-  to the ${isTE ? "engine-out" : "mission"} energy ${x(Earch, 3)} kWh at an 800 V bus with 3.6 V, 5.0 Ah cells.</p>
+  to ${isTE ? `the engine-out energy ${x(Earch, 3)} kWh` : `the installed (nameplate) energy ${x(d.EcellArch, 3)} kWh`} at an 800 V bus,
+  with the cell of the ${PACK_CELL.source}: ${PACK_CELL.vNom} V, ${x(PACK_CELL.ahNom, 1)} Ah, ${x(PACK_CELL.rDcOhm * 1000, 1)} mΩ DC.</p>
   ${eq(L`\mathrm{SED}_{pack} = \frac{1000\,E_{arch}}{W_{bat}} = \frac{1000\times ${x(Earch, 3)}}{${x(SR.Wbat, 2)}} = ${x(SR.SEDpack, 1)}\text{ Wh/kg}`, "Mission energy per kilogram of pack")}
-  ${eq(L`N_s = \operatorname{round}\left(\frac{V_{bus}}{V_{cell}}\right) = \operatorname{round}\left(\frac{800}{3.6}\right) = ${SR.Nseries}`, "Series cells")}
-  ${eq(L`Q_{req} = \frac{1000\,E_{arch}}{V_{bus}} = \frac{1000\times ${x(Earch, 3)}}{800} = ${x(d.PackAhReq, 2)}\text{ Ah},\quad N_p = \left\lceil\frac{Q_{req}}{Q_{cell}}\right\rceil = \left\lceil\frac{${x(d.PackAhReq, 2)}}{5.0}\right\rceil = ${SR.Npar}`, "Required capacity and parallel strings")}
-  ${eq(L`V_{pack} = N_s V_{cell} = ${SR.Nseries}\times 3.6 = ${x(SR.PackV, 0)}\text{ V},\quad Q_{pack} = N_p Q_{cell} = ${SR.Npar}\times 5.0 = ${x(SR.PackAh, 1)}\text{ Ah},\quad E_{layout} = \frac{V_{pack}Q_{pack}}{1000} = \frac{${x(SR.PackV, 0)}\times ${x(SR.PackAh, 1)}}{1000} = ${x(VQ, 3)}\text{ kWh}`, "Cell layout and its nameplate energy")}
+  ${eq(L`N_s = \operatorname{round}\left(\frac{V_{bus}}{V_{cell}}\right) = \operatorname{round}\left(\frac{800}{${PACK_CELL.vNom}}\right) = ${SR.Nseries}`, "Series cells")}
+  ${eq(L`Q_{req} = \frac{1000\,E_{cells}}{N_s V_{cell}} = \frac{1000\times ${x(d.EcellArch, 3)}}{${SR.Nseries}\times ${PACK_CELL.vNom}} = ${x(d.PackAhReq, 2)}\text{ Ah},\quad N_p = \left\lceil\frac{Q_{req}}{Q_{cell}}\right\rceil = \left\lceil\frac{${x(d.PackAhReq, 2)}}{${x(PACK_CELL.ahNom, 1)}}\right\rceil = ${SR.Npar}`, "Required capacity and parallel strings")}
+  ${eq(L`V_{pack} = N_s V_{cell} = ${SR.Nseries}\times ${PACK_CELL.vNom} = ${x(SR.PackV, 0)}\text{ V},\quad Q_{pack} = N_p Q_{cell} = ${SR.Npar}\times ${x(PACK_CELL.ahNom, 1)} = ${x(SR.PackAh, 1)}\text{ Ah},\quad E_{layout} = \frac{V_{pack}Q_{pack}}{1000} = \frac{${x(SR.PackV, 0)}\times ${x(SR.PackAh, 1)}}{1000} = ${x(VQ, 3)}\text{ kWh}`, "Cell layout and its nameplate energy")}
   ${eq(L`E_{inst} = \frac{W_{bat}\,\mathrm{SED}_{eff}}{1000} = \frac{${x(SR.Wbat, 2)}\times ${x(d.sedEffPack, 3)}}{1000} = ${x(SR.PackInstalledkWh, 3)}\text{ kWh},\quad E_{total} = \eta_B\,E_{inst} = ${x(d.etaBPack, 5)}\times ${x(SR.PackInstalledkWh, 3)} = ${x(SR.PackkWh, 3)}\text{ kWh}`, "Installed (nameplate) and deliverable pack energy, from the pack mass")}
   ${eq(L`E_{usable} = (1-\mathrm{SoC}_{min})\,E_{total} = (1-${x(socF, 3)})\times ${x(SR.PackkWh, 3)} = ${x(SR.PackUsablekWh, 3)}\text{ kWh}`, isTE ? "Usable energy (turboelectric: checked against the engine-out reserve)" : `Usable energy against the mission's ${x(SR.Etot, 3)} kWh: ${usableOK ? "✓ sufficient" : "✗ short"}`)}
-  ${Math.abs(VQ / SR.PackkWh - 1) > 0.02 ? `<p class="note"><b>Note.</b> The cell layout (${x(VQ, 1)} kWh) and the installed energy (${x(SR.PackkWh, 1)} kWh) differ by
-  ${x((SR.PackkWh / VQ - 1) * 100, 1)} %: the layout is sized to the ${isTE ? "engine-out" : "mission"} energy, the mass to the dual constraint.
-  Treat the series/parallel count as indicative; the energy and C-rates that size the aircraft come from the mass.</p>` : ""}
+  ${!isTE ? `<p>The cell layout holds ${x(VQ, 1)} kWh: the installed energy, ${x(SR.PackInstalledkWh, 1)} kWh, rounded up to whole parallel strings.</p>`
+  : Math.abs(VQ / SR.PackkWh - 1) > 0.02 ? `<p class="note"><b>Note.</b> The cell layout (${x(VQ, 1)} kWh) and the installed energy (${x(SR.PackkWh, 1)} kWh) differ by ${x((SR.PackkWh / VQ - 1) * 100, 1)} %:
+  the layout is sized to the engine-out energy, the mass to the dual constraint. Treat the series/parallel count as indicative; the energy and C-rates that size the aircraft come from the mass.</p>` : ""}
   ${isTE
     ? `<p>Turboelectric: the generator carries hover and cruise, so the net battery current in those phases is zero and the engine reports C<sub>hov</sub> = C<sub>cr</sub> = 0, as NASA does (TM-20210017971 Table 12, "Hover C-rate 0.0").</p>`
     : eq(L`C_{hov} = \frac{1000\,P_{hov}/V_{pack}}{Q_{pack}} = \frac{1000\times ${x(SR.Phov, 2)}/${x(SR.PackV, 0)}}{${x(SR.PackAh, 1)}} = ${x(SR.CrateHov, 2)}\text{ C},\quad C_{cr} = \frac{1000\times ${x(SR.Pcr, 2)}/${x(SR.PackV, 0)}}{${x(SR.PackAh, 1)}} = ${x(SR.CrateCr, 2)}\text{ C}`, "Hover and cruise discharge rates on the cell layout")}
-  ${eq(L`R_{int} = 0.030\,\frac{N_s}{N_p} = 0.030\times\frac{${SR.Nseries}}{${SR.Npar}} = ${x(0.030 * SR.Nseries / SR.Npar, 5)}\text{ ohm},\quad P_{heat} = \left(\frac{1000\,P_{hov}}{V_{pack}}\right)^2 R_{int} = \left(\frac{1000\times ${x(SR.Phov, 2)}}{${x(SR.PackV, 0)}}\right)^2\times ${x(0.030 * SR.Nseries / SR.Npar, 5)} = ${x(SR.Pheat, 1)}\text{ W}`, isTE ? "Pack resistance and ohmic heat as the engine evaluates it: at full hover power through the pack, which on a turboelectric design is an upper bound (the engine-out case), not the normal-flight heat" : "Pack resistance (30 mΩ per series cell) and ohmic heat in hover")}`);
+  ${eq(L`R_{int} = R_{cell}\,\frac{N_s}{N_p} = ${PACK_CELL.rDcOhm}\times\frac{${SR.Nseries}}{${SR.Npar}} = ${x(PACK_CELL.rDcOhm * SR.Nseries / SR.Npar, 5)}\text{ ohm},\quad P_{heat} = \left(\frac{1000\,P_{hov}}{V_{pack}}\right)^2 R_{int} = \left(\frac{1000\times ${x(SR.Phov, 2)}}{${x(SR.PackV, 0)}}\right)^2\times ${x(PACK_CELL.rDcOhm * SR.Nseries / SR.Npar, 5)} = ${x(SR.Pheat, 1)}\text{ W}`, isTE ? "Pack resistance and ohmic heat as the engine evaluates it: at full hover power through the pack, which on a turboelectric design is an upper bound (the engine-out case), not the normal-flight heat" : `Pack resistance (${x(PACK_CELL.rDcOhm * 1000, 1)} mΩ per cell, the datasheet's DC figure) and ohmic heat in hover`)}`);
   }
 
   /* ── D9. CG / NP / SM — engine/cg.js componentCG + engine.js NP ───── */

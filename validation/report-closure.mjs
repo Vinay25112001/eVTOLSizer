@@ -121,6 +121,7 @@ const EXACT_CONSTANTS = new Set([
   "0.13", "0.87", "0.76", "1.00",                                                  // flat climb penalty, reserve speed factor
   "0.25", "0.10", "0.455", "2.58", "0.144", "0.65", "0.6", "0.30", "1.05",          // Raymer wetted area, Cf, FF; nacelle 10 %
   "1.15", "800", "3.6", "5.0", "0.030", "0.88", "0.18", "0.699",                   // motor margin, pack, NP model, noise Mtip cap
+  "0.0128",                                                                          // the P50B cell's DC resistance (PACK_CELL)
 ]);
 /* Also exact: the design's own inputs, as the report prints them (as
    entered, or at a fixed number of decimals that the input already fits). */

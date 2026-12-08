@@ -138,7 +138,7 @@ function hiddenValueHits(txt, SR, p) {
     const forms = new Set(Math.abs(v) >= 10
       ? [Math.abs(v) >= 100 ? v.toFixed(0) : null, v.toFixed(1), v.toFixed(2), Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : null]
       : [v.toFixed(2)]);
-    for (const f of forms) if (f && new RegExp(`(?<![\\d.,])${f.replace(/[.,]/g, (c) => "\\" + c)}(?![\\d])`).test(txt)) hits.push(`${k}=${f}`);
+    for (const f of forms) if (f && new RegExp(`(?<![\\d.,])(?<![A-Z]-)${f.replace(/[.,]/g, (c) => "\\" + c)}(?![\\d])`).test(txt)) hits.push(`${k}=${f}`);
   }
   return hits;
 }

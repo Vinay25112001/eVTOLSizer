@@ -30,8 +30,13 @@
    with no published mass data behind them at all. A gate that scored those
    against themselves would be theatre.
    ===================================================================== */
-import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS }
+import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL }
   from "../src/engine/battery-thermal.js";
+import { runSizing } from "../src/engine.js";
+import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { engineInputs } from "../src/lib/designfile.js";
+import { CONFIG_DEFAULTS } from "../src/engine/configuration.js";
+import { readFileSync } from "node:fs";
 
 let fails = 0;
 const check = (ok, what, detail) => {
@@ -201,6 +206,50 @@ check(near(rOK.tPeakC, THERMAL_CONSTANTS.tAmbientC + rOK.dTHoverK, 1e-9)
   `peak ${rOK.tPeakC.toFixed(1)} C passes and ${rBad.tPeakC.toFixed(1)} C does not, `
   + `against the published ${THERMAL_CONSTANTS.tCellMaxC} C threshold; peak is ambient `
   + `${THERMAL_CONSTANTS.tAmbientC} C plus the computed rise, with nothing added`);
+
+/* ── THE CELL THE PACK IS BUILT FROM (CHG-063, F-E10) ─────────────────
+   The engine counted its cells against the mission's usable energy, so the
+   layout held about a fifth less than the pack the mass model weighs, with a
+   3.6 V / 5.0 Ah / 30 mOhm cell that cited nothing. The cell is now a
+   published one and the layout holds the nameplate energy. The sheet's
+   figures are restated here, not imported, so a slip on either side fails. */
+const SHEET = { vNom: 3.6, vMax: 4.2, vMin: 2.5, ahNom: 5.0, ahMin: 4.85, whNom: 18.0, rDcOhm: 0.0128, rAcOhm: 0.0065,
+  iContA: 60, massKg: 0.071, diameterMm: 21.55, heightMm: 70.15, whPerKg: 260 };
+const offSheet = Object.entries(SHEET).filter(([k, v]) => PACK_CELL[k] !== v);
+check(offSheet.length === 0 && /P50B/.test(PACK_CELL.name) && Object.isFrozen(PACK_CELL),
+  "the pack's cell is the Molicel INR-21700-P50B datasheet's, figure for figure",
+  offSheet.length ? offSheet.map(([k, v]) => `${k} ${PACK_CELL[k]} vs sheet ${v}`).join(", ")
+    : `${PACK_CELL.vNom} V, ${PACK_CELL.ahNom} Ah, ${PACK_CELL.rDcOhm * 1000} mOhm DC, ${PACK_CELL.massKg * 1000} g`);
+
+/* Every layout, a lighter payload and the packUsable basis, sized as the
+   app sizes them. Turboelectric packs follow the emergency capacity. */
+const packs = [
+  ["default", DEFAULT_PARAMS],
+  ...Object.keys(CONFIG_DEFAULTS).map((k) => [k, { ...DEFAULT_PARAMS, configType: k, nPropHover: CONFIG_DEFAULTS[k].nRotors }]),
+  ["payload 250 kg", { ...DEFAULT_PARAMS, payload: 250 }],
+  ["packUsable 220 Wh/kg", { ...DEFAULT_PARAMS, sedBasis: "packUsable", sedCell: 220 }],
+].map(([n, p]) => [n, runSizing(engineInputs(p))])
+  .filter(([, R]) => R && R.powertrain !== "turboelectric" && isFinite(R.PackInstalledkWh) && R.Ncells > 0);
+const cellKWh = PACK_CELL.vNom * PACK_CELL.ahNom / 1000;
+const shortPacks = packs.filter(([, R]) => !(R.Ncells * cellKWh >= R.PackInstalledkWh - 1e-9
+  && R.Ncells * cellKWh - R.PackInstalledkWh < R.Nseries * cellKWh));
+check(packs.length >= 8 && shortPacks.length === 0,
+  "the cells hold the pack's nameplate energy, with less than one parallel string to spare",
+  shortPacks.length
+    ? shortPacks.map(([n, R]) => `${n}: ${R.Ncells} cells = ${(R.Ncells * cellKWh).toFixed(2)} kWh vs installed ${R.PackInstalledkWh} kWh`).join("; ")
+    : packs.map(([n, R]) => `${n} ${R.Nseries}S${R.Npar}P ${(R.Ncells * cellKWh).toFixed(1)}/${R.PackInstalledkWh.toFixed(1)} kWh`).join(" · "));
+const heats = packs.filter(([, R]) => R.CrateHov > 0)
+  .map(([n, R]) => [n, R, (R.Phov * 1000 / R.PackV) ** 2 * PACK_CELL.rDcOhm * R.Nseries / R.Npar]);
+const offHeat = heats.filter(([, R, q]) => !(Math.abs(R.Pheat - q) <= 0.05 + 2e-3 * q));
+check(heats.length >= 8 && offHeat.length === 0,
+  "the pack's hover heat is I^2 R with the cell's DC resistance, series over parallel",
+  offHeat.length ? offHeat.map(([n, R, q]) => `${n}: Pheat ${R.Pheat} W vs ${q.toFixed(1)} W`).join("; ")
+    : heats.map(([n, R]) => `${n} ${(R.Pheat / 1000).toFixed(1)} kW`).join(" · "));
+const engineSrc = readFileSync(new URL("../src/engine.js", import.meta.url), "utf8");
+const literals = [/\b0\.030\s*\*\s*N/, /\bVc_=3\.6|\bVcell=3\.6/, /\bAh_=5\.0|\bAhcell=5\.0/].filter((re) => re.test(engineSrc));
+check(literals.length === 0,
+  "the engine takes the cell from PACK_CELL alone: no resistance, voltage or capacity literal in the pack lines",
+  literals.map(String).join(", ") || "the in-loop and the post-loop pack both read PACK_CELL");
 
 /* ── WHAT THIS GATE DOES NOT ESTABLISH ────────────────────────────────
    Stated here rather than left for a reader to work out, because the gap is

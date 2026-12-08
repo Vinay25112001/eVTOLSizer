@@ -1,4 +1,5 @@
 import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip, legend as chartLegend } from "../ui/chart.js";
+import { PACK_CELL } from "../engine/battery-thermal.js";
 import {
   AreaChart,
   Area,
@@ -47,8 +48,9 @@ export function BatteryTab(ctx) {
                   </ResponsiveContainer>
                 </Panel>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-                  <Panel title="Pack Architecture (21700 NMC)" ht={260}>
-                    {[["Cell voltage","3.6 V"],["Cell capacity","5.0 Ah"],["Bus voltage",`${SR.PackV} V`],
+                  <Panel title="Pack Architecture (Molicel P50B, 21700)" ht={276}>
+                    {[["Cell voltage",`${PACK_CELL.vNom} V`],["Cell capacity",`${PACK_CELL.ahNom.toFixed(1)} Ah`],
+                      ["Cell resistance (DC)",`${(PACK_CELL.rDcOhm*1000).toFixed(1)} mΩ`],["Bus voltage",`${SR.PackV} V`],
                       ["Series cells",SR.Nseries],["Parallel strings",SR.Npar],["Total cells",SR.Ncells],
                       ["Pack energy",`${SR.PackkWh} kWh`],["Battery mass",`${SR.Wbat} kg`],
                       ["SED (pack)",`${SR.SEDpack} Wh/kg`],["C-rate hover",`${SR.CrateHov}C`],

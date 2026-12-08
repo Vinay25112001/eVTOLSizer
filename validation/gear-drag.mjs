@@ -20,6 +20,13 @@
      retractable    0.003    0.033421  11.86   2469.91 kg
      faired         0.001    0.032360  12.14   2312.92 kg
 
+   Re-measured under CHG-063, whose cells carry the P50B sheet's 12.8 mOhm
+   and hold the pack's nameplate energy (less heat, lighter BTMS):
+
+     fixed          0.015    0.044099   9.64   2729.58 kg
+     retractable    0.003    0.033658  11.80   2428.50 kg   (11.03 % lighter)
+     faired         0.001    0.032589  12.08   2277.77 kg
+
    THE GAIN IS NET OF THE MECHANISM. `engine/weights.js:322` applies a
    1.1437 factor to the AFDD84 FUSELAGE weight whenever the gear retracts
    -- the airframe provisions a retraction bay and its attachments, which
@@ -100,22 +107,22 @@ console.log("\n-- 3. the default design, and the fixed-gear aircraft it replaces
 {
   const d = size({});
   check("the default aircraft flies retractable gear: CD0gear = 0.003", d.CD0gear === 0.003, `got ${d.CD0gear}`);
-  check("  ...CD0tot = 0.033421", near(d.CD0tot, 0.0334213, 5e-6), `got ${d.CD0tot}`);
-  check("  ...L/D = 11.86", near(d.LDact, 11.86, 0.01), `got ${d.LDact}`);
-  check("  ...MTOW = 2469.91 kg", near(d.MTOW, 2469.91, 0.05), `got ${d.MTOW?.toFixed(4)}`);
+  check("  ...CD0tot = 0.033658", near(d.CD0tot, 0.0336583, 5e-6), `got ${d.CD0tot}`);
+  check("  ...L/D = 11.80", near(d.LDact, 11.80, 0.01), `got ${d.LDact}`);
+  check("  ...MTOW = 2428.50 kg", near(d.MTOW, 2428.50, 0.05), `got ${d.MTOW?.toFixed(4)}`);
 
   /* The finding's own measurement, preserved: asking for fixed reproduces
      the aircraft this tool used to publish, to the last kilogram. That is
      what says this change moved a DEFAULT and not the physics. */
   const f = size({ gearType: "fixed" });
-  check("asking for fixed reproduces the old default exactly: MTOW = 2795.68 kg",
-    near(f.MTOW, 2795.68, 0.05), `got ${f.MTOW?.toFixed(4)}`);
-  check("  ...with CD0tot = 0.043806 and L/D = 9.69",
-    near(f.CD0tot, 0.0438055, 5e-6) && near(f.LDact, 9.69, 0.01), `got ${f.CD0tot} / ${f.LDact}`);
-  check("  ...and the gear is 34.2 % of its parasite drag, the largest single term",
-    near((0.015 / f.CD0tot) * 100, 34.2, 0.1), `${((0.015 / f.CD0tot) * 100).toFixed(1)} %`);
-  check("the default is 11.65 % lighter than the aircraft it replaces",
-    near((1 - d.MTOW / f.MTOW) * 100, 11.65, 0.02), `${((1 - d.MTOW / f.MTOW) * 100).toFixed(2)} %`);
+  check("asking for fixed gives the fixed-gear aircraft: MTOW = 2729.58 kg (2795.68 kg before CHG-063)",
+    near(f.MTOW, 2729.58, 0.05), `got ${f.MTOW?.toFixed(4)}`);
+  check("  ...with CD0tot = 0.044099 and L/D = 9.64",
+    near(f.CD0tot, 0.0440985, 5e-6) && near(f.LDact, 9.64, 0.01), `got ${f.CD0tot} / ${f.LDact}`);
+  check("  ...and the gear is 34.0 % of its parasite drag, the largest single term",
+    near((0.015 / f.CD0tot) * 100, 34.0, 0.1), `${((0.015 / f.CD0tot) * 100).toFixed(1)} %`);
+  check("the default is 11.03 % lighter than the aircraft it replaces (11.65 % before CHG-063)",
+    near((1 - d.MTOW / f.MTOW) * 100, 11.03, 0.02), `${((1 - d.MTOW / f.MTOW) * 100).toFixed(2)} %`);
 
   const faired = size({ gearType: "faired" });
   check("faired is lighter still, and is NOT the default",

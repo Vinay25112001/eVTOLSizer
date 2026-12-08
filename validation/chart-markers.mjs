@@ -769,8 +769,16 @@ function vtailFindings(M) {
     }
     const t = textOf(html), has = (x) => { if (!t.includes(x)) out.push(`${w}: does not say "${x}"`); };
     const both = Math.abs(SR.delta_rv_deg) + Math.abs(SR.delta_yaw_rv_deg), grade = (v) => (v <= 15 ? "Within limit" : "Exceeds");
-    for (const x of [`¦Taper ratio¦${SR.vtTaper.toFixed(2)}¦`, `¦t/c¦${(SR.vtTC * 100).toFixed(1)}%¦`, `${(SR.rvChordFrac * 100).toFixed(0)}% chord`, `Built at ${built.toFixed(1)}° · input ${p.vtGamma}°`, "¦±15°¦",
+    for (const x of [`¦Taper ratio¦${SR.vtTaper.toFixed(2)}¦`, `¦t/c¦${(SR.vtTC * 100).toFixed(1)}%¦`, `${(SR.rvChordFrac * 100).toFixed(0)}% chord`, "¦±15°¦",
       `¦Both on one panel¦${both.toFixed(2)}°¦`, `¦Pitch¦${grade(Math.abs(SR.delta_rv_deg))}¦`, `¦Pitch + yaw¦${grade(both)}¦`]) has(x);
+    /* The built angle as printed. The page derives it from Sv_req/Sh_req, this gate from Sh_eff/Svt_total, each
+       from the engine's 3-place outputs; on this gate's 14 cases they differ by up to 0.0069°, and near x.x5°
+       they print different tenths (CHG-063: 53.5454° and 53.5523° on the small tail). Half a tenth and 0.02°
+       covers that: the worst innocent gap is 0.052°. The input printed instead is off by degrees, a whole-degree
+       rounding by up to 0.5°. */
+    const bm = /Built at ([\d.]+)° · input ([\d.]+)°/.exec(t);
+    if (!bm || Math.abs(+bm[1] - built) > 0.07 || +bm[2] !== p.vtGamma)
+      out.push(`${w}: says "${bm ? bm[0] : "no built angle"}", built ${built.toFixed(3)}°, input ${p.vtGamma}°`);
     const says = t.match(/CS-23|FAR 23|±20°|NACA 0009/);
     if (says) out.push(`${w}: still says "${says[0]}"`);
     const spans = [...html.matchAll(/<text[^>]*>([^<]*(?:<!-- -->[^<]*)*)<\/text>/g)].map((m) => unesc(m[1].replace(/<!-- -->/g, ""))).filter((x) => x === `${U.len(SR.bvt_panel)} ${U.lenU}`);

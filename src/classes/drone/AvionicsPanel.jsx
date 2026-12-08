@@ -27,6 +27,8 @@ import {
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, Q, UnitText, th, td } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { chartAxis } from "../../lib/units.js";
 import { ESCS, RADIO_LINKS } from "../../data/drone-components.js";
 import { escCandidates, ESC_KEY_FIELDS } from "./esc.js";
 import {
@@ -38,6 +40,8 @@ const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 const axis = { get stroke() { return SC.muted; }, fontSize: 11, fontFamily: MONO }; // a getter: read at render, so it follows Day/Night
 
 export default function AvionicsPanel({ design }) {
+  const { system } = useUnitSystem();
+  const R = chartAxis("km", system);   // the range chart in the page's units (CHG-060)
   const { result, ok, built } = design;
   const [missionRadiusKm, setRadius] = useState(2);
   const [rxGainDbi, setRxGain] = useState(2);
@@ -54,7 +58,9 @@ export default function AvionicsPanel({ design }) {
   const escChart = escs.filter((c) => c.status.continuousCurrent.stated).map((c) => ({
     /* Model only: the manufacturer is in the table below, and the full
        string sprawled across the plot. */
-    name: c.esc.model.replace(/\s*\(.*$/, "").slice(0, 20),
+    /* Cut at a word, and said to be cut: "Tekko32 F4 Metal 4in1 65A" cut at 20 read "... Metal 4in", a size in
+       inches (N-188, CHG-060). */
+    name: ((n) => (n.length > 20 ? `${n.slice(0, 20).replace(/\s+\S*$/, "")}…` : n))(c.esc.model.replace(/\s*\(.*$/, "")),
     rating: c.status.continuousCurrent.max, viable: c.viable, mass: c.massG,
     /* The ratio, not the rating. Absolute ratings span 40-240 A while the
        demand is 4.7 A, so on a linear axis the demand line sat on zero and
@@ -253,15 +259,15 @@ export default function AvionicsPanel({ design }) {
         {rateCurve.length >= 2 ? (
           <>
             <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={rateCurve} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
+              <LineChart data={R.conv ? rateCurve.map((r) => ({ ...r, km: R.s(r.km) })) : rateCurve} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                 <XAxis dataKey="rateHz" type="number" scale="log" domain={["dataMin", "dataMax"]} {...axis}
                   label={{ value: "packet rate (Hz)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis {...axis} width={54}
-                  label={{ value: "free-space ceiling (km)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-                <Tooltip formatter={(v, n) => [n === "km" ? `${num(+v, 1)} km` : v, n]}
+                  label={{ value: `free-space ceiling (${R.unit})`, angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
+                <Tooltip formatter={(v, n) => [n === R.unit ? `${R.fmt(num(+v / R.k, 1))} ${R.unit}` : v, n]}
                   labelFormatter={(r) => `${r} Hz`} />
-                <Line type="monotone" dataKey="km" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} name="km" />
+                <Line type="monotone" dataKey="km" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} name={R.unit} />
               </LineChart>
             </ResponsiveContainer>
             <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.7 }}>

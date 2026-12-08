@@ -7834,3 +7834,305 @@ SI page, quoted, as printed with the page's units in brackets:
     reads "stringers at 4.49 in" beside NASA's "4.5 in".
   - Storing the exact values may move a count by one, and the panel-buckling figures with it. That is a model
     correction, for A3.
+---
+
+## CHG-060 — The SI/imperial toggle reaches the charts: axes, ticks, reference labels, legends and tooltips (N-171, part 4; N-188, N-190, N-191)
+
+**Findings:** N-171 part 4 (the charts) fixed here; N-171 is closed, but for the Fly live view (N-186) and the drone trade
+ranking (N-189), which no static page shows. N-188, N-190 and N-191 found here and fixed here. N-189 found here, not fixed.
+**Decision:** no new decision. This carries out the user's "Convert all of it" (2026-12-02, CHG-055) and "As printed +
+page units in brackets" (2026-12-02, CHG-056) on the charts. One choice is the author's and is recorded under FORMULA /
+SOURCE: the power-loading pairs, hp/lb with W/N and W/kg with hp/lbm.
+**Files:**
+- `src/lib/units.js`:
+  - four pairs: hp/lb and W/N, W/kg and hp/lbm;
+  - `chartAxis` and `chartTitle`, a chart axis in the page's unit.
+- `src/classes/aircraft/charts.jsx`: the constraint diagram, payload-range, bars, reference scatter and line family.
+- `src/classes/aircraft/tabs.jsx`: the trade tab's y title; a reference aircraft's designation as printed (N-190).
+- `src/classes/aircraft/BalanceViews.jsx`, `EnvelopeViews.jsx`, `StructureViews.jsx`: the loading diagram, the V-n
+  diagram, the wing and fuselage loads and the cap-stress plot.
+- `src/classes/drone/SizingPanel.jsx`, `EndurancePanel.jsx`, `AvionicsPanel.jsx`, `FlightPanel.jsx`, `TradePanel.jsx`,
+  `PropulsionPanel.jsx`: every drone chart; the hover power's sub-line through `Q`; the ESC names (N-188).
+- `validation/studio-units.mjs`:
+  - the charts are drawn, and read as text;
+  - their axis titles and tooltips are read;
+  - a check that it did, and one that no tooltip prints an unrounded float;
+  - a twin check, US page against SI page, that a chart's figures move with its title;
+  - the W/kg pin is removed;
+  - two as-printed markers are pinned.
+- `validation/chart-markers.mjs`: four mutants re-aimed at the sites CHG-060 rewrote. Each is the same mutation at the
+  site's new text.
+
+**Register rows:** none move. No engine number changes. No registered file is touched.
+
+### BEFORE
+
+- **No chart's units were checked.** Recharts measures its container in the DOM, so a chart drew nothing into the units
+  gate's static markup, and the gate read none of it. `chart-markers.mjs` and `chart-axes.mjs` draw charts, but read
+  their layout, not their units.
+- **No chart converted.** Every chart drew the engine's figures in the engine's units on either page:
+  - **On the US page:**
+    - the constraint diagrams of the turboprop, bizjet and transport in kg/m² and W/kg, their landing and take-off
+      lines in metres;
+    - payload in kg;
+    - the loading diagram in tonnes;
+    - the wing and fuselage loads in m, kN/m, kN, MN·m, kN·m and MPa;
+    - the reality scatter in kg and kg/m²;
+    - the drone's mass bars, thrust, shaft power, specific power, payload sweep and radio range in kg, N, W, W/kg
+      and km.
+  - **On the SI page:**
+    - the trainer's constraint diagram in lbf/ft² and hp/lb, its labels in kt and ft/min;
+    - payload-range in nm;
+    - the V-n diagram in kt;
+    - the bizjet's and transport's cruise altitude in ft;
+    - the turboprop's mission bars named "Trip (Breguet cruise 715 nm)";
+    - the drone propellers in inches.
+- **The new gate, run on the old source, fails four checks:**
+  - its text check finds 220 sites (126 distinct texts):
+    - by kind: 103 on an axis, 91 in a tooltip, 15 labels, 11 titles;
+    - by page: 157 on the US page, 63 on the SI page;
+  - its twin check finds no axis that changes unit (0 of 381);
+  - the "103 W/kg" sub-line is unpinned;
+  - two as-printed markers are missing: tabs.jsx has 5 of 6, charts.jsx 0 of 1.
+- **The bars named no unit (N-191).** The horizontal bars (overview, mission, weights, gear) had a value axis with bare
+  numbers; only the tooltip said what they were in.
+- **Tooltips:**
+  - several printed no unit: the loading diagram's mass ("880"), the drone thrust and convergence;
+  - four printed a raw float: the drone convergence ("3.9676796875"), the endurance payload ("0.9999999999999999"),
+    the usable fraction ("0.7500000000000002") and the ESC duty ("0.6499999999999999");
+  - the bars formatted their figure in the browser's own locale, which a German browser writes "4,931.65" as
+    "4.931,65".
+- **N-188: an ESC name cut mid-word read as a size.** The avionics chart cut each name at 20 characters:
+  "Tekko32 F4 Metal 4in1 65A" read "Tekko32 F4 Metal 4in", four inches to the reader and to the gate.
+- **N-190: a reference aircraft's designation was converted, not quoted.**
+  - 326 of the 969 reference aircraft carry their certified weight in their variant name, in lb, as their source
+    documents print it: "737-800/-800W (MTOW 172,500 lb)". By manufacturer: Boeing 273, McDonnell Douglas 50,
+    Bombardier 3.
+  - On the SI page the reality table rewrote it, "(MTOW 78,240 kg)", against CHG-056's rule.
+  - The chart's tooltip printed it as given, in lb.
+  - The trainer's POH power, "180 hp", was likewise rewritten "134.2 kW".
+- **The trade tab's y title** was the raw key, "mtowKg" (after a run).
+
+### AFTER
+
+- **The gate draws each chart at a fixed size** (420 px, as `chart-markers.mjs` does).
+  - Its axes, ticks, legend and reference labels are text, read as the text around them is.
+  - Each chart records what it was given: its axis titles and units are read, and so is its tooltip. A tooltip draws
+    only under a pointer, so its formatters are called on the middle row of the chart's data.
+  - A new check counts what it read: 330 charts (24 in the drone studio), 552 axis titles and 330 tooltips.
+  - Another holds every tooltip to a rounded figure: none may run to eight decimals. The longest a formatter writes
+    is six, a drag coefficient's "0.061520"; an unrounded float runs to ten or more ("3.9676796875").
+- **A chart's figures move with its title (the twin check).**
+  - Each chart on the US page is set beside the same chart on the SI page. Where an axis's title names a unit on one
+    page and its pair on the other, the figure the axis shows for its furthest row, as its ticks print it, must be the
+    pair's factor apart. Where the title is the same, the figure must be the same.
+  - It reads 381 axes: 247 change unit and 134 keep it. The furthest apart is 4.39 %, the turboprop's spanwise station
+    in ft. The bound is 15.8 %, half the nearest pair to 1 (kW and hp, 1.341) in log, so a figure left
+    unconverted is at least 25 % off.
+  - The text checks cannot see a title that converts over figures that do not. This check can, and it found the bars'
+    bare axis (N-191).
+- **How the charts convert:**
+  - An axis that `numberAxis` ticks keeps its data in the engine's unit and ticks it in the page's: V-n, the loading
+    diagram, the wing and fuselage stations.
+  - Every other axis carries its data in the page's unit.
+  - A label or tooltip converts the figure as printed, by B.7.2 (CHG-055, `convertDisplay`).
+  - A title's unit is read from its brackets (`chartTitle`).
+  - On the native page nothing moves.
+- **The power-loading pairs.** The trainer's P/W in hp/lb is per weight; the others' P/m in W/kg is per mass. They are
+  kept apart as the two wing loadings are (lbf/ft² with N/m², lbm/ft² with kg/m²): hp/lb pairs with W/N, and W/kg with
+  hp/lbm. The drone studio's specific power is the same W/kg.
+- **The bars** name the page's unit on each tick ("0 kg ‖ 200 kg", "0 lb ‖ 400 lb"), and their category names convert
+  as text: "Trip (Breguet cruise 1,324 km)".
+- **N-190:** a reference designation is quoted: `data-units="as-printed"` in the table, `Printed` in the tooltip. On the
+  SI page it reads "MTOW 172,500 lb (78,240 kg)" and "180 hp (134.2 kW), POH data"; on the US page, as printed.
+- **N-191, the tooltips:**
+  - these now name their unit: the V-n speed, the wing and fuselage station, the loading diagram's mass, the drone
+    thrust, convergence, endurance payload, all-up mass and minutes. The structure and constraint values still name
+    none, as before; their unit is in the axis title (FOUND HERE, NOT FIXED);
+  - each is converted from the figure as the native page prints it (B.7.2);
+  - the convergence, endurance, usable-fraction and duty labels are rounded;
+  - the bars print a native figure to four significant digits, to the hundredth at most, in en-US.
+- **N-188:** the ESC name cuts at a word and says so: "Tekko32 F4 Metal…".
+- **The drone hover power's sub-line** names W/kg, which now has a pair, so it goes through `Q` as every other
+  sub-line's unit does (`units.mjs`).
+- **The trade tab's y title** names the metric and its unit: "Take-off mass (kg)", or "Engine size" in the engine's own
+  unit. On the US page the title converts as any other ("Take-off mass (lb)").
+
+### MOVED NUMBERS
+
+**What was dumped.** Every page of both studios was dumped before and after, with the charts drawn: as text, and as
+drawings with each screen-reader label (224 aircraft pages, 30 drone pages).
+- Changed: as text, 63 aircraft pages and 5 drone pages; as drawings, 59 aircraft pages and 5 drone pages.
+- Every chart tooltip the gate reads (330) was dumped before and after: 236 changed, 90 on the SI page and 146 on the
+  US page.
+- Every change was read. No "undefined", NaN or Infinity appears in any dump. No tooltip prints more than six
+  decimals; before, eight printed ten or more (four tooltips, on both pages).
+
+**How the figures were checked.** Each figure below was checked by hand against the NIST factor and the B.7.2 digit.
+Ticks are re-chosen, nice in the page's unit, and are not listed: the twin check holds each axis to its factor.
+Values are given in the order trainer, turboprop, bizjet, transport, or for the types a row names.
+
+**Static pages (labels, titles, legends, reference labels):**
+
+| Where | Before | After |
+|---|---|---|
+| SI, constraints: trainer, axes | Wing loading W/S (lbf/ft²), Power loading P/W (hp/lb) | Wing loading W/S (N/m²), Power loading P/W (W/N) |
+| SI, constraints: trainer, design point | (14.66, 0.06089) | (701.8, 10.21) |
+| SI, constraints: trainer, lines | Stall 48 kt; Climb 730 ft/min (Loftin 6.15); Cruise 124 kt at 75 % power | Stall 24.7 m/s; Climb 3.708 m/s (Loftin 6.15); Cruise 63.8 m/s at 75 % power |
+| SI, constraints: bizjet, transport | Cruise M 0.78 at 43000 ft; Initial cruise altitude 43,000 ft at 300 ft/min | Cruise M 0.78 at 13,110 m; Initial cruise altitude 13,110 m at 1.524 m/s |
+| SI, payload-range: all four, x axis | Range (nm) | Range (km) |
+| SI, structure (V-n): turboprop, bizjet, transport | equivalent airspeed (kt) | equivalent airspeed (m/s) |
+| SI, mission bars: turboprop | Trip (Breguet cruise 715 nm); Reserves (87 nm alternate, 45 min hold) | Trip (Breguet cruise 1,324 km); Reserves (161 km alternate, 45 min hold) |
+| SI, reality: trainer | Skyhawk 172S (134.2 kW, POH data); Tecnam P2010 MkII (IO-360, 134.2 kW) | … (180 hp (134.2 kW), POH data); … (IO-360, 180 hp (134.2 kW)) |
+| SI, reality: transport | Boeing 737 -800/-800W (MTOW 78,240 kg); 737 MAX 737-10 (MTOW 79,400 kg); 727 -200 standard (MTOW 78,000 kg) | (MTOW 172,500 lb (78,240 kg)); (MTOW 175,000 lb (79,400 kg)); (MTOW 172,000 lb (78,000 kg)) |
+| SI and US, bars (overview, mission, weights, gear) | bare figures | each tick with the page's unit, kg or lb |
+| US, constraints: turboprop, bizjet, transport, axes | Wing loading m/S (kg/m²); Power-to-mass P/m (W/kg) (turboprop) | Wing loading m/S (lbm/ft²); Power-to-mass P/m (hp/lbm) |
+| US, constraints: landing | 1067, 1362, 1650 m | 3501, 4469, 5410 ft |
+| US, constraints: take-off | 1290 m (Scholz & Nita), 1091 m (Loftin), 2195 m (Loftin) | 4230 ft, 3579 ft, 7201 ft |
+| US, constraints: design point | (372.9, 181.1), (300.5, 0.4988), (602.8, 0.3213) | (76.38, 0.1101), (61.55, 0.4988), (123.5, 0.3213) |
+| US, payload-range: all four, y axis | Payload (kg) | Payload (lb) |
+| US, balance: loading diagram | mass (t), at zero fuel | mass (lb), at zero fuel |
+| US, structure: turboprop, bizjet, transport | spanwise station y (m); net running load (kN/m); shear force V (kN); bending moment M (MN·m); torsion T (kN·m); cap stress (MPa) | (ft); (lbf/in); (lbf); (lbf·ft); (lbf·ft); (ksi) |
+| US, fuselage: turboprop, bizjet, transport | station x from the nose (m); shear force V (kN); bending moment M (MN·m) | (ft); (lbf); (lbf·ft) |
+| US, reality: all four | Take-off mass (kg); Wing loading (kg/m²) | Take-off mass (lb); Wing loading (lbm/ft²) |
+| SI, drone sizing | propeller diameter (in) | diameter (mm) |
+| US, drone sizing | hover power sub-line 103 W/kg; thrust axis N, "hover 9.8 N"; shaft W; specific power W/kg; mass bars kg | 0.0627 hp/lbm; lbf, "hover 2.20 lbf"; shaft hp; hp/lbm; lb |
+| US, drone endurance | payload (kg); all-up kg | payload (lb); all-up lb |
+| US, drone avionics | free-space ceiling (km) | free-space ceiling (nm), the table's pair |
+| SI and US, drone avionics (N-188) | Tekko32 F4 4in1 50A; Tekko32 F4 Metal 4in | Tekko32 F4 4in1 50A…; Tekko32 F4 Metal… |
+
+**Tooltips** (read on each chart's middle row; one or more types each):
+
+| Where | Before | After |
+|---|---|---|
+| SI, constraints: trainer | 16.39, 0.05872; Climb 730 ft/min; Cruise 124 kt | 784.5, 9.843; Climb 3.708 m/s; Cruise 63.8 m/s |
+| SI, constraints: transport | Cruise M 0.785 at 35000 ft | Cruise M 0.785 at 10,670 m |
+| SI, payload-range: trainer, bizjet, transport | 518 nm; 2968 nm; 2960 nm | 959 km; 5497 km; 5480 km |
+| SI, mission: turboprop | Reserves (87 nm alternate, 45 min hold) | Reserves (161 km alternate, 45 min hold) |
+| SI, V-n: turboprop | 155.24 (no unit) | 79.84 m/s |
+| SI, wing and fuselage loads: turboprop | station 7.147; 13.58 (no unit) | 7.147 m; 13.58 m |
+| SI, gear: turboprop | nose gear 4,931.65 lb; nose 3,041.86 lb | 2,237.1 kg; 1,379.8 kg |
+| SI, reality: transport | 767-300 (MTOW 350,000 lb) | 767-300 (MTOW 350,000 lb (158,800 kg)) |
+| SI, balance: trainer, bizjet, transport | 880; 9020; 51855 (no unit) | 880 kg; 9,020 kg; 51,855 kg at zero fuel |
+| US, overview: trainer, turboprop | Payload 363 kg; Operating items 910 kg | 800 lb; 2,006 lb |
+| US, weights: turboprop | Main gear 1,028 kg; Avionics 397 kg; Unusable fuel 111 kg | 2,266 lb; 875 lb; 245 lb |
+| US, mission: turboprop | Reserves (87 nm alternate, 45 min hold) 882 kg | 1,944 lb |
+| US, payload-range: trainer, turboprop, transport | 363 kg; 3,843 kg; 16,546 kg | 800 lb; 8,472 lb; 36,478 lb |
+| US, constraints: turboprop | 378.6, 183.8; Take-off 1290 m (Scholz & Nita) | 77.55, 0.1118; Take-off 4230 ft |
+| US, constraints: transport | Take-off 2195 m (Loftin) | Take-off 7201 ft (Loftin) |
+| US, V-n: turboprop | 155.24 | 155.2 kt |
+| US, wing loads: turboprop | 7.147; 34.37 lift; 153.9 shear; 0.484 bending; 42.62 torsion; 403.5 at ultimate, 269 at limit | 23.448 ft; 196.3; 34600; 357000; 31430; 58.52, 39.02 |
+| US, fuselage loads: turboprop | 13.58; 209 shear; 0.8234 bending | 44.55 ft; 46990; 607300 |
+| US, balance: trainer, turboprop, bizjet, transport | 880; 18889; 9020; 51855 | 1,940; 41,643; 19,886; 114,322 lb at zero fuel |
+| US, gear: turboprop | 4,931.65 lb; 3,041.86 lb | 4,932 lb; 3,042 lb |
+| US, reality: trainer | Take-off mass (kg): 800; Wing loading (kg/m²): 69 | Take-off mass (lb): 1764; Wing loading (lbm/ft²): 14.13 |
+| US, reality: turboprop | Take-off mass (kg): 13610; Wing loading (kg/m²): 325 | (lb): 29990; (lbm/ft²): 66.57 |
+| SI, drone sizing | thrust 10.47; convergence 3.9676796875, 3.979 | 10.47 N; 3.968 kg, 3.979 kg |
+| SI, drone sizing: propeller sweep | diameter 12.5 | 318 (mm, no unit) |
+| US, drone sizing | mass 0.500, 0.600, 0.150, 1.280, 1.449 kg | 1.102, 1.323, 0.331, 2.822, 3.194 lb |
+| US, drone sizing | thrust 10.47; convergence 3.9676796875, 3.979; shaft 120.0 W; Matrice 350 RTK 88.8 W/kg | 2.354 lbf; 8.748 lb, 8.772 lb; 0.1609 hp; 0.05402 hp/lbm |
+| SI, drone endurance | 0.9999999999999999; 29.31; 4.48 | payload 1.00 kg; 29.31 min; 4.48 kg |
+| US, drone endurance | 0.9999999999999999; 29.31; 4.48 | payload 2.20 lb; 29.31 min; 9.88 lb |
+| SI and US, drone endurance: usable sweep | 0.7500000000000002 (no name) | usable fraction 0.75 |
+| SI and US, drone propulsion: ESC band | 0.6499999999999999 (no name) | duty 0.65 |
+| US, drone avionics | 138.3 km km | 74.68 nm nm |
+| SI and US, drone avionics | Tekko32 F4 Metal 4in | Tekko32 F4 Metal… |
+
+**Rounding notes.** A tooltip converts the figure as the native page prints it, as the tables and prose do (CHG-055).
+Where the native figure is itself rounded, the converted one can differ from the float's own conversion in its last digit,
+within the native figure's last digit:
+- the SI gear reads 2,237.1 kg for the 4,932 lb its US page prints (4,931.65 lb is 2,236.96 kg);
+- the SI V-n speed reads 79.84 m/s for 155.2 kt (155.24 kt is 79.86 m/s);
+- the US convergence reads 8.748 lb for 3.968 kg (3.96768 kg is 8.747 lb).
+
+A chart whose data the page scales carries no second rounding: the loading diagram's 114,322 lb is the float's own
+conversion, where 51,855 kg × 2.2046 would read 114,321.
+
+### FORMULA / SOURCE
+
+- **NIST SP 811 (2008) App. B.8,** exact factors:
+  - 1 hp (550 ft·lbf/s) = 745.6998715822702 W;
+  - 1 lbf = 4.4482216152605 N;
+  - 1 lb = 0.45359237 kg.
+- **The new pairs:**
+  - hp/lb → W/N = 745.6998715822702 / 4.4482216152605 = 167.64 (and back);
+  - W/kg → hp/lbm = 0.45359237 / 745.6998715822702 = 6.0828 × 10⁻⁴ (and back).
+- **The tonne,** which the table does not pair, is 1,000 kg. The twin check states it itself.
+- **Rounding:** B.7.2 by the printed figure's last digit (CHG-055); B.7.1 ties to even (CHG-058). Unchanged here.
+- **The power-loading pairs are the author's choice**, following the table's own split of wing loading by g
+  (lbf/ft² ↔ N/m², lbm/ft² ↔ kg/m²). CHG-056's pin (`NO_PAIR`) had proposed W/lb, which would have paired a per-mass figure with a
+  per-weight one.
+
+### VALIDATION
+
+- **`validation/studio-units.mjs`: STUDIO UNITS GATE PASSED (29 checks).**
+  - On all 478 pages, no text carries a figure in the other system: 31,031 pieces of text, the charts among them.
+  - The charts were read: 330 charts (24 in the drone studio), 552 axis titles, 330 tooltips (24).
+  - The twin check: 247 axes that change unit and 134 that keep it.
+    - The furthest apart is 4.39 %: the turboprop's spanwise station, "spanwise station y (ft)", on its analyse page.
+      The figure compared is the one the axis prints, so it carries the tick formatter's rounding.
+    - The bound is 15.8 %.
+  - No tooltip runs to eight decimals.
+  - Run on the old source, the same gate fails four checks; the counts are under BEFORE.
+- **Each new check can fail.** 14 plants, each applied alone to the scratch copy. Each turned red the check it aims at,
+  and no other; with the file restored, the gate passed.
+
+| Plant | Red, as the gate prints it |
+|---|---|
+| V-n title back to "(kt)" | the text check, 6 sites ("SI … structure turboprop size: axis "equivalent airspeed (kt)""); the twin check, "reads 310 against 160 … 1.938 apart, want 1.000" |
+| V-n ticks not scaled, title converted | the twin check alone: "reads 310 against 310 … want 1.944" |
+| loading diagram's tick factor fixed at 1/1000 | the twin check alone: "mass (lb), at zero fuel … reads 2.3 against 1.1 … want 2205" |
+| drone thrust data not scaled, title lbf | the twin check alone: "reads 30.54… against 30.54… want 0.2248" |
+| payload-range tooltip back to kg | the text check, 8 sites, through the tooltips ("363 kg Maximum pay…") |
+| drone mass-bar tooltip back to kg | the text check, 5 sites, through the tooltips ("0.500 kg") |
+| bar names not converted | the text check, 6 sites ("Trip (Breguet cruise 715 nm)") |
+| ESC name cut at 20 characters | the text check, 2 sites ("Tekko32 F4 Metal 4in", as an inch figure) |
+| W/kg pinned again | the pin check alone: "gone W/kg" |
+| the W/kg pair removed from the table | the pin check alone: "unpinned W/kg ×2 (IMP drone sizing: "103 W/kg")" |
+| the bars' axis unit removed | the twin check alone: "value reads 1541.03… against 699 … 2.205 apart, want 1.000" |
+| the scatter tooltip's `Printed` removed | the text check, 2 sites ("767-300 (MTOW 350,000 lb)"); the marker pin, charts.jsx missing |
+| the ESC band's duty label removed | the float check alone: "0.6499999999999999" on both pages |
+| the drone convergence tooltip unformatted | the float check alone: "3.9676796875", "8.747236395312381" |
+
+  The last plant also shows the second rounding in the US convergence tooltip: the float is 8.747 lb, and the tooltip
+  converts the SI page's 3.968 kg to 8.748 lb (rounding notes, above).
+- **`validation/chart-markers.mjs`: 185 passed, 0 failed,** with its four mutants re-aimed.
+- **The gates that draw these charts or read these tabs, run on the scratch copy, all exit 0:**
+  - `units` (31 checks) and `unit-system` (6 checks, 28 constants);
+  - `chart-axes`, `tab-render`, `tab-registry`, `tab-visibility`;
+  - `certification-view`, `convergence-history`, `drawing-datums`, `fuselage-outline` (104), `gallery`;
+  - `noise-view`, `rotor-out-view`, `three-view`, `wing-borne-display`, `vsp-tab`, `monte-carlo-text`;
+  - `constants` (23), `competitor-claims`, `cost-model`, `drone-playback`, `drone-flight-worker` (19).
+
+- Gates run on this tree, all exit 0 (74): `acoustics`, `aircraft-build-fly`, `aircraft-engine`,
+  `aircraft-free-flight`, `aircraft-polar`, `api`, `certification-climb`, `certification-view`,
+  `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`, `convergence-history`,
+  `cost-model`, `deploy-env`, `drawing-datums`, `drone-airframe`, `drone-autopilot`, `drone-avionics`,
+  `drone-battery`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`,
+  `wing-borne-display`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### FOUND HERE, NOT FIXED HERE
+
+- **N-189: the drone trade ranking is not converted.** The table a trade run draws prints mass in kg with no unit, a
+  "W/kg" column heading and propeller sizes in inches, on either page. No static page shows it (it needs a run), so
+  the gate cannot reach it. For CHG-061, with N-186.
+- **The trade tabs' selects** (the aircraft metric and parameter options, the drone propeller select) print units in
+  their option text. Form controls are inputs, which N-171 does not reach.
+- **Tooltip values with no unit** (as before CHG-060, now converted):
+  - the wing and fuselage loads ("34600 shear force V" on the US page);
+  - the constraint diagram's lines;
+  - the drone propeller sweep's diameter ("318 diameter" on the SI page).
+  Each axis title names the unit. For the layout batch (N-161).
+- **The avionics rate tooltip names its unit twice:** "74.68 nm nm", as it read "138.3 km km". Also for N-161.
+- **Still unread:** the line family's series names now carry their unit, "MTOW 2,300 kg". The tooltip's emulation
+  reads one row, so a tooltip that reads a field it is not handed is read only as far as that row goes.

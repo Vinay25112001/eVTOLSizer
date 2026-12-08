@@ -117,6 +117,16 @@ export const UNIT_TABLE = Object.freeze({
   /* ── specific energy ── */
   "Wh/kg":   { system: "SI",  to: "Wh/lb",  k: 0.45359237 },
   "Wh/lb":   { system: "IMP", to: "Wh/kg",  k: 1 / 0.45359237 },
+  /* ── power loading (CHG-060) ── the matching chart's y axis. The light aircraft's is power per WEIGHT, P/W in hp/lb,
+     as the light-aircraft sources print it; the others' is power per MASS, P/m in W/kg, and the drone studio's specific
+     power is the same W/kg. The two differ by g, as wing loading's two do (lbf/ft² and lbm/ft² above), and are kept
+     apart the same way: the hp/lb pairs with the watt per newton and the W/kg with the horsepower per pound-mass. NIST
+     SP 811 (2008) App. B.8, each factor exact: the horsepower is 550 ft·lbf/s, 745.699 871 582 270 W from the foot and
+     the pound-force; the pound-force is 4.448 221 615 260 5 N; the pound is 0.453 592 37 kg. */
+  "hp/lb":   { system: "IMP", to: "W/N",    k: 745.6998715822702 / 4.4482216152605 },
+  "W/N":     { system: "SI",  to: "hp/lb",  k: 4.4482216152605 / 745.6998715822702 },
+  "W/kg":    { system: "SI",  to: "hp/lbm", k: 0.45359237 / 745.6998715822702 },
+  "hp/lbm":  { system: "IMP", to: "W/kg",   k: 745.6998715822702 / 0.45359237 },
 });
 
 /* Not converted, and each for a reason. Listed rather than left out so a
@@ -526,4 +536,29 @@ export function convertHeading(text, system = "SI") {
   const whole = swap(text.trim());
   if (whole) return text.replace(text.trim(), whole);
   return text.replace(/\(([^()]+)\)/g, (all, u) => { const t = swap(u.trim()); return t ? `(${t})` : all; });
+}
+
+/* ── CHARTS (N-171 part 4, CHG-060) ──────────────────────────────────────────────────────────────────────────────────
+   A chart draws numbers, not strings, so no text pass reaches its axes, and until CHG-060 every chart was drawn in the
+   units its data came in on both pages: the light aircraft's matching chart in lbf/ft² and hp/lb on the SI page, the
+   airliner's in kg/m² on the US one. A chart converts at its call site instead, as a drawing does (CHG-059). chartAxis
+   names the unit an axis is drawn in on the page and the factor that takes the data there. A chart whose ticks
+   numberAxis draws gives it the factor and keeps its data; one whose ticks Recharts or niceTicks picks scales its data
+   (s), so the ticks are round numbers of the page's unit: 400 kg/m² is 81.93 lbm/ft², which no tick should read. fmt
+   converts a figure the chart prints, formatted in the data's unit, by convertDisplay, so a tooltip reads as the same
+   quantity does in a table beside the chart. On the page in the data's own system the factor is 1, the unit is the
+   data's, and fmt returns the figure it is given: that page draws exactly as before. */
+export function chartAxis(unit, system = "SI") {
+  const key = String(unit ?? "").trim(), spec = UNIT_TABLE[key];
+  const conv = !!spec && spec.system !== system, k = conv ? spec.k : 1;
+  return { unit: conv ? spec.to : key, k, conv,
+           s: (x) => (conv && Number.isFinite(x) ? x * k : x),
+           fmt: (text) => (conv ? convertDisplay(text, key, system).value : text) };
+}
+
+/* An axis title that ends in its unit, "Range (nm)": the title on this page, with chartAxis's unit, factor and fmt. */
+export function chartTitle(text, system = "SI") {
+  const s = String(text ?? ""), m = /\(([^()]+)\)\s*$/.exec(s);
+  const ax = chartAxis(m ? m[1] : "", system);
+  return { ...ax, title: ax.conv ? `${s.slice(0, m.index)}(${ax.unit})${s.slice(m.index + m[0].length)}` : s };
 }

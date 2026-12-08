@@ -121,7 +121,7 @@ export default function PropulsionPanel({ built, result, ok, rho }) {
               label={{ value: "duty  (V motor / V pack)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
             <YAxis {...axis} domain={[55, 100]}
               label={{ value: "joint residual (%)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-            <Tooltip formatter={(x, n) => [Array.isArray(x) ? `${num(x[0])}–${num(x[1])}` : num(+x), n]} />
+            <Tooltip formatter={(x, n) => [Array.isArray(x) ? `${num(x[0])}–${num(x[1])}` : num(+x), n]} labelFormatter={(v) => `duty ${num(+v, 2)}`} />
             <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
             <Area type="monotone" dataKey="band" stroke="none" fill="#4ea1ff" fillOpacity={0.18} isAnimationActive={false} name="p10–p90 measured spread" />
             <Line type="monotone" dataKey="median" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} name="median" />

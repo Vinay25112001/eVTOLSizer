@@ -30,9 +30,11 @@ import { T, MONO } from "../../ui/tokens.js";
 import { leSweepRad } from "./geometry.js";
 import { Q, Converted } from "../ui-kit.jsx";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
-import { convertText } from "../../lib/units.js";
+import { chartAxis, convertText } from "../../lib/units.js";
 
 const r3 = (v) => (Number.isFinite(v) ? +v.toPrecision(4) : null);
+/* A row of a panel in the page's unit: every figure but the station, keep (CHG-060). */
+const scaled = (d, ax, keep) => Object.fromEntries(Object.entries(d).map(([n, v]) => [n, n === keep ? v : r3(ax.s(v))]));
 const topLegend = () => ({ ...legend(), verticalAlign: "top", align: "right", height: 36,
                            wrapperStyle: { ...(legend().wrapperStyle || {}), paddingBottom: 4 } });
 const xT = (t) => ({ value: t, position: "insideBottom", offset: -4, fill: SC.muted, fontSize: 11 });
@@ -40,7 +42,9 @@ const yT = (t) => ({ value: t, angle: -90, position: "insideLeft", fill: SC.mute
 
 /* ── running load, shear and bending moment ───────────────────────────── */
 export function ShearMomentDiagram({ box, height = 200 }) {
+  const { system } = useUnitSystem();
   if (!box) return null;
+  const Y = chartAxis("m", system);
   const data = box.stations.map((s) => ({
     y: r3(s.yM),
     load: r3(s.loadNm / 1e3),          // kN/m
@@ -50,15 +54,15 @@ export function ShearMomentDiagram({ box, height = 200 }) {
     moment: r3(s.momentNm / 1e6),      // MN.m
     torsion: r3(s.torsionNm / 1e3),    // kN.m
   }));
-  const panel = (key, colour, label, unit, extra = []) => (
+  const panel = (key, colour, label, unit, extra = []) => { const U = chartAxis(unit, system); return (
     <div style={{ marginBottom: 6 }}>
       <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
+        <ComposedChart data={U.conv ? data.map((d) => scaled(d, U, "y")) : data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
           <CartesianGrid {...grid()} />
-          <XAxis dataKey="y" {...axis()} label={xT("spanwise station y (m)")}
-                 {...numberAxis(data[0].y, data.at(-1).y, 1, 7)} />
-          <YAxis {...axis()} label={yT(`${label} (${unit})`)} width={74} />
-          <Tooltip {...tooltip()} />
+          <XAxis dataKey="y" {...axis()} label={xT(`spanwise station y (${Y.unit})`)}
+                 {...numberAxis(data[0].y, data.at(-1).y, Y.k, 7)} />
+          <YAxis {...axis()} label={yT(`${label} (${U.unit})`)} width={74} />
+          <Tooltip {...tooltip()} labelFormatter={(v) => `${Y.fmt(String(v))} ${Y.unit}`} />
           <Legend {...topLegend()} />
           <ReferenceLine y={0} stroke={SC.dim} />
           {extra}
@@ -66,7 +70,7 @@ export function ShearMomentDiagram({ box, height = 200 }) {
         </ComposedChart>
       </ResponsiveContainer>
     </div>
-  );
+  ); };
   return (
     <div>
       {panel("load", SC.advisory, "net running load", "kN/m", [
@@ -95,7 +99,9 @@ export function ShearMomentDiagram({ box, height = 200 }) {
    marker, the two integrations have been stitched together wrongly and
    the figure says so before any number does. */
 export function FuselageLoadDiagram({ loads, scenarioId, height = 210 }) {
+  const { system } = useUnitSystem();
   if (!loads || loads.unavailable) return null;
+  const X = chartAxis("m", system);
   const sc = loads.scenarios.find((s) => s.id === (scenarioId ?? loads.governing));
   if (!sc) return null;
   const data = sc.stations.map((s) => ({
@@ -108,15 +114,15 @@ export function FuselageLoadDiagram({ loads, scenarioId, height = 210 }) {
     { x: loads.geometry.xWing, label: "x_wing", colour: SC.nominal },
     { x: loads.geometry.xTail, label: "x_tail", colour: SC.caution },
   ];
-  const panel = (key, colour, label, unit, extra = []) => (
+  const panel = (key, colour, label, unit, extra = []) => { const U = chartAxis(unit, system); return (
     <div style={{ marginBottom: 6 }}>
       <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={data} margin={{ top: 18, right: 16, left: 4, bottom: 18 }}>
+        <ComposedChart data={U.conv ? data.map((d) => scaled(d, U, "x")) : data} margin={{ top: 18, right: 16, left: 4, bottom: 18 }}>
           <CartesianGrid {...grid()} />
-          <XAxis dataKey="x" {...axis()} label={xT("fuselage station x from the nose (m)")}
-                 {...numberAxis(data[0].x, data.at(-1).x, 1, 7)} />
-          <YAxis {...axis()} label={yT(`${label} (${unit})`)} width={74} />
-          <Tooltip {...tooltip()} />
+          <XAxis dataKey="x" {...axis()} label={xT(`fuselage station x from the nose (${X.unit})`)}
+                 {...numberAxis(data[0].x, data.at(-1).x, X.k, 7)} />
+          <YAxis {...axis()} label={yT(`${label} (${U.unit})`)} width={74} />
+          <Tooltip {...tooltip()} labelFormatter={(v) => `${X.fmt(String(v))} ${X.unit}`} />
           <Legend {...topLegend()} />
           <ReferenceLine y={0} stroke={SC.dim} />
           {marks.map((m) => (
@@ -129,7 +135,7 @@ export function FuselageLoadDiagram({ loads, scenarioId, height = 210 }) {
         </ComposedChart>
       </ResponsiveContainer>
     </div>
-  );
+  ); };
   return (
     <div>
       {panel("shear", SC.primary, "shear force V", "kN")}
@@ -144,28 +150,30 @@ export function FuselageLoadDiagram({ loads, scenarioId, height = 210 }) {
 
 /* ── cap stress against the two allowables ────────────────────────────── */
 export function StressMarginPlot({ box, height = 260 }) {
+  const { system } = useUnitSystem();
   if (!box) return null;
+  const Y = chartAxis("m", system), P = chartAxis("MPa", system);
   const m = box.material;
   const data = box.stations.map((s) => ({
     y: r3(s.yM),
-    ult: r3(s.sigmaUltPa / 1e6),
-    lim: r3(s.sigmaLimitPa / 1e6),
+    ult: r3(P.s(s.sigmaUltPa / 1e6)),
+    lim: r3(P.s(s.sigmaLimitPa / 1e6)),
     strain: r3(s.strainUlt * 1e6),
-    gauge: s.gaugeGoverns ? r3(s.sigmaUltPa / 1e6) : null,
+    gauge: s.gaugeGoverns ? r3(P.s(s.sigmaUltPa / 1e6)) : null,
   }));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 18 }}>
         <CartesianGrid {...grid()} />
-        <XAxis dataKey="y" {...axis()} label={xT("spanwise station y (m)")}
-                 {...numberAxis(data[0].y, data.at(-1).y, 1, 7)} />
-        <YAxis {...axis()} label={yT("cap stress (MPa)")} width={74} />
-        <Tooltip {...tooltip()} />
+        <XAxis dataKey="y" {...axis()} label={xT(`spanwise station y (${Y.unit})`)}
+                 {...numberAxis(data[0].y, data.at(-1).y, Y.k, 7)} />
+        <YAxis {...axis()} label={yT(`cap stress (${P.unit})`)} width={74} />
+        <Tooltip {...tooltip()} labelFormatter={(v) => `${Y.fmt(String(v))} ${Y.unit}`} />
         <Legend {...topLegend()} />
-        <ReferenceLine y={m.ftu / 1e6} ifOverflow="extendDomain" stroke={SC.warning} strokeDasharray="6 4"
-          label={{ value: `Ftu ${(m.ftu / 1e6).toFixed(0)} — ultimate, 25.305(b)`, fill: SC.warning, fontSize: 10, position: "insideTopRight" }} />
-        <ReferenceLine y={m.fcy / 1e6} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="6 4"
-          label={{ value: `Fcy ${(m.fcy / 1e6).toFixed(0)} — limit, 25.305(a)`, fill: SC.caution, fontSize: 10, position: "insideBottomRight" }} />
+        <ReferenceLine y={P.s(m.ftu / 1e6)} ifOverflow="extendDomain" stroke={SC.warning} strokeDasharray="6 4"
+          label={{ value: `Ftu ${P.fmt((m.ftu / 1e6).toFixed(0))} — ultimate, 25.305(b)`, fill: SC.warning, fontSize: 10, position: "insideTopRight" }} />
+        <ReferenceLine y={P.s(m.fcy / 1e6)} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="6 4"
+          label={{ value: `Fcy ${P.fmt((m.fcy / 1e6).toFixed(0))} — limit, 25.305(a)`, fill: SC.caution, fontSize: 10, position: "insideBottomRight" }} />
         <Line type="monotone" dataKey="ult" name="at ultimate load" stroke={SC.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
         <Line type="monotone" dataKey="lim" name="at limit load" stroke={SC.advisory} strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
         <Line type="monotone" dataKey="gauge" name="minimum gauge governs" stroke={SC.nominal} strokeWidth={4} dot={false} isAnimationActive={false} />

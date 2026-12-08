@@ -27,7 +27,7 @@ import { MONO } from "../../ui/tokens.js";
 import { fuselageSideOutline, outlinePath } from "./geometry.js";
 import { Q } from "../ui-kit.jsx";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
-import { convertDisplay, convertText } from "../../lib/units.js";
+import { chartAxis, convertDisplay, convertText } from "../../lib/units.js";
 
 const topLegend = () => ({ ...legend(), verticalAlign: "top", align: "right", height: 34,
                            wrapperStyle: { ...(legend().wrapperStyle || {}), paddingBottom: 4 } });
@@ -36,13 +36,16 @@ const yT = (t) => ({ value: t, angle: -90, position: "insideLeft", fill: SC.mute
 
 /* ── the potato curve ─────────────────────────────────────────────────── */
 export function LoadingDiagram({ bal, height = 320 }) {
+  const { system } = useUnitSystem();
   if (!bal) return null;
+  /* Tonnes on the SI page, pounds on the US one (CHG-060). */
+  const M = chartAxis("kg", system);
   const pts = bal.envelope.loading;
   const fwd = pts.filter((p) => p.label === "fwd").sort((a, b) => a.mass - b.mass);
   const aft = pts.filter((p) => p.label === "aft").sort((a, b) => a.mass - b.mass);
   /* One row per mass, so the two branches share an x axis in Recharts. */
   const data = fwd.map((p, i) => ({
-    mass: Math.round(p.mass),
+    mass: Math.round(M.s(p.mass)),
     fwdPct: +(100 * p.pctMac).toFixed(2),
     aftPct: +(100 * aft[i].pctMac).toFixed(2),
   }));
@@ -57,11 +60,11 @@ export function LoadingDiagram({ bal, height = 320 }) {
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 8, right: 20, left: 8, bottom: 20 }}>
         <CartesianGrid {...grid()} />
-        <XAxis dataKey="mass" {...axis()} {...numberAxis(data[0].mass, data[data.length - 1].mass, 1 / 1000, 5)}
-               label={xT("mass (t), at zero fuel")} />
+        <XAxis dataKey="mass" {...axis()} {...numberAxis(data[0].mass, data[data.length - 1].mass, M.conv ? 1 : 1 / 1000, 5)}
+               label={xT(`mass (${M.conv ? M.unit : "t"}), at zero fuel`)} />
         <YAxis {...axis()} label={yT("centre of gravity (% MAC)")} width={76}
                {...numberAxis(Math.floor(lo), Math.ceil(hi), 1, 6)} />
-        <Tooltip {...tooltip()} />
+        <Tooltip {...tooltip()} labelFormatter={(v) => `${Number(v).toLocaleString("en-US")} ${M.unit} at zero fuel`} />
         <Legend {...topLegend()} />
         <ReferenceArea y1={100 * bal.envelope.fwd.pctMac} y2={100 * bal.envelope.aft.pctMac}
                        fill={SC.advisory} fillOpacity={0.10} />

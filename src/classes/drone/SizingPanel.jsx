@@ -35,6 +35,8 @@ import { SC } from "../../lib/theme.js";
 import { numberAxis, niceSpan } from "../../ui/axis-ticks.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { chartAxis } from "../../lib/units.js";
 
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
 import { VEHICLES } from "../../data/drone-vehicles.js";
@@ -112,6 +114,10 @@ function DeclaredField({ spec, value, onChange, step, min, max }) {
 const byKey = Object.fromEntries(DECLARED_INPUTS.map((d) => [d.key, d]));
 
 export default function SizingPanel({ v, set, built, result, ok, rho }) {
+  /* The charts in the page's units (CHG-060). */
+  const { system } = useUnitSystem();
+  const M = chartAxis("kg", system), F = chartAxis("N", system), P = chartAxis("W", system);
+  const D = chartAxis("in", system), SP = chartAxis("W/kg", system);
 
 
   /* ── CHART DATA, all measured or computed ───────────────────────── */
@@ -246,7 +252,7 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: S.sm }}>
                 <Kpi label="All-up mass" value={num(result.massKg, 2)} unit="kg" />
                 <Kpi label="Hover power" value={num(result.hover.busPowerW, 0)} unit="W"
-                     sub={`${num(result.hover.busPowerW / result.massKg, 0)} W/kg`} />
+                     sub={<Q v={num(result.hover.busPowerW / result.massKg, 0)} u="W/kg" />} />
                 <Kpi label="Endurance" value={num(result.endurance.minutes, 1)} unit="min"
                      sub={`P10–P90 ${num(result.endurance.minutesP10, 1)}–${num(result.endurance.minutesP90, 1)}`} />
                 <Kpi label="Thrust / weight" value={num(result.thrustToWeight.available, 2)} unit=""
@@ -273,10 +279,10 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
             <div style={grid}>
               <Card title="Mass breakdown">
                 <ResponsiveContainer width="100%" height={150}>
-                  <BarChart data={massBars} layout="vertical" margin={{ top: 4, right: 18, bottom: 4, left: 16 }}>
-                    <XAxis type="number" {...axis} unit=" kg" />
+                  <BarChart data={M.conv ? massBars.map((r) => Object.fromEntries(Object.entries(r).map(([n, x]) => [n, typeof x === "number" ? M.s(x) : x]))) : massBars} layout="vertical" margin={{ top: 4, right: 18, bottom: 4, left: 16 }}>
+                    <XAxis type="number" {...axis} unit={` ${M.unit}`} />
                     <YAxis type="category" dataKey="name" hide />
-                    <Tooltip formatter={(x) => `${(+x).toFixed(3)} kg`} />
+                    <Tooltip formatter={(x) => `${M.fmt((+x / M.k).toFixed(3))} ${M.unit}`} />
                     <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
                     {Object.keys(MASS_COLOURS).map((k) => (
                       <Bar key={k} dataKey={k} stackId="m" fill={MASS_COLOURS[k]} isAnimationActive={false} />
@@ -305,15 +311,15 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
 
               <Card title="Propeller thrust — the measured rows themselves">
                 <ResponsiveContainer width="100%" height={320}>
-                  <LineChart data={thrustCurve} margin={{ top: 6, right: 18, bottom: 18, left: 0 }}>
+                  <LineChart data={F.conv ? thrustCurve.map((r) => ({ ...r, thrustN: F.s(r.thrustN) })) : thrustCurve} margin={{ top: 6, right: 18, bottom: 18, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis dataKey="rpm" {...axis} {...numberAxis(...niceSpan([...thrustCurve.map((r) => r.rpm), result.hover.rpm], 1, 6), 1, 6)} label={{ value: "rpm", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
-                    <YAxis {...axis} label={{ value: "N", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-                    <Tooltip formatter={(x, n) => [`${(+x).toFixed(2)}`, n]} />
+                    <YAxis {...axis} label={{ value: F.unit, angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
+                    <Tooltip formatter={(x, n) => [`${F.fmt((+x / F.k).toFixed(2))} ${F.unit}`, n]} />
                     <Line type="monotone" dataKey="thrustN" stroke="#4ea1ff" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} name="thrust" />
-                    <ReferenceLine y={result.hover.thrustPerRotorN} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
-                      label={{ value: `hover ${num(result.hover.thrustPerRotorN, 1)} N`, fill: SC.caution, fontSize: 10, position: "insideTopLeft" }} />
-                    <ReferenceDot x={result.hover.rpm} y={result.hover.thrustPerRotorN} ifOverflow="extendDomain" r={4} fill={SC.caution} stroke="none" />
+                    <ReferenceLine y={F.s(result.hover.thrustPerRotorN)} ifOverflow="extendDomain" stroke={SC.caution} strokeDasharray="4 3"
+                      label={{ value: `hover ${F.fmt(num(result.hover.thrustPerRotorN, 1))} ${F.unit}`, fill: SC.caution, fontSize: 10, position: "insideTopLeft" }} />
+                    <ReferenceDot x={result.hover.rpm} y={F.s(result.hover.thrustPerRotorN)} ifOverflow="extendDomain" r={4} fill={SC.caution} stroke="none" />
                   </LineChart>
                 </ResponsiveContainer>
                 <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.5 }}>
@@ -328,12 +334,13 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
                   <ScatterChart margin={{ top: 6, right: 10, bottom: 18, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis type="number" dataKey="diameterIn" {...axis} name="diameter"
-                      label={{ value: "diameter (in)", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
+                      label={{ value: `diameter (${D.unit})`, position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
                     <YAxis type="number" dataKey="shaftW" {...axis}
-                      label={{ value: "shaft W", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
+                      label={{ value: `shaft ${P.unit}`, angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                     <Tooltip cursor={{ strokeDasharray: "3 3" }}
-                      formatter={(x, n) => [(+x).toFixed(1), n === "shaftW" ? "shaft W" : n]} />
-                    <Scatter data={propSweep} isAnimationActive={false}>
+                      formatter={(x, n) => [n === "shaftW" ? P.fmt((+x / P.k).toFixed(1)) : n === "diameter" ? D.fmt((+x / D.k).toFixed(1)) : (+x).toFixed(1),
+                        n === "shaftW" ? `shaft ${P.unit}` : n]} />
+                    <Scatter data={D.conv || P.conv ? propSweep.map((p) => ({ ...p, diameterIn: D.s(p.diameterIn), shaftW: P.s(p.shaftW) })) : propSweep} isAnimationActive={false}>
                       {propSweep.map((p, i) => (
                         <Cell key={i} fill={p.current ? SC.caution : "#4ea1ff"} r={p.current ? 6 : 3} />
                       ))}
@@ -350,11 +357,11 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
 
               <Card title="Convergence">
                 <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={convergence} margin={{ top: 6, right: 10, bottom: 18, left: 0 }}>
+                  <LineChart data={M.conv ? convergence.map((r) => ({ ...r, guessKg: M.s(r.guessKg), solvedKg: M.s(r.solvedKg) })) : convergence} margin={{ top: 6, right: 10, bottom: 18, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis dataKey="i" {...axis} label={{ value: "iteration", position: "insideBottom", offset: -12, fill: SC.muted, fontSize: 11 }} />
-                    <YAxis {...axis} unit=" kg" />
-                    <Tooltip />
+                    <YAxis {...axis} unit={` ${M.unit}`} />
+                    <Tooltip formatter={(x, n) => [`${M.fmt(num(+x / M.k, 3))} ${M.unit}`, n]} />
                     <Line type="monotone" dataKey="guessKg" stroke="#6b7280" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} name="mass in" />
                     <Line type="monotone" dataKey="solvedKg" stroke="#9b8cff" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} name="mass out" />
                     <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
@@ -372,12 +379,12 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
 
               <Card title="Specific power against real aircraft">
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={[...fleet, { name: "THIS DESIGN", wkg: result.hover.busPowerW / result.massKg, basis: "computed" }]}
+                  <BarChart data={[...fleet, { name: "THIS DESIGN", wkg: result.hover.busPowerW / result.massKg, basis: "computed" }].map((f) => (SP.conv ? { ...f, wkg: SP.s(f.wkg) } : f))}
                             margin={{ top: 6, right: 10, bottom: 50, left: 0 }}>
                     <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                     <XAxis dataKey="name" {...axis} angle={-35} textAnchor="end" interval={0} height={60} />
-                    <YAxis {...axis} label={{ value: "W/kg", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-                    <Tooltip formatter={(x) => `${(+x).toFixed(1)} W/kg`} />
+                    <YAxis {...axis} label={{ value: SP.unit, angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
+                    <Tooltip formatter={(x) => `${SP.fmt((+x / SP.k).toFixed(1))} ${SP.unit}`} />
                     <Bar dataKey="wkg" isAnimationActive={false}>
                       {[...fleet, { basis: "computed" }].map((f, i) => (
                         <Cell key={i} fill={f.basis === "computed" ? SC.caution : f.basis === "hover" ? "#4ea1ff" : "#6b7280"} />

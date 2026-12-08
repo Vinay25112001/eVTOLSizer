@@ -27,6 +27,8 @@ import { grid, axis, tooltip, legend } from "../../ui/chart.js";
 import { numberAxis, labelRows, rowLabel, rowsMargin } from "../../ui/axis-ticks.js";
 import { MONO } from "../../ui/tokens.js";
 import { LEVEL_FLIGHT_N } from "./flight-envelope.js";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { chartAxis } from "../../lib/units.js";
 
 const topLegend = () => ({ ...legend(), verticalAlign: "top", align: "right", height: 34,
                            wrapperStyle: { ...(legend().wrapperStyle || {}), paddingBottom: 4 } });
@@ -34,7 +36,10 @@ const xT = (t) => ({ value: t, position: "insideBottom", offset: -4, fill: SC.mu
 const yT = (t) => ({ value: t, angle: -90, position: "insideLeft", fill: SC.muted, fontSize: 11, style: { textAnchor: "middle" } });
 
 export function VnDiagram({ env, height = 380 }) {
+  const { system } = useUnitSystem();
   if (!env || env.unavailable) return null;
+  /* The speeds stay in knots, as the engine gives them; numberAxis ticks them in the page's unit (CHG-060). */
+  const V = chartAxis("kt", system);
   const s = env.speeds;
   /* One row per speed, carrying every branch, so Recharts can share the x
      axis. Gaps are null, which Recharts leaves as a break in the line. */
@@ -79,11 +84,11 @@ export function VnDiagram({ env, height = 380 }) {
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={rows} margin={{ top: rowsMargin(spRows.n) + 4, right: 24, left: 8, bottom: 22 }}>
         <CartesianGrid {...grid()} />
-        <XAxis dataKey="v" {...numberAxis(0, vMax, 1, 7)} {...axis()}
-               label={xT("equivalent airspeed (kt)")} />
+        <XAxis dataKey="v" {...numberAxis(0, vMax, V.k, 7)} {...axis()}
+               label={xT(`equivalent airspeed (${V.unit})`)} />
         <YAxis {...axis()} label={yT("load factor n")} width={62}
                {...numberAxis(Math.floor(Math.min(-1.4, 1 - gC.dn - 0.2)), Math.ceil(env.manoeuvreN + 0.6), 1, 6)} />
-        <Tooltip {...tooltip()} />
+        <Tooltip {...tooltip()} labelFormatter={(v) => `${V.fmt((+v).toFixed(1))} ${V.unit}`} />
         <Legend {...topLegend()} />
         <ReferenceLine y={0} stroke={SC.dim} />
         <ReferenceLine y={LEVEL_FLIGHT_N} stroke={SC.dim} strokeDasharray="2 4" />

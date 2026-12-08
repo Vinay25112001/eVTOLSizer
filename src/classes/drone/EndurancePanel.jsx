@@ -24,6 +24,8 @@ import { SC } from "../../lib/theme.js";
 import { numberAxis } from "../../ui/axis-ticks.js";
 import { T, S, MONO } from "../../ui/tokens.js";
 import { Card, Kpi, th, td } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { chartAxis } from "../../lib/units.js";
 import { VEHICLE_BATTERIES, VOLTAGE_FIELD_ANOMALIES } from "../../data/drone-vehicles.js";
 import { packEnergyWh, dischargeLimitStatus, USABLE_FRACTION_SOURCES } from "./battery.js";
 import { sizeDrone } from "./sizing.js";
@@ -32,6 +34,8 @@ const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 const axis = { get stroke() { return SC.muted; }, fontSize: 11, fontFamily: MONO }; // a getter: read at render, so it follows Day/Night
 
 export default function EndurancePanel({ v, built, mission, declared, selection, result, ok }) {
+  const { system } = useUnitSystem();
+  const M = chartAxis("kg", system);   // the payload chart in the page's units (CHG-060)
   const pack = built.pack;
   const energy = useMemo(() => (pack ? packEnergyWh(pack) : null), [pack]);
 
@@ -157,19 +161,20 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
         <>
           <Card title="Endurance against payload — re-sized at every point">
             <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={payloadSweep} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
+              <LineChart data={M.conv ? payloadSweep.map((r) => ({ ...r, payloadKg: M.s(r.payloadKg), massKg: M.s(r.massKg) })) : payloadSweep} margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                 <XAxis dataKey="payloadKg" {...axis} type="number"
-                  label={{ value: "payload (kg)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
+                  label={{ value: `payload (${M.unit})`, position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="l" {...axis}
                   label={{ value: "hover endurance (min)", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <YAxis yAxisId="r" orientation="right" {...axis}
-                  width={46} label={{ value: "all-up kg", angle: 90, position: "insideRight", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-                <Tooltip formatter={(x, n) => [num(+x, 2), n]} />
+                  width={46} label={{ value: `all-up ${M.unit}`, angle: 90, position: "insideRight", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
+                <Tooltip formatter={(x, n) => [n === "endurance" ? `${num(+x, 2)} min` : `${M.fmt(num(+x / M.k, 2))} ${M.unit}`, n]}
+                  labelFormatter={(v) => `payload ${M.fmt(num(+v / M.k, 2))} ${M.unit}`} />
                 <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: 11 }} />
                 <Line yAxisId="l" type="monotone" dataKey="minutes" stroke="#4ea1ff" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} name="endurance" />
                 <Line yAxisId="r" type="monotone" dataKey="massKg" stroke="#9b8cff" strokeWidth={2} dot={false} isAnimationActive={false} name="all-up mass" />
-                <ReferenceDot yAxisId="l" x={mission.payloadKg} y={result.endurance.minutes} ifOverflow="extendDomain" r={5} fill={SC.caution} stroke="none" />
+                <ReferenceDot yAxisId="l" x={M.s(mission.payloadKg)} y={result.endurance.minutes} ifOverflow="extendDomain" r={5} fill={SC.caution} stroke="none" />
               </LineChart>
             </ResponsiveContainer>
             <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.6 }}>
@@ -186,7 +191,7 @@ export default function EndurancePanel({ v, built, mission, declared, selection,
                 <XAxis dataKey="usable" {...axis} {...numberAxis(0.5, 1, 1, 5)}
                   label={{ value: "usable fraction (declared)", position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis {...axis} label={{ value: "minutes", angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
-                <Tooltip formatter={(x) => `${num(+x, 1)} min`} />
+                <Tooltip formatter={(x) => `${num(+x, 1)} min`} labelFormatter={(v) => `usable fraction ${num(+v, 2)}`} />
                 <Line type="monotone" dataKey="minutes" stroke="#f2a33c" strokeWidth={2.5} dot={false} isAnimationActive={false} name="endurance" />
                 <ReferenceLine x={0.85} stroke={SC.caution} strokeDasharray="4 3"
                   label={{ value: "Dai 0.85", fill: SC.caution, fontSize: 10, position: "top" }} />

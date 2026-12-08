@@ -1089,8 +1089,8 @@ const DRONE = [
   ["sizing rpm on a category axis", "src/classes/drone/SizingPanel.jsx", "{...numberAxis(...niceSpan([...thrustCurve.map((r) => r.rpm), result.hover.rpm], 1, 6), 1, 6)}", "", "sizing"],
 ];
 const AIRM = [
-  ["fuselage stations on a category axis", "src/classes/aircraft/StructureViews.jsx", "{...numberAxis(data[0].x, data.at(-1).x, 1, 7)}", "", "fuselage"],
-  ["the ultimate strength line off the axis", "src/classes/aircraft/StructureViews.jsx", `y={m.ftu / 1e6}${X}`, "y={m.ftu / 1e6}", "structure"],
+  ["fuselage stations on a category axis", "src/classes/aircraft/StructureViews.jsx", "{...numberAxis(data[0].x, data.at(-1).x, X.k, 7)}", "", "fuselage"],
+  ["the ultimate strength line off the axis", "src/classes/aircraft/StructureViews.jsx", `y={P.s(m.ftu / 1e6)}${X}`, "y={P.s(m.ftu / 1e6)}", "structure"],
 ];
 function stabilityFindings2(M) { return DESIGNS.flatMap((d) => render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key).charts.flatMap(markerFindings)); }
 {
@@ -1156,9 +1156,9 @@ const TEXT = [
   ["performance: the limit's name on its line", "src/tabs/PerformanceTab.jsx", 'fontWeight:600,position:"insideBottomLeft"', "fontWeight:600", "src/tabs/PerformanceTab.jsx#1", /struck/],
   ["convergence: the converged mass's name on its line", CV, ',position:closed?"insideTopRight":"insideTopLeft",offset:8', "", `${CV}#1`, /struck/, false, 2],
   ["drone: flight time ticks at uneven steps", FP, "{...numberAxis(trace[0]?.t ?? 0, trace[trace.length - 1]?.t ?? 1, 1, 6)}", 'type="number" domain={["dataMin", "dataMax"]}', `${FP}#1`, /uneven/],
-  ["aircraft: the loading chart's masses rounded to one number", BV, "{...numberAxis(data[0].mass, data[data.length - 1].mass, 1 / 1000, 5)}", 'type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => (v / 1000).toFixed(0) + "t"}', `${BV}#1`, /prints one number twice/],
+  ["aircraft: the loading chart's masses rounded to one number", BV, "{...numberAxis(data[0].mass, data[data.length - 1].mass, M.conv ? 1 : 1 / 1000, 5)}", 'type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => (v / 1000).toFixed(0) + "t"}', `${BV}#1`, /prints one number twice/],
   ["aircraft: CG ticks at uneven steps", BV, "{...numberAxis(Math.floor(lo), Math.ceil(hi), 1, 6)}", "domain={[Math.floor(lo), Math.ceil(hi)]}", `${BV}#1`, /left axis has uneven/],
-  ["aircraft: V-n speed ticks at uneven steps", EV, "{...numberAxis(0, vMax, 1, 7)}", 'type="number" domain={[0, +vMax.toFixed(0)]}', `${EV}#1`, /uneven/],
+  ["aircraft: V-n speed ticks at uneven steps", EV, "{...numberAxis(0, vMax, V.k, 7)}", 'type="number" domain={[0, +vMax.toFixed(0)]}', `${EV}#1`, /uneven/],
   ["V-n: speed ticks as the number falls", VN, "{...vAxis}", 'type="number" domain={[0,VD*1.15]}', `${VN}#1`, /\.\d/],
   ["wing: the polar's axis title outside", WA, 'insideLeft",offset:12,', 'insideLeft",', `${WA}#1`, /"CL"/],
   ["wing: the lift curve's x title over the ticks", WA, 'value:"α (°)",position:"insideBottom",offset:-8,', 'value:"α (°)",position:"insideBottom",', `${WA}#2`, /α/],

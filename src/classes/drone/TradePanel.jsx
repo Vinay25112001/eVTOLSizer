@@ -24,6 +24,8 @@ import {
 import { SC } from "../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, th, td } from "../ui-kit.jsx";
+import { useUnitSystem } from "../../lib/unit-system.jsx";
+import { chartTitle } from "../../lib/units.js";
 import { PROPELLERS } from "../../data/drone-propellers.js";
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
 import { enumerateDesigns, paretoFront, rankByWeights, OBJECTIVES, discriminatingObjectives } from "./trade.js";
@@ -35,6 +37,10 @@ const AXES = ["massKg", "enduranceMin", "thrustMargin", "hoverPowerW", "specific
 export default function TradePanel({ mission, declared, altitudeM = 0, onSelect }) {
   const [x, setX] = useState("massKg");
   const [y, setY] = useState("enduranceMin");
+  /* The Pareto chart in the page's units (CHG-060). */
+  const { system } = useUnitSystem();
+  const X = chartTitle(`${OBJECTIVES[x].label} (${OBJECTIVES[x].units})`, system);
+  const Y = chartTitle(`${OBJECTIVES[y].label} (${OBJECTIVES[y].units})`, system);
   const [weights, setWeights] = useState({ massKg: 1, enduranceMin: 2, thrustMargin: 1 });
   const [sizeBand, setSizeBand] = useState([0.20, 0.48]);
   const [running, setRunning] = useState(false);
@@ -131,16 +137,16 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
               <ScatterChart margin={{ top: 8, right: 16, bottom: 26, left: 6 }}>
                 <CartesianGrid stroke={SC.border} strokeDasharray="2 3" />
                 <XAxis type="number" dataKey="x" {...axis} domain={["auto", "auto"]}
-                  label={{ value: `${OBJECTIVES[x].label} (${OBJECTIVES[x].units})`,
+                  label={{ value: X.title,
                            position: "insideBottom", offset: -14, fill: SC.muted, fontSize: 11 }} />
                 <YAxis type="number" dataKey="y" {...axis} domain={["auto", "auto"]}
-                  label={{ value: `${OBJECTIVES[y].label} (${OBJECTIVES[y].units})`,
+                  label={{ value: Y.title,
                            angle: -90, position: "insideLeft", style: { textAnchor: "middle" }, fill: SC.muted, fontSize: 11 }} />
                 <ZAxis range={[28, 28]} />
                 <Tooltip cursor={{ strokeDasharray: "3 3" }}
                   formatter={(val, name) => [num(val, 2), name === "x" ? OBJECTIVES[x].label : OBJECTIVES[y].label]}
                   labelFormatter={() => ""} />
-                <Scatter data={scatter} isAnimationActive={false}>
+                <Scatter data={X.conv || Y.conv ? scatter.map((p) => ({ ...p, x: X.s(p.x), y: Y.s(p.y) })) : scatter} isAnimationActive={false}>
                   {scatter.map((p, i) => (
                     <Cell key={i} fill={p.onFront ? SC.caution : "#3b4759"} fillOpacity={p.onFront ? 1 : 0.55} />
                   ))}

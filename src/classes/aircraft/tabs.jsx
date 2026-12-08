@@ -1375,7 +1375,7 @@ export function SensitivityTab({ type, mode, params, result }) {
   );
 }
 
-export function TradeTab({ type, mode, params }) {
+export function TradeTab({ type, mode, params, result }) {
   const nums = useMemo(() => numericInputs(type), [type]);
   const defX = nums.find(([k]) => /range|designRange|rangeNm/.test(k))?.[0] ?? nums[0][0];
   const defY = nums.find(([k]) => /aspectRatio|AR$/.test(k))?.[0] ?? nums[1][0];
@@ -1384,6 +1384,10 @@ export function TradeTab({ type, mode, params }) {
   const [go, setGo] = useState(0);
   useEffect(() => { setX(defX); setY(defY); }, [type]);   // eslint-disable-line react-hooks/exhaustive-deps
   const spec = (k) => typeOf(type).inputs[k];
+  /* The result's axis title, as its option reads; the engine size in the unit this class sizes it in (CHG-060). It was
+     the key, "mtowKg". */
+  const metricTitle = (m) => ({ mtowKg: "Take-off mass (kg)", fuelKg: "Fuel (kg)", oewKg: "Operating empty mass (kg)",
+    wingAreaM2: "Wing area (m²)", perEngine: `Engine size (${result?.propulsion?.unit ?? "kN or kW"})` })[m] ?? m;
   const grid5 = (k) => { const s = spec(k), v = params[k] ?? s.value; return [0.7, 0.85, 1, 1.15, 1.3].map((f) => Math.min(s.max, Math.max(s.min, v * f))); };
   const jobs = useMemo(() => (go ? grid5(yKey).map((y) => ({ y, xs: grid5(xKey) })) : null), [go]); // eslint-disable-line react-hooks/exhaustive-deps
   const runner = useMemo(() => (j) => tradeGrid(type, params, xKey, j.xs, yKey, [j.y])[0], [type, params, xKey, yKey]);
@@ -1406,7 +1410,7 @@ export function TradeTab({ type, mode, params }) {
         </select>
         <button type="button" onClick={() => setGo((g) => g + 1)} style={{ padding: "5px 12px", background: SC.inset, color: SC.text, border: `1px solid ${SC.caution}`, borderRadius: 3, cursor: "pointer" }}>Run</button>
       </div>
-      {family.length > 0 && <LineFamily family={family} xLabel={`${spec(xKey).label} (${spec(xKey).unit})`} yLabel={metric} seriesLabel={`${spec(yKey).label} =`} />}
+      {family.length > 0 && <LineFamily family={family} xLabel={`${spec(xKey).label} (${spec(xKey).unit})`} yLabel={metricTitle(metric)} seriesLabel={`${spec(yKey).label} =`} seriesUnit={spec(yKey).unit} />}
       {go > 0 && !done && <Note>Running… {out.length} / 5 lines</Note>}
       {done && <Note>Gaps in a line are designs that did not close.</Note>}
     </Card>
@@ -1457,7 +1461,7 @@ export function RealityTab({ result, reference }) {
       <Card title="Nearest real aircraft (by take-off mass, range and wing area)">
         <Table head={["Aircraft", "MTOW (kg)", "OEW (kg)", "Wing (m²)", "Range (nm)", "Seats", "Engines", "Source"]} numCols={[1, 2, 3, 4, 5]}
           rows={[[<b key="d">This design</b>, fmt(result.mtowKg), fmt(result.oewKg), fmt(result.wingAreaM2, 1), fmt(result.designRangeNm), "", `${result.propulsion.engines} × ${fmt(result.propulsion.perEngine, 1)} ${result.propulsion.unit}`, ""],
-                 ...rc.near.map((r) => [aircraftName(r), fmt(r.mtow_kg), fmt(r.oew_kg), fmt(r.wing_area_m2, 1),
+                 ...rc.near.map((r) => [<span data-units="as-printed" key="n">{aircraftName(r)}</span>, fmt(r.mtow_kg), fmt(r.oew_kg), fmt(r.wing_area_m2, 1),
                    fmt(r.range_nm), fmt(r.pax_max ?? r.pax_typical), `${r.engine_count ?? ""} × ${r.engine_model ?? ""}`.slice(0, 40),
                    <span key="s" title={`${r.source_file ?? ""} — ${r.source_pages ?? ""}`}
                      style={{ color: SC.advisory, fontSize: T.micro, cursor: "help", borderBottom: `1px dotted ${SC.advisory}` }}>document</span>])]} />

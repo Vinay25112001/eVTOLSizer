@@ -59,9 +59,11 @@
       unit of the other system. Since CHG-059 that takes in the SVG
       drawings: each label (<text>) and tooltip (<title>) is a piece
       of text, and so is an <svg>'s aria-label, the drawing as a
-      screen reader gives it. The charts are CHG-060's (recharts draws
-      nothing into static markup), and form controls are inputs,
-      which N-171 does not reach. The net here is wider than the
+      screen reader gives it. Since CHG-060 that takes in the charts:
+      each is drawn at a fixed size, so its axes, ticks, legend and
+      reference labels are text, and each axis title and tooltip is
+      read as well. Form controls are inputs, which N-171 does not
+      reach. The net here is wider than the
       converter's (it
       also catches "12kg" with no space, and a figure glued to a
       symbol), so a quantity the converter cannot reach fails rather
@@ -96,10 +98,12 @@
       quotation, because a marker is a way of not converting it alone.
 
    ── WHAT IS NOT CHECKED (yet) ────────────────────────────────────────
-   The charts: recharts draws nothing into static markup, so they
-   need a browser (N-171's last part, CHG-060). The drone Fly tab's
-   live view, which no static page shows (N-186). Inputs are out of
-   N-171's scope.
+   A chart's tooltip is read by calling its formatters on the middle
+   row of its data, not by pointing at the chart: a tooltip that
+   reads another field than the one it is given is read only as far
+   as that row goes. The drone Fly tab's live view, which no static
+   page shows (N-186), and the drone trade ranking, which only a run
+   draws (N-189). Inputs are out of N-171's scope.
    ===================================================================== */
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -340,6 +344,26 @@ writeFileSync(join(dir, "entry.jsx"), [
   `export { complianceMatrix } from ${src("src/classes/aircraft/compliance.js")};`,
 ].join("\n"));
 const outfile = join(dir, "bundle.mjs");
+/* CHG-060: recharts measures its ResponsiveContainer in the DOM, so a chart drew nothing into static markup and the
+   gate read none of it. Each chart is given a fixed size, as validation/chart-markers.mjs gives it, and draws its
+   axes, ticks, legend and reference labels; and each records what it was given, so that its axis titles and its
+   tooltip, which draws only under a pointer, are read too (readCharts). */
+const SHIM = join(dir, "rc-shim.jsx");
+writeFileSync(SHIM, `export * from "recharts";
+import React from "react";
+import * as R from "recharts";
+export const ResponsiveContainer = ({ children, height }) => React.cloneElement(children, { width: 420, height: typeof height === "number" ? height : 240 });
+const flat = (c) => React.Children.toArray(c).flatMap((e) => (e?.type === React.Fragment ? flat(e.props.children) : [e]));
+const nm = (e) => e.type.displayName || e.type.name;
+const wrap = (name) => (props) => {
+  const kids = flat(props.children).filter((e) => e && e.type);
+  (globalThis.__charts ||= []).push({ name, data: props.data, layout: props.layout, axes: kids.filter((e) => /^[XY]Axis$/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })),
+    tip: kids.find((e) => nm(e) === "Tooltip")?.props, series: kids.filter((e) => /^(Line|Area|Bar|Scatter)$/.test(nm(e))).map((e) => ({ kind: nm(e), ...e.props })) });
+  return React.createElement(R[name], props);
+};
+export const LineChart = wrap("LineChart"), AreaChart = wrap("AreaChart"), BarChart = wrap("BarChart"),
+  ComposedChart = wrap("ComposedChart"), ScatterChart = wrap("ScatterChart");
+`);
 const store = {};
 globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 globalThis.window = { location: { search: "", pathname: "/", hash: "" }, history: { replaceState() {} }, addEventListener() {}, removeEventListener() {},
@@ -390,8 +414,6 @@ const NO_PAIR = {
   "kg/m³": "the landing coefficient k_L (Loftin, Scholz) is defined in kg/m³ for an SI formula, and the ISA sea-level "
     + "density is ISO 2533's constant; converted, neither fits the formula or the standard it belongs to",
   "t": "the name of a validation stratum, \"50 to 150 t, 2 engines\", the corpus's own band",
-  "W/kg": "specific power: a pair (W/lb) would reach the drone trade table's column, the sizing chart's axis and the "
-    + "constraint chart's label at once, so it is taken with the charts (CHG-060)",
 };
 const CANDIDATES = {
   SI: ["lb/ft²", "lb/ft2", "psf", "fps", "ft/s", "ft/min", "fpm", "lb/hr", "gal", "mph", "°F", "inHg", "lbm", "slug", "mi",
@@ -425,8 +447,7 @@ const MARKED = /<(\w+)\b[^>]*\bdata-units="as-stated"[^>]*>/g;
 /* Since CHG-059 an <svg> is read like the rest: a drawing's labels are text a reader reads, and a drawing converts at
    its own call sites (Q, Ruled), since Card's pass leaves an <svg> alone. Each <text> and <title> is a piece of its own
    (BLOCK), as each label stands alone on the drawing: decode drops a tag without a space, so read as one run one
-   label's last word ran into the next label's first. The charts are recharts, which draws nothing into static markup,
-   so they are CHG-060's. */
+   label's last word ran into the next label's first. Since CHG-060 a chart's labels are read the same way. */
 const NOT_TEXT = /<(select|textarea|style|script)\b[^>]*>/g;
 const BLOCK = /<(\/?)(p|li|div|label|button|summary|h[1-6]|figcaption|dt|dd|blockquote|pre|td|th|tr|table|ul|ol|section|details|figure|dl|header|footer|text|title)\b[^>]*>|<br\s*\/?>/g;
 const TABLE = /<table\b[\s\S]*?<\/table>/g;
@@ -441,8 +462,8 @@ let pages = 0, chunks = 0, asStated = 0, asPrinted = 0;
 const drawn = { text: 0, title: 0, aria: 0 };
 const residualSeen = new Map(), noPair = new Map(), quotedSeen = new Set(), inchSeen = new Set(), prepSeen = new Map();
 const note = (where, what) => { const k = `${where}: ${what}`; offenders.set(k, (offenders.get(k) ?? 0) + 1); };
-function scan(html, sys, where) {
-  pages++;
+function scan(html, sys, where, page = true) {
+  if (page) pages++;
   asPrinted += (html.match(/data-units="as-printed"/g) || []).length;
   /* An <svg>'s aria-label is the drawing as a screen reader gives it: read as one more <title> of it (CHG-059). */
   html = html.replace(/<svg\b[^>]*?\saria-label="([^"]*)"[^>]*>/g, (t, a) => { drawn.aria++; return `${t}<title>${a}</title>`; });
@@ -505,10 +526,115 @@ function scan(html, sys, where) {
   }
 }
 
+/* CHG-060: what each chart drawn since the last call was given. An axis title, or an axis's tick unit, names its unit
+   in brackets ("Range (nm)", "mass (lb), at zero fuel"), whole ("N") or last ("all-up kg"); a unit of the other
+   system there is noted as a figure in it is. A tooltip draws only under a pointer, so its formatters are called on the
+   middle row of the chart's data, each series's figure as Recharts hands it over, and what they return is read as text. */
+const charts = { n: 0, drone: 0, titles: 0, tips: 0, tipsDrone: 0 }, rawTips = [];
+const htmlEsc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/* CHG-060: a chart's figures move with its title. Each chart on the US page is set beside the same chart on the SI page.
+   Where an axis's title names a unit on one page and its pair on the other, the figure the axis shows for the row that
+   reaches furthest along it, as its ticks print it, is that pair's factor apart; where the title is the same, the figure
+   is the same. A title that converts over figures that do not is what the text checks cannot see. The factor is the
+   table's, which units.mjs holds to NIST SP 811; the tonne, which the table does not pair, is 1,000 kg (SP 811 B.8).
+   The bound is half the nearest pair to 1 (kW and hp, 1.341) in log: a figure left unconverted is at least that far
+   off, and the ticks' own rounding is far less (the check prints the furthest it found). */
+const PAIR_T = { t: { to: "lb", k: 1000 / 0.45359237 } };
+const TWIN_BOUND = Math.log(745.6998715822702 / 1000) / -2;
+const twins = new Map(), twinBad = [], moved = { conv: 0, same: 0, worst: 0, at: "" };
+const titleOf = (a) => {
+  const t = typeof a.label === "object" ? a.label?.value : a.label;
+  return { title: typeof t === "string" ? t.trim() : "", unit: typeof a.unit === "string" ? a.unit.trim() : "" };
+};
+const brackets = (t) => [...t.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim());
+function pairOf(s, i) {
+  for (const [a, b] of [[brackets(s.title), brackets(i.title)], [[s.unit], [i.unit]], [s.title.split(/\s+/), i.title.split(/\s+/)]]) {
+    if (a.length !== b.length) continue;
+    const j = a.findIndex((x, n) => x !== b[n]);
+    if (j < 0) continue;
+    const p = UNIT_TABLE[a[j]] ?? PAIR_T[a[j]], q = UNIT_TABLE[b[j]] ?? PAIR_T[b[j]];
+    return { u: a[j], v: b[j], k: p?.to === b[j] ? p.k : q?.to === a[j] ? 1 / q.k : null };
+  }
+  return null;
+}
+const rowsOf = (c) => [...(Array.isArray(c.data) ? c.data : []), ...c.series.flatMap((x) => (Array.isArray(x.data) ? x.data : []))];
+function fieldsOf(c, a) {
+  if (typeof a.dataKey === "string") return [a.dataKey];
+  if ((a.kind === "YAxis") === (c.layout === "vertical")) return [];
+  const id = (a.kind === "YAxis" ? a.yAxisId : a.xAxisId) ?? 0;
+  return c.series.filter((x) => typeof x.dataKey === "string" && ((a.kind === "YAxis" ? x.yAxisId : x.xAxisId) ?? 0) === id).map((x) => x.dataKey);
+}
+function shown(a, v) {
+  if (typeof a.tickFormatter !== "function") return v;
+  const m = /^(-?[\d.]+(?:e[-+]?\d+)?)\s*([kM]?)/.exec(String(a.tickFormatter(v, 0)).replace(/,/g, "").replace(/−/g, "-").trim());
+  return m ? +m[1] * (m[2] === "k" ? 1e3 : m[2] === "M" ? 1e6 : 1) : NaN;
+}
+function twin(cS, cI, where) {
+  if (!cS || cS.name !== cI.name || cS.axes.length !== cI.axes.length) { twinBad.push(`${where}: a ${cI.name} with no twin on the SI page`); return; }
+  cI.axes.forEach((aI, n) => {
+    const aS = cS.axes[n], tS = titleOf(aS), tI = titleOf(aI), p = pairOf(tS, tI);
+    if (p && p.k == null) { twinBad.push(`${where}: axis "${tS.title || tS.unit}" against "${tI.title || tI.unit}", units that do not pair`); return; }
+    const want = p ? p.k : 1, rS = rowsOf(cS), rI = rowsOf(cI);
+    for (const f of fieldsOf(cS, aS)) {
+      let j = -1, best = 0;
+      rS.forEach((r, m) => { const v = Math.abs(Number(r?.[f])); if (Number.isFinite(v) && v > best) { best = v; j = m; } });
+      if (j < 0 || !rI[j]) continue;
+      const dS = shown(aS, Number(rS[j][f])), dI = shown(aI, Number(rI[j][f]));
+      if (!Number.isFinite(dS) || !Number.isFinite(dI) || dS === 0) continue;
+      const q = dI / dS / want, off = q > 0 ? Math.abs(Math.log(q)) : Infinity;
+      if (p) moved.conv++; else moved.same++;
+      if (off > moved.worst) { moved.worst = off; moved.at = `${where.slice(4)} "${tI.title || tI.unit || f}"`; }
+      if (off > TWIN_BOUND) twinBad.push(`${where}: "${tI.title || tI.unit || f}" ${f} reads ${dI} against ${dS} on the SI page, ${(dI / dS).toPrecision(4)} apart, want ${want.toPrecision(4)}`);
+    }
+  });
+}
+
+function readCharts(sys, where, Units) {
+  const got = globalThis.__charts ?? [], drone = where.includes(" drone ");
+  globalThis.__charts = [];
+  const key = where.slice(sys.length + 1);
+  if (sys === "SI") twins.set(key, got); else got.forEach((c, n) => twin(twins.get(key)?.[n], c, where));
+  for (const c of got) {
+    charts.n++; if (drone) charts.drone++;
+    for (const a of c.axes) {
+      for (const t of [typeof a.label === "object" ? a.label?.value : a.label, a.unit]) {
+        if (typeof t !== "string" || !t.trim()) continue;
+        charts.titles++;
+        const named = [...t.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim()).concat(t.trim(), t.trim().split(/\s+/).at(-1));
+        if (named.some((u) => UNIT_TABLE[u]?.system === other[sys])) note(where, `axis "${t}"`);
+      }
+    }
+    const tip = c.tip, rows = c.data ?? c.series.find((x) => Array.isArray(x.data))?.data ?? [];
+    const row = rows[Math.floor(rows.length / 2)];
+    if (!tip || !row) continue;
+    const item = (dataKey, name) => ({ value: row[dataKey], name: name ?? dataKey, dataKey, payload: row });
+    const items = c.series.some((x) => x.kind === "Scatter")
+      ? c.axes.filter((a) => typeof a.dataKey === "string").map((a) => item(a.dataKey, a.name))
+      : c.series.filter((x) => typeof x.dataKey === "string").map((x) => item(x.dataKey, x.name));
+    const cat = c.axes.find((a) => typeof a.dataKey === "string" && (a.kind === "XAxis") !== (c.layout === "vertical"));
+    const label = cat ? row[cat.dataKey] : row.name;
+    let html;
+    try {
+      if (typeof tip.content === "function") html = renderToStaticMarkup(React.createElement(Units, null, tip.content({ active: true, payload: items, label })));
+      else {
+        const said = items.map((it) => { const r = tip.formatter ? tip.formatter(it.value, it.name, it, 0, items) : [it.value, it.name];
+                                          return Array.isArray(r) ? r.filter((x) => x != null).join(" ") : r; });
+        html = [tip.labelFormatter ? tip.labelFormatter(label, items) : label, ...said].map((t) => `<p>${htmlEsc(t)}</p>`).join("");
+      }
+    } catch (e) { note(where, `tooltip of a ${c.name} threw: ${e.message.slice(0, 60)}`); continue; }
+    charts.tips++; if (drone) charts.tipsDrone++;
+    for (const m of html.matchAll(/\d\.\d{8,}/g)) rawTips.push(`${where}: ${m[0]}`);
+    scan(html, sys, `${where} tooltip`, false);
+  }
+}
+
 try {
   await build({ entryPoints: [join(dir, "entry.jsx")], outfile, bundle: true, format: "esm", platform: "node", jsx: "automatic",
     logLevel: "silent", define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
-    external: ["react", "react-dom", "react/jsx-runtime", "recharts"] });
+    external: ["react", "react-dom", "react/jsx-runtime"],
+    plugins: [{ name: "recharts-shim", setup(b) {
+      b.onResolve({ filter: /^recharts$/ }, (a) => (a.importer === SHIM ? { path: "recharts", external: true } : { path: SHIM }));
+    } }] });
   const M = await import(pathToFileURL(outfile).href);
   const tabs = M.STUDIO_GROUPS.flatMap((g) => g.tabs);
   const threw = [];
@@ -527,6 +653,7 @@ try {
               { type, mode, params, analysis, result, reference: M.REFERENCE_AIRCRAFT, setType() {}, setParamsFor() {}, onOpen() {} })));
           } catch (e) { threw.push(`${sys}/${type}/${mode}/${id}: ${e.message.slice(0, 80)}`); continue; }
           scan(html, sys, `${sys} aircraft ${id} ${type} ${mode}`);
+          readCharts(sys, `${sys} aircraft ${id} ${type} ${mode}`, M.UnitSystemProvider);
         }
       }
     }
@@ -537,6 +664,7 @@ try {
       try {
         const m = await import(`${pathToFileURL(outfile).href}?d=${d}&u=${sys}`);
         scan(renderToStaticMarkup(React.createElement(m.UnitSystemProvider, null, React.createElement(m.DroneStudio))), sys, `${sys} drone ${d}`);
+        readCharts(sys, `${sys} drone ${d}`, m.UnitSystemProvider);
       } catch (e) { threw.push(`${sys}/drone/${d}: ${e.message.slice(0, 80)}`); }
     }
   }
@@ -554,6 +682,16 @@ try {
   check("and the drawings are read as the text around them is: every label, tooltip and screen-reader label (CHG-059)",
         drawn.text > 0 && drawn.title > drawn.aria && drawn.aria > 0,
         `${drawn.text} labels, ${drawn.title - drawn.aria} tooltips, ${drawn.aria} screen-reader labels`);
+  check("and the charts are read as the text around them is: every axis title, tick, legend, reference label and tooltip (CHG-060)",
+        charts.n > charts.drone && charts.drone > 0 && charts.titles > 0 && charts.tips > charts.tipsDrone && charts.tipsDrone > 0,
+        `${charts.n} charts (${charts.drone} in the drone studio), ${charts.titles} axis titles, ${charts.tips} tooltips (${charts.tipsDrone})`);
+  /* A figure no formatter rounded prints as the binary float holds it: "0.6499999999999999", "3.9676796875", ten
+     decimals or more. The longest a formatter writes is six, a drag coefficient's "0.061520". Eight lies between. */
+  check("and no tooltip prints a figure as the float holds it: none runs to eight decimals (CHG-060)",
+        rawTips.length === 0, rawTips.slice(0, 3).join(" | ") || `${charts.tips} tooltips`);
+  check("and a chart's figures move with its title: on the US page each axis reads its SI twin's figure times its unit pair's factor, or the same figure where the title is the same",
+        twinBad.length === 0 && moved.conv > 0 && moved.same > 0,
+        twinBad.slice(0, 3).join(" | ") || `${moved.conv} axes that change unit, ${moved.same} that keep it; the furthest apart ${(100 * Math.expm1(moved.worst)).toFixed(2)} % (bound ${(100 * Math.expm1(TWIN_BOUND)).toFixed(1)} %), ${moved.at}`);
   check("and no height is written in km or nm, which the toggle reads as distances",
         heights.length === 0, heights.length ? [...new Set(heights)].slice(0, 3).join(" | ") : `${chunks} pieces of text`);
   const stale = RESIDUALS.filter((r, k) => !residualSeen.has(k)).map((r) => String(r.re));
@@ -616,9 +754,11 @@ const AS_STATED = {
 };
 /* A quotation, as printed with the page's units in brackets (CHG-056). Marked where it is written, so pinned here. */
 const AS_PRINTED = {
-  "src/classes/aircraft/tabs.jsx": [5, "each default's source in Methods; 25.337(b)'s 50,000 lb, where its 2.5 floor binds; "
+  "src/classes/aircraft/tabs.jsx": [6, "each default's source in Methods; 25.337(b)'s 50,000 lb, where its 2.5 floor binds; "
     + "the 3,800 lb the control-surface conventions were measured under; the pre-1996 rule's 66 ft/s; Part 25's 10 fps "
-    + "sink, 25.473(a)(2) (CHG-057)"],
+    + "sink, 25.473(a)(2) (CHG-057); a reference aircraft's designation, \"737-800/-800W (MTOW 172,500 lb)\", as its "
+    + "ACAP or TCDS prints it (CHG-060)"],
+  "src/classes/aircraft/charts.jsx": [1, "the same designation in the reality chart's tooltip (CHG-060)"],
   "src/classes/drone/DroneStudio.jsx": [2, "what the next threshold turns on, in its rule's words; NATO's 2 kg MICRO"],
   "src/classes/drone/build-fly/FlyTab.jsx": [1, "the airspeed audit finding F-101 was measured at"],
   "src/classes/aircraft/pilot-training/SourcesPanel.jsx": [1, "a handbook's relation, with its own constants in knots and feet"],

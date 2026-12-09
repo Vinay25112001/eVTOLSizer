@@ -8796,3 +8796,249 @@ with two checks more than its N-31 one. Each was traced to its cause before it w
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-064 — The Build eVTOL tab draws the sized battery pack, cell by cell, with every figure it rests on
+
+**Findings:** none opened or closed. F-13 (open, `AUDIT/FINDINGS.md`) is shown on the page, above every figure
+that rests on the hover power. F-E10, closed by CHG-063, had kept the pack's figures off the Build tab. The build lab
+still keeps them off (its `HIDDEN_FIELDS` are unchanged); this new panel shows them, with the F-13 caveat.
+**Decision:** the user's, 2026-12-08 (AskUserQuestion). The request of the same day asked for a "realistic battery
+pack design with detailed connections based on the calculated values". The two answers were "Show, with F-13
+caveat" and "Draw the sizer's 222S". The second means 13 modules of 16S and one of 14S, labelled uneven, with no
+change to the sizing. Earlier the same day the user decided three things: every detailed view goes in the Build
+tabs; the prototype's look is the one to use; cooling is analysed first and coupled to the sizing later, in its own
+CHG.
+**Files:**
+- `src/panels/evtol-pack/pack-plan.js` (new, 293 lines, pure: no three.js, no DOM). It reads the sizing result
+  through `psr()` from `PACK_FIELDS` (24 fields) and nothing else. It returns:
+  - the pack's rows, each marked sized, datasheet, derived or drawn, with how it was got and whether it rests on F-13;
+  - the module split (`moduleSplit`);
+  - the tray layout (`packLayout`);
+  - each module's cells and nickel plates (`moduleCells`);
+  - the parts' facts, the 3D labels and the two currents.
+- `src/panels/evtol-pack/pack-scene.js` (new, 215 lines): the three.js scene. It draws what the plan gives and
+  computes no figure.
+- `src/panels/evtol-pack/PackView.jsx` (new, 238 lines): the panel. It hands `SR` to the plan, works out no number,
+  and fetches the scene with one dynamic import when it scrolls into view.
+- `src/panels/cutaway/kit.js` (new, 230 lines): the shared stage for this and the later Build-tab views (cooling,
+  eVTOL layouts, aircraft engines, drone internals). It provides:
+  - toon materials in light and dark;
+  - orbit controls, and labels with a spacing pass so that no two cover each other;
+  - picking, framing that fits a phone canvas, and disposal that releases the WebGL context.
+- `src/tabs/BuildEvtolTab.jsx`: mounts `<PackView params={params} SR={SR} U={U}/>` between the build lab and the 3D
+  mission flight, and reads `U` from the context; the header comment says so.
+- `src/panels/evtol-build/build-plan.js`: header comment only (l.54-56): F-E10 closed by CHG-063, and the pack view
+  shows the pack with the F-13 caveat while the lab still does not.
+- `validation/evtol-pack-view.mjs` (new gate, 339 lines). It is in the `npm test` chain after `pilot-training`, as
+  `test:evtol-pack`, and in `validation/harness-manifest.mjs` (VALIDATION).
+- `validation/evtol-build-lab.mjs`, `validation/drone-build-fly.mjs`, `validation/mission-flight-3d.mjs`: the
+  three.js allowlist gains `panels/cutaway/kit.js` and `panels/evtol-pack/pack-scene.js`; two comments name them
+  (GATES).
+- No engine file, no register row and no golden snapshot is touched.
+
+### BEFORE
+
+- The Build eVTOL tab held the build lab and the 3D mission flight. Nothing in the app drew the battery the sizing
+  counts. Its figures were numbers on the Battery tab only.
+
+### AFTER
+
+- **The panel**, in order:
+  1. The F-13 caveat, in a note above everything else.
+  2. The headline: "222S38P · 8,436 cells · 799 V · 151.8 kWh" on the default.
+  3. The 3D pack, in three views: assembled; cutaway (the default: lid off, module 1's casing off); and exploded.
+  4. Two current buttons, "Hover · 612 A" and "Cruise · 211 A", which set the speed of the markers on the bus bars.
+  5. A table of 40 rows on the default. Each row gives its figure, its basis and how it was got; 25 rows carry an
+     F-13 tag.
+  6. A parts list. Hovering an item lights its part; clicking it opens the part's facts.
+  7. The notes.
+- **Units.** The panel follows the units toggle: lb, in, ft and hp in imperial; V, A, Ah, Wh, kWh, mΩ and °C in both.
+- **Modules.** Sixteen series groups to a module, as NASA's X-57 built its pack. 222 in series is 13 × 16S + 1 × 14S.
+  The 14S module is drawn shorter and labelled "uneven", and a note says why.
+- **Cells.** Every cell the sizer counted is drawn, once, at the datasheet's size, 0.5 mm apart. The parallel groups
+  snake out along the module and back. Neighbouring groups stand opposite ways up, so a flat nickel plate joins one
+  group's + to the next one's −. The plates alternate bottom and top, the first at the bottom. That leaves group 1's
+  + and the last group's − free on top, under the module's + and − terminals.
+- **The string.** Copper bus bars run from the junction box's + to module 1's +, each module's − to the next one's +,
+  and the last module's − back to the junction box. Markers run against that path at a speed proportional to the
+  current, which is the conventional direction in discharge.
+- **The junction box.** It holds the main contactors with a pre-charger, a lock-out fuse, a current sensor, an
+  isolation monitor, the BMS board, two high-voltage connectors and one low-voltage connector. This is X-57's
+  battery control module as Clarke 2024 lists it (FORMULA / SOURCE).
+- **Each module** has a cell-monitoring board, daisy-chained to the BMS.
+- **The tray** has see-through walls, a lid, a vent valve and mounting lugs.
+- **What is drawn and not sized** is labelled so, on the part and in the notes: the plate and bar sections, the
+  junction-box parts, the tray's shape and the cell spacing. Cooling hardware is not drawn; CHG-065 adds it after
+  the cooling analysis.
+- **Turboelectric.** The pack is sized for the emergency landing, so there are no hover or cruise rows and no
+  markers, and a note says why.
+- **Notices.** The panel shows a notice, and no pack, for a layout it does not draw, a sizing that has not
+  converged, or a sizing with no whole cell count.
+- **Loading.** three.js loads only when the panel scrolls into view. Below 900 px the labels start off and the table
+  folds its "how" column under each label.
+
+### MOVED NUMBERS
+
+- **None in the sizing.** No engine file changes, and `golden-master` passes on the unchanged snapshot.
+- **What the panel shows**, for the default and each layout as the app's layout switch makes it (`p64/table.mjs`):
+
+| Design | Pack | Cells | Nameplate | Modules | Hover | Per cell | Cruise | Tray (L × H × W) | Books / datasheet mass |
+|---|---|---|---|---|---|---|---|---|---|
+| default | 222S38P | 8,436 | 151.8 kWh | 13 × 16S + 1 × 14S (uneven) | 612 A | 16.1 A | 211 A | 1.94 × 0.22 × 1.60 m | 536.5 kg / 599.0 kg |
+| liftcruise | 222S41P | 9,102 | 163.8 kWh | 13 × 16S + 1 × 14S (uneven) | 744 A | 18.1 A | 204 A | 2.12 × 0.22 × 1.60 m | 582.9 kg / 646.2 kg |
+| hybrid | 222S37P | 8,214 | 147.9 kWh | 13 × 16S + 1 × 14S (uneven) | 712 A | 19.2 A | 202 A | 1.94 × 0.22 × 1.60 m | 526.0 kg / 583.2 kg |
+| hybridPusher | 222S40P | 8,880 | 159.8 kWh | 13 × 16S + 1 × 14S (uneven) | 723 A | 18.1 A | 219 A | 1.94 × 0.22 × 1.60 m | 564.1 kg / 630.5 kg |
+| tiltrotor | 222S43P | 9,546 | 171.8 kWh | 13 × 16S + 1 × 14S (uneven) | 798 A | 18.6 A | 285 A | 2.12 × 0.22 × 1.60 m | 615.9 kg / 677.8 kg |
+| multicopter | 222S65P | 14,430 | 259.7 kWh | 13 × 16S + 1 × 14S (uneven) | 361 A | 5.6 A | 315 A | 2.47 × 0.22 × 1.95 m | 875.3 kg / 1,024.5 kg |
+| sideBySide | 222S38P | 8,436 | 151.8 kWh | 13 × 16S + 1 × 14S (uneven) | 301 A | 7.9 A | 182 A | 1.94 × 0.22 × 1.60 m | 520.6 kg / 599.0 kg |
+| turboelectric | 222S6P | 1,332 | 24.0 kWh | 13 × 16S + 1 × 14S (uneven) | — | — | — | 0.71 × 0.22 × 0.89 m | 83.0 kg / 94.6 kg |
+
+- **Two things the page now makes visible.**
+  - The hover current per cell is 5.6 to 19.2 A, against the datasheet's 60 A continuous.
+  - At the datasheet's maximum, the counted cells weigh 10 to 17 % more than the battery mass the sizer books. This
+    is the limit CHG-063 recorded: pack mass follows `sedCell`, not the cell's mass. The page states it in a note
+    and in the "Battery mass the sizer books" and "The same cells at the datasheet's mass" rows. It does not hide
+    it, and it does not correct it.
+
+### GATES THIS CHANGE MOVED
+
+- **`evtol-build-lab`, `drone-build-fly`, `mission-flight-3d`.** Their three.js allowlists gain the kit and the pack
+  scene, the only two new three.js importers. Each still fails one check, the same as at HEAD: the N-31 aircraft
+  files (`classes/aircraft/build-fly/scene.js`, `classes/aircraft/pilot-training/flight-sheet/scene.js`) are not
+  on the list. The set difference was measured on the lane run and is exactly those two files.
+- **`report-manifest`.** The runner and the report each gain the one gate: the runner goes from 152 to 153 (from
+  `package.json` at HEAD) and the report to 108. The runner-only pin stays at 45, because the gate is described
+  where it runs.
+
+### FORMULA / SOURCE
+
+- **The modules.** S. Clarke, "X-57 Traction Power System", NASA presentation, 2024, NTRS 20240003364.
+  - p. 5: "Battery Module 20P-16S … 57.6 Volts". Each 20P-1S brick has two temperature sensors and a voltage sensor,
+    and module sensor data travels on a daisy-chained serial link.
+  - p. 6: the battery control module (25 lb) holds the BMS, the contactors and the high-voltage distribution. The
+    presentation also lists a pre-charger on the HV contactor, a current sensor, a 200 A lock-out fuse and an
+    isolation detection unit.
+  - The view takes the 16S grouping and the junction box's parts from it. It does not take X-57's 20P, its cell or
+    its pack voltage.
+- **The spacing, sleeves and bus.** Darcy et al., "Driving Design Factors for Safe, High Power Batteries for Space
+  Applications", NTRS 20180004170: 0.5 mm between cans, mica paper sleeves, Ni-201 bussing. This is NASA's general
+  safe-battery design, not X-57's, and the page says "NASA's design".
+- **The cell.** `PACK_CELL`, the Molicel INR-21700-P50B datasheet (80122), as recorded in CHG-063.
+- **The currents.** I_hover = 1000 P_hover / (N_s V_cell), and per cell I_hover / N_p. This is the current the sizer's
+  own C-rate and I²R heat use: engine l.2290-2291 divide by `PackV` = N_s V_cell. The gate checks that the page's
+  current gives back both.
+- **Not sized, and said so:** the nickel plate and bus-bar sections, the junction-box parts and their sizes, the
+  tray's shape, its 6 mm walls, 30 mm module gaps and 120 mm spine, and how a group's cells are laid out (about 2.5
+  times as long as wide). The cooling hardware is not drawn.
+
+### VALIDATION
+
+- **`validation/evtol-pack-view.mjs`: 31 checks, all PASS.** It runs on eight designs: the default, each layout as
+  the app's layout switch makes it, and the default flown turboelectric. The checks cover five things:
+  1. The pack the sizer counted:
+     - the split;
+     - N_s × N_p = N_cells, the capacity and the voltage;
+     - N_s from the 800 V target;
+     - N_p the fewest strings that hold the installed energy;
+     - the currents give back the sizer's C-rates and I²R heats;
+     - the pack-systems total.
+  2. Every row traces. Every figure is recomputed in the gate, in SI and imperial, and must match exactly. No row is
+     missing or untraced. The F-13 tags fall exactly on the rows that follow N_p or the hover current.
+  3. The drawing:
+     - modules do not overlap, stay inside the tray, and none stands over a gap;
+     - the bus bars run in string order;
+     - every counted cell is drawn once, inside its module, on a pitch no smaller than its diameter;
+     - each plate joins + to −;
+     - each terminal stands over its group's free face.
+  4. The real panel, bundled and rendered:
+     - every row's figure is in its row, with no null, undefined or NaN;
+     - the caveat sits above the figures, with tags on exactly the F-13 rows;
+     - an imperial page shows no metric figure and an SI page no imperial one;
+     - each of the three notices appears.
+  5. Source:
+     - import allowlists;
+     - `psr()` only, every field used;
+     - no sizing read in the panel, scene or kit, and no arithmetic in the panel;
+     - one dynamic import and `window.*` observers;
+     - a fresh canvas each time and the context released;
+     - the mount order with `U`.
+- **Each check can fail.** 25 plants (`p64/plants.py`), each applied alone to the scratch tree. Every one turned
+  its target check red, with one to four checks red per plant (`p64/plants-final.txt`, run on the final tree). With
+  the files restored the gate passes 31 of 31. Two of them change the engine. They show
+  that the gate checks the page against the sizer's own count and heat, not against a copy of them.
+
+| Plant | Red |
+|---|---|
+| the 14S module first | the split |
+| the caveat dropped | caveat above the figures |
+| the hover current on the charged voltage | SI row trace |
+| the cell's mass not converted | IMP: no metric figure |
+| three.js imported by the panel | import allowlists |
+| `SR.Wbat` read past `psr()` | `psr()` only |
+| every group standing + up | each plate joins + to − |
+| the first plate on top | each terminal over its group's free face |
+| one cell short in every group | every counted cell drawn |
+| the hover current not tagged F-13 | the F-13 rows |
+| the upper layer filled over a gap | none stands over a gap |
+| a bar from one module's − to the next one's − | string order |
+| the panel mounted without `U` | the mount |
+| the panel works a number out (`toFixed`) | no arithmetic in the panel |
+| the canvas kept after the scene goes | fresh canvas |
+| the WebGL context kept | fresh canvas |
+| engine: one parallel string too many | N_p the fewest |
+| engine: the heat on the AC resistance | C-rates and I²R heats |
+| no not-converged notice | the notices |
+| a metric figure in a row's "how" | IMP: no metric figure |
+| an imperial figure on an SI page | SI: no imperial figure |
+| an untraced row | SI row trace |
+| a field in `PACK_FIELDS` never read | `psr()` only |
+| a bare `IntersectionObserver` | `window.*` observers |
+| 12S modules | the split |
+
+- **Fixed while building, before anything reached the repo:**
+  - The first plate was drawn on top, which left the − face of group 1 under the + terminal.
+  - `PackkWh` was listed in `PACK_FIELDS` but never read. The `psr()` check found it.
+  - An upper layer could stand over an empty slot below it.
+  - Three "how" texts printed metric figures on imperial pages. They now go through the units.
+- **Looked at, not only gated.** The real panel was bundled and run in headless Edge with SwiftShader. The runs
+  covered the three views, the cruise markers, the six layouts and imperial, at 1440 px and at a 390 px phone width.
+  - No page error and no console error.
+  - No two shown labels overlap. Their rectangles were measured on the default's three views and on the cutaway of
+    every layout and of imperial.
+  - No sideways scroll on the phone.
+  - The phone framing first cut the pack off. The kit now fits the narrower field of view and re-frames on resize
+    until the reader turns the view.
+- **`tab-render`** passes, but it does not render the Build eVTOL tab, and it never has. The new gate's section 4
+  renders the panel itself.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (155): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-pack-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

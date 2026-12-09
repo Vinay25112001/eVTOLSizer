@@ -292,9 +292,11 @@ console.log("\n3. Source");
   /* The drone studio's scene draws its drone with drone-parts.js, which
      validation/drone-build-fly.mjs holds to the same rule; the OpenVSP
      tab's build lab draws its parts with evtol-parts.js in hangar-scene.js,
-     which validation/evtol-build-lab.mjs holds to it. */
+     which validation/evtol-build-lab.mjs holds to it; the Build eVTOL
+     tab's pack view draws on the cutaway kit (panels/cutaway/kit.js) in
+     pack-scene.js, which validation/evtol-pack-view.mjs holds to it. */
   check("three.js is imported by the scene modules only",
-    JSON.stringify(threeUsers) === JSON.stringify(["classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
+    JSON.stringify(threeUsers) === JSON.stringify(["classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
   const scene = read("src/panels/mission-flight-3d/flight-scene.js");
   const sceneImports = [...scene.matchAll(/^import .* from "([^"]+)";/gm)].map((m) => m[1]);
   check("the flight scene imports three.js and its orbit control and nothing else, so it computes nothing",

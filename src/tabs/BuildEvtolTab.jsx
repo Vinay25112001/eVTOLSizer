@@ -1,5 +1,6 @@
 import { MissionFlight3D } from "../panels/mission-flight-3d/MissionFlight3D.jsx";
 import { EvtolBuildLab } from "../panels/evtol-build/EvtolBuildLab.jsx";
+import { PackView } from "../panels/evtol-pack/PackView.jsx";
 
 /* Tab 29 — Build eVTOL.
    The sized aircraft put together step by step on a hangar floor ruled in
@@ -10,15 +11,21 @@ import { EvtolBuildLab } from "../panels/evtol-build/EvtolBuildLab.jsx";
    every numeric ?tab= link keeps pointing where it did; the Tools group lists
    it beside OpenVSP.
 
-   Nothing here computes: both panels read the converged result and the
+   Between them (CHG-064), the battery pack the sizing counted, module by
+   module, with every figure it rests on; it follows the units toggle.
+
+   Nothing here computes: the panels read the converged result and the
    engine's geometry, and the flight is positioned by engine/mission-path.js. */
 export function BuildEvtolTab(ctx) {
-  const { params, SR } = ctx;
+  const { params, SR, U } = ctx;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {/* The build: its parts at the sizing's own dimensions, the shapes
           nothing sizes marked as drawn. It hands over to the flight below. */}
       <EvtolBuildLab params={params} SR={SR}/>
+      {/* The pack inside it: cells, modules, bus bars, junction box and tray,
+          the figures beside them, the F-13 caveat above. */}
+      <PackView params={params} SR={SR} U={U}/>
       {/* The same aircraft flying its sized mission in 3D at true scale. It
           stops at each hover/wing-borne step and says the transition is not
           modelled, rather than drawing one. */}

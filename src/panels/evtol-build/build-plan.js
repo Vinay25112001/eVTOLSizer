@@ -51,7 +51,9 @@ export const SR_FIELDS = Object.freeze([
 ]);
 /* Under open audit findings (AUDIT/FINDINGS.md and the domain audits it
    indexes): F-19, F-117, F-128, F-R03p (mass); F-25, F-142 (motor); F-13
-   (hover power, pack energy); F-E10 (pack layout, C-rate, heat); F-P04
+   (hover power, pack energy); F-E10 (pack layout, C-rate, heat; closed by
+   CHG-063: the pack view, evtol-pack/, shows the pack with the F-13 caveat
+   and the lab still does not); F-P04
    (disk loading); F-116 (rotor stations); F-126 (gear stroke); F-68, F-69
    (loads); F-24 (stall); F-R01p (OEI). Listed so the gate can prove none
    is read or quoted. */

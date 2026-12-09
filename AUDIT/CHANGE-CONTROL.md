@@ -9991,3 +9991,120 @@ Every source below was read in its own text:
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-070 — N-194 recorded: the sizer books no weight for the high-voltage feeders, and NASA books them outside the group its electrical fraction comes from
+
+**Findings:** N-194 found here, not fixed (MEDIUM, VERIFIED, OPEN). Nothing else opened or closed.
+**Decision:** the user, 2026-12-09, answering the CHG-069 commit question about the powertrain view's observation:
+"Record a finding (Recommended)". The option read: "A short change of its own adds it to AUDIT/FINDINGS.md. No sizing
+number changes; any fix to electricalFrac would be a later change you decide on."
+- It is recorded here, as N-194, and not in `AUDIT/FINDINGS.md`. That file holds the PASS A audit's F-numbered
+  findings. Every finding of the change programme, N-1 to N-193, is numbered and kept in these records.
+- The user is told of the difference when asked to commit.
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- CHG-069's record noted, as an observation only, that the powertrain view's feeder copper alone equals or exceeds
+  the sizer's electrical group on three layouts. Where the sizer carries high-voltage wiring, and where NASA carries
+  it, had not been checked.
+
+### AFTER
+
+### N-194 — The sizer books no weight for the high-voltage feeders; NASA books them outside the group its electrical fraction comes from — MEDIUM — VERIFIED, OPEN
+
+**Where the sizer could carry the feeders, read in the code:**
+- `src/engine/weights.js` l.103: `electricalFrac` 0.0131 × MTOW.
+  - It is calibrated to the "systems" total of NASA/TM-20210017971 Table 12 (l.83-102).
+  - It must also carry the instruments, hydraulics, APU and lights.
+- l.129: `motorTechFactor` 1.322, cited to §6.1.2.2 of the same TM.
+- l.504 and l.639: inverters at 20 kW/kg.
+- `src/engine/battery-thermal.js` l.231: the pack's systems mass is `mBTMS + mBMS + mMount + mContain` (thermal
+  management, BMS, mounts, containment).
+- No term in any group is a feeder, a cable or a harness.
+
+**Where NASA carries them, read in the text:**
+- **Whiteside et al., "Design of a Tiltwing Concept Vehicle for Urban Air Mobility", NASA/TM-20210017971 (2021),
+  §6.1.2.1.** This is the TM whose Table 12 `electricalFrac` is calibrated to.
+  - "Modeling of electric wire weights is not currently available in NDARC 1.14, so the additional weight must be
+    added manually."
+  - The wire length from the battery to each motor is multiplied by 0.62 lb/ft. That is EXRAD XLX-3/0X shielded
+    battery cable, rated 1000 V and 225 A.
+  - The result "was then added to the plumbing weight in the NDARC 'FuelTank' quantity, which corresponds to the
+    vehicle battery model".
+  - 15 lb per motor is added for the controllers.
+- **Whiteside et al., §6.1.2.2.** The tech factor 1.322 fits NDARC's motor weight to the motor-only regression on
+  continuous torque (their Eq. 1). It does not include the wires.
+- **Silva, Johnson, Antcliff & Patterson, "VTOL Urban Air Mobility Concept Vehicles for Technology Development"
+  (2018).** These are the quadrotor, side-by-side and lift + cruise of Table 12.
+  - The motor weight carries "inverters and speed controllers, heat exchangers, connectors, wiring, and shielding" as
+    a fixed 63 % accessory ratio (motor tech factor 1.63).
+  - The paper adds: "Our present methods for modeling the weight of accessories to motors and batteries and wiring
+    are likely inadequate."
+- **So:** in both sources the wiring sits in the battery or the motor group, never in "systems". The fraction backed
+  out of "systems" cannot hold it. The sizer's motor factor is the wire-free one, and its pack systems name no wire.
+
+**Measured** (`p70/measure.mjs`, run against the committed tree 409e471):
+- Method:
+  - the cases are CHG-069's gate cases: the default, the app's six layouts, and the coaxial multicopter with 8 rotors;
+  - each feeder is sized as CHG-069 sizes it: end-of-discharge voltage, continuous rating, NASA's rule, the drawn
+    route there and back;
+  - "booked" means the same mass added as a fixed item (`fuselageIncrementKg`) and the design sized again. A probe of
+    10 kg moved the fuselage group by 12.26 kg (the 10 kg plus the fuselage's own growth with MTOW) and the MTOW by
+    29.7 kg. Every case converged.
+
+| Case | MTOW (kg) | Electrical group | Feeder copper alone | Cable by NASA's rule | MTOW if the copper is booked | MTOW if the cable is booked |
+|---|---|---|---|---|---|---|
+| default (hybrid) | 2428.5 | 31.8 kg | 11.1 kg | 42.1 kg | +32.9 kg (+1.36 %) | +125.1 kg (+5.15 %) |
+| lift + cruise | 2758.7 | 36.1 kg | 58.3 kg | 94.7 kg | +203.7 kg (+7.39 %) | +333.6 kg (+12.09 %) |
+| hybrid tilt + lift | 2421.9 | 31.7 kg | 16.5 kg | 49.1 kg | +50.7 kg (+2.09 %) | +200.8 kg (+8.29 %) |
+| hybrid + pusher | 2513.3 | 32.9 kg | 33.4 kg | 63.4 kg | +103.1 kg (+4.10 %) | +197.0 kg (+7.84 %) |
+| tiltrotor | 2396.5 | 31.4 kg | 49.1 kg | 78.6 kg | +151.1 kg (+6.30 %) | +243.5 kg (+10.16 %) |
+| multicopter | 2482.4 | 32.5 kg | 16.9 kg | 40.6 kg | +50.3 kg (+2.03 %) | +120.8 kg (+4.87 %) |
+| side-by-side | 1788.3 | 23.4 kg | 12.9 kg | 20.7 kg | +32.1 kg (+1.79 %) | +64.6 kg (+3.61 %) |
+| coaxial multicopter (8) | 3383.8 | 44.3 kg | 32.1 kg | 51.4 kg | +199.6 kg (+5.90 %) | +315.5 kg (+9.32 %) |
+
+- **The copper alone** is a floor: the conductor at 8.89 g/cm³ with no insulation, shield, lug or connector.
+- **The cable by NASA's rule** is Sadey et al.'s lightest set in their Table 3. That is 2 kV marine cable, heavier
+  than aerospace cable.
+- **NASA's tiltwing method** (one 0.62 lb/ft cable on every run) gives 12.4 to 98.9 kg one way. It is not used for
+  the MTOW figures above, because it puts a 225 A cable on runs that carry 119 to 452 A alike.
+- Booking either mass as fixed understates its effect a little: the feeders would grow with the design they help to
+  grow.
+
+**Grade:** MEDIUM. The missing term and its size are verified, and booking even the copper floor moves MTOW by 1.4 to
+7.4 %. Two questions keep it short of HIGH, and keep it OPEN:
+- the sizer's MTOW is calibrated and benchmarked against NASA's vehicles, whose wiring sits in their battery or motor
+  group, so a calibrated factor may already absorb some of it, and that has not been established;
+- the route is drawn, not sized.
+
+**Not repaired.** Any repair is the user's decision and its own change:
+- a feeder term from the currents, in the battery group as NASA books it;
+- or a re-calibration with the wiring moved out of the factors.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- Read in their own text (the corpus copies `S3276` and `S3273`, `extracted/auto/`):
+  - Whiteside et al., NASA/TM-20210017971, §6.1.2.1 and §6.1.2.2;
+  - Silva, Johnson, Antcliff & Patterson (2018), the motor-weight paragraph and the later remark on accessory weights.
+- The code lines cited above were read at 409e471.
+
+### VALIDATION
+
+- The measurement is `p70/measure.mjs`. It imports the committed engine and the CHG-069 plan, and writes nothing in
+  the repo.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

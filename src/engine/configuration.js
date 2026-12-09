@@ -110,12 +110,12 @@ export const CONFIGURATIONS = {
      does not apply it. That is now a KNOWN gap rather than an unknown one,
      which is a different and more actionable thing.
 
-     WHAT THIS TOOL DRAWS AND WEIGHS is tangency, span = 1.0 D — NASA's own
-     published datum and exactly the l = 2R boundary, so the no-interference
-     assumption is self-consistent with the layout it actually builds. It is
-     an UPPER bound on the reference separation: neither paper publishes the
-     concept vehicle's span/D, so going further would be inventing the
-     overlap. See engine/booms.js, where the same tangency rule sets the mass. */
+     WHAT THIS TOOL DRAWS AND WEIGHS is not tangency: the hubs sit 0.85 D
+     apart (SBS_HUB_SEP_OVER_D, engine/coaxial.js), the concept vehicle's
+     own span, which NASA DO publish (this note said otherwise until
+     CHG-066): "overlapped by 15% (span = 85% rotor diameter)", Johnson,
+     Silva & Solis, AHS 2018, p. 8. See engine/booms.js: the same spacing
+     is the floor under the boom arm. */
   sideBySide: {
     label: "Side-by-side helicopter — two large rotors on pylons",
     stoppedFrac: 0, hubsExposed: true, hasCruiseProp: false, hasBooms: true,

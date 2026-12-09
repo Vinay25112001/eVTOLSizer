@@ -42,7 +42,7 @@ commercial types.
 Three NASA all-electric concept vehicles are sized from their own published
 parameters, with no per-vehicle tuning, and **ten groups** of each published
 weight statement are scored — rather than the three or four usually reported.
-39 published comparisons result, with a mean absolute error of 10.4%.
+39 published comparisons result, with a mean absolute error of 10.5%.
 
 Those comparisons are not scored against a single self-chosen tolerance. Each
 group is compared against **AFDD's own published error for that group on the
@@ -147,7 +147,7 @@ mission variables, not one:
 | hybrid (tilt+lift) | 0.771 | 119.2 km | 1.403 |
 | hybrid pusher | 0.716 | 108.7 km | 1.293 |
 | tiltrotor | 0.734 | 110.5 km | 1.076 |
-| side-by-side | 0.329 | none in 2–161 km | 0.755 |
+| side-by-side | 0.328 | none in 2–161 km | 0.754 |
 | multicopter | 0.236 | none in 2–161 km | 0.547 |
 
 Crossovers are located by bisection to 0.5 km. A coarse sweep over a fixed list
@@ -159,7 +159,7 @@ The second variable is the reserve, and it changes the answer qualitatively. A
 fixed 20-minute reserve is a large constant floor under mission energy: as range
 falls, E_total does not fall towards zero but towards the reserve. At a 10 km
 mission the two rotor-borne layouts are energy-governed at a 20-minute reserve
-(0.547 and 0.755) and **power-governed at five minutes** (1.059 and 1.432). So
+(0.547 and 0.754) and **power-governed at five minutes** (1.058 and 1.430). So
 "this configuration is never power-limited" is a statement about the assumed
 reserve, not about the configuration — and it is true or false depending on a
 parameter that is often not reported at all.
@@ -331,7 +331,7 @@ these are not marginal differences. Two results follow that no absolute value
 was needed to obtain:
 
 - a **side-by-side layout has almost no rotor-derived pitch damping**
-  (M_q = −0.49 against L_p = −5.70), because two rotors abreast have no
+  (M_q = −0.49 against L_p = −5.73), because two rotors abreast have no
   fore-aft separation. It falls out of the geometry; nothing was assumed.
 - the damping and agility rankings are **strongly inverted** across the six
   layouts (Spearman ρ = −0.94), which is the stability-versus-manoeuvrability

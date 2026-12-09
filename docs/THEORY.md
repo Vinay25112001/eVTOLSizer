@@ -525,8 +525,9 @@ P_hov = κ_coax · κ_twin · (T_hov / η_hov) · sqrt( DL / (2·ρ_hov) ) / 100
   κ_twin = sqrt( 2 / (2 − m) )                      = 1 when x ≥ 1
   ```
 
-  The hub separation `l/D = 0.84` was measured off AIAA 2018-3847 Fig. 4
-  (`coaxial.js:140-156`). The factor applies in hover only. The forward-flight
+  The hub separation `l/D = 0.85` is NASA's published value, "span = 85%
+  rotor diameter" (Johnson, Silva & Solis, AHS 2018, p. 8); AIAA 2018-3847
+  Fig. 4 measures 0.84 (`coaxial.js:140-156`). The factor applies in hover only. The forward-flight
   overlap benefit is not applied, because the side-by-side cruise efficiency
   already comes from NASA's published L/De (`src/engine.js:883-888`).
 - **Code/comment disagreement:** `configuration.js:87-89` says "no
@@ -1154,17 +1155,18 @@ a ≥ spacing·2R / (2·sin(π/N))
 
 The spacing comes from `hubSpacingFor` (`coaxial.js:331-338`):
 
-- 1.37 D for multicopters with N ≤ 4, cited to AIAA 2018-3847;
-- 0.84 D for the side-by-side;
+- 1.35 D for multicopters with N ≤ 4: hubs at ±1.35R (Johnson, Silva &
+  Solis, AHS 2018, p. 7; Ventura Diaz & Yoon, AIAA 2020-0302, p. 5);
+- 0.85 D for the side-by-side (Johnson, Silva & Solis 2018, p. 8);
 - 1.05 D otherwise.
 
 Interleaved rings (even multicopters with N > 8) use 0.679 D instead
 (`coaxial.js:99`, `:314-328`).
 
-**Code/comment disagreement:** the comments at `booms.js:270-283` and
-`configuration.js:113-117` describe the side-by-side as sized at tangency
-(span = 1.0 D). The code passes the 0.84 spacing, which places the hubs
-0.84 D apart, so the discs overlap.
+The comments at `booms.js:270-277` and `configuration.js:113-118` described
+the side-by-side as sized at tangency (span = 1.0 D) until CHG-066. They now
+agree with the code, which passes the 0.85 spacing and places the hubs
+0.85 D apart, so the discs overlap.
 
 **Tube wall** (`:311-316`):
 
@@ -2167,8 +2169,10 @@ this manual observed a limitation directly in the code, the item says so.
    (`src/engine/configuration.js:763-775`; `src/engine.js:3197-3204`).
 3. **Side-by-side overlap.** The side-by-side overlap factor is applied in
    hover only. The forward-flight overlap benefit is assumed to be inside
-   NASA's published L/De (`src/engine.js:883-888`). The hub spacing is a
-   pixel measurement off a figure (`src/engine/coaxial.js:151-155`).
+   NASA's published L/De (`src/engine.js:883-888`). The hub spacing is
+   NASA's published 0.85 D (Johnson, Silva & Solis, AHS 2018, p. 8); the
+   pixel measurement off their figure is kept as a cross-check
+   (`src/engine/coaxial.js:151-155`).
 4. **Descent angle.** The descent angle comes from the cruise L/D, not the
    descent L/D. The climb polar reuses the cruise C_D0 (`src/engine.js:920-922`,
    `:943-947`).

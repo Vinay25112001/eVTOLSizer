@@ -52,7 +52,7 @@ import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { buildMesh, PALETTE } from "../src/engine/mesh.js";
-import { SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D } from "../src/engine/coaxial.js";
+import { SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D, QUADROTOR_HUB_SPACING_OVER_D } from "../src/engine/coaxial.js";
 import { cabinAdequacy } from "../src/engine/cabin.js";
 import { TABS, TAB_GROUPS } from "../src/lib/tabs.js";
 import { engineInputs } from "../src/lib/designfile.js";
@@ -256,16 +256,52 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
     if (plan.pod !== /ellipsoid pod/.test(all) || plan.pod === /after NASA's RAVEN/.test(all)) why.push("fuselage source");
     if (k === "sideBySide") {
       const [a, c] = rotors, ratio = Math.hypot(a.x - c.x, a.y - c.y) / (a.radius + c.radius);
-      if (Math.abs(ratio - SBS_HUB_SEP_OVER_D) > 0.005 || !/AIAA 2018-3847, Fig\. 4/.test(all) || !all.includes(`${SBS_HUB_SEP_OVER_D.toFixed(2)} of a diameter`)) why.push(`overlap ${ratio.toFixed(3)}`);
+      if (Math.abs(ratio - SBS_HUB_SEP_OVER_D) > 0.005 || !/overlapped by 15 % \(Johnson, Silva & Solis 2018, AHS\)/.test(all) || !all.includes(`${SBS_HUB_SEP_OVER_D.toFixed(2)} of a diameter`)) why.push(`overlap ${ratio.toFixed(3)}`);
     } else if (/discs overlap/.test(all)) why.push("overlap sentence on a layout without it");
     if (k === "multicopter") {
       const rise = Math.max(...rotors.map((r) => r.z)) - Math.min(...rotors.map((r) => r.z)), D = 2 * rotors[0].radius;
-      if (Math.abs(rise / D - MC_AFT_RISE_OVER_D) > 1e-6 || !/AIAA 2018-3847, Fig\. 1/.test(all) || !all.includes(`${rise.toFixed(2)} m above the lowest`)) why.push(`rise ${(rise / D).toFixed(4)}`);
+      if (Math.abs(rise / D - MC_AFT_RISE_OVER_D) > 1e-6 || !/0\.35 of a radius above the front ones \(Johnson, Silva & Solis 2018, AHS\)/.test(all) || !all.includes(`${rise.toFixed(2)} m above the lowest`)) why.push(`rise ${(rise / D).toFixed(4)}`);
     } else if (/step up towards the tail/.test(all)) why.push("rise sentence on a layout without it");
     return why.length === 0 || why.join(", ");
   });
-  check("each layout's own sentences match its geometry: boom side, tilting rotors, pusher, fuselage source, the side-by-side overlap (0.84 D) and the multicopter rise (0.17 D) they cite",
+  check("each layout's own sentences match its geometry: boom side, tilting rotors, pusher, fuselage source, the side-by-side overlap (0.85 D) and the multicopter rise (0.175 D) they cite",
     failing(rows).length === 0, failing(rows).join(" | ") || "6 layouts");
+}
+{
+  /* CHG-066. The spacing is NASA's own TEXT, not a reading off a figure:
+     Johnson, Silva & Solis, "Concept Vehicles for VTOL Air Taxi Operations",
+     AHS 2018 — p. 7 "hubs are at lateral and longitudinal stations ±1.35R
+     (35% separation, arm length 1.91R)" and "The rear rotors are 0.35R above
+     the front rotors"; p. 8 "overlapped by 15% (span = 85% rotor diameter)".
+     The values are written out here on purpose: a later edit to the constant
+     plus a re-recorded golden snapshot must still fail. The arm length is a
+     separate published number (1.35·√2 = 1.909), so the drawn quad is
+     checked against it rather than against the constant it was built from. */
+  const src = read("src/engine/coaxial.js");
+  const mc = CASES.multicopter.plan.geo.bodies.filter((x) => x.kind === "rotor");
+  const sb = CASES.sideBySide.plan.geo.bodies.filter((x) => x.kind === "rotor");
+  const R = mc[0].radius, cx = mc.reduce((s, r) => s + r.x, 0) / mc.length, cy = mc.reduce((s, r) => s + r.y, 0) / mc.length;
+  const arms = mc.map((r) => Math.hypot(r.x - cx, r.y - cy) / R);
+  const near = mc.map((a) => Math.min(...mc.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))) / (2 * R));
+  const rise = (Math.max(...mc.map((r) => r.z)) - Math.min(...mc.map((r) => r.z))) / R;
+  const span = Math.hypot(sb[0].x - sb[1].x, sb[0].y - sb[1].y) / (sb[0].radius + sb[1].radius);
+  const rows = [
+    ["side-by-side 0.85 D", SBS_HUB_SEP_OVER_D === 0.85 || SBS_HUB_SEP_OVER_D],
+    ["quadrotor 1.35 D", QUADROTOR_HUB_SPACING_OVER_D === 1.35 || QUADROTOR_HUB_SPACING_OVER_D],
+    ["rear rise 0.175 D", MC_AFT_RISE_OVER_D === 0.175 || MC_AFT_RISE_OVER_D],
+    ["quotes carried", ["span = 85% rotor diameter", "±1.35R (35% separation, arm length 1.91R)", "rear rotors are 0.35R above the front"].every((q) => src.includes(q)) || "a quote is missing from coaxial.js"],
+    ["drawn quad: 4 rotors", mc.length === 4 || mc.length],
+    ["drawn quad: arm 1.91R", arms.every((a) => Math.abs(a - 1.91) < 0.005) || arms.map((a) => a.toFixed(3)).join("/")],
+    ["drawn quad: nearest hub 1.35 D", near.every((d) => Math.abs(d - 1.35) < 0.005) || near.map((d) => d.toFixed(3)).join("/")],
+    ["drawn quad: rise 0.35R", Math.abs(rise - 0.35) < 0.005 || rise.toFixed(4)],
+    ["drawn quad: the REAR rotors are the high ones (x runs aft from the nose)", (() => {
+      const aft = mc.reduce((a, r) => (r.x > a.x ? r : a)), fwd = mc.reduce((a, r) => (r.x < a.x ? r : a));
+      return (aft.z === Math.max(...mc.map((r) => r.z)) && fwd.z === Math.min(...mc.map((r) => r.z)) && aft.z > fwd.z) || `aft z ${aft.z.toFixed(3)}, fwd z ${fwd.z.toFixed(3)}`;
+    })()],
+    ["drawn side-by-side: span 0.85 D", (sb.length === 2 && Math.abs(span - 0.85) < 0.005) || `${sb.length} rotors, ${span.toFixed(4)}`],
+  ];
+  check("the rotor spacing is NASA's published text (Johnson, Silva & Solis 2018): side-by-side 0.85 D, quadrotor arm 1.91R at 1.35 D, rear rotors 0.35R higher, as drawn",
+    failing(rows).length === 0, failing(rows).join(" | ") || `arm ${arms[0].toFixed(3)}R, hubs ${near[0].toFixed(3)} D, rise ${rise.toFixed(3)}R, span ${span.toFixed(3)} D`);
 }
 {
   const odd = P.buildPlan({ ...LC.p, configType: "notALayout" }, LC.r);

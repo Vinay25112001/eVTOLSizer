@@ -111,7 +111,7 @@ check(!interleavedFor("multicopter", 4) && !interleavedFor("multicopter", 8)
       && interleavedFor("multicopter", 10) && !interleavedFor("multicopter", 11),
   "interleaving applies above eight rotors and only at EVEN counts",
   "N=4 false, N=8 false, N=10 true, N=11 false — a quadrotor demonstrably does not "
-  + "interleave (NASA, 1.37 D), and an odd ring cannot alternate two heights without "
+  + "interleave (NASA, 1.35 D), and an odd ring cannot alternate two heights without "
   + "leaving one neighbouring pair on the same level");
 
 /* The envelope is finite and saying where it ends is the point. */

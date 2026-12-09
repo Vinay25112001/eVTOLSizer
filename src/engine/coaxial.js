@@ -132,10 +132,10 @@ export function ringRadiusFor(nRotors, R, { interleaved = false, margin = 1.05 }
 
    ── WHY IT NOW APPLIES, WHEN IT PREVIOUSLY DID NOT ────────────────────
    This project recorded the overlap as unknown. It is not: both NASA papers
-   name it as the defining feature of the aircraft (see configuration.js).
-   What neither publishes is the NUMBER, so it is measured off the released
-   three-view instead — the same technique this project already uses on
-   RAVEN's .vsp3, and labelled as the weaker measurement it is.
+   name it (configuration.js), and its NUMBER is in text too, which this note
+   once denied (corrected CHG-066): "overlapped by 15% (span = 85% rotor
+   diameter)", Johnson, Silva & Solis, AHS 2018, p. 8; Ventura Diaz et al.,
+   VFS Forum 75 (2019) pp. 2, 8. The pixel reading below is the cross-check.
 
    MEASURED, AIAA 2018-3847 Fig. 4, plan view (top-left panel), in pixels:
 
@@ -150,10 +150,10 @@ export function ringRadiusFor(nRotors, R, { interleaved = false, margin = 1.05 }
 
    A FIGURE IS NOT A FILE. RAVEN's geometry is read from a parametric model
    and is exact; this is a pixel measurement off a rendered view, good to a
-   few percent. It is used because the alternative is to keep applying no
-   interference at all to an aircraft whose overlap NASA calls its most
-   noteworthy attribute. */
-export const SBS_HUB_SEP_OVER_D = 0.84;   // AIAA 2018-3847 Fig. 4, measured
+   few percent. It was used (until CHG-066 found the text value) because the
+   alternative was applying no interference at all to an aircraft whose
+   overlap NASA calls its most noteworthy attribute. */
+export const SBS_HUB_SEP_OVER_D = 0.85;   // [SRC] Johnson, Silva & Solis 2018 p. 8, text ("span = 85% rotor diameter"); Fig. 4 measured 0.84
 
 /** Overlapped fraction m of one disc, from hub separation / diameter. */
 export function twinOverlapFraction(lOverD) {
@@ -187,17 +187,17 @@ export function twinRotorInterference(lOverD = SBS_HUB_SEP_OVER_D) {
 
    MEASURED off AIAA 2018-3847, the paper these concept vehicles come from:
 
-     side-by-side   Fig. 4 plan view    l/D = 0.84   discs OVERLAP
+     side-by-side   Fig. 4 plan view    l/D = 0.84   discs OVERLAP (text 0.85)
      quadrotor      Fig. 1 plan view    l/D = 1.37   hubs on a 547 px square,
-                                                     D = 400 px
+                                                     D = 400 px (text 1.35)
 
-   The quadrotor's own text explains why it can afford 1.37 and why the
+   The quadrotor's own text explains why it can afford 1.35 and why the
    side-by-side wants less than 1: "in forward flight, the power required by
    the rear rotors is often greater than that required by the front rotors,
    even with a vertical offset between front and rear." Spacing buys the
    quadrotor wake separation; overlap buys the side-by-side span. */
 export const HUB_SPACING_OVER_D = {
-  sideBySide:  SBS_HUB_SEP_OVER_D,   // 0.84, overlapping and intermeshing
+  sideBySide:  SBS_HUB_SEP_OVER_D,   // 0.85, overlapping and intermeshing
   /* ── APPLIED 2026-09-06. The obstacle was never the spacing. ─────────
      This entry sat commented out with a long note explaining that setting it
      took the multicopter's MTOW from ~2.0 t to 10.06 t, and blaming the rotor:
@@ -216,10 +216,10 @@ export const HUB_SPACING_OVER_D = {
        1.25 D    3609     312      25%
        1.37 D    3925     406      37%      (was: 11,389 / 2,769 — divergent)
 
-     WHY 1.37 D IS THE RIGHT NUMBER TO SHIP. It is measured off NASA's own
-     three-view (Silva, Johnson, Antcliff & Patterson, AIAA 2018-3847), the
-     same source this file already uses for the side-by-side's 0.84 and for
-     the aft-rotor rise. It puts adjacent hubs 2.74 R apart, a 35% tip gap.
+     WHY 1.37 D WAS SHIPPED. It was measured off NASA's own three-view
+     (AIAA 2018-3847 Fig. 1). CHG-066: the text states it, hubs at ±1.35R,
+     i.e. 1.35 D (Johnson, Silva & Solis 2018 p. 7; AIAA 2020-0302 p. 5),
+     and that value replaces it: adjacent hubs 2.70 R apart, a 35% tip gap.
      The tool previously shipped 1.05 D — a 5% tip gap, hub separation 2.10 R.
 
      That 2.10 R is not merely tighter than NASA, it is CLOSER THAN ANY
@@ -283,7 +283,7 @@ export const HUB_SPACING_OVER_D = {
    aircraft overlap, and the non-overlap minimum stays — which leaves that
    regime exactly as open as it was, rather than pretending a quadrotor
    three-view settled it. */
-export const QUADROTOR_HUB_SPACING_OVER_D = 1.37;   // AIAA 2018-3847 Fig. 1 [SRC]
+export const QUADROTOR_HUB_SPACING_OVER_D = 1.35;   // [SRC] Johnson, Silva & Solis 2018 p. 7, text ("±1.35R (35% separation, arm length 1.91R)"); AIAA 2020-0302 p. 5; Fig. 1 measured 1.37
 export const QUADROTOR_MAX_N = 4;
 
 /* ── WHEN A MULTICOPTER INTERLEAVES, IN ONE PLACE ─────────────────────
@@ -297,8 +297,8 @@ export const QUADROTOR_MAX_N = 4;
    non-overlapping ring stops describing any real aircraft as N grows. Two
    measured facts bracket it:
 
-     a quadrotor demonstrably does NOT interleave — NASA's sits at 1.37 D
-       with a 35% tip gap (AIAA 2018-3847);
+     a quadrotor demonstrably does NOT interleave — NASA's sits at 1.35 D
+       with a 35% tip gap (Johnson, Silva & Solis 2018; AIAA 2018-3847);
      the two aircraft in this class at high count DO — Volocopter's VoloCity
        puts eighteen 2.3 m discs 1.563 m apart (0.679 D, 32% overlap) with
        nacelles alternating between two heights, and EHang's 216 carries
@@ -337,8 +337,8 @@ export function hubSpacingFor(configType, nRotors) {
   return HUB_SPACING_OVER_D[configType] ?? 1.05;
 }
 
-/* Aft-rotor rise on a multicopter, in rotor diameters. NASA quadrotor,
-   AIAA 2018-3847 Fig. 1 side view: front hub 405 px, rear hub 288 px,
-   D = 670 px in the same projection. Their text gives the purpose —
-   the aft rotors are lifted out of the forward rotors' wake. */
-export const MC_AFT_RISE_OVER_D = 0.17;
+/* Aft-rotor rise on a multicopter, in rotor diameters. NASA quadrotor: "The
+   rear rotors are 0.35R above the front" (Johnson, Silva & Solis 2018 p. 7)
+   = 0.175 D; AIAA 2020-0302 p. 5 the same (z 0.25R and 0.6R). Since CHG-066;
+   AIAA 2018-3847 Fig. 1 measured 0.17 D. It lifts them out of the wake. */
+export const MC_AFT_RISE_OVER_D = 0.175;   // [SRC] text, see above

@@ -268,13 +268,13 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
      "the influence of overlap (wing span = 1.0D = rotor diameter means the
      rotor disks are tangent)". So a = R is span = 1.0 D, their tangency case.
 
-     THE REFERENCE VEHICLE IS TIGHTER THAN THIS, and that is recorded rather
-     than guessed. Silva, Johnson, Antcliff & Patterson, AIAA 2018-3847: "The
-     most noteworthy attribute of the aircraft is its overlapping and
-     intermeshing pair of main rotors, which act as a single lifting and
-     thrusting actuator in forward flight". Their span/D is therefore BELOW
-     1.0 and neither paper publishes the value, so tangency is applied as the
-     nearest published datum and as an upper bound on the real separation. */
+     THE REFERENCE VEHICLE IS TIGHTER THAN THIS. Silva, Johnson, Antcliff &
+     Patterson, AIAA 2018-3847: "The most noteworthy attribute of the
+     aircraft is its overlapping and intermeshing pair of main rotors". Its
+     span/D IS published, which this note denied until CHG-066: 0.85, rotors
+     "overlapped by 15% (span = 85% rotor diameter)" (Johnson, Silva & Solis,
+     AHS 2018, p. 8). The ring floor below uses it (hubSpacingFor, in
+     engine/coaxial.js), not tangency; a longer station arm still wins. */
   if (nBooms === cfg.nRotors && cfg.nRotors >= 2) {
     /* INTERLEAVED ROTORS ARE ALLOWED TO OVERLAP IN PLAN, because they are at
        different heights. A high-count "coplanar" multicopter is not actually
@@ -286,8 +286,8 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
        engine/coaxial.js and research note 28. */
     /* THE SPACING IS THE LAYOUT'S OWN, MEASURED, not the bare non-overlap
        minimum. margin here IS adjacent hub spacing in rotor diameters — see
-       engine/coaxial.js, where 0.84 (side-by-side, overlapping) and 1.37
-       (quadrotor) are measured off AIAA 2018-3847's three-views. */
+       engine/coaxial.js, where 0.85 (side-by-side, overlapping) and 1.35
+       (quadrotor) are NASA's text values (Johnson, Silva & Solis 2018). */
     const ringMin = ringRadiusFor(cfg.nRotors, Rrot,
       { interleaved: interleavedFor(p?.configType, cfg.nRotors, p),
         margin: hubSpacingFor(p?.configType, cfg?.nRotors ?? p?.nPropHover) });

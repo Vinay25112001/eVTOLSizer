@@ -1511,9 +1511,9 @@ export function aircraftGeometry(p = {}, SR = null) {
          OFFSET between front and rear." The offset exists to lift the aft
          rotors clear of the forward rotors' wake.
 
-         MEASURED off that paper's Fig. 1 side view: front hub at 405 px,
-         rear hub at 288 px, rotor diameter 670 px in the same projection, so
-         the rear rotors stand 0.17 D higher. A side elevation does not
+         MEASURED off that paper's Fig. 1 side view (front hub 405 px, rear
+         288 px, D 670 px): 0.17 D; the text gives 0.35R = 0.175 D (Johnson,
+         Silva & Solis 2018 p. 7), used since CHG-066. A side elevation does not
          distort z, so this is the one quantity that figure gives cleanly.
 
          Applied about the rotor ring's own mid-station so the pair is raised
@@ -2305,7 +2305,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       if (intermeshed && d < SBS_HUB_SEP_OVER_D * (a1.radius + b1.radius) * 0.98)
         collisions.push({ kind: "rotor-rotor", a: a1.label, b: b1.label,
           detail: `intermeshing pair ${d.toFixed(2)} m apart, closer than the `
-                + `measured ${SBS_HUB_SEP_OVER_D} D separation` });
+                + `published ${SBS_HUB_SEP_OVER_D} D separation` });
     }
 
   /* 2. Pusher against the V-tail. The disc lies in the y-z plane at its own x

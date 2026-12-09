@@ -9272,3 +9272,200 @@ left as it is; this panel shows the whole mission beside it.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-066 — The rotor spacing is NASA's published text, not a reading off a figure
+
+**Findings:** none opened or closed.
+**Decision:** the user's. On 2026-12-09 (AskUserQuestion, the approved prototype's point (d)) the answer was
+"Switch to text values". This is its own small change, before the layouts CHG that will draw them: 0.85 D, 1.35 D
+and 0.175 D cited to the papers' text, the comment saying the number was never published corrected, and the moved
+numbers reported.
+**Files:**
+- `src/engine/coaxial.js` (registered; every edit keeps the line count, so no register row moves):
+  - `SBS_HUB_SEP_OVER_D` 0.84 -> 0.85;
+  - `QUADROTOR_HUB_SPACING_OVER_D` 1.37 -> 1.35;
+  - `MC_AFT_RISE_OVER_D` 0.17 -> 0.175.
+  Each carries `[SRC]` and its quotation. The note that said neither paper publishes the overlap is corrected. The
+  pixel measurements are kept and labelled as the cross-check they now are.
+- `src/engine/booms.js`, `src/engine/configuration.js`, `src/engine/geometry.js` (registered; line counts kept):
+  - comments only;
+  - plus one word in the side-by-side collision message, "measured" -> "published".
+  booms.js and configuration.js said the side-by-side was sized at tangency and that its span was not published.
+  Neither held: the span is published, and the code draws the hubs at the overlap spacing and uses that spacing
+  as the floor under the boom arm. Both comments now say that. `docs/THEORY.md` had listed this as a
+  code/comment disagreement, and now records it as resolved.
+- `src/panels/evtol-build/build-plan.js`: the two layout sentences (the side-by-side overlap, the multicopter's
+  stepped rotors) cite Johnson, Silva & Solis 2018 instead of a figure.
+- `validation/evtol-build-lab.mjs`:
+  - the two sentence checks follow the new citations;
+  - one new check (below);
+  - the check name gives 0.85 D and 0.175 D.
+- `validation/multicopter-closure.mjs`: one message, 1.37 D -> 1.35 D.
+- Re-recorded with the gates' own `--record`, not edited by hand:
+  - `validation/golden-master.snapshot.json`;
+  - `src/lib/validation-domain.js`;
+  - six reference renders, `validation/renders/{multicopter,sideBySide,multicopter-coaxial}-{iso,top}.png`.
+- `paper/VFS-Forum-83-abstract.md`: the six numbers `paper-claims` measured (MOVED NUMBERS).
+- `docs/THEORY.md`:
+  - the side-by-side spacing paragraph;
+  - the `hubSpacingFor` list;
+  - the disagreement note;
+  - limitation 3.
+  Every `coaxial.js:` line reference in it still points at the same lines.
+
+### BEFORE
+
+- The three spacing constants were measured in pixels off the three-views in AIAA 2018-3847:
+  - side-by-side l/D 0.84 (Fig. 4);
+  - quadrotor 1.37 D (Fig. 1);
+  - aft-rotor rise 0.17 D (Fig. 1 side view).
+- coaxial.js said: "What neither publishes is the NUMBER".
+
+### AFTER
+
+- The values are NASA's own text:
+  - side-by-side hubs 0.85 D apart (15 % overlap);
+  - quadrotor hubs at ±1.35R, i.e. 1.35 D between neighbours and an arm of 1.91R;
+  - rear rotors 0.35R (0.175 D) above the front.
+- Sizing (`booms.js`, the ring rule) and drawing (`geometry.js`) both read them through `hubSpacingFor` and
+  `MC_AFT_RISE_OVER_D`, as before. The drawn default quad measures:
+  - arm 1.909R, against NASA's separately published 1.91R (1.35·√2);
+  - neighbouring hubs 1.350 D;
+  - aft hub 0.350R above the forward hub;
+  - side-by-side span 0.850 D.
+- **Not changed here, recorded for CHG-067.** The tool draws the quad as a "+": one rotor forward, one aft, two
+  abeam (x 2.94 m, y ±6.52 m). NASA's is an X, hubs at (±1.35R, ±1.35R), both rear rotors raised. Hub spacing, arm
+  and rise are the same either way, and so are the ring and boom mass. The arrangement is the layouts CHG's to draw.
+
+### MOVED NUMBERS
+
+- **The app's layout switch, at the defaults** (`p66/spacing2.mjs`, run on this tree and on the same tree with
+  HEAD's `coaxial.js`; every other file differs from HEAD in comments only):
+
+| Layout | MTOW (kg) | Empty (kg) | Pack (kg) | Booms (kg) | Arm (m) | Rotor D (m) | Hover P (kW) | Mission energy (kWh) |
+|---|---|---|---|---|---|---|---|---|
+| multicopter | 2495.5 -> 2482.4 (−0.53 %) | 1165.2 -> 1156.8 (−0.73 %) | 875.3 -> 870.6 | 177.5 -> 172.5 (−2.8 %) | 6.628 -> 6.520 | 6.842 -> 6.830 | 288.3 -> 286.6 | 208.8 -> 207.7 |
+| sideBySide | 1788.9 -> 1788.3 (−0.04 %) | 813.3 -> 812.9 | 520.6 -> 520.3 | 41.16 -> 41.15 | 3.434 (unchanged) | 7.381 -> 7.380 | 240.7 -> 240.2 | 121.85 -> 121.80 |
+
+  - Side-by-side κ_twin goes 1.0193 -> 1.0175: the discs overlap slightly less.
+  - The side-by-side boom arm is set by the fuselage stations (RMS of 1.369 m forward and 4.660 m aft), not the
+    ring: the ring floor moves 3.100 -> 3.136 m and stays below it. Its booms move only with the thrust.
+  - The quad's arm is the ring, 1.909R.
+  - The default, lift+cruise, hybrid, hybrid pusher and tiltrotor do not move: every field is identical.
+- **`golden-master`: 31 of 277 cases move, none of them outside these two layouts.**
+  - 28 are side-by-side and 3 are four-rotor multicopters on the component build-up. MTOW moves from −0.007 % to
+    −0.75 % (largest: `sweep-228`, a quad, 4078.8 -> 4048.3 kg; `native-multicopter-buildup` 4787.2 -> 4758.1 kg).
+  - The other side-by-side and four-rotor cases do not move:
+    - the diverged cases, whose snapshot holds only the divergence;
+    - the four-rotor fraction-model cases, which weigh no booms;
+    - `sweep-164`, a 948 kg quad whose arm is set by its fuselage stations (2.246 m), above the ring floor (1.788 m
+      at 1.35 D, 1.814 m at 1.37 D).
+- **`nasa-configs` (the NASA benchmark), still PASS:**
+  - Quad-E:
+    - MTOW −1.6 % -> −2.1 %;
+    - empty −1.8 % -> −2.4 %;
+    - structures +6.0 % -> +5.0 %;
+    - drive system −3.7 % -> −4.2 %.
+  - SbS-E: MTOW −13.7 % -> −13.6 %; structures −27.0 % -> −26.8 % (still the worst).
+  - Mean |error| over the 39 comparisons 10.4 % -> 10.5 %.
+- **`hover-dynamics`:**
+  - side-by-side L_p −5.695 -> −5.734, M_q −0.4886 -> −0.4883;
+  - multicopter L_p −6.211 -> −6.194, M_q −6.001 -> −5.981.
+  - Ranking spreads move by at most 12.2 points (roll agility 435.1 % -> 422.9 %).
+  - No ranking changes order, and Spearman ρ stays −0.94.
+- **The paper** (`paper-claims` measured all six; the abstract now gives them):
+  - mean error 10.4 % -> 10.5 %;
+  - side-by-side W_P/W_E at 161 km 0.329 -> 0.328, at 10 km 0.755 -> 0.754;
+  - at a five-minute reserve: multicopter 1.059 -> 1.058, side-by-side 1.432 -> 1.430;
+  - L_p −5.70 -> −5.73.
+- **Renders:** the six multicopter, coaxial-multicopter and side-by-side views. Looked at side by side with the
+  old references: at this framing the change is barely visible. The quad's arm is 1.6 % shorter, and the
+  side-by-side's hubs are 1.2 % further apart.
+- **Found, not changed (not gated, and older than this change).** The abstract says the handling rankings have
+  "spreads of 117–1212%". `hover-dynamics` at HEAD gives 119.5–1128.1 %, and after this change 119.5–1124.9 %.
+  No paper claim pins that range, so it had already drifted. It is left for the user.
+
+### GATES THIS CHANGE MOVED
+
+- `golden-master`, `validation-domain`, `render-freeze`: re-recorded (above).
+- `paper-claims`: the abstract's six numbers.
+- `evtol-build-lab`: one new check, so the gate now runs 37 checks; on N-31's allowlist it still fails one, as at
+  HEAD:
+  - "the rotor spacing is NASA's published text (Johnson, Silva & Solis 2018)".
+  - It holds the three constants to 0.85, 1.35 and 0.175, written out in the gate. A later edit to a constant
+    plus a re-recorded snapshot must still fail.
+  - The quotations must be in coaxial.js.
+  - The drawn default quad must have four rotors, an arm of 1.91R ± 0.005, neighbouring hubs 1.35 D ± 0.005, a
+    rise of 0.35R ± 0.005 with the AFT hub the highest and the forward hub the lowest (x runs aft from the nose),
+    and a drawn side-by-side span of 0.85 D ± 0.005.
+  - The arm is NASA's separately published number, so the drawing is checked against the paper rather than
+    against the constant it was built from.
+- `formula-register`: unchanged and passing. Every edit to a registered file keeps its line count. A first draft
+  that added comment lines moved 125 registered rows and was redone line for line.
+
+### FORMULA / SOURCE
+
+- Johnson, W., Silva, C. and Solis, E., "Concept Vehicles for VTOL Air Taxi Operations", AHS Technical Meeting on
+  Aeromechanics Design for Transformative Vertical Flight, San Francisco, 2018
+  (rotorcraft.arc.nasa.gov/Publications/files/Johnson_2018_TechMx.pdf). Read from the PDF's own text:
+  - p. 7: "The quadrotor hubs are at lateral and longitudinal stations ±1.35R (35% separation, arm length 1.91R)";
+  - p. 7: "The rear rotors are 0.35R above the front rotors";
+  - p. 8: the side-by-side rotors "are overlapped by 15% (span = 85% rotor diameter) for optimum cruise
+    performance".
+- Ventura Diaz, P. and Yoon, S., "Computational Study of NASA's Quadrotor Urban Air Taxi Concept", AIAA SciTech
+  2020, AIAA 2020-0302 (NTRS 20200000444):
+  - p. 5, the rotor table: hubs at x, y = ±1.35R and z = 0.25R front, 0.6R rear (the same 0.35R);
+  - p. 10: that is the baseline.
+- Ventura Diaz, P., Johnson, W., Ahmad, J. and Yoon, S., "Computational Study of the Side-by-Side Urban Air Taxi
+  Concept", VFS Forum 75, 2019 (NTRS 20190027480):
+  - p. 2: the same 15 % overlap;
+  - p. 8: spans of 0.75, 0.85, 0.95 and 1 D compared, with 15 % overlap the most efficient in cruise.
+- The pixel measurements off AIAA 2018-3847 agree to their stated few percent: 0.833–0.842, 1.37 and 0.17 D.
+- No formula changes. Only the three constants move.
+
+### VALIDATION
+
+- **Each check can fail.** 15 plants (`p66/plants.py`), each applied alone to the scratch tree, all red
+  (`p66/plants-out.txt`). With the files restored, every gate passes.
+  - The new check catches:
+    - each constant put back to the figure's value (0.84, 1.37, 0.17);
+    - a misquotation;
+    - the drawn ring 2 % off the spacing;
+    - the front rotors raised instead of the rear.
+  - `golden-master` catches the booms weighing a 1.05 D ring, and a snapshot not re-recorded.
+  - The sentence check catches each of the two layout sentences losing its citation.
+  - `paper-claims` catches each of three old numbers left in the abstract.
+  - `validation-domain` catches a domain file not re-recorded.
+  - `render-freeze` catches the old side-by-side reference left in place.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (156): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cooling-view`, `evtol-pack-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

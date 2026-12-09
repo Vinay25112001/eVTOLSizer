@@ -35,7 +35,8 @@
    the geometry itself (which side of the wing the booms are on, which
    rotors tilt, whether discs overlap), not from the layout's name, except
    the two citations that belong to one layout each (the side-by-side
-   overlap and the multicopter's stepped rotors, both AIAA 2018-3847).
+   overlap and the multicopter's stepped rotors, both from NASA's concept
+   papers: Johnson, Silva & Solis 2018, AHS).
    ===================================================================== */
 import { aircraftGeometry } from "../../engine/geometry.js";
 import { CONFIGURATIONS } from "../../engine/configuration.js";
@@ -381,8 +382,8 @@ export function buildPlan(p, SR) {
       `Fit the ${plural(count("rotors"), rotorWord.replace(/s$/, ""))}: ${sizeText(", or ")} each, tip speed ${N.tip}.`,
       ...(tilting.length ? [`${tilting.length === rotors.length ? "Every rotor tilts" : `The ${tilting.length} tilting rotors tilt`} forward for cruise. Here they point up, as in the hover. How they move between the two is not modelled, so the 3D flight below stops there.`] : []),
       ...(stopped.length ? [`In cruise ${stopped.length === rotors.length ? "all of them stop" : `the ${stopped.length} lift-only rotors stop`}; here they are parked${booms.length ? " along the booms" : ""}.`] : []),
-      ...(overlap ? [`The two discs overlap: the hubs are ${m(overlap.sep)} apart for ${m(overlap.D)} rotors, ${(overlap.sep / overlap.D).toFixed(2)} of a diameter. That spacing is measured off a figure of NASA's side-by-side concept (AIAA 2018-3847, Fig. 4), good to a few percent. The blades must be kept in step to pass each other; how is neither modelled nor drawn, so here the second rotor is simply parked half a blade spacing round.`] : []),
-      ...(configKey === "multicopter" && rise > 0.05 ? [`The rotors step up towards the tail: the highest hub is ${m(rise)} above the lowest, measured off the side view of NASA's quadrotor (AIAA 2018-3847, Fig. 1), which lifts its aft rotors out of the forward rotors' wake.`] : []),
+      ...(overlap ? [`The two discs overlap: the hubs are ${m(overlap.sep)} apart for ${m(overlap.D)} rotors, ${(overlap.sep / overlap.D).toFixed(2)} of a diameter. That is NASA's side-by-side concept, its rotors overlapped by 15 % (Johnson, Silva & Solis 2018, AHS). The blades must be kept in step to pass each other; how is neither modelled nor drawn, so here the second rotor is simply parked half a blade spacing round.`] : []),
+      ...(configKey === "multicopter" && rise > 0.05 ? [`The rotors step up towards the tail: the highest hub is ${m(rise)} above the lowest, as NASA's quadrotor raises its rear rotors 0.35 of a radius above the front ones (Johnson, Silva & Solis 2018, AHS), out of the forward rotors' wake.`] : []),
       chordAgrees
         ? `The blade chord is drawn at ${N.chord}, the sizing's own chord.`
         : `The blade chord is drawn at ${N.chord}, as the other 3D views draw it. The sizing's own blade chord is ${chordSized != null ? m(chordSized) : "—"} (solidity ${solSized != null ? Number(solSized).toFixed(2) : "—"}); the two disagree, and that is reported, not fixed here.`,

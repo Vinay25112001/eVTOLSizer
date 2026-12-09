@@ -9469,3 +9469,184 @@ numbers reported.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-067 — The multicopter is NASA's X, not a "+"
+
+**Findings:** none opened or closed.
+**Decision:** recorded in CHG-066 ("the quad is drawn as a '+' where NASA's is an X ... which I'd fix in the layouts
+CHG-067"), put to the user with the CHG-066 commit question on 2026-12-09, answered "Yes, commit CHG-066". This is
+the first part of the eVTOL layouts work, kept to the one thing that changes numbers. The rest of the layouts work
+draws detail in the Build eVTOL tab and changes none, so it follows as its own changes.
+**Files:**
+- `src/engine/coaxial.js` (registered): `ringTurnFor(n)` appended after the last line, with its sources. No
+  registered row is below it, so none moves.
+- `src/engine/geometry.js` (registered; line count kept at 2,587):
+  - line 1446 adds `+ ringTurnFor(nSt)` to the station angle;
+  - line 43 imports it.
+- `AUDIT/FORMULA-REGISTER.md`: row FORMULA-GEOM-223 (geometry.js:1446) carries the new text. This is the only row
+  that changes; the gate matches all 2,429.
+- `validation/evtol-build-lab.mjs`: one new check (below).
+- `docs/THEORY.md`: a paragraph, "Which way the ring faces", after the hub-spacing list.
+- Re-recorded with `render-freeze --record`, not edited by hand:
+  - `validation/renders/{multicopter,multicopter-coaxial}-{iso,top}.png`;
+  - `validation/renders/mission-multicopter-whole.png`.
+
+### BEFORE
+
+- Station k of n was drawn at θ = 2πk/n − π/2, θ measured from the aft axis.
+- For n a multiple of four (4, 8, 12, 16) that put one rotor dead ahead of the nose and one dead astern. The
+  default quad was a "+":
+  - hubs at x 2.94 m, y ±6.52 m, and at x −3.58 m and 9.46 m on the axis;
+  - the forward disc reached back over the nose, the aft one over the tail;
+  - only the aft rotor was raised. The two abeam rotors sat on the hub station and got no rise.
+- An odd station count (three coaxial stations, from six coaxial rotors) was lopsided: one station abeam on one
+  side, two on the other.
+
+### AFTER
+
+- θ = 2πk/n − π/2 + ringTurnFor(n):
+  - π/n when n is a multiple of four;
+  - 0 for n = 2, 6, 10, … (these already left the axis clear, and their rotor numbering is unchanged);
+  - for odd n, the turn that puts one station dead astern and pairs the rest across the axis. That is ArduPilot's
+    Y6, arms at ±60° and 180° from the nose.
+- The default quad is NASA's X:
+  - hubs at x −1.67 m and 7.55 m, y ±4.61 m, i.e. ±1.35R fore-aft and abeam of the ring centre;
+  - both front hubs at one height and both rear hubs 0.35R (1.195 m) higher;
+  - the forward discs clear the cabin by 1.2 m on each side.
+- These are what Ventura Diaz & Yoon tabulate (AIAA 2020-0302, Table 2): x, y = ±1.35R, z 0.25R front and 0.6R
+  rear.
+- Unchanged:
+  - hub spacing, 1.35 D between neighbours;
+  - arm length, 1.91R;
+  - the ring radius, and with it the boom arm `booms.js` weighs.
+
+### MOVED NUMBERS
+
+- **No sized mass, power or energy.** `golden-master` (277 cases), `validation-domain`, `paper-claims` (39 claims),
+  `nasa-configs` and `multicopter-closure` give exactly what they gave at HEAD.
+- **`hover-dynamics`, the multicopter only.** Every rotor now has both a roll and a pitch arm, and the arms leave
+  the body at 45°, so the drawn masses move:
+  - inertia Ixx / Iyy / Izz 16,813.1 / 17,605.9 / 29,920.8 -> 16,764.4 / 17,612.7 / 29,764.2 kg m²;
+  - L_p −6.1939 -> −6.2119;
+  - M_q −5.981 -> −5.9787;
+  - Z_w unchanged.
+  The other five layouts are unchanged.
+- **The gate's rankings:**
+  - roll control power: the multicopter rises from third to second (sideBySide > multicopter > hybrid > …);
+  - its spread is unchanged at 210.7 %;
+  - roll agility spread 422.9 % -> 270.4 %, order unchanged (the multicopter is still last);
+  - roll damping spread 643.6 % -> 645.7 %;
+  - pitch damping spread 1,124.9 % -> 1,124.4 %;
+  - heave damping unchanged (119.5 %).
+  Every ranking is still robust to ±50 %, and the damping-agility Spearman ρ is still −0.94.
+- **At the app's layout switch** (`p67/tree/zz-p67/hq.mjs`, on this tree and on HEAD):
+  - multicopter roll control power 2.3231 -> 3.2946 rad/s² (×1.418);
+  - roll agility 24.1 -> 34.1.
+  Close to √2: in a "+" two rotors carry the roll arm R_ring, in an X all four carry R_ring/√2.
+- **Control authority (ACAI), unchanged.** The engine evaluates an unturned ring (`controlauthority.js`
+  `ringRotors`). Turning a ring rotates the attainable roll-pitch set about the hover demand, so the index cannot
+  change.
+  - Measured with `p67/tree/zz-p67/acai-turn.mjs`: 222 single-failure cases, n = 4 to 18, T/W 1.3 to 2.0, turned
+    against unturned, all identical.
+  - The test can see a difference: with a large ring every case was thrust-limited and blind (199.75 everywhere,
+    even for a skewed ring). At ring radius 0.05 it is moment-limited. There, moving one rotor 0.2 rad changed the
+    index from 110.85 to 71.57, while the turned ring stayed at 110.85.
+- **Drawings:**
+  - `wb-plan`: the multicopter plan view now fits at 45.1 px/m (was 36.4), being narrower; its worst error
+    1.55 mm within a 13.40 mm bound;
+  - `geometry-export`: the tightest rotor pair is still 1.050 × the disc sum, now reported on n = 8 rather than
+    n = 6 (a tie);
+  - `vsp-open`: an arm-length diagnostic, 8,283 -> 5,675 mm, as the X's arms are shorter from the deck.
+  These are all PASS before and after.
+- **Renders:** the five views above. Looked at before recording: the top view is a clean X with the fuselage
+  between the discs, and the coaxial stacks stand on all four arms.
+- **The paper.** Its handling sentence ("spreads of 117–1212%", `paper/VFS-Forum-83-abstract.md:329`) was already
+  stale (CHG-066). The range is now 119.5–1,124.4 %. Still not pinned by `paper-claims`, and still not changed
+  here: on 2026-12-09 the user chose to commit CHG-066 without the separate small change that would correct it.
+
+### GATES THIS CHANGE MOVED
+
+- `render-freeze`: re-recorded (above). Against the old references it fails on exactly these five views.
+- `formula-register`: one row's text (FORMULA-GEOM-223).
+- `evtol-build-lab`: one new check, so 38 checks. On N-31's allowlist it still fails one, as at HEAD.
+  - The new check: "the multicopter is NASA's X (AIAA 2020-0302 Table 2): hubs at ±1.35R fore-aft and abeam, the
+    rear pair 0.35R up; no ring puts a rotor dead ahead or astern, and an odd ring is a mirrored Y".
+  - On the drawn default quad, every hub must sit 1.35R ± 0.005R fore or aft AND abeam of the centre. There must
+    be two front and two rear hubs, one of each on either side. The front pair must be level, the rear pair
+    level, and the rear pair 0.35R ± 0.005R higher.
+  - Ten rings are drawn: 4, 6, 8, 10, 12, 16 and 18 coplanar, and 6, 8 and 10 coaxial (3, 4 and 5 stations).
+    Each must be mirror-symmetric about the axis. An even station count must have no rotor on the axis; an odd
+    one must have exactly one, aft of the centre.
+  - 6, 10 and 18 are in the sweep because they were already clear and must stay so.
+
+### FORMULA / SOURCE
+
+- Johnson, W., Silva, C. and Solis, E., "Concept Vehicles for VTOL Air Taxi Operations", AHS Technical Meeting on
+  Aeromechanics Design for Transformative Vertical Flight, San Francisco, 2018, p. 7, from the PDF's text:
+  - "The four rotors are in the X-arrangement (pair of tandem rotors)";
+  - "the rear rotors are above the front rotors and the center-of-gravity is forward of the mid-point between the
+    rotors".
+- Ventura Diaz, P. and Yoon, S., "Computational Study of NASA's Quadrotor Urban Air Taxi Concept", AIAA 2020-0302,
+  Table 2 (p. 5). Rotors 1 to 4 at:
+  - (−1.35R, 1.35R, 0.25R) and (−1.35R, −1.35R, 0.25R);
+  - (1.35R, 1.35R, 0.6R) and (1.35R, −1.35R, 0.6R).
+  The text also gives the spins: right front CCW, left front CW, right rear CW, left rear CCW. This tool draws no
+  spin direction for eVTOL rotors, so that is not used here.
+- ArduPilot `AP_MotorsMatrix.cpp`: the X frames keep the fore-aft axis clear, and the Y6 puts arms at ±60° and
+  180°.
+- The formula: θ_k = 2πk/n − π/2 + δ(n), with δ = π/n for n ≡ 0 (mod 4), 0 for other even n, and
+  π/2 − 2π·round(n/4)/n for odd n. For even n the stations then sit at odd multiples of π/n, never on the axis.
+  For odd n, station round(n/4) lands on θ = 0 (astern).
+- Not changed, recorded: NASA puts the quad's CG forward of the mid-point between the rotors. This tool centres
+  the ring on the fuselage mid-length (`xHub = 0.5 fL`). That is a balance question for a later change, not a
+  drawing one.
+
+### VALIDATION
+
+- **Each check can fail.** Eight plants (`p67/plants.py`), each applied alone to a copy of the scratch tree, all
+  red (`p67/plants-out.txt`):
+  - no turn (the old "+");
+  - every even n turned (6 and 10 land on the axis);
+  - odd ring not turned;
+  - odd ring turned by π/n;
+  - a turn of 2π/n (back to "+");
+  - geometry ignoring the turn;
+  - the rise kept off the abeam-looking rotors;
+  - the rise sign flipped.
+  With the files restored, the gate passes.
+- **What moved was found by measurement, not by guessing.** 25 gates that read rotor positions were run on HEAD
+  and on this tree and their outputs compared line by line (`p67/cmp/`). Four differ:
+  - `hover-dynamics`, `wb-plan`, `geometry-export`, `vsp-open`: all PASS, numbers above;
+  - `render-freeze`: the five views.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (156): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cooling-view`, `evtol-pack-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

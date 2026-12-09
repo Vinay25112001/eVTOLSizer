@@ -342,3 +342,27 @@ export function hubSpacingFor(configType, nRotors) {
    = 0.175 D; AIAA 2020-0302 p. 5 the same (z 0.25R and 0.6R). Since CHG-066;
    AIAA 2018-3847 Fig. 1 measured 0.17 D. It lifts them out of the wake. */
 export const MC_AFT_RISE_OVER_D = 0.175;   // [SRC] text, see above
+
+/* WHICH WAY THE RING OF ARMS FACES (CHG-067). engine/geometry.js puts station
+   k of n at th = 2 pi k / n - pi/2 + ringTurnFor(n), th measured from the aft
+   axis. Without the turn, every n that is a multiple of four put one rotor
+   dead ahead of the nose and one dead astern: the quadrotor was drawn as a
+   "+", its fore and aft discs over the cabin and the tail. NASA's quadrotor
+   is an X: "The four rotors are in the X-arrangement (pair of tandem
+   rotors)" (Johnson, Silva & Solis 2018 p. 7), hubs at x, y = +-1.35R
+   (Ventura Diaz & Yoon, AIAA 2020-0302, Table 2), and ArduPilot's X frames
+   (AP_MotorsMatrix) keep the fore-aft axis clear the same way. A turn of
+   pi/n leaves no station on the axis for every even n; n = 2, 6, 10, ...
+   already had none and do not turn. An odd n (three coaxial stations, a Y6)
+   was lopsided, two stations on one side and one abeam; it turns so one
+   station sits dead astern and the others pair off across the axis, as
+   ArduPilot's Y6 (arms at +-60 deg and 180 deg from the nose). Only where
+   the rotors are drawn moves: the boom arm is the ring radius either way
+   (engine/booms.js), and the spacing between neighbours is unchanged. */
+export function ringTurnFor(n) {
+  const m = Math.round(Number(n));
+  if (!Number.isFinite(m) || m < 2) return 0;
+  if (m % 4 === 0) return Math.PI / m;
+  if (m % 2 === 0) return 0;
+  return Math.PI / 2 - (2 * Math.PI * Math.round(m / 4)) / m;
+}

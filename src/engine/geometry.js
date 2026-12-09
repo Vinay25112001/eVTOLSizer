@@ -40,7 +40,7 @@
 import { resolveConfiguration } from "./configuration.js";
 import { bladeCountFor } from "./rotorgroup.js";
 import { COAX_DISK_GAP_OVER_D, ringRadiusFor, hubSpacingFor, interleavedFor,
-         SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D } from "./coaxial.js";
+         SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D, ringTurnFor } from "./coaxial.js";
 import { landingGear, GEAR_CONSTANTS } from "./landinggear.js";
 import { gearLayout } from "./gearlayout.js";
 import { CG_STATIONS } from "./cg.js";
@@ -1443,7 +1443,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         radius: rDeck0 * 0.75 });
     }
     for (let k = 0; k < nSt; k++) {
-      const th = (2 * Math.PI * k) / nSt - Math.PI / 2;
+      const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js
       const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);
       /* THE ARM STARTS AT THE FUSELAGE SKIN, NOT AT ITS CENTRELINE. Every arm
          used to begin at (xHub, 0) - a single point on the axis INSIDE the

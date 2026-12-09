@@ -2047,7 +2047,7 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-GEOM-220 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1432 | `const xHub  = fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop);` | C5 | — |
 | FORMULA-GEOM-221 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1433 | `const gapZ  = COAX_DISK_GAP_OVER_D * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
 | FORMULA-GEOM-222 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1439 | `const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) \|\| 0.10), 0.18 * fD);` | C5 | — |
-| FORMULA-GEOM-223 | `src/engine/geometry.js` | `th` | 1446 | `const th = (2 * Math.PI * k) / nSt - Math.PI / 2;` | C5 | — |
+| FORMULA-GEOM-223 | `src/engine/geometry.js` | `th` | 1446 | `const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js` | C5 | — |
 | FORMULA-GEOM-224 | `src/engine/geometry.js` | `th` | 1447 | `const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);` | C5 | — |
 | FORMULA-GEOM-225 | `src/engine/geometry.js` | `th` | 1472 | `const aFus = fL * 0.30;` | C5 | — |
 | FORMULA-GEOM-226 | `src/engine/geometry.js` | `th` | 1485 | `const raised = zArm > bodyHalfHeightAt(0) * 0.999;` | C5 | — |

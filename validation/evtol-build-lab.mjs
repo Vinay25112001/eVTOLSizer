@@ -304,6 +304,43 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
     failing(rows).length === 0, failing(rows).join(" | ") || `arm ${arms[0].toFixed(3)}R, hubs ${near[0].toFixed(3)} D, rise ${rise.toFixed(3)}R, span ${span.toFixed(3)} D`);
 }
 {
+  /* CHG-067. NASA's quadrotor is an X, not a "+": "The four rotors are in the
+     X-arrangement (pair of tandem rotors)" (Johnson, Silva & Solis 2018 p. 7),
+     and Ventura Diaz & Yoon (AIAA 2020-0302, Table 2) put every hub at
+     x, y = ±1.35R from the centre, both front hubs 0.25R and both rear hubs
+     0.6R up. So each drawn hub must sit 1.35R fore or aft AND 1.35R out, the
+     front pair level, the rear pair level and 0.35R above it. And every ring a
+     multicopter is drawn with must keep the fuselage axis clear (no rotor dead
+     ahead or astern) when its station count is even, and be mirror-symmetric
+     about the axis when it is odd (a Y6, as ArduPilot's). The counts swept
+     include 6 and 10, which were already clear and must stay so. */
+  const mc = CASES.multicopter.plan.geo.bodies.filter((x) => x.kind === "rotor");
+  const R = mc[0].radius, cx = mc.reduce((s, r) => s + r.x, 0) / mc.length, cy = mc.reduce((s, r) => s + r.y, 0) / mc.length;
+  const fwd = mc.filter((r) => r.x < cx), aft = mc.filter((r) => r.x > cx);
+  const rows = [
+    ["quad: every hub 1.35R fore or aft and 1.35R out", mc.every((r) => Math.abs(Math.abs(r.x - cx) / R - 1.35) < 0.005 && Math.abs(Math.abs(r.y - cy) / R - 1.35) < 0.005)
+      || mc.map((r) => `(${((r.x - cx) / R).toFixed(3)}, ${((r.y - cy) / R).toFixed(3)})R`).join(" ")],
+    ["quad: two front, two rear, one of each on either side", (fwd.length === 2 && aft.length === 2 && fwd.some((r) => r.y > cy) && fwd.some((r) => r.y < cy) && aft.some((r) => r.y > cy) && aft.some((r) => r.y < cy)) || `${fwd.length} front, ${aft.length} rear`],
+    ["quad: the front pair level, the rear pair level, 0.35R higher", (fwd.length === 2 && aft.length === 2 && Math.abs(fwd[0].z - fwd[1].z) < 1e-9 && Math.abs(aft[0].z - aft[1].z) < 1e-9 && Math.abs((aft[0].z - fwd[0].z) / R - 0.35) < 0.005)
+      || mc.map((r) => `${((r.z - mc[0].z) / R).toFixed(3)}R`).join("/")],
+  ];
+  const ring = [];
+  for (const [n, arr] of [[4, "coplanar"], [6, "coplanar"], [8, "coplanar"], [10, "coplanar"], [12, "coplanar"], [16, "coplanar"], [18, "coplanar"], [6, "coaxial"], [8, "coaxial"], [10, "coaxial"]]) {
+    const p = { ...CASES.multicopter.p, nPropHover: n, rotorArrangement: arr };
+    const g = aircraftGeometry(p, runSizing(engineInputs(p)));
+    const rs = g.bodies.filter((x) => x.kind === "rotor");
+    const st = [...new Map(rs.map((r) => [`${r.x.toFixed(6)},${r.y.toFixed(6)}`, r])).values()];
+    const ax = st.reduce((s, r) => s + r.x, 0) / st.length, Rr = rs[0].radius;
+    const onAxis = st.filter((r) => Math.abs(r.y) < 1e-3 * Rr);
+    const mirrored = st.every((a) => st.some((b) => Math.abs(b.x - a.x) < 1e-6 && Math.abs(b.y + a.y) < 1e-6));
+    const ok = mirrored && (st.length % 2 === 0 ? onAxis.length === 0 : onAxis.length === 1 && onAxis[0].x > ax);
+    ring.push(`${n} ${arr} (${st.length} stations): ${ok ? "ok" : `${onAxis.length} on the axis, mirrored ${mirrored}`}`);
+    rows.push([`ring ${n} ${arr}`, ok || ring[ring.length - 1]]);
+  }
+  check("the multicopter is NASA's X (AIAA 2020-0302 Table 2): hubs at ±1.35R fore-aft and abeam, the rear pair 0.35R up; no ring puts a rotor dead ahead or astern, and an odd ring is a mirrored Y",
+    failing(rows).length === 0, failing(rows).join(" | ") || `quad hubs at ±1.35R, rear pair +0.35R; ${ring.length} rings: ${ring.map((s) => s.split(" (")[0]).join(", ")}`);
+}
+{
   const odd = P.buildPlan({ ...LC.p, configType: "notALayout" }, LC.r);
   check("a layout the lab does not know gets a notice, and no parts", !odd.ready && odd.kind === "not-yet" && !odd.items && odd.text?.length > 20, odd.text);
   const nc = P.buildPlan(LC.p, { ...LC.r, r2Converged: false });

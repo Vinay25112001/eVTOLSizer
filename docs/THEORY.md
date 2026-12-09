@@ -1168,6 +1168,27 @@ the side-by-side as sized at tangency (span = 1.0 D) until CHG-066. They now
 agree with the code, which passes the 0.85 spacing and places the hubs
 0.85 D apart, so the discs overlap.
 
+**Which way the ring faces** (`coaxial.js:346-368`, `ringTurnFor`, used at
+`geometry.js:1446`). Station k of n is drawn at θ = 2πk/n − π/2 + ringTurnFor(n),
+θ measured from the aft axis. When n is a multiple of four the ring turns by π/n,
+so the quadrotor is NASA's X: "The four rotors are in the X-arrangement (pair of
+tandem rotors)" (Johnson, Silva & Solis 2018, p. 7), with hubs at x, y = ±1.35R
+(Ventura Diaz & Yoon, AIAA 2020-0302, Table 2). Before CHG-067 it was a "+", one
+disc over the nose and one over the tail. n = 2, 6, 10, … already left the
+fuselage axis clear and do not turn. An odd n (a Y6, three coaxial stations) turns
+so that one station is dead astern and the others pair off across the axis, as in
+ArduPilot's Y6. Before CHG-067 it was lopsided.
+
+The turn moves no sized mass. The boom arm is the ring radius either way
+(`booms.js`), and neighbouring hubs stay the same distance apart. The
+control-authority index (§11.5) is evaluated on an unturned ring. That gives the
+same index, because turning the ring only rotates the attainable roll-pitch set
+about the hover demand: 222 single-failure cases gave identical values, and moving
+one rotor 0.2 rad off the ring changed them. What the turn does move is the
+multicopter's hover handling (`hover-dynamics`). Every rotor now has a roll and a
+pitch arm, and the arms leave the body at 45°, so the inertia and the roll control
+power change (CHG-067 lists the numbers).
+
 **Tube wall** (`:311-316`):
 
 ```

@@ -9650,3 +9650,118 @@ draws detail in the Build eVTOL tab and changes none, so it follows as its own c
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-068 — The paper's handling range is measured, and pinned
+
+**Findings:** none opened or closed.
+**Decision:** the user, 2026-12-09, answering the CHG-067 commit question: "Yes, small CHG next". The paper sentence
+was to be fixed and pinned in the paper-claims gate as its own small change, before the Build-tab work.
+**Files:**
+- `paper/VFS-Forum-83-abstract.md`: the handling paragraph's range, lines 328-331. Four lines rewrapped into four,
+  so no line below moves.
+- `validation/paper-claims.mjs`: three new claims, read from the `hover-dynamics` harness. They sit just above
+  the `CLAIMS` list and next to the two side-by-side damping claims.
+Neither file is in `AUDIT/FORMULA-REGISTER.md`.
+
+### BEFORE
+
+- The paper said: "All five handling metrics examined are robust in that sense, with spreads of 117–1212%".
+- `paper-claims` checked 39 numbers. Two came from this paragraph, the side-by-side's M_q −0.49 and L_p −5.73.
+  The paragraph's other numbers were typed by hand and checked by nothing:
+  - the count of metrics, and that every one is robust;
+  - the range of their spreads;
+  - the damping-agility Spearman ρ = −0.94.
+- So the range drifted with the gate green. `hover-dynamics`, run on each tree (`git archive` of the commit, the
+  harness run alone):
+  - at CHG-065 (53e2c43): 119.5–1,128.1 %;
+  - at CHG-066 (335bb2e): 119.5–1,124.9 %;
+  - at CHG-067 (e4757ac, HEAD): 119.5–1,124.4 %.
+  Neither end matched "117–1212%" at any of the three.
+
+### AFTER
+
+- The paper says "spreads of 119.5–1124.4%", the range `hover-dynamics` prints at HEAD:
+  - heave damping 119.5 % is the low end;
+  - pitch damping 1,124.4 % is the high end.
+  The rest of the sentence is unchanged in wording. Its lines are rewrapped so the range sits on one line.
+- `paper-claims` runs `hover-dynamics.mjs` and reads two things from its output:
+  - each ranking row: metric, robust or FLIPS, spread;
+  - the Spearman line.
+  From these it builds three claims, each of which must appear in the paper exactly as built:
+  - "All five handling metrics examined are robust". The count is spelled from the number of rows. If any row
+    FLIPS, the claim becomes "only k of n handling metrics are robust", which the paper does not say, so the gate
+    fails;
+  - "spreads of <min>–<max>%", both ends to one decimal;
+  - "Spearman ρ = −0.94", with the sign taken from the harness.
+  It now checks 42 claims, the 39 as before plus these three.
+
+### MOVED NUMBERS
+
+- **No engine number.** Only `paper/` and a gate change. `golden-master`, `validation-domain` and every harness
+  the paper quotes are untouched.
+- **The paper:** the range 117–1212% -> 119.5–1124.4%.
+- **`paper-claims`:** 39 claims -> 42, all reproduced. It also takes about a second longer, because it now runs
+  `hover-dynamics`.
+
+### GATES THIS CHANGE MOVED
+
+- `paper-claims`: three claims added, all "ok"; its summary line now reads "all 42 numeric claims".
+- No other gate's output changes. `harness-manifest` names `paper-claims.mjs` but does not hash it. Neither edited
+  file is registered.
+
+### FORMULA / SOURCE
+
+- No formula. The source of the three claims is the harness the paragraph describes, `validation/hover-dynamics.mjs`.
+  Its two lines are read as printed:
+  - `    <metric>  robust|FLIPS  spread <x>%`;
+  - `Spearman rho = <r>`.
+
+### VALIDATION
+
+- **Each new claim can fail.** Nine plants (`p68/plants.py`), each applied alone to the scratch tree, all red
+  (`p68/plants-out.txt`):
+  - the old "117–1212%" left in the paper;
+  - the range 0.1 off at the top;
+  - the range 0.1 off at the bottom;
+  - "six" metrics in the paper;
+  - ρ −0.93 in the paper;
+  - one ranking printed by `hover-dynamics` as FLIPS. The count claim became "only 4 of 5 handling metrics are
+    robust" and missed;
+  - the ranking row's "spread" word changed, so no row parses: 2 claims COULD NOT MEASURE;
+  - the Spearman line's wording changed: COULD NOT MEASURE;
+  - the gate taking the minimum spread for the maximum: "119.5–119.5%" missed.
+  With the files restored, the gate passes 42 of 42.
+- **The pre-change values were measured, not remembered.** The three ranges in BEFORE come from running
+  `hover-dynamics` on each commit's own `src/`.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (156): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cooling-view`, `evtol-pack-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

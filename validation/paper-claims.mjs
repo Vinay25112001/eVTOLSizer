@@ -139,6 +139,23 @@ const BIND = (() => {
   return out;
 })();
 
+/* THE HANDLING PARAGRAPH (CHG-068). Its range, "spreads of 117–1212%", was
+   typed by hand and was not a claim here, so it went stale with this gate
+   green: hover-dynamics gave 119.5–1128.1% before CHG-066 and 119.5–1124.4%
+   after CHG-067. The count of metrics, whether every ranking is robust, the
+   range of their spreads and the damping-agility correlation are now read
+   from the hover-dynamics harness itself, the source the paragraph
+   describes, and each must appear in the paper as printed there. */
+const hov = run("hover-dynamics.mjs");
+const rankRows = [...hov.matchAll(/^\s{4}(\w+)\s+(robust|FLIPS)\s+spread\s+([\d.]+)%/gm)];
+const spreads = rankRows.map((m) => +m[3]);
+const rhoM = hov.match(/Spearman rho = (-?[\d.]+)/);
+const COUNT_WORD = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const handlingCount = !rankRows.length ? null
+  : rankRows.every((m) => m[2] === "robust")
+    ? `All ${COUNT_WORD[rankRows.length] ?? rankRows.length} handling metrics examined are robust`
+    : `only ${rankRows.filter((m) => m[2] === "robust").length} of ${rankRows.length} handling metrics are robust`;
+
 const CLAIMS = [
   /* section 2.1 -- which battery constraint binds, and where it crosses */
   ["binding: lift+cruise ratio at 161 km",   BIND.liftcruise?.r161],
@@ -165,6 +182,9 @@ const CLAIMS = [
 
   ["side-by-side pitch damping Mq", sbsD.Mq == null ? null : `−${Math.abs(sbsD.Mq).toFixed(2)}`],
   ["side-by-side roll damping Lp",  sbsD.Lp == null ? null : `−${Math.abs(sbsD.Lp).toFixed(2)}`],
+  ["handling metrics, all robust",  handlingCount],
+  ["handling ranking spreads",      spreads.length ? `spreads of ${Math.min(...spreads).toFixed(1)}–${Math.max(...spreads).toFixed(1)}%` : null],
+  ["damping-agility Spearman rho",  rhoM ? `Spearman ρ = ${+rhoM[1] < 0 ? "−" : ""}${Math.abs(+rhoM[1]).toFixed(2)}` : null],
 
   ["published comparisons",             summary?.[1]],
   /* THE "within +/-5%" CLAIM IS GONE, AND ITS REMOVAL IS THE POINT. It read

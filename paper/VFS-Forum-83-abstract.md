@@ -325,10 +325,10 @@ the slopes used**. Prediction gives slopes; measurement gives the offset. A
 tool with no offset available should report slopes.
 
 So the tool reports **rankings between configurations**, and reports whether
-each ranking survives the assumed coefficients moving by 50%. All five
-handling metrics examined are robust in that sense, with spreads of 117–1212% —
-these are not marginal differences. Two results follow that no absolute value
-was needed to obtain:
+each ranking survives the assumed coefficients moving by 50%.
+All five handling metrics examined are robust in that sense, with
+spreads of 119.5–1124.4% — these are not marginal differences.
+Two results follow that no absolute value was needed to obtain:
 
 - a **side-by-side layout has almost no rotor-derived pitch damping**
   (M_q = −0.49 against L_p = −5.73), because two rotors abreast have no

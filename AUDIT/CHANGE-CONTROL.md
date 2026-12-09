@@ -9042,3 +9042,233 @@ CHG.
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-065 — The Build eVTOL tab flies the sized pack through the whole mission for six ways of cooling it
+
+**Findings:** none opened or closed. F-13 (open, `AUDIT/FINDINGS.md`) is shown above everything on the panel: the
+cells' current, and the heat with its square, follow the sizer's hover power, which has no drive-chain loss in it.
+**Decision:** the user's. On 2026-12-08 the user decided that cooling is analysed first and coupled to the sizing
+later, in its own CHG, and that every detailed view goes in the Build tabs. On 2026-12-09 (AskUserQuestion) the
+answer was "Whole mission, transient": the cells are followed through take-off, climb, cruise, descent and landing
+on the sizer's own segment powers, for air, liquid, PCM and hybrids, and the sizing is not changed. That answers
+the approved prototype's point (a), that the sizer's thermal check covers the hovers only. The sizer's check is
+left as it is; this panel shows the whole mission beside it.
+**Files:**
+- `src/engine/cooling-transient.js` (new, 288 lines, pure). It imports only `PACK_CELL` from
+  `battery-thermal.js` and returns, for six types (none, forced air, cold plate, immersion, PCM, PCM + air):
+  - the mission profile from the sizer's segments, with the reserve only when asked and a ground recharge
+    between back-to-back flights;
+  - each type's coolant path: outer resistance, heat-capacity rate, paths, h, Re, pressure drop, fan or pump
+    power, mass and its parts;
+  - the run (`simulateCooling`): a series of samples (time, segment, current, heat, first/last/hottest cell,
+    centre, every station, coolant out, wax melted) and a summary (peak, centre peak, spread, time over 55 °C,
+    heat made and carried away, fan or pump energy, peak heat to reject, mass).
+  Nothing in the sizing imports it.
+- `src/panels/cutaway/heat-ramp.js` (new, 22 lines, pure): the one colour scale (20/32/40/45/55/65 °C) and
+  `heatHex(T)`. `src/panels/cutaway/kit.js` now imports its `HEAT_RAMP` from here and re-exports it, so the 3D kit
+  and the 2D view cannot drift apart. The stops are unchanged.
+- `src/panels/evtol-cooling/cooling-plan.js` (new, 259 lines, pure). It reads the sizing result through `csr()`
+  from `COOLING_FIELDS` (18 fields) and nothing else. It runs the six at a 0.5 s step and returns the headline, the
+  verdicts, the chart (one y scale for all six; a wide and a narrow drawing), the cell section and its animation
+  frames, the six-way table, each type's parts, what each rests on, and the notes.
+- `src/panels/evtol-cooling/CoolingView.jsx` (new, 256 lines): the panel. It hands `SR` to the plan, works out no
+  number, and respects `prefers-reduced-motion`.
+- `src/tabs/BuildEvtolTab.jsx`: mounts `<CoolingView params={params} SR={SR} U={U}/>` after the pack view and before
+  the 3D mission flight; the header comment says so.
+- `validation/evtol-cooling-view.mjs` (new gate, 364 lines). It is in the `npm test` chain after `evtol-pack-view`,
+  as `test:evtol-cooling`, and in `validation/harness-manifest.mjs` (VALIDATION).
+- `validation/evtol-pack-view.mjs`: the kit's import allowlist gains `./heat-ramp.js`, and the check's name says so
+  (GATES).
+- No engine file the sizing uses, no register row and no golden snapshot is touched.
+
+### BEFORE
+
+- The sizer's thermal check (`battery-thermal.js`) takes one lumped hover step and a steady cruise balance, with
+  one generic cooling loop. It books the cooling mass at 0.45 kg per kW rejected ([CAL], one published system) and
+  reports the cells' peak after the hovers (`cellPeakC`). Nothing in the app followed the cells through the
+  mission, or let the reader compare ways of cooling them.
+
+### AFTER
+
+- **The panel**, in order:
+  1. The F-13 caveat, in a note above everything else.
+  2. The headline: on the default, "222S38P · 8,436 cells · 16.1 A and 3.32 W per cell in hover · 1 flight at
+     35 °C".
+  3. Six type buttons, each with its peak and a verdict mark (in band, warm, over limit).
+  4. The settings: ambient 15/25/35/45 °C; 1, 2 or 3 flights, with the turnaround 15/30/60 min when more than one;
+     air in the gaps 2/5/10 m/s (air types); coolant 0.2/0.5/1 m/s (cold plate); and three switches: fly the
+     reserve, end-of-life cells, low cell conductivity.
+  5. One coolant path, drawn: its cells coloured by the heat ramp, the wax melt on the PCM types as a ring, the
+     coolant moving when the mission plays. A play button and a slider walk the mission; the readout gives the
+     clock, segment, current and heat per cell, hottest cell, its centre, coolant out and wax melted.
+  6. The mission chart: the chosen type in colour (last cell, first cell, centre of the hottest), the other five
+     in grey, the 45 °C and 55 °C lines, the segments shaded. Pointing at it moves the cursor and the section.
+  7. The verdict line, the six-way table (peak, centre, spread, time above 55 °C, heat carried away, fan or pump
+     power, its energy and share of the flight's, cooling hardware mass), the chosen type's parts, what it rests
+     on, and the notes.
+- **Narrow pages** (below 900 px): the type buttons in two columns; the section draws every other cell, first and
+  last always, and says so; a narrower chart with larger text; the table scrolls sideways under a fixed first
+  column.
+- **Units.** The panel follows the units toggle: kg, W, kW, kPa, m/s, mm and g convert; °C, K, kWh and Wh stay.
+- **Notices.** The panel shows a notice, and no analysis, for a layout the pack view does not draw, a sizing that
+  has not converged, a sizing with no whole cell count, and the turboelectric pack (sized for the emergency landing
+  only).
+
+### MOVED NUMBERS
+
+- **None in the sizing.** No sizing file changes, and `golden-master` passes on the unchanged snapshot.
+- **What the panel shows**, each design as the app's layout switch makes it, at its defaults (35 °C, one flight, no
+  reserve, new cells; `p65/tree/zz-p65/table.mjs`). Peaks are the hottest cell's average temperature, in °C.
+
+| Design | Pack | Flying (min) | Heat made (kWh) | None | Forced air | Cold plate | Immersion | PCM | PCM + air | Cold plate mass | Cooling the sizer books | Sizer's `cellPeakC` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| default | 222S38P | 26.3 | 2.06 | 48.6 | 43.1 | 37.1 | 36.6 | 42.3 | 42.3 | 43.6 kg | 6.9 kg | 36.3 |
+| liftcruise | 222S41P | 29.9 | 2.39 | 49.6 | 42.5 | 37.5 | 36.9 | 42.6 | 42.5 | 49.5 kg | 9.5 kg | 36.7 |
+| hybrid | 222S37P | 26.3 | 2.16 | 49.6 | 43.7 | 37.2 | 36.9 | 42.8 | 42.8 | 43.2 kg | 9.6 kg | 36.9 |
+| hybridPusher | 222S40P | 26.3 | 2.24 | 49.0 | 43.4 | 37.1 | 36.7 | 42.6 | 42.6 | 46.1 kg | 9.2 kg | 36.7 |
+| tiltrotor | 222S43P | 20.8 | 2.37 | 48.8 | 45.2 | 37.2 | 36.9 | 42.7 | 42.8 | 49.9 kg | 10.4 kg | 36.8 |
+| multicopter | 222S65P | 33.6 | 2.87 | 46.1 | 40.8 | 36.6 | 36.3 | 41.3 | 40.6 | 70.6 kg | 2 kg | 35.1 |
+| sideBySide | 222S38P | 33.6 | 1.75 | 46.6 | 40.9 | 36.9 | 36.5 | 41.4 | 40.7 | 42.6 kg | 1.7 kg | 35.3 |
+| turboelectric | notice | — | — | — | — | — | — | — | — | — | — | — |
+
+- **The default over three flights** with 15 min turnarounds (35 °C): none 113.2 °C (78 min above 55 °C), forced
+  air 56.9 °C (14 min), cold plate 38.5 °C, immersion 37.7 °C, PCM 58.2 °C (14 min: the wax is fully melted in
+  the third flight), PCM + air 54.1 °C. Cold-plate mass 50.9 kg (its heat-rejection hardware follows the peak heat
+  to reject). The model has no venting or runaway; the page says to read figures past 80 °C as "fails".
+- **Two things the page now makes visible, recorded here as observations for the coupling CHG, not as findings.**
+  - The sizer books 6.9 kg of cooling on the default (0.45 kg/kW, [CAL]); the cold plate laid out here, with its
+    coolant, gap filler and heat-rejection hardware at 0.83 kW/kg, weighs 43.6 kg. The two count different things,
+    and neither is a measured mass for this pack. The page states both.
+  - The sizer's `cellPeakC` is 36.3 °C after the hovers; with no cooling the whole mission at 35 °C ends at
+    48.6 °C, and with the cold plate at 37.1 °C.
+
+### GATES THIS CHANGE MOVED
+
+- **`evtol-pack-view`.** The kit's import allowlist gains `./heat-ramp.js`, the one new import of the kit; the
+  check's name says "the kit three.js and the shared heat ramp". 31 checks, all pass.
+- **`report-manifest`.** The runner and the report each gain the one gate: the runner goes from 153 to 154 and the
+  report from 108 to 109. The runner-only pin stays at 45.
+- **`evtol-build-lab`, `drone-build-fly`, `mission-flight-3d`.** No new three.js importer (`heat-ramp.js`, the plan
+  and the panel import none), so their allowlists are unchanged. Each still fails only on N-31's two aircraft
+  files, as at HEAD.
+
+### FORMULA / SOURCE
+
+- **The cell.** `PACK_CELL` (Molicel P50B datasheet), as recorded in CHG-063. The datasheet gives no thermal
+  property:
+  - cp 911 J/kgK and through-plane k 1.35 W/mK: 21700 NMC/Si-graphite, Steinhardt et al., J. Power Sources (2022)
+    meta-analysis, Tables 6 and 9;
+  - the low bound, whole-cell radial k 0.20 W/mK: Drake et al., J. Power Sources 252:298 (2014), Table 1.
+- **The heat.** q = I² R, with I_cell = 1000 P / (N_s V_cell) / N_p, the sizer's own current (engine l.2290-2291), so
+  the heat is the heat the sizer's C-rate implies. No reversible (entropic) heat and no rise of R with state of
+  charge or temperature: no data for this cell was found, and the page says so.
+- **The cell node.** m cp dT/dt = q − (T − T_f)/(R_in + R_out); R_in = 1/(8π k_r L), mean to surface of a cylinder
+  with uniform heat generation; the centre runs q/(4π k_r L) above the can. Forward Euler at 0.5 s (agrees with
+  0.1 s to 0.05 K on every type).
+- **The coolant.** One representative cell per station, 20 stations along a path (DESIGN); the fluid quasi-steady
+  along it, T_out = T_in + Q/(ṁ c_p), each station seeing its mean.
+- **Air.** Zukauskas (1972), constants as Incropera, Fundamentals of Heat and Mass Transfer, 7th ed., Table 7.5
+  tabulates them (secondhand). The input is the air speed in the gaps (5 m/s DESIGN); the face speed follows by
+  continuity. Fan η 0.60: Yang et al., Batteries 12(5):170 (2026), Eq. 33. The row pressure-loss factor 0.35 is an
+  ESTIMATE: Zukauskas's friction charts start at S_T/D 1.25, and these cells sit closer. The page compares h ≈ 75
+  W/m²K with Akkuş 2026's 136–298 W/m²K on an 18650 array (secondhand).
+- **Cold plate.** A ribbon between two rows of cells (DESIGN), 60° contact arc, gap filler 0.5 mm at k 5 W/mK
+  (Martellucci et al., Batteries 12(3):107, 2026), aluminium wall 0.4 mm, channel 1.6 mm (Liang et al., IEEE Trans.
+  Transp. Electrif. 2025). Laminar: Sieder-Tate h (Liang Eqs. 17-18), floored at fully developed Nu 3.66; f = 96/Re
+  for the wide flat channel; pump η 0.5. 50 % ethylene glycol properties: Yang 2026. Heat-rejection hardware at
+  0.83 kW/kg: Link et al., EUCASS 2023 (secondhand).
+- **Immersion.** h 250 W/m²K, inside the 150–350 measured on an 18650 in dielectric oil (Camilleri and
+  Meignen-Viaud, Energies 16(23):7725, 2023). Oil 1 mm around every cell (DESIGN). Pump power not modelled, and the
+  table says so.
+- **PCM.** Rubitherm RT44HC datasheet (melt 41–44 °C, 250 kJ/kg); an enthalpy node per cell, the latent heat
+  spread over the melting range, in proportion to the PCM's mass share of the composite (Bulk et al., NREL, J.
+  Therm. Sci. 31, 2022). Composite 4 mm, PCM share 0.6, k 3 W/mK and ρ 900 kg/m³ are DESIGN values, not verified;
+  the pack's skin loses heat at h 5 W/m²K.
+- **PCM + air.** A 2 mm sleeve with the same in-gap air speed as forced air, so the wax is the only difference.
+- **Ageing.** Resistance × 34.0/21.5 = 1.58 at end of life: the measured DCIR growth of Bills et al. 2023's cell
+  VAH17 over its life.
+
+### VALIDATION
+
+- **`validation/evtol-cooling-view.mjs`: 37 checks, all PASS.** It runs on eight designs: the default, each layout
+  as the app's layout switch makes it, and the default flown turboelectric. The checks cover five things:
+  1. The cases: the six layouts the pack view draws; the turboelectric notice.
+  2. The model:
+     - it flies the sizer's segments, powers and times, the reserve only when asked, and recharges what a flight
+       used between flights;
+     - its Joule heat is the sizer's: the cruise heat per cell × cells gives back `PheatCruise` (to 1e-3, as the
+       sizer's pack voltage is rounded), and the mission's heat is Σ I²R t;
+     - with nothing cooling them the cells rise by exactly Σ q t/(m c_p);
+     - every type balances its energy (heat made = carried away + held), on one flight and on three with the
+       reserve;
+     - the published pieces are as published: Zukauskas's C and m by band, laminar f = 96/Re, the air's
+       continuity, the PCM's latent heat;
+     - the six rank as the literature does, and each switch moves the answer the right way;
+     - the step size does not matter.
+  3. **Measured data, not used to build the model.** Bills et al., "A battery dataset for electric vertical
+     takeoff and landing aircraft", Sci. Data 10:344 (2023), figshare 14226830, cell VAH17 (Sony VTC6) flying an
+     eVTOL mission. The cell's R and the surface h are fitted on the take-off and cruise of its first mission only;
+     both reproduce to 0.1 K. Then:
+     - the landing peak it was not fitted to is predicted at 44.4 °C against 43.3 °C measured (within 1.5 K);
+     - with R aged by the measured 34.0/21.5, the end-of-life landing rise is predicted at 44.1 K against 39.5 K
+       measured (+11.7 %, within the −5 %/+15 % the gate allows), 66.5 °C against 61.9 °C;
+     - the page quotes these numbers as the replay gives them.
+  4. The plan and the page: `csr()` only, every field used; every figure in the six-way table recomputed in the
+     gate, in SI and imperial, and matching exactly; verdicts on the sizer's own 45/55 °C; the chart's scale and
+     segments, wide and narrow; each cell's colour from the shared ramp at its own temperature, narrow pages
+     included; the kit's ramp is the shared one; the cold plate's ribbons; the real panel bundled and rendered,
+     with the caveat above the figures, no metric figure on an imperial page and no imperial one on an SI page,
+     and each of the four notices.
+  5. Source: import allowlists; no sizing read and no arithmetic in the panel; reduced motion and `window.*`
+     timers; nothing in the sizing imports the model; the mount order with `U`.
+- **Each check can fail.** 43 plants (`p65/plants.py`), each applied alone to the scratch tree. Every one turned
+  its target check red (`p65/plants-final.txt`, run on the final tree, and the one plant re-aimed after the
+  narrow chart moved). With the files restored the gate passes 37 of 37. Among them: heat 1 % high; heat as
+  I^1.8; c_p 2 % high; the wax losing heat; the coolant's heat over-counted; a Zukauskas exponent; f = 64/Re; the
+  latent heat of the whole composite; immersion at still-air h; ageing 1.3; the descent half as long; the recharge
+  short; a 5 s step; the note misquoting the check; `SR` read past `csr()`; a field never read; a figure not
+  converted; an imperial figure on an SI page; the caveat dropped; the not-converged notice dropped; three.js in
+  the panel; the panel working a number out; motion ignoring the reader's setting; a bare timer; the sizing
+  importing the model; the view mounted without `U`; the kit keeping its own ramp; the narrow chart on its own
+  scale; the narrow section dropping the last cell.
+- **Fixed while building, before anything reached the repo:**
+  - The first air input was the face speed (4 m/s), which put 32.7 m/s in the gaps; the input is now the gap speed.
+  - The first cold plate had a ribbon per row of cells (73 kg); one ribbon now serves the two rows beside it.
+  - "W per cell" and two facts printed metric figures on imperial pages; they now go through the units.
+  - On a 390 px phone the section's cells and the chart's text were too small and the table cut off; the narrow
+    drawings and the scrolling table fix that.
+- **Looked at, not only gated.** The real panel was bundled and run in headless Edge, at 1401 px and at 390 px, on
+  the default, three flights, PCM and the play control: no page error and no console error, no sideways scroll on
+  the phone, the readout following the slider.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (156): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cooling-view`, `evtol-pack-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

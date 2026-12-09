@@ -15,15 +15,15 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { HEAT_RAMP } from "./heat-ramp.js";
 
 export const CUTAWAY_PALETTES = Object.freeze({
   light: { stage: "#eef1f4", grid: "#cdd3d9", ink: "#26303a", label: "#ffffff", labelInk: "#1c242c", accent: "#e8a020", pick: "#e8a020" },
   dark:  { stage: "#111922", grid: "#26313d", ink: "#d6e2ee", label: "#1b2531", labelInk: "#e6edf4", accent: "#e8a020", pick: "#f2b23a" },
 });
 
-/* The heat ramp every thermal view shares, in absolute °C: 45 °C is the top of the cells' optimal band and 55 °C
-   their limit (engine/battery-thermal.js), so the colour turns where the sizer's limits do. */
-export const HEAT_RAMP = Object.freeze([[20, "#3f6fb0"], [32, "#8fb4cf"], [40, "#e9d9a6"], [45, "#f2b134"], [55, "#e4572e"], [65, "#8e1b3b"]]);
+/* The heat ramp every thermal view shares (heat-ramp.js, pure, so the 2D cooling view reads the same stops). */
+export { HEAT_RAMP };
 const RAMP_C = HEAT_RAMP.map(([t, h]) => [t, new THREE.Color(h)]);
 export function heatColor(T, out = new THREE.Color()) {
   if (!(T > RAMP_C[0][0])) return out.copy(RAMP_C[0][1]);

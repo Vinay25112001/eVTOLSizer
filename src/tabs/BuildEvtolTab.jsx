@@ -1,6 +1,7 @@
 import { MissionFlight3D } from "../panels/mission-flight-3d/MissionFlight3D.jsx";
 import { EvtolBuildLab } from "../panels/evtol-build/EvtolBuildLab.jsx";
 import { PackView } from "../panels/evtol-pack/PackView.jsx";
+import { CoolingView } from "../panels/evtol-cooling/CoolingView.jsx";
 
 /* Tab 29 — Build eVTOL.
    The sized aircraft put together step by step on a hangar floor ruled in
@@ -13,6 +14,8 @@ import { PackView } from "../panels/evtol-pack/PackView.jsx";
 
    Between them (CHG-064), the battery pack the sizing counted, module by
    module, with every figure it rests on; it follows the units toggle.
+   After it (CHG-065), six ways to cool that pack, each flown through the
+   whole mission: analysis only, the sizing does not change.
 
    Nothing here computes: the panels read the converged result and the
    engine's geometry, and the flight is positioned by engine/mission-path.js. */
@@ -26,6 +29,9 @@ export function BuildEvtolTab(ctx) {
       {/* The pack inside it: cells, modules, bus bars, junction box and tray,
           the figures beside them, the F-13 caveat above. */}
       <PackView params={params} SR={SR} U={U}/>
+      {/* The pack's cooling: none, air, cold plate, immersion, PCM and PCM
+          with air, switched and compared through the mission. */}
+      <CoolingView params={params} SR={SR} U={U}/>
       {/* The same aircraft flying its sized mission in 3D at true scale. It
           stops at each hover/wing-borne step and says the transition is not
           modelled, rather than drawing one. */}

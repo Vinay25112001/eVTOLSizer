@@ -308,11 +308,11 @@ console.log("\n5. Source");
   const ALLOW = {
     "pack-plan.js": [plan, ["../../engine/battery-thermal.js", "../../engine/configuration.js", "../../lib/units.js"]],
     "pack-scene.js": [scene, ["../cutaway/kit.js", "./pack-plan.js", "three"]],
-    "kit.js": [kit, ["three", "three/addons/controls/OrbitControls.js", "three/addons/renderers/CSS2DRenderer.js"]],
+    "kit.js": [kit, ["./heat-ramp.js", "three", "three/addons/controls/OrbitControls.js", "three/addons/renderers/CSS2DRenderer.js"]],
     "PackView.jsx": [panel, ["../../lib/theme.js", "../../ui/primitives.jsx", "../../ui/tokens.js", "./pack-plan.js", "react"]],
   };
   const off = Object.entries(ALLOW).filter(([, [s, want]]) => JSON.stringify(imports(s)) !== JSON.stringify(want)).map(([f, [s]]) => `${f}: ${imports(s).join(", ")}`);
-  check("each module imports only its allowlist: the plan the engine's cell and layouts and the unit table, the scene the kit and the plan, the panel the plan",
+  check("each module imports only its allowlist: the plan the engine's cell and layouts and the unit table, the scene the kit and the plan, the kit three.js and the shared heat ramp, the panel the plan",
     off.length === 0, off.join(" | "));
   const body = strip(plan).replace(/export function psr\(SR, k\) \{[\s\S]*?\n\}/, "");
   const used = [...new Set([...body.matchAll(/psr\(SR, "([A-Za-z0-9_]+)"\)/g)].map((m) => m[1]))].sort();

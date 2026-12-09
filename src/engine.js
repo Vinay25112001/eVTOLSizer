@@ -4017,7 +4017,7 @@ function runSizingCore(p0) {
     /* Propulsion sizing conditions (engine/sizing-conditions.js) — installed
        power is the MAXIMUM over a set of design conditions, per NDARC 3-1.1,
        rather than a fixed multiple of hover power. */
-    PmotInstalledKW: PmotInstalledOut!=null?+PmotInstalledOut.toFixed(2):null,
+    PmotInstalledKW: PmotInstalledOut!=null?+PmotInstalledOut.toFixed(2):null, cruiseRatingKW:+(cruiseRatingKWOut??0).toFixed(2),   // CHG-069: the cruise motor's rating, kept until now
     PmotLegacyKW: sizeCondOut?+sizeCondOut.legacyKW.toFixed(2):null,
     motorSizedBy: sizeCondOut?sizeCondOut.governing.label:null,
     motorSizingConditions: sizeCondOut?sizeCondOut.conditions.map(c=>({

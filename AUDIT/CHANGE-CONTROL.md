@@ -9765,3 +9765,229 @@ Neither file is in `AUDIT/FORMULA-REGISTER.md`.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-069 — The Build eVTOL powertrain: the sized motors wired from the pack and cooled, analysis only
+
+**Findings:** none opened or closed. F-13 stays open, and the panel states it above everything else, as on the
+pack and the cooling views.
+**Decision:** the user, 2026-12-09, answering the CHG-068 commit question: "Yes, commit CHG-068 (Recommended)".
+The option read: "Then CHG-069, the Build eVTOL powertrain view (single-line wiring diagram, cables sized from the
+currents, coolant loop), analysis only, with the remaining sources checked first." It serves the request of
+2026-12-08 to show every component and how it is connected "based on the calculated values".
+**Files:**
+- `src/engine.js`, line 4020: the result also carries `cruiseRatingKW`. This is the cruise motor's continuous rating,
+  which the weight build-up already computed (`engine/weights.js`, `Pcruise_rating`) and used only to weigh the cruise
+  motor and inverter. It is given to 2 decimals, and is 0 with no cruise propeller.
+  - One line changed in place, so the file keeps its 4,154 lines.
+  - The line has no row in `AUDIT/FORMULA-REGISTER.md`; `formula-register` passes.
+- `src/panels/evtol-power/power-plan.js` (new, pure): the plan. Every number, sentence, path and colour the panel
+  shows is made here.
+- `src/panels/evtol-power/PowerView.jsx` (new): the panel. It works out no number and reads no sizing field.
+- `src/tabs/BuildEvtolTab.jsx`: mounts the panel after the cooling view and before the flight; the header comment
+  says so.
+- `validation/evtol-power-view.mjs` (new): the gate, 32 checks.
+- `package.json`: the gate runs in `test` after `evtol-cooling-view`; new script `test:evtol-power`.
+- `validation/harness-manifest.mjs`: one entry for the new gate.
+- `validation/golden-master.snapshot.json`: re-recorded for the new key; see MOVED NUMBERS.
+- `src/lib/provenance.js`: `cruiseRatingKW` registered as `derived`. The note says how `engine/weights.js` finds it
+  and what it weighs. `provenance-report` had failed on the first run of the gates because the new output had no
+  status.
+- `paper/VFS-Forum-83-abstract.md`: the registered outputs are now 473 and not 472 in the paper's two sentences, as
+  CHG-030 did for 471 → 472. `paper-claims` had failed on that one claim.
+
+### BEFORE
+
+- The Build eVTOL tab showed the build lab, the pack, the cooling analysis and the flight. Nothing showed how the
+  pack reaches the motors:
+  - no contactor, fuse or bus;
+  - no feeder sized from a current;
+  - no loop for the motors' and inverters' heat.
+- The sizer books its whole electrical group as a fraction of MTOW (`electricalFrac`, calibrated to NASA Table 12's
+  systems total). It sizes no feeder anywhere.
+- The cruise motor's rating existed inside the weight build-up but was not in the result.
+
+### AFTER
+
+- A panel, "Powertrain — from the pack to every rotor, wired and cooled at the sized ratings", after the cooling
+  view. It has four parts.
+  1. **The single-line diagram.**
+     - The pack: series × parallel and the bus voltage.
+     - Positive and negative main contactors with a smaller precharge contactor, then a manual disconnect with an
+       inline fuse. This is X-57's chain (Clarke et al., ICAS 2024). No rating is chosen for these parts.
+     - The HV bus.
+     - One feeder row per mirror pair, giving its cable, its route length and its current, then the inverter (DC→AC),
+       the motor's rating and the drive (direct or gearbox).
+  2. **The same feeders seen from above.** The airframe outline comes from the build lab's fuselage; each feeder runs
+     from the pack's centre along the floor, then out to its hub.
+  3. **The coolant loop, in the layout Hendricks et al. use.** The pump feeds the pack's cold plates first (limit
+     50 °C). The flow then splits into one parallel line per motor (inverter + motor, 90 °C), passes the air–coolant
+     exchanger and returns through the reservoir. Each line shows its heat; the coolant limit is 150 °C.
+  4. **The table, the facts and the notes.** There is one table row per feeder group. Every fact carries its basis
+     (sized, source, derived, drawn) and how it was found.
+- **The reader's switches:**
+  - bus voltage: end of discharge (the default, the worst current), nominal or fully charged;
+  - the drop allowed: 3 % (NASA) or 2 % (FAA AC 43.13-1B, main power wires);
+  - cables in parallel: at most 1 to 4.
+  "Show the flow" moves the dashes; with prefers-reduced-motion they stand still.
+- **Each feeder is sized by NASA's rule** (Sadey et al. 2018):
+  - current = the motor's continuous rating ÷ 0.96 ÷ 0.95 ÷ the bus voltage;
+  - run = the drawn route × 2, to count the return conductor;
+  - the cable = the lightest set in Sadey's Table 3 that carries the current within its ampacity and loses no more
+    than the drop allowed over the run there and back;
+  - the copper alone (AC 43.13-1B conductor area × 8.89 g/cm³) is shown beside each cable as a floor.
+- **The default design** (hybrid, 12 rotors, 222S 38P) has 12 feeders.
+  - Each is 3 × 14 AWG at 119.4 A, from 60.45 kW ÷ 0.912 ÷ 555.0 V. The drop is 0.79–1.60 %.
+  - The cable weighs 42.1 kg; copper alone 11.1 kg. The sizer books 31.8 kg for its whole electrical group.
+  - At 799.2 V nominal the cable is 33.8 kg; at 932.4 V fully charged it is 28.1 kg.
+  - The loop carries 98.0 kW: the pack's 28.0 kW in hover plus 12 × 5.83 kW.
+  - The pack current in hover, through the efficiencies, is 967 A.
+- **Every layout**, at the end-of-discharge voltage, NASA's rule:
+
+  | Layout | Feeders | Cable (copper alone) | Sizer's electrical group | Loop heat |
+  |---|---|---|---|---|
+  | lift + cruise | 5 (4 lift at 452.0 A, 1 cruise at 402.9 A) | 94.7 kg (58.3) | 36.1 kg | 126.7 kW |
+  | hybrid tilt + lift | 12 at 138.8 A | 49.1 kg (16.5) | 31.7 kg | 120.2 kW |
+  | hybrid + pusher | 7 (6 at 281.8 A, 1 cruise at 143.8 A) | 63.4 kg (33.4) | 32.9 kg | 119.7 kW |
+  | tiltrotor | 6 at 311.2 A | 78.6 kg (49.1) | 31.4 kg | 133.2 kW |
+  | multicopter | 4 at 217.8 A | 40.6 kg (16.9) | 32.5 kg | 48.2 kW |
+  | side-by-side | 2 at 351.7 A | 20.7 kg (12.9) | 23.4 kg | 41.1 kW |
+  | coaxial multicopter (8 rotors) | 8 at 365.5 A | 51.4 kg (32.1) | 44.3 kg | 187.2 kW |
+
+  The first six rows are the app's layout switch applied to the default design.
+- **Observed, not acted on.** On lift + cruise, tiltrotor and hybrid + pusher, the feeders' copper alone equals or
+  exceeds the sizer's whole electrical group (58.3 vs 36.1 kg, 49.1 vs 31.4 kg, 33.4 vs 32.9 kg).
+  - This holds at the end-of-discharge voltage, the continuous rating and the drawn route. At fully charged the cable
+    is 43.9, 30.8 and 34.1 kg.
+  - The sizing is not changed. Whether `electricalFrac` should answer to the currents is for the user to decide; it
+    would be its own change.
+
+### MOVED NUMBERS
+
+- **No sizing number moved.**
+- `golden-master`, 277 cases: 169 cases gain the key `cruiseRatingKW`; 28 of them are non-zero, e.g. `default-buildup`
+  456.04 kW.
+  - The new snapshot was compared with the one before, key by key: no other key added or removed, and no value moved.
+  - Before the re-record, the gate reported exactly one field: `cruiseRatingKW (169 cases)`, every one "was (absent)".
+- Registered engine outputs: 472 → 473 (`provenance-report`: the engine emits 473 distinct keys over 16 runs, all
+  classified). The paper's two sentences now say 473. `VALIDATION.md` still says 472 until it is regenerated.
+- **New figures** are on the panel only: the table above.
+
+### GATES THIS CHANGE MOVED
+
+- `golden-master`: re-recorded, with only the new key added, as proved above.
+- `harness-manifest`: one entry; it passes.
+- `evtol-power-view`: new, 32 checks, all pass; runs in `npm test`.
+- `evtol-cooling-view`: its mount-order check still holds and passes. The powertrain sits after the cooling view and
+  before the flight.
+- `formula-register` and `tab-render`: run on this tree, both pass.
+- `provenance-report`: failed on the first run (1 unregistered output, `cruiseRatingKW`). It passes with the
+  provenance entry. Four source modules import that file, so every lane was run again on the final tree; the gates
+  listed below are from that second run.
+- `paper-claims`: failed on "registered outputs 473" against the paper's 472, and passes with the paper's two
+  sentences updated.
+- `import-resolution`: fails in the working copy because the two new source files are not yet tracked. It passes
+  when run with an index that holds this change's tree.
+
+### FORMULA / SOURCE
+
+Every source below was read in its own text:
+- **Sadey, Csank, Hanlon & Jansen, AIAA 2018-4616 (NTRS 20180005332):**
+  - Table 3: 19 sizes, 18 AWG to 535 MCM, read size by size. The 646 MCM row is left out: its figures run past the
+    page in the copy read.
+  - p. 3: "procure the most weight-optimal cable satisfying ampacity and voltage drop requirements". The DC class
+    counts "the voltage drop incurred on both lines (a double voltage drop)".
+  - p. 6: "parallel cable limit was set to 4 parallel cables and the voltage drop tolerance equal to three percent".
+- **Thomas et al., AIAA 2020-3564, Table 2:** motor 0.96, power electronics 0.95. An eVTOL quadrotor's cables are
+  sized by the same rule: lightest set, up to 4 in parallel, 3 % drop.
+- **Aretskin-Hariton et al., AIAA 2020-0014, p. 5:** "Return cables required for DC power distribution were
+  incorporated by doubling the connection length". The page was checked in the PDF.
+- **FAA AC 43.13-1B CHG 1:**
+  - par. 11-66 b: 2 % drop for main power wires (the reader's alternative);
+  - Table 11-9: conductor areas in circular mils;
+  - copper density 8.89 g/cm³ (annealed copper).
+- **Hendricks et al., AIAA 2020-3176, pp. 9, 11:**
+  - the loop "first cools the battery pack, as it has the lowest temperature limit, nominally at 50 °C", then
+    parallel lines through each inverter and its motor (90 °C);
+  - coolant at most 150 °C;
+  - an air-coolant exchanger, a reservoir and a pump.
+- **Clarke et al., ICAS 2024 (X-57):**
+  - main contactors "interleaved with a smaller precharge contactor";
+  - a manual disconnect with an inline fuse;
+  - the 200 A fuse was slightly undersized for flight loads.
+- **Molicel INR-21700-P50B datasheet:** 2.5 / 3.6 / 4.2 V. Already `PACK_CELL`.
+- **Not used, because not verified:** Chapman's thermal limits, the Paschen/PDIV voltage, altitude derating of
+  ampacity, and X-57's CAP120 rating and gauges.
+
+### LIMITS (each stated on the panel or in the notes)
+
+- **The cable weights are 2 kV marine cable**, which is heavier than aerospace cable; the copper alone is the floor.
+- **The route is drawn, not sized.**
+- **F-13:** the panel divides by the motor and inverter efficiencies; the sizing does not.
+- **Mixed conditions in the loop heat:** each lift motor is taken at its continuous rating, the pack at hover. The
+  cruise motor's line shows its heat at rating but is not added to the total.
+- **Ampacity** is taken as Sadey's table gives it, with no altitude or bundle derating.
+
+### VALIDATION
+
+- **Each check can fail: 34 plants** (`p69/plants.py`), each applied alone to the scratch tree, all red
+  (`p69/plants-final.txt`). Among them:
+  - Sadey's table misread;
+  - the copper density wrong;
+  - the rule's drop changed;
+  - the pick keeping the heaviest set, or ignoring the drop;
+  - the cruise motor unwired, or its rating exported scaled or rounded;
+  - the efficiencies or the return conductor dropped;
+  - the cut-off taken at the nominal cell voltage;
+  - totals, groups, loop heat or a map run wrong;
+  - the columns swapped, or the voltage switch ignored;
+  - the plan writing into the sizing result, or reading a field outside `pwr()`;
+  - the caveat dropped, or metres on an imperial page, or a NaN on the page;
+  - the turboelectric or unconverged design wired;
+  - the no-cable headline lost;
+  - a forbidden import, the panel computing or reading the sizing, motion ignoring reduced motion;
+  - the tab importing the plan, or the panel mounted twice.
+- **On the first run, two plants stayed green**, and the gate was fixed for both:
+  - "the plan writes into the sizing result": the gate now freezes each result before any plan sees it and compares
+    after rendering;
+  - "the tab imports the plan": the import pattern missed paths with folders between.
+  Both are red now, and the clean tree passes 32 of 32.
+- **The brute force** checks the pick on 1,152 cases (216 with nothing that fits).
+- **The cruise rating the engine exports is the one that weighed the cruise motor**, on every case: the cruise group −
+  rating × (1/5 + 1/20) equals the cruise propeller's mass to 0.01 kg.
+- **Looked at by eye in headless Edge:**
+  - pages: hybrid, multicopter, lift + cruise, side-by-side, imperial, and a narrow 760 px page;
+  - fixed after looking: with one feeder row the diagram cut off below the pack; with two lines the loop's split did
+    not meet the pack; the return label ran into the bus and the fuse; a derivation printed kW on an imperial page;
+    "222 in series" tripped the SI check.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (157): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

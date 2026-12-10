@@ -10108,3 +10108,225 @@ None. No source, gate or snapshot changes; this record is the only file.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-071 — The Build eVTOL cabin: seats, doors, glass and the floor in the sized fuselage, analysis only
+
+**Findings:** none opened or closed. F-13 stays open; the panel states it above everything else, as on the pack,
+cooling and powertrain views, and marks the rows that rest on the battery mass.
+**Decision:** the order the user set on 2026-12-09 (the project record: "next = CHG-071 cabin + glass doors
+(research first)"), serving the request of 2026-12-08 for "battery casings, glass doors, internal inferastructure
+design" shown "very accuratly", each view in the Build tab. Analysis and drawing only: no sizing input or output is
+touched.
+**Files:**
+- `src/panels/evtol-cabin/cabin-plan.js` (new, pure): the plan. Every figure, sentence and part the panel shows is
+  made here, from the build plan, the sizing result (through `csr()`, four fields) and the rules read.
+- `src/panels/evtol-cabin/cabin-scene.js` (new): the three.js scene, drawn on the cutaway kit (`panels/cutaway/kit.js`).
+- `src/panels/evtol-cabin/CabinView.jsx` (new): the panel. It works out no number and reads no sizing field.
+- `src/panels/evtol-build/build-plan.js`:
+  - the odd front seat now sits on the right (it sat on the centreline), so the pilot is front right with the baggage
+    alongside, as Silva et al. lay out every reference cabin. A drawing change: the build lab and the flight show it.
+  - new exports `sectionExponent` and `hullSectionAt`: the fuselage section at any station, interpolated as the build
+    lab's loft draws it (a monotone cubic through the stations), without three.js. The cabin measures this hull.
+- `src/tabs/BuildEvtolTab.jsx`: mounts the panel after the powertrain and before the flight; the header comment says so.
+- `validation/evtol-cabin-view.mjs` (new): the gate, 31 checks.
+- `validation/evtol-build-lab.mjs`, `validation/drone-build-fly.mjs`, `validation/mission-flight-3d.mjs`: the new scene
+  added to each three.js allowlist, with a comment.
+- `package.json`: the gate runs in `test` after `evtol-power-view`; new script `test:evtol-cabin`.
+- `validation/harness-manifest.mjs`: one entry for the new gate.
+- `validation/scope-check.mjs`: `WeakMap` and `WeakSet` added to the runtime globals, with a comment. The first
+  `WeakMap` in the tree (the build plan's per-fuselage hull cache) was reported as unbound, as `TypeError` once was.
+
+### BEFORE
+
+- The Build eVTOL tab showed the build lab, the pack, the cooling analysis, the powertrain and the flight. The build
+  lab drew seats in the fuselage but no door, window, floor, subfloor or exit, and nothing said whether the cabin
+  could be left, or what the floor and the pack carry in a crash.
+- The build placed an odd front seat on the centreline.
+
+### AFTER
+
+- A panel, "Cabin — seats, doors, glass and the floor, in the sized fuselage", after the powertrain. Four views:
+  closed, doors open, cutaway (the default) and crash (the seats as ghosts, the pack's load arrows to scale). Every
+  part can be clicked; each says what it is and where its figures come from.
+- **Seats.** The occupants `engine/cabin.js` derives (NASA's 200-lb occupant), the pilot front right with the
+  baggage alongside and the passengers in rows of two (Silva et al.). One seat sits on the centreline.
+- **Doors.** One door each side for the front row and one for the rows behind, between fixed support beams (Silva
+  et al.). Each opening runs from the highest floor point to the lowest roof rail over its span, measured on the
+  hull above.
+  - **Exit each side** for every seat, 14 CFR 27.807(a)(1).
+  - **The exit gauge:** each opening is tested for a 19-by 26-inch ellipse, upright or on its side, 27.807(b)(1).
+  - **Upward or sliding.** Each door is swung up about its head to 100°. The plan finds how close each part comes:
+    the wing as a slab of its thickness, every rotor disc (±0.15 m), every boom, arm and gear leg, every nacelle. A
+    coarse sweep (2.5°, 13 × 11 points on the door) is refined four times around the four closest points. A door
+    slides aft when any part comes within 0.05 m (drawn); otherwise it opens upward, as Silva et al.'s quadrotor.
+  - **The nearest rotor disc** to each door: in plan, edge to the opening's outer face, with its height above the
+    ground. No rule read gives a limit, and the panel says so.
+- **Glass.** The windscreen ahead of the front beam and a window in each door above the beltline. Glazing: 14 CFR
+  27.775 (no dangerous fragments); NASA's crash article had a 1/8-in acrylic windscreen (S3292).
+- **Floor and crash.**
+  - The floor: carbon faces on a closed-cell rigid foam core, as NASA's lift + cruise crash article (S3292).
+  - The crush depth under each seat: from the floor's underside down to the highest point of the skin under the
+    seat's whole footprint, or to the pack's top where the pack lies under the seat.
+  - The pack box and each seat footprint against the skin: inside, or through by how much.
+  - The seat test, 14 CFR 27.562(b)(1): 30 ft/s down, at least 30 g within 0.031 s. EASA MOC VTOL.2270(b)(1) notes
+    that this 30 g assumes a conventional rotorcraft's underfloor; the panel says so.
+- **Pack retention**, MOC VTOL.2325(a)(4):
+  - the zone as drawn: under the cabin's span and below the floor is "above or adjacent to the occupied
+    compartment"; above the floor line, in the cabin; clear of the span, other areas;
+  - the ultimate loads, n × W_bat × g0, in all five directions at the drawn zone, and the downward load at the
+    zone the sizer's mounts assume when the two differ;
+  - the mount mass the sizer books, and whether item 3(f)'s 15-minute containment route is open (only outside the
+    occupied areas).
+- **Every layout**, the app's layout switch on the default design, SI:
+
+  | Layout | Doors | Front / rear opening | Crush depth, seats 1–5 | Pack, seats vs the skin | Down, as drawn (as sized) |
+  |---|---|---|---|---|---|
+  | default (hybrid tilt + lift) | 4 slide (boom 5, boom 6, wing) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 63.1 kN (21.0) |
+  | lift + cruise | front up, rear slide (wing) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 68.6 kN (22.9) |
+  | hybrid tilt + lift | 4 slide (boom 5, boom 6, wing) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 61.9 kN (20.6) |
+  | hybrid + pusher | front up, rear slide (wing) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 66.4 kN (22.1) |
+  | tiltrotor | front up, rear slide (wing) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 72.5 kN (24.2) |
+  | multicopter | 4 slide (arms, pylon, gear) | 0.78 × 1.23 / 1.64 × 1.57 m | 0, 0, 0, 0.06, 0.06 m | pack 0.23 m, seat 1 0.04 m through | 102.5 kN (34.2) |
+  | side-by-side | front up, rear slide (arms 1, 2) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 61.2 kN (20.4) |
+  | coaxial multicopter (8 rotors) | 4 slide (arms, rotors) | 0.78 × 1.41 / 1.64 × 1.23 m | 0, 0, 0, 0.02, 0.02 m | inside | 165.8 kN (55.3) |
+
+  Every opening admits the ellipse upright. Four occupants: two rows of two, no baggage, 4 doors sliding. One
+  occupant: one seat on the centreline, 2 doors.
+- **Observed, not acted on:**
+  - **The pack under the seats.** As the build draws it, the pack fills the subfloor under seats 1–3 on every layout
+    (less than 0.01 m of crush depth left), where Silva et al. place the crash stroke and warn that a non-deforming
+    battery there works against it. The sizer books no subfloor and no pack volume.
+  - **The multicopter's pack box passes through the skin** by up to 0.23 m and seat 1's footprint by 0.04 m. The
+    build lab draws the same box in the same hull. The sizer books the pack's mass, not its volume, so nothing sized
+    checks that the cells fit. Sizing the drawn pack from the pack view's cells would be its own change.
+  - **The zone.** On every layout the sizer's mounts assume "in other areas" (4 g down), while the build draws the
+    pack adjacent to the cabin (12 g). On the app's layouts this moves no sized number: the tray's minimum gauge
+    governs, and the default's mounts are 4.60 kg at "other", "adjacent" and "cabin" alike (MTOW 2,428.5 kg each).
+    On the default design switched to a 4-rotor multicopter (W_bat 1,618.5 kg), "adjacent" moves the mounts 13.90 →
+    14.10 kg and MTOW 3,770.9 → 3,772.8 kg. Whether the sizer's default zone should follow the drawing is for the
+    user to decide; it would be its own change.
+
+### MOVED NUMBERS
+
+- **No sizing number moved.** No engine file is touched; every case's sizing result is frozen before the plan sees
+  it and compared after rendering.
+- **The build's drawing moved:** with an odd seat count, the front seat is now at y = +0.27 m instead of 0. No gate
+  that reads seat positions changed its verdict.
+- **New figures** are on the panel only: the table above.
+
+### GATES THIS CHANGE MOVED
+
+- `evtol-cabin-view`: new, 31 checks, all pass; runs in `npm test`.
+- `harness-manifest` and `report-manifest`: one entry; both pass.
+- `evtol-build-lab`, `drone-build-fly`, `mission-flight-3d`: the new scene is in their three.js allowlists. Each
+  still fails only on N-31's aircraft scenes, as at HEAD; their other checks pass.
+- `evtol-power-view` and `evtol-cooling-view`: their mount-order checks still hold.
+- `scope-check`: failed on the first run of the gates ("unresolved: WeakMap" in `build-plan.js`). It passes with the
+  two names added; with `WeakMap` misspelt in `build-plan.js` it still fails ("unresolved: WeakMapp"). Nothing else
+  reads the file, so only it was run again.
+- `import-resolution`: fails in the working copy because the four new files are not yet tracked. It passes when run
+  with an index that holds this change's tree.
+
+### FORMULA / SOURCE
+
+Every source below was read in its own text:
+- **Silva et al., VFS Forum 2024 (S3369):**
+  - lines 105–134: the pilot or operator in the front right seat, the baggage alongside, the passengers in two rows of
+    two, large doors either side, doors that open upward, and two fixed vertical beams at the ends of each opening as
+    a load path to the cabin ceiling in a crash; the layout "applied to each of the UAM reference vehicles";
+  - lines 176–182: on the tiltwing the wing's trailing edge near the doors precludes "upward swinging doors as seen
+    in the quadrotor";
+  - line 651: the SAR quadrotor's "sliding door";
+  - lines 360–366: the space under the passengers manages the crash; a non-deforming structure there works against it.
+- **NASA's lift + cruise crash-test article (S3292):** lines 150–155 and 196–202, the floor a sandwich of carbon
+  faces on a closed-cell rigid polyurethane foam core, with an energy-absorbing subfloor under each seat; line 138,
+  "a 1/8-in. acrylic windscreen".
+- **14 CFR (eCFR):** 27.807(a)(1) an exit on each side readily accessible to each passenger; 27.807(b)(1) "an
+  unobstructed opening that will admit a 19-by 26-inch ellipse"; 27.562(b)(1) 30 ft/s, peak floor deceleration at
+  least 30 g within 0.031 s; 27.775, windows that will not break into dangerous fragments.
+- **EASA MOC SC-VTOL Issue 2 (12 May 2021):**
+  - MOC VTOL.2325(a)(4): the energy-storage load factors, in the cabin 4 up, 16 forward, 8 side, 20 down, 1.5 rear;
+    above or adjacent to the occupied compartment 1.5, 12, 6, 12, 1.5; other areas 1.5, 4, 2, 4 (the rear factor
+    there was not on the page read; the engine's 1.5 stands). Item 3(f): containment counts only "in non-occupied
+    areas and outside the evacuation path".
+  - MOC VTOL.2270(b)(1): the 30 g "was based upon the typical underfloor structure of a conventional rotorcraft".
+- **Not found in any source read, so drawn and labelled "drawn":** row pitch (0.86 m), seat size, floor thickness,
+  beams, roof rails, corner radius, opening angle (100°), door clearance (0.05 m), beltline and glass thickness.
+- **Not used, because not verified by me:** 14 CFR 23.807's propeller-disk rule (no longer in the CFR), 23.785, and
+  the agent-reported VTOL.2315 and VTOL.2250 readings.
+
+### LIMITS (each stated on the panel or in the notes)
+
+- **The doors, seats and floor are drawn, not sized**; the drawn values are named on the panel.
+- **The hull is the build lab's**, from the sized fuselage; it has no frames, no thickness and no internal
+  structure, so the crush depth is to the skin.
+- **F-13:** the battery mass rests on the hover power, which carries no motor, inverter or bus efficiency.
+- **The swing test is geometric:** it finds the closest approach of each part to the door; it does not model the
+  hinge, a gas strut or a person standing by the door.
+
+### VALIDATION
+
+- **Each check can fail: 36 plants** (`p71/plants.py`), each applied alone to the scratch tree, all red
+  (`p71/plants-run2.txt`, `p71/plants-run2b.txt`). Among them:
+  - the ellipse's size, or the ellipse tried upright only;
+  - the swing never refined, the clearance ignored, every door sliding, the wing's thickness left out;
+  - the sill taken at the lowest station or 10 cm low;
+  - the crush depth on the centreline or ignoring the pack;
+  - the side gap used below the hull; the seats or the pack's lower face left unchecked against the skin;
+  - the zone always "cabin"; loads at 9.81, or from the wrong zone; a load factor misread in the engine's table;
+  - the pilot front left; the hull's exponent changed in the build plan;
+  - the plan reading around `csr()`, writing into the sizing result or importing the engine;
+  - an F-13 mark on a wrong row or off a right one; the caveat dropped;
+  - "200 lb" on an SI page, metres on an imperial page, a NaN in the headline, the not-converged notice lost;
+  - the panel computing, reading the sizing or importing the build plan; motion ignoring reduced motion; the panel
+    mounted twice or before the powertrain.
+- **On the first run, three plants stayed green**, and each was dealt with:
+  - "the side gap used below the hull": the gate now checks `outsideBy` on a 13 × 13 grid reaching 0.3 m beyond the
+    skin at 7 stations of every case;
+  - "the not-converged notice lost": the gate now checks each notice's words, not only its attribute;
+  - "the ellipse sampled at 8 points", and then "the rounded corners ignored": both are equivalent mutants. A
+    rounded corner no larger than half the opening's shorter side cannot cut an ellipse that fits the opening's
+    bounding box (in the cap the condition reduces to y ≤ H). They were replaced by "the ellipse tried upright
+    only", which is red.
+  The plan also crashed on "the pilot front left"; it now takes the front row's right-hand seat, and the plant fails
+  the seating check instead.
+- **The swing** is checked against a brute force 2.5 times finer in angle and twice along and down the door: each
+  part's closest approach is a real point of the swing and at least as close as the brute force finds, to 2 mm
+  (114 close approaches; the refined search beats the brute force on 46).
+- **The hull:** every point of every ring the build lab lofts lies on `hullSectionAt`'s section to 1e-6.
+- **Looked at by eye in headless Edge:** the default and side-by-side in all four views, the multicopter with the
+  doors open and in the crash view, lift + cruise with the doors open, and the side-by-side's figures table.
+  Fixed after looking: the windscreen's edge was saw-toothed; a load label ran off the frame; the pack label said
+  "under the floor" for any zone; the figures table overflowed into the parts list when a value was long.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (158): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`,
+  `evtol-pack-view`, `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`,
+  `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

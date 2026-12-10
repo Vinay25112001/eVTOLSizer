@@ -41,6 +41,10 @@ const RUNTIME_GLOBALS = new Set([
      was reported as an unbound identifier — the checker flagging a JavaScript
      builtin rather than a defect. */
   "TypeError","RangeError","SyntaxError","ReferenceError","EvalError","URIError","AggregateError",
+  /* The weak collections, for the same reason: Map and Set were listed and
+     their weak siblings were not, so the first WeakMap (the build plan's
+     per-fuselage hull cache, CHG-071) was reported as unbound. */
+  "WeakMap","WeakSet",
   "encodeURIComponent","decodeURIComponent","btoa","atob","crypto","structuredClone",
   /* WORKER GLOBALS. `Worker` is the constructor the Flight panel uses to move
      the 6-DOF integration off the main thread, and `self` is the global scope

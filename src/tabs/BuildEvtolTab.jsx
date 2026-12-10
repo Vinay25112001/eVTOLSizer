@@ -3,6 +3,7 @@ import { EvtolBuildLab } from "../panels/evtol-build/EvtolBuildLab.jsx";
 import { PackView } from "../panels/evtol-pack/PackView.jsx";
 import { CoolingView } from "../panels/evtol-cooling/CoolingView.jsx";
 import { PowerView } from "../panels/evtol-power/PowerView.jsx";
+import { CabinView } from "../panels/evtol-cabin/CabinView.jsx";
 
 /* Tab 29 — Build eVTOL.
    The sized aircraft put together step by step on a hangar floor ruled in
@@ -19,7 +20,10 @@ import { PowerView } from "../panels/evtol-power/PowerView.jsx";
    whole mission: analysis only, the sizing does not change. After that
    (CHG-069), the powertrain wired from the pack to every rotor: its
    feeders sized by NASA's cable rule and the loop that cools it, again
-   analysis only.
+   analysis only. Then (CHG-071) the cabin: seats as NASA's reference
+   cabins seat them, the doors cut from the fuselage and how each can open,
+   the exit gauge, the glass, the floor and the crush depth under each
+   seat, and the loads that must hold the pack beneath; analysis only.
 
    Nothing here computes: the panels read the converged result and the
    engine's geometry, and the flight is positioned by engine/mission-path.js. */
@@ -39,6 +43,9 @@ export function BuildEvtolTab(ctx) {
       {/* The powertrain: contactors, fuse, bus, a feeder to each motor
           sized by NASA's cable rule, and the coolant loop. */}
       <PowerView params={params} SR={SR} U={U}/>
+      {/* The cabin: seats, doors and glass, the exit gauge, the floor and
+          what lies under it, the pack's retention loads. */}
+      <CabinView params={params} SR={SR} U={U}/>
       {/* The same aircraft flying its sized mission in 3D at true scale. It
           stops at each hover/wing-borne step and says the transition is not
           modelled, rather than drawing one. */}

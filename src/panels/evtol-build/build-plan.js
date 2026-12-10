@@ -181,6 +181,64 @@ export function sectionAt(fus, x) {
   return { w, h, dz, bottom: fus.z + dz - h / 2, top: fus.z + dz + h / 2 };
 }
 
+/* The section the 3D skin passes through at x, as evtol-parts.js lofts
+   it (loftRings): each sized station exactly, and between stations the
+   width, height, offset and corner exponent on a monotone cubic
+   (Fritsch–Carlson) that never overshoots a station. Two stations at one
+   t are a step. Written the same way as the loft, three.js-free, so a
+   point inside this section is inside the drawn skin; the cabin view's
+   gate (validation/evtol-cabin-view.mjs) holds every loft ring to it.
+   The exponent is engine/mesh.js's: r <= 0.001 is the ellipse. */
+export function sectionExponent(r) {
+  if (!(r > 0.001)) return 2;
+  const rr = Math.max(0.02, Math.min(0.5, r));
+  return 2 + 6 * (1 - rr / 0.5);
+}
+function monotoneCubic(xs, ys) {
+  const n = xs.length, d = [], m = new Array(n);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  return (x, i) => {
+    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+const HULL = new WeakMap();
+function hullChains(fus) {
+  if (HULL.has(fus)) return HULL.get(fus);
+  const L = fus.x1 - fus.x0, st = fus.stations, chains = [];
+  let start = 0;
+  for (let k = 1; k <= st.length; k++) if (k === st.length || !(st[k].t > st[k - 1].t)) { chains.push([start, k - 1]); start = k; }
+  const out = chains.map(([a, z]) => {
+    const idx = []; for (let k = a; k <= z; k++) idx.push(k);
+    const xs = idx.map((k) => st[k].t * L), of = (f) => idx.map((k) => f(st[k]));
+    const F = idx.length < 2 ? null : {
+      w: monotoneCubic(xs, of((s) => s.w)), h: monotoneCubic(xs, of((s) => s.h)),
+      dz: monotoneCubic(xs, of((s) => s.dz || 0)), e: monotoneCubic(xs, of((s) => sectionExponent(s.r || 0))),
+    };
+    return { idx, xs, F };
+  });
+  HULL.set(fus, out);
+  return out;
+}
+export function hullSectionAt(fus, x) {
+  const L = fus.x1 - fus.x0, u = Math.min(L, Math.max(0, x - fus.x0)), st = fus.stations;
+  const ch = hullChains(fus).find((c) => u >= c.xs[0] - 1e-12 && u <= c.xs[c.xs.length - 1] + 1e-12) ?? hullChains(fus)[0];
+  const out = (w, h, dz, e) => ({ w, h, dz, e, zc: fus.z + dz, bottom: fus.z + dz - h / 2, top: fus.z + dz + h / 2 });
+  let i = 0;
+  while (i < ch.xs.length - 2 && ch.xs[i + 1] < u) i++;
+  const exact = ch.idx.findIndex((k, j) => Math.abs(ch.xs[j] - u) < 1e-12);
+  if (!ch.F || exact >= 0) { const s = st[ch.idx[Math.max(0, exact)]]; return out(s.w, s.h, s.dz || 0, sectionExponent(s.r || 0)); }
+  const v = Math.min(Math.max(u, ch.xs[0]), ch.xs[ch.xs.length - 1]);
+  return out(Math.max(0, ch.F.w(v, i)), Math.max(0, ch.F.h(v, i)), ch.F.dz(v, i), Math.min(8, Math.max(2, ch.F.e(v, i))));
+}
+
 /* ── The plan ───────────────────────────────────────────────────────── */
 export function buildPlan(p, SR) {
   const configKey = p?.configType || "hybrid";
@@ -225,7 +283,7 @@ export function buildPlan(p, SR) {
   const xSeats = Number(stations.furnishings), xPack = Number(stations.packSystems);
   const PITCH = 0.86, rows = [];
   let left = nSeats;
-  if (left % 2 === 1) { rows.push([0]); left--; }
+  if (left % 2 === 1) { rows.push([left > 1 ? 0.27 : 0]); left--; }   // the pilot front right, baggage alongside (Silva et al., VFS 2024, S3369)
   while (left > 0) { rows.push([-0.27, 0.27]); left -= 2; }
   const x0 = xSeats - ((rows.length - 1) * PITCH) / 2;
   const seats = [];

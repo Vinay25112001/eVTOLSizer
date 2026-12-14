@@ -11173,3 +11173,98 @@ sizer's fuel use and engine weight are checked against Lycoming's figures and sh
   `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-076 — N-195 recorded: the drone's thrust-to-weight ceiling ignores the pack voltage, so the check can pass when the pack cannot drive it
+
+**Findings:** N-195 found here, not fixed (HIGH, VERIFIED, OPEN). Nothing else opened or closed.
+**Decision:** the user, 2026-12-14, answering the question raised while the drone power-path view was being
+researched: "Record now, fix next (Recommended)". The option read: "Record it as finding N-195 in its own small change
+now (record only, no number moves). Then fix it as the next change: the thrust ceiling becomes the lower of the data
+edge and what the pack's printed voltage can drive. Every moved number gets reported. Then the drone views continue."
+- It is recorded here, as N-195, and not in `AUDIT/FINDINGS.md`, as N-194 was (CHG-070).
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- The drone's thrust-to-weight check had not been tested against the ESC layer's own feasibility rule. The power-path
+  view's research ran the sizer's rotor, motor and ESC functions at the propeller's highest measured speed and found
+  a duty above 1 on the default design.
+
+### AFTER
+
+### N-195 — The drone's thrust-to-weight ceiling ignores the pack voltage, so the check can pass when the pack cannot drive it — HIGH — VERIFIED, OPEN
+
+**What the sizer does, read in the code (0d7d9c0):**
+- `src/classes/drone/sizing.js` l.244-259, `maxThrustPerRotorN`: the ceiling is the thrust at the propeller's last
+  measured static speed. It runs the motor at that speed and checks the motor's continuous current only
+  (`limitStatus`); it never runs the ESC point, so it never compares the motor's voltage with the pack's.
+- l.368-374: `twAvailable` = rotors × that thrust ÷ weight, and `thrustToWeightMet` compares it with the declared
+  requirement. It is one of the five checks `meetsMission` requires.
+- `src/classes/drone/esc.js` l.273-286, `escPoint`: duty = motor voltage ÷ pack voltage, and a duty above 1 is
+  "a hard feasibility failure, not something to clamp and carry on from" ("An ESC steps down, never up").
+- `src/classes/drone/design-state.js`: the hover point is sized at the pack's printed voltage
+  (l.67, `packVoltageV: built.pack.voltagePrintedV`), the same voltage the ESC rule is applied at.
+- `src/classes/drone/dynamics.js` l.679 and l.824-831: the flight model takes the same ceiling as each rotor's thrust
+  limit, so the Fly tabs can command thrust the pack cannot drive.
+
+**Measured** (`p76/measure.mjs`, run against the committed tree 0d7d9c0):
+- Method: the default design (APC 14×7, 4 rotors, the Molicel P42A in 3P, the 40 A ESC, every declared default)
+  with each of the catalogue's modellable motors at every series count from 3 to 8, sized as the studio sizes it; 18
+  designs tried, 11 converged. For each, the sizer's ceiling against the speed at which the motor's voltage reaches
+  the pack's (duty 1), found by bisection with the sizer's own `staticShaftPowerW`, `motorPointFromShaftPower` and
+  `escPoint`, at the pack's printed voltage and at its full-charge voltage.
+
+| Motor | Series | Printed V | Reported T/W | Duty at the data edge | T/W at the printed V (rpm) | T/W at full charge |
+|---|---|---|---|---|---|---|
+| KDE4014XF-380 | 3 | 10.8 | 3.90 (met) | 1.975 | 1.01 (3,935) | 1.36 |
+| KDE4014XF-380 | 4 | 14.4 | 3.63 (met) | 1.481 | 1.64 (5,183) | 2.24 |
+| KDE4014XF-380 | 5 | 18.0 | 3.39 (met) | 1.185 | 2.41 (6,394) | 3.29 |
+| KDE4014XF-380 | 6 | 21.6 | 3.18 (met) | 0.987 | 3.18 (7,480) | 3.18 |
+| KDE4014XF-380 | 7 | 25.2 | 2.99 (met) | 0.846 | 2.99 (7,480) | 2.99 |
+| KDE4014XF-380 | 8 | 28.8 | 2.83 (met) | 0.740 | 2.83 (7,480) | 2.83 |
+| KDE4213XF-360 | 4 | 14.4 | 3.56 (met) | 1.559 | 1.46 (4,932) | 1.98 |
+| KDE4213XF-360 | 5 | 18.0 | 3.33 (met) | 1.247 | 2.14 (6,092) | 2.92 |
+| KDE4213XF-360 (default) | 6 | 21.6 | 3.13 (met) | 1.039 | 2.90 (7,218) | 3.13 |
+| KDE4213XF-360 | 7 | 25.2 | 2.95 (met) | 0.891 | 2.95 (7,480) | 2.95 |
+| KDE4213XF-360 | 8 | 28.8 | 2.79 (met) | 0.780 | 2.79 (7,480) | 2.79 |
+
+- In 6 of the 11 the reported ceiling needs a duty above 1 at the printed voltage; there the reported thrust-to-weight
+  is 7.9 to 284.4 % above what the pack can drive.
+- In 3 of the 11 the check reads met (required 2.0) and is not met at the printed voltage; in 2 of those it is not
+  met even at full charge (1.36 and 1.98).
+- The default design is one of the 6: it reports 3.13 and reaches 2.90 at 21.6 V, still above 2.0.
+
+**Grade:** HIGH. A mission check gives a wrong verdict on valid catalogue inputs, and the same ceiling sets the rotor
+limit in the flight model. The rule it misses is already in the engine (`escPoint`), so the error is verified by the
+sizer's own functions.
+
+**Not repaired here.** The repair is the next change, decided by the user: the ceiling becomes the lower of the data
+edge and the speed the pack's printed voltage can drive, and every moved number is reported there.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- The code lines cited above, read at 0d7d9c0.
+- Microchip AN885, "Brushless DC (BLDC) Motor Fundamentals" (2003), DS00885A page 8: switched in sequence without
+  modulation, the motor runs at its rated speed only when the DC bus equals the rated voltage plus the switch losses;
+  to vary the speed the switches are pulse-width modulated, and a lower duty lowers the average voltage at the stator.
+  The average can therefore fall below the bus voltage but never rise above it.
+
+### VALIDATION
+
+- The measurement is `p76/measure.mjs` (output `p76/measure.out`). It imports the committed engine and writes nothing
+  in the repo.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

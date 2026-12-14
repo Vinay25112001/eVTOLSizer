@@ -435,7 +435,16 @@ k = clamp(p.downloadFraction ?? downloadFractionFor(layout, nTilting, N), 0, 0.4
   RTO-MP-AVT-111).
 - 0.1469 × (nTilting/N) for the two hybrids. The scaling is `[LAY]`
   geometric.
-- 0 for lift+cruise, multicopter and side-by-side. These are marked `[GAP]`.
+- 0 for lift+cruise and multicopter. These are marked `[GAP]`.
+- 0 for the two-rotor side-by-side, which is not a gap: its download is
+  already inside the hover efficiency. NASA's 0.680 is the AIRCRAFT figure of merit, gross
+  weight over whole-aircraft power (NDARC Theory 8-12; Johnson & Silva 2022
+  Table 12), so the faired rotor support in the wake (section 6.6a) is in it
+  and a k here would count it twice. This holds only while the hover
+  efficiency is NASA's aircraft figure, and only on NASA's two rotors
+  (`downloadInAircraftFM`, `forRotors: 2`). At another rotor count there is
+  no faired support and no NASA figure, so it is a `[GAP]` again and the
+  omission check says so.
 
 Hover thrust is then (`src/engine.js:823`):
 
@@ -1209,6 +1218,73 @@ attachment = 0.35 · tubes      [LAY]
 ```
 
 A sandwich construction option exists (`:364-389`).
+
+### 6.6a The side-by-side's rotor support
+
+On the side-by-side with two rotors (`sbsSupportApplies`), the booms group is
+not a pair of tubes. NASA carry the two rotors on a faired, non-lifting wing
+between the hubs, AR 15 and 40 % thick (Johnson, Silva & Solis, AHS 2018;
+NASA deck `sidebysideE6.list`). `sbsRotorSupport()`
+(`src/engine/rotorsupport.js`) weighs it with NDARC's tiltrotor wing model
+(Chappell & Peyran; NDARC Theory 2015 section 27-1.1, 2025 section 29-1.1)
+at the deck's final inputs. The tube sizing it replaces is kept in
+`boomDetail.tube`. With any other rotor count the tubes stay.
+
+**Geometry.** The span reaches the hubs where the drawing puts them:
+
+```
+b = 2·max(0.85·D/2, fuselage diameter)     c = b/15     t = 0.40·c
+```
+
+On every NASA side-by-side that is 0.85 D. A rotor too small to clear the
+fuselage at 0.85 D is drawn one fuselage diameter out, and the support spans
+to it.
+
+**Torsion stiffness**, 0.8 per rev at the 650 ft/s tip speed:
+
+```
+Ω     = 650 ft/s / R
+GJ    = (0.8·Ω)²·½(b − w_attach)·½·M_tip·r_pylon²     w_attach = 0.8·fuselage width, r_pylon = 0.24·R
+A_box = 4·GJ / (G·F_T·t²)
+```
+
+`M_tip` is the rotor, motor, drive and nacelle groups. Chord and beam bending
+at 0.2 per rev add spar cap only where the torsion box falls short.
+
+**Jump take-off**, 2 g or the rotor's thrust capability at C_T/σ 0.20,
+whichever is larger:
+
+```
+T_cap = max(2.0·W/N, 0.20·ρσA·V_tip²)
+M_U   = T_cap·ℓ_w·(0.75(1 − f_tip) − 0.375(ℓ_w/b)(W_wing/W_SD))     ℓ_w = b − fuselage width
+```
+
+Spar cap is added for whatever part of M_U the box and the bending caps
+cannot carry at the ultimate strain 0.0068.
+
+**Mass**, with the deck's efficiencies, factors and TECH 0.8:
+
+```
+W = 0.8·( A_box·ρ·b/0.6664 + 0.75·A_spar·ρ·b/0.7154 + 0.5·ΔA_jump·ρ·b/0.7154 )
+```
+
+Material: E 10e6 psi, G 3.8e6 psi, ρ 0.10 lb/in³.
+
+**One departure.** At NASA's section (τ 0.40, box 0.90 of chord) NDARC's
+torsion form-factor fit has no real value (radicand −27.81). The model
+floors it at zero, giving F_T 2.295 `[LAY]`. It reports what the manual's
+default F_T 1.6384 would give instead (`massIfFTdefault`, heavier).
+
+**Drag.** CD 0.05 on the planform, `0.05·b²/15`, reproduces NASA's published
+wing D/q. It is reported in `dragAreas.support` and the total but flown
+nowhere: a wingless layout cruises on NASA's L/De, which is a whole-aircraft
+figure and already contains it.
+
+**Validated by** `validation/sbs-rotor-support.mjs`. An independent
+English-unit implementation agrees with the module on NASA's three S3317
+side-by-sides and the deck vehicle. Each published wing group lies between
+the model's low and high readings. This is indicative only, because NASA
+did not publish the tip weights.
 
 ---
 
@@ -2184,9 +2260,11 @@ this manual observed a limitation directly in the code, the item says so.
    NASA's published L/De per vehicle, not predicted. It does not respond to
    rotor design, and NDARC's profile-power function F_P is not implemented
    (`src/engine.js:176-203`).
-2. **Hover download.** Download is zero for lift+cruise, multicopter and
-   side-by-side, because no published value exists. This biases hover power
-   low, and the omission check reports it
+2. **Hover download.** Download is zero for lift+cruise and multicopter,
+   because no published value exists. This biases hover power low, and the
+   omission check reports it. The two-rotor side-by-side's is inside NASA's
+   aircraft figure of merit (section 6.6a), which holds only while that figure
+   is the hover efficiency in use; at another rotor count it is a gap too
    (`src/engine/configuration.js:763-775`; `src/engine.js:3197-3204`).
 3. **Side-by-side overlap.** The side-by-side overlap factor is applied in
    hover only. The forward-flight overlap benefit is assumed to be inside

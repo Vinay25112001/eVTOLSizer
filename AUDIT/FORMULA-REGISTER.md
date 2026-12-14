@@ -1689,7 +1689,7 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-SIZING-188 | `src/engine.js` | `maxDoverFL` | 836 | `const W=MTOW*g0;` | C7 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
 | FORMULA-SIZING-193 | `src/engine.js` | `maxDoverFL` | 849 | `const Re_i=rhoCr*p.vCruise*MAC_i/muCr;` | C7 | src/classes/drone/classify.js, src/classes/transport/size.js |
 | FORMULA-SIZING-204 | `src/engine.js` | `fDqWing_i` | 911 | `const fDqFus_i  =Cff_i*FFf_i*Swf_i;` | C7 | src/classes/drone/motor.js, src/classes/trainer/performance.js |
-| FORMULA-SIZING-208 | `src/engine.js` | `fDqRotor_i` | 919 | `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i;` | C7 | src/classes/transport/mission.js |
+| FORMULA-SIZING-208 | `src/engine.js` | `fDqRotor_i` | 919 | `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;` | C7 | src/classes/transport/mission.js |
 | FORMULA-SIZING-209 | `src/engine.js` | `fDqRotor_i` | 923 | `const CD0_i = hasWing ? fDq_i/Swing_i : null;` | C7 | src/classes/drone/battery.js |
 | FORMULA-SIZING-239 | `src/engine.js` | `PdcRaw` | 1215 | `const Emission=Eto+Ecl+Ecr+Edc+Eld;` | C7 | src/classes/transport/mission.js |
 | FORMULA-SIZING-241 | `src/engine.js` | `EresPct` | 1218 | `Etot=Emission+Eres;` | C7 | src/classes/transport/high-lift.js |

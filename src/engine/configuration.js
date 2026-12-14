@@ -770,8 +770,8 @@ export const CONFIG_DEFAULTS = {
 
    Left at ZERO, with the gap still flagged in the checks: lift+cruise (rotors
    on booms fore and aft, far less wing in the wake, and no published figure)
-   and both rotor-borne layouts (no wing at all — the residual download is
-   fuselage and boom blockage only, also unpublished). */
+   and the multicopter (no wing at all; residual fuselage and arm blockage is
+   unpublished). The side-by-side's faired support: see its entry below. */
 export const DOWNLOAD_FRACTION = {
   tiltrotor:    { k: 0.1469, src: "[SRC] XV-15 measured 14.69% — same layout, rotors over the wing" },
   hybrid:       { k: null,   scaleByTilting: 0.1469,
@@ -779,7 +779,7 @@ export const DOWNLOAD_FRACTION = {
   hybridPusher: { k: null,   scaleByTilting: 0.1469, src: "as hybrid" },
   liftcruise:   { k: 0,      src: "[GAP] no published figure for boom-mounted fore/aft rotors; zero is optimistic and the check says so" },
   multicopter:  { k: 0,      src: "[GAP] no wing in the wake; residual fuselage/boom blockage unpublished" },
-  sideBySide:   { k: 0,      src: "[GAP] as multicopter" },
+  sideBySide:   { k: 0,      inAircraftFM: true, forRotors: 2, src: "inside the hover efficiency: the rotor support (a faired wing, NASA deck CDV 2.0; engine/rotorsupport.js) is in the wake, and NASA's 0.680 is the AIRCRAFT figure of merit, gross weight over whole-aircraft power (NDARC Theory 8-12, Johnson & Silva 2022 Table 12), so its download is already in hover power and a k here would count it twice; true only while the hover efficiency is NASA's aircraft figure, and only on NASA's two rotors (forRotors): at another count there is no faired support and no NASA figure, so the gap is open" },
 };
 
 /** Download fraction for a layout, scaled by tilting fraction where relevant. */
@@ -1189,4 +1189,14 @@ export function solveControllableTW(key, baseParams, runSizingFn, opts = {}) {
            twControllability: +tw.toFixed(3), twThrustReplacement: floorTW,
            binding, rotorSpins: spins, MTOW: last?.MTOW,
            freeAtFloor: tw <= floorTW };
+}
+
+/** Whether a layout's download is already inside its hover efficiency,
+    because that efficiency is the AIRCRAFT figure of merit (DOWNLOAD_FRACTION
+    `inAircraftFM`). `forRotors` names the rotor count the figure belongs to:
+    NASA's side-by-side has two, and at any other count the claim lapses and
+    the omission check reports the gap again. */
+export function downloadInAircraftFM(key, nRotors) {
+  const d = DOWNLOAD_FRACTION[key];
+  return d?.inAircraftFM === true && (d.forRotors == null || d.forRotors === Number(nRotors));
 }

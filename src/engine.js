@@ -35,12 +35,12 @@ import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustB
          SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR } from "./engine/loadcases.js";
 import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL } from "./engine/battery-thermal.js";
 import { sizeTurboelectric, referredLapse, TURBOELECTRIC_DEFAULTS } from "./engine/turboelectric.js";
-import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor } from "./engine/configuration.js";
+import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, downloadInAircraftFM, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor } from "./engine/configuration.js";
 import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor } from "./engine/coaxial.js";
 import { acai, ringRotors, failRotor, torqueToThrustRatio } from "./engine/controlauthority.js";
 import { rotorcraftTailArea, ROTORCRAFT_BODY_LEN_OVER_R as SBS_BODY_LEN_OVER_R,
          SBS_TAIL_ARM_OVER_R } from "./engine/rotorcrafttail.js";
-import { designSolidity, designSolidityRaw, SOLIDITY_MAX, bladeLoading, DESIGN_CT_SIGMA, designCTsigmaFor, bladeCountFor } from "./engine/rotorgroup.js";
+import { designSolidity, designSolidityRaw, SOLIDITY_MAX, bladeLoading, DESIGN_CT_SIGMA, designCTsigmaFor, bladeCountFor } from "./engine/rotorgroup.js"; import { sbsSupportDragArea, sbsSupportApplies } from "./engine/rotorsupport.js";
 /* The certification basis is a DESIGN CONSTRAINT, not an afterthought check.
    See engine/certification.js — and note it is a parameter, because NASA's own
    lift+cruise concept (3,724 kg) sits above the SC-VTOL small-category ceiling. */
@@ -916,14 +916,14 @@ function runSizingCore(p0) {
     /* Dimensional areas straight from drag.js — no wing round-trip. */
     const fDqRotor_i=(extra_i.hubArea||0)+(extra_i.stoppedArea||0)
                     +(extra_i.gearArea||0)+(extra_i.miscArea||0);
-    const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i;   // total D/q, m^2
+    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it
     /* CD0 needs a reference area. With no wing there is none, and NDARC says
        so outright — "if no reference area is indicated, then the input is only
        drag area D/q". Null is the honest value; fDq_i carries the physics. */
     const CD0_i = hasWing ? fDq_i/Swing_i : null;
     dragAreasOut={ wing:(Swing_i>0 && isFinite(Swing_i)) ? +fDqWing_i.toFixed(4) : null, fuselage:+fDqFus_i.toFixed(4),
       tail:+fDqTail_i.toFixed(4), nacelles:+fDqNac_i.toFixed(4),
-      rotorAndGear:+fDqRotor_i.toFixed(4), total:+fDq_i.toFixed(4) };
+      rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
     /* Cruise CL is DERIVED from the wing the aircraft actually has, not asserted.
        Using p.clDesign here was circular: the wing was sized to make CL equal
        clDesign, so CDi was constant for every design. */
@@ -1259,7 +1259,7 @@ function runSizingCore(p0) {
         ? loadCases(p,{MTOW, Swing:Swing_i, MAC:MAC_i, rho:rhoCr, rho0:1.225,
                        CLaW, vCruise:p.vCruise})
         : null);
-      const cw=componentWeights({...p,solidity:solidityEff,propDiam:propDiamEff,fusLen:fusLenEff,fusDiam:fusDiamArea},{
+      const cw=componentWeights({...p,solidity:solidityEff,propDiam:propDiamEff,fusLen:fusLenEff,fusDiam:fusDiamArea,fusWidthM:p.fusDiam},{
         MTOW, Swing:Swing_i, bWing:bW_i, MAC:MAC_i, sweepLE_deg:sweepLE_i,
         nzUltimate:alf_i.nUltimate,
         lv:lv_i, Wvt:Wvt_i, rhoCr, vCruise:p.vCruise,
@@ -3542,12 +3542,12 @@ function runSizingCore(p0) {
        ok:!teOut.tech.clamped,
        val:`${teOut.tech.hp.toFixed(0)} hp rated; ${teOut.tech.lbPerHp.toFixed(3)} lb/hp and ${teOut.tech.sfcLbPerHpHr.toFixed(3)} lb/hp-hr from Johnson, Silva & Solis 2018 Table 4, interpolated in log(power) [LAY]${teOut.tech.clamped?" — OUTSIDE the table; the end row is used":""}`},
     ] : []),
-    {label:"Hover download",kind:"omission",ok:kDLout>0,
+    {label:"Hover download",kind:"omission",ok:kDLout>0 || (p.downloadFraction==null && downloadInAircraftFM(cfgOut.key,cfgOut.nRotors)),
      val:kDLout>0
        ? `modelled at ${(kDLout*100).toFixed(1)}% of thrust`
          + (p.downloadFraction!=null ? " (explicit input)"
             : ` — ${downloadBasisFor(cfgOut.key,cfgOut.nTilting,cfgOut.nRotors)}`)
-       : `NOT modelled for this layout — no published figure exists for `
+       : (p.downloadFraction==null && downloadInAircraftFM(cfgOut.key,cfgOut.nRotors)) ? `${downloadBasisFor(cfgOut.key,cfgOut.nTilting,cfgOut.nRotors)} (hover efficiency in use ${Number(p.etaHov).toFixed(3)})` : `NOT modelled for this layout — no published figure exists for `
          + `${cfgOut.label.split(" —")[0]}. XV-15 measured 14.7% on a tiltrotor; `
          + `set downloadFraction to impose one. Biases hover power LOW`},
     {label:"Sizing loop converged",ok:!r2Diverged,

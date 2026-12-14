@@ -1,4 +1,4 @@
-import { boomStructure } from "./booms.js";
+import { boomStructure } from "./booms.js"; import { sbsRotorSupport, sbsSupportApplies } from "./rotorsupport.js";
 import { fuselageWettedArea } from "./constants.js";
 import { driveFailure } from "./drivefailure.js";
 import { CONFIG_DEFAULTS } from "./configuration.js";
@@ -579,7 +579,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      omission for a lift+cruise and the one NASA explicitly flags as missing
      from their own analysis. Returns 0 for a tiltrotor, so the configuration
      difference comes out of the statics rather than a technology factor. */
-  const boomOut = boomStructure(
+  let boomOut = boomStructure(
     /* BOOM COUNT IS A CONFIGURATION PROPERTY, NOT A CONSTANT. It was
        K.boomCount = 2 for every layout, so a four-rotor quadrotor carried two
        arms and an eight-rotor lift+cruise also carried two. The configuration
@@ -592,7 +592,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
     { ...p, boomCount: p.boomCount ?? cfg0.boomCount ?? cfg0.capabilities.boomCount ?? K.boomCount,
       boomLengthFracFusLen: K.boomLengthFracFusLen },
     { MTOW: g.MTOW, nRotors: g.nRotors, Thov: g.Thov });
-  const booms = boomOut.mass;
+  let booms = boomOut.mass;
 
   /* ── Cruise propulsion — LIFT+CRUISE ONLY ──────────────────────────────
      A lift+cruise aircraft carries TWO propulsion systems: lift rotors that
@@ -733,6 +733,22 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      supported. Recorded as an omission rather than estimated. */
   const nacOut = nacelleGroup(p, { motorMassKg: motors, nMotors: g.nRotors, MTOW: g.MTOW });
   const nacelle = nacOut.mass;
+  /* ── THE SIDE-BY-SIDE'S SUPPORT IS NASA'S FAIRED WING, NOT TWO TUBES ──
+     NASA weigh this aircraft's rotor support with NDARC's tiltrotor wing model
+     at their own deck's inputs; engine/rotorsupport.js carries the model and
+     every source. It needs the weight on the wing tips, "rotor group, engine
+     section or nacelle group, ... engine system, drive system (except drive
+     shaft)", which is why it is computed here, after the nacelles: the motors
+     sit at the rotors on this layout (Silva et al., AIAA 2018: "The motors and
+     engines are located near the rotors at the ends of the rotor support
+     cross-bar"), and the drive is one gearbox per rotor with no cross-shaft.
+     The inverters are taken to sit with the pack, in the fuselage [LAY]. The
+     tube sizing is kept beside it as `tube`, for comparison only. */
+  if (sbsSupportApplies(cfg.key, g.nRotors) && boomOut.nBooms > 0) {
+    const tipKg = (rotors + motors + driveSys) * tfp + nacelle * tf;
+    boomOut = { ...sbsRotorSupport(p, { MTOW: g.MTOW, nRotors: g.nRotors, tipKg }), tube: boomOut };
+    booms = boomOut.mass;
+  }
   const structGroups = { wing, fuselage, vtail, gear, booms, nacelle };
   const propGroups   = { motors, inverters, rotors, cruisePropulsion, driveSys };
   const sysGroups    = { flightControls, electrical, ecs };

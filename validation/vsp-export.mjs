@@ -237,7 +237,14 @@ function findings(xml, p, SR) {
     const tip = m.at.map((c, k) => c + m.L * [Math.cos(z) * Math.cos(y), Math.sin(z), -Math.cos(z) * Math.sin(y)][k]);
     if (gap(m.at, a) > 1e-9) out.push(`${b.label}: starts ${gap(m.at, a).toFixed(3)} m from the part's first end`);
     if (gap(tip, e) > 1e-9) out.push(`${b.label}: ends ${gap(tip, e).toFixed(3)} m from the part's second end`);
-    const dx = Math.abs(e[0] - a[0]) / gap(a, e), want = [2 * b.radius, b.chord && dx < 1e-9 ? b.chord : 2 * b.radius];
+    /* A member square to the flight direction with a chord is drawn with the
+       chord streamwise. Which of the file's two section axes is streamwise
+       follows from its own turns (z, then y): width along (-sin z cos y,
+       cos z, sin z sin y), height along (sin y, 0, cos y). A gear leg, turned
+       about y, has its height streamwise; the side-by-side's cross-bar
+       (CHG-072), turned about z only, its width. */
+    const dx = Math.abs(e[0] - a[0]) / gap(a, e), wx = Math.abs(Math.sin(z) * Math.cos(y)), hx = Math.abs(Math.sin(y));
+    const want = b.chord && dx < 1e-9 ? [wx > 0.5 ? b.chord : 2 * b.radius, hx > 0.5 ? b.chord : 2 * b.radius] : [2 * b.radius, 2 * b.radius];
     if (!near(m.W, want[0]) || !near(m.H, want[1])) out.push(`${b.label}: section ${m.W.toFixed(3)} x ${m.H.toFixed(3)} m against ${want.map((v) => v.toFixed(3)).join(" x ")}`);
   }
   for (const b of bodies.filter((o) => o.kind === "rotor" || o.kind === "pusher")) {

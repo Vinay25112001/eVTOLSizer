@@ -10330,3 +10330,225 @@ Every source below was read in its own text:
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-072 — The side-by-side's rotor support: NASA's faired wing, weighed with NDARC's tiltrotor wing model
+
+**Findings:** none opened or closed. The audit's no-double-counting clearance (FINDINGS P-14, MASS-CLOSURE "rotor
+support counted twice") still holds: the support replaces the tubes inside the same `booms` group, and the nacelle's
+pylon term stays at zero.
+**Decision:** the user's, 2026-12-09: the side-by-side's rotor support becomes NASA's own, "Own CHG later, NASA's
+wing": the non-lifting faired wing of AR 15 and 40 % thickness, weighed as NASA weighed it and its drag counted, with
+every moved number reported. It serves the request of 2026-12-08 to redesign the side-by-side "very accuratly".
+**Files:**
+- `src/engine/rotorsupport.js` (new, pure, SI): `SBS_SUPPORT` (the deck's inputs), `supportFormFactors`,
+  `tiltrotorWingWeight` (NDARC's model), `sbsSupportSpan`, `sbsRotorSupport`, `sbsSupportDragArea`,
+  `sbsSupportApplies`. The header carries every source and the three things not known. g and sea-level density
+  come from `engine/constants.js`; the lb/in^2 to Pa factor is built from them exactly.
+- `src/engine/weights.js`: on the side-by-side with two rotors, the booms group is the support, computed after the
+  nacelles because it needs the tip weight. The tube sizing is kept beside it as `boomDetail.tube`.
+- `src/engine.js`:
+  - the support's drag area is in `dragAreas.support` and the total;
+  - the hover-download check says why the side-by-side's download is not a gap;
+  - the weights receive the fuselage width (`fusWidthM`) beside the equivalent diameter.
+  All on existing lines: the formula register's line numbers do not move.
+- `src/engine/configuration.js`:
+  - `DOWNLOAD_FRACTION.sideBySide` keeps k = 0, now with its reason and `forRotors: 2`;
+  - `downloadInAircraftFM()` is appended after the file's last registered row.
+- `src/engine/geometry.js`: the side-by-side's arms carry the support's chord and meet on the centreline as one
+  cross-bar.
+- `src/panels/evtol-build/build-plan.js`: the build lab names the faired rotor support, gives its chord and depth,
+  and gives NASA's weighing sentence.
+- `src/lib/provenance.js`: `boomDetail` and `dragAreas` say what the side-by-side's entries are.
+- `validation/sbs-rotor-support.mjs` (new): the gate, 32 checks, in `npm test`. `package.json` adds the gate and
+  `test:sbs-support`; `validation/harness-manifest.mjs` gets one entry.
+- `validation/vsp-export.mjs`: a straight member with a chord is checked with the chord on whichever of the file's
+  two section axes its own turns make streamwise. Before, the check put it on the height, which is right for a gear
+  leg (turned about y) and wrong for the side-by-side's cross-bar (turned about z only). The exporter
+  (`src/export/vsp3.js`) already wrote both correctly and is unchanged.
+- `AUDIT/FORMULA-REGISTER.md`: row FORMULA-SIZING-208's expression is the new total (`+fDqSupport_i`). It is the only
+  registered formula that changed (CHG-067 precedent).
+- `docs/THEORY.md`: the download list and limitation 2 now treat the two-rotor side-by-side as covered. New section
+  6.6a, the support.
+- `paper/VFS-Forum-83-abstract.md`: the five numbers `paper-claims` measured (MOVED NUMBERS).
+- Re-recorded with each gate's own `--record`, not edited by hand:
+  - `validation/golden-master.snapshot.json`;
+  - `src/lib/validation-domain.js`;
+  - `validation/renders/sideBySide-iso.png` and `sideBySide-top.png`.
+
+### BEFORE
+
+- The side-by-side carried its two rotors on two round CFRP tubes (`engine/booms.js`, radius 0.075 R), a model
+  written for lift + cruise booms. The tubes were weighed at an arm from the fuselage stations, not at the drawn hubs.
+- Its download was listed as a gap ("as multicopter"), and the check said "NOT modelled".
+- Its drag breakdown had no entry for the support.
+
+### AFTER
+
+- **The support is NASA's faired wing, on NASA's two-rotor side-by-side only.** Johnson, Silva & Solis, AHS 2018,
+  say on p.6 that NASA used "the tiltrotor weight model, for a 2.0g jump takeoff and a wing torsion frequency of
+  0.8/rev". The model is NDARC's tiltrotor wing (Chappell & Peyran; NDARC Theory 2015 §27-1.1 = 2025 §29-1.1).
+  - Every input is the final value in NASA's deck `sidebysideE6.list`, Wing block l.165–191: AR 15, τ 0.40, box
+    0.90 of chord, frequencies 0.8/0.2/0.2 per rev at 650 ft/s, C_T/σ 0.20 and n 2.0 for the jump.
+  - Efficiencies 0.6664/0.7154 and C_t/C_j/C_m 0.75/0.5/1.5; E 10e6 psi, G 3.8e6 psi, ε 0.0068, ρ 0.10 lb/in³.
+  - TECH 0.8 (TechFactors block = S3317 Table 6).
+- **Span**: hub to hub, where the drawing puts the hubs, 2·max(0.85 D/2, fuselage width). On every NASA side-by-side
+  that is 0.85 D. A rotor too small to clear the fuselage there is drawn one fuselage width out, and the support
+  spans to it. Chord = span/15, depth = 0.40 chord.
+- **Tip weight**: the engine's own rotor, motor, drive and nacelle groups. The motors sit at the rotors on this
+  layout (Silva et al., AIAA 2018). The inverters are taken to be with the pack `[LAY]`.
+- **Download**: k stays 0, and the check passes with its reason. NASA's 0.680 is the AIRCRAFT figure of merit, gross
+  weight over whole-aircraft power (NDARC Theory 8-12; Johnson & Silva 2022 Table 12), so the support's download
+  (deck CDV 2.0) is already in hover power. The check prints the hover efficiency in use, because the reason holds
+  only while it is NASA's figure.
+- **Drag**: CD 0.05 on the planform reproduces NASA's published wing D/q. It is in the breakdown and the total and
+  flown nowhere, because NASA's L/De 7.20 is W·V/P and already contains it. So the change moves sizing by weight
+  only.
+- **At any other rotor count** the side-by-side keeps the tubes, and its download is a gap again ("NOT modelled", as
+  before).
+- **Drawing**: the two arms carry the support's chord and depth and meet on the centreline as one cross-bar, over
+  the cabin top. The build lab names it, with its chord, depth and NASA's sentence.
+
+### MOVED NUMBERS
+
+- **SbS-E (NASA's deck vehicle):**
+  - Support 7.72 m span, 0.515 m chord, 206 mm deep; tip weight 317.0 kg.
+  - Torsion governs (box 29.55 kg, jump spar 28.86 kg after TECH). The thrust-capability branch of T_cap is 1.92 times
+    the 2 g branch.
+  - booms 56.41 → 58.47 kg; MTOW 1919.7 → 1923.7 kg; empty 882.8 → 885.8 kg; battery 492.6 → 493.6 kg; hover power
+    237.4 → 238.2 kW.
+  - Against NASA (validation-domain): MTOW −13.6 → −13.4 %, empty −17.8 → −17.6 %, structure −26.8 → −26.4 %.
+  - Total D/q 6.90 → 9.04 ft², of which the support is 2.14. Against NASA's 7.50 ft² that is −8.0 → +20.5 %, because
+    the tool's hub drag is larger than NASA's (observed below).
+- **App side-by-side** (layout switch on the default design):
+  - The solved rotor diameter is 7.380 → 7.355 m.
+  - MTOW 1788.3 → 1784.3 kg; empty 812.9 → 810.0 kg; battery 520.3 → 519.3 kg; booms 41.19 → 39.35 kg (support
+    6.25 m span, 0.417 m chord, 167 mm deep); hover power 240.2 kW both.
+  - D/q 5.01 → 6.39 ft², support 1.40 ft².
+- **Six-rotor side-by-side**: nothing moves.
+- **`golden-master`: 1 of 277 cases moves, `native-sideBySide-buildup`** (3 m rotors, two of them, 1.65 m body):
+  - MTOW 3484.82 → 3048.46 kg (−12.5 %); empty 1573.29 → 1330.46; battery 1456.53 → 1263.00; hover power
+    1561.48 → 1277.57 kW.
+  - The mission powers and energies fall by 12.5–18 %, and the battery's thermal and BMS masses follow. All 25 fields
+    are in the snapshot diff.
+  - Why so much: the tube (93.1 kg) was weighed at a 2.88 m arm taken from fuselage stations, while the drawing puts
+    the hubs 1.65 m out, one fuselage width, because 0.85 D does not clear the body. The support is weighed where the
+    hubs are (39.6 kg). The lighter structure then compounds through motors (496.5 → 412.4 kg) and battery.
+  - No other case moves, including the six-rotor side-by-side cases.
+- **Paper** (`paper-claims` measured them; `paper/VFS-Forum-83-abstract.md` updated):
+  - mean absolute error 10.5 → 10.7 %;
+  - side-by-side power ratio at 5 min reserve 1.430 → 1.431;
+  - side-by-side M_q −0.49 → −0.50 and L_p −5.73 → −5.80;
+  - handling spreads 119.5–1124.4 % → 119.5–1097.2 %.
+  The README carries none of them. `docs/VALIDATION-PROGRAM.md:93` is a dated history line and is unchanged.
+- **Renders**: the side-by-side's two views. The round tube becomes the thinner faired cross-bar, looked at by eye.
+  The other 25 views are unchanged.
+
+### GATES THIS CHANGE MOVED
+
+- `sbs-rotor-support`: new, 32 checks, in `npm test`.
+- `harness-manifest` and `report-manifest`: one entry; both pass.
+- `golden-master`, `validation-domain`, `render-freeze`: re-recorded (above).
+- `paper-claims`: five MISS before the paper was updated; it passes after.
+- `formula-register`: row SIZING-208 updated; 2429 formulas verified.
+
+### FORMULA / SOURCE
+
+- **Johnson, Silva & Solis, "Concept Vehicles for VTOL Air Taxi Operations", AHS 2018 (S3317, NTRS 20180003381):**
+  - p.6: the tiltrotor weight model, 2.0 g jump take-off, 0.8/rev torsion;
+  - p.7–8: non-lifting, faired, AR 15, 40 % thick;
+  - Table 6: TECH 0.8;
+  - Table 8: the wing's CD 0.05;
+  - Table 10: the wing groups 131/140/197 lb.
+- **Johnson & Silva, The Aeronautical Journal 2022 (NTRS 20210026170):** the support modelled as a tiltrotor wing with
+  the jump sizing. Table 12 gives the aircraft figure of merit.
+- **NASA's NDARC deck `sidebysideE6.list`** (nasa.gov UAM references, vendored in the research corpus): Wing block
+  l.165–191 and the TechFactors block. Read in order, because Fortran namelists reassign.
+- **NDARC Theory, NASA/TP-2015-218751 §27-1.1 and NASA/TP-20250010468 §29-1.1:** the tiltrotor wing model. **§8-12:**
+  the aircraft figure of merit M = W√(W/2ρA)/P and L/De = WV/P.
+- **Silva et al., AIAA 2018-3847:** motors at the ends of the rotor-support cross-bar.
+
+### LIMITS (each stated in the module, THEORY 6.6a or the check)
+
+- **F_T has no real value at NASA's own section** (τ 0.40, box 0.90; the radicand is −27.81). The model floors it at
+  zero, giving F_T 2.295 `[LAY]`. The manual's default 1.6384 would make SbS-E's support 68.18 kg instead of 58.41 kg;
+  the gate measures it and it is reported in `massIfFTdefault`.
+- **Which T_cap branch NASA meant** is not stated. Both are computed and the larger governs. That is the C_T/σ branch:
+  1.74 times the 2 g branch on S3317's three side-by-sides, 1.92 on SbS-E.
+- **The published check is indirect.** NASA did not publish the tip weights. Each S3317 wing group lies between the
+  model's low and high readings; the gate calls this indicative.
+- **The download reason holds only while the hover efficiency is NASA's aircraft figure.** The check prints the value
+  in use.
+- **Inverters** are taken to sit with the pack, not on the tips `[LAY]`.
+
+### VALIDATION
+
+- **Each check can fail: 32 plants** (`p72/plants.py`), each applied alone to the scratch tree, all red
+  (`p72/plants-final.txt`; run again on the final code after the lanes' two fixes, `p72/plants-final2.txt`, 32
+  red). Among them:
+  - every deck input moved (torsion frequency, thickness, density, modulus);
+  - the F_T floor removed or raised; both tips' mass on one tip;
+  - the jump skipped; the 2 g branch only; TECH dropped; Ω from 0.9 of the tip speed;
+  - the drag planform's aspect ratio; the span a bare 0.85 D (weight or drag); the support on the equivalent
+    diameter;
+  - the support or its aircraft-FM reason at six rotors; the tube kept in sizing; inverters on the tips;
+  - a download added; the multicopter's gap called covered; the drag left out of the total or put on every layout;
+  - the check text losing its reason; the arms rooted on the body or drawn round; the build lab's naming, table and
+    NASA sentence.
+- **An independent English-unit implementation** of the model agrees with the module to 1e-4 on NASA's three S3317
+  side-by-sides and SbS-E.
+- **Found and fixed in review before the lanes:**
+  - a six-rotor side-by-side's check claimed a faired wing it does not have;
+  - a rotor too small to clear the body was weighed at 0.85 D while drawn one fuselage width out;
+  - a body given a height made the weights use its equivalent diameter;
+  - the module's header overstated the T_cap ratio's range.
+  Each now has a check and a red plant.
+- **Found by the lanes and fixed:**
+  - `constants` failed: the gate's English-unit cross-check wrote g as 32.174049 ft/s^2 of its own. It and the
+    module now take g and sea-level density from `engine/constants.js`; the independent part is the model, not the
+    constants.
+  - `vsp-export` failed on the side-by-side: the gate expected the cross-bar's chord on the section height. Its check
+    now finds the streamwise axis from the member's turns (Files). Two plants on the exporter, width and height
+    swapped and the chord dropped, each fail the side-by-side line (`p72/plants2.py`, `p72/plants2-out.txt`).
+- **Looked at by eye:** the side-by-side's two reference renders, old and new side by side.
+- **Observed, not acted on** (offered as later changes):
+  - the tool's hub drag coefficient is 0.0040 against NASA's 0.0015 for the side-by-side, now visible as the total
+    D/q's +20.5 %;
+  - `booms.js` still weighs a side-by-side given other than two rotors at a fuselage-station arm, not at the drawn
+    hub;
+  - NASA put the hub 0.30 R above the wing; not adopted;
+  - the whirl-flutter check (`engine/whirlflutter.js`, run by its gate only, not wired into the app) is fed the
+    wing's t/c, 0.15 by default, on the side-by-side too; its support is 0.40 thick, NASA's;
+  - the multicopter's hover efficiency may likewise be NASA's aircraft figure, which would close its download gap
+    the same way.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (159): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `database-report`, `deploy-env`, `design-file`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`,
+  `evtol-pack-view`, `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`,
+  `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

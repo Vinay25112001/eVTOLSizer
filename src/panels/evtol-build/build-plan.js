@@ -375,7 +375,9 @@ export function buildPlan(p, SR) {
       case "tail": return tailRow();
       case "booms": return { qty: count("booms"), text: `Rotor booms, ${m(2 * booms[0].radius)} across` };
       case "pylons": return { qty: count("pylons"), text: "Boom pylons, wing to boom" };
-      case "arms": return { qty: count("arms"), text: `Rotor arms, ${m(2 * arms[0].radius)} across${armPylon ? `: ${arms.length} arms and the pylon that carries them` : ""}` };
+      case "arms": return { qty: count("arms"), text: arms[0].chord > 0
+        ? `Faired rotor support, ${m(arms[0].chord)} chord by ${m(2 * arms[0].radius)} deep, in two halves${armPylon ? " on the pylon that carries them" : " across the cabin top"}`
+        : `Rotor arms, ${m(2 * arms[0].radius)} across${armPylon ? `: ${arms.length} arms and the pylon that carries them` : ""}` };
       case "motors": return { qty: count("motors"), text: "Motors, one under each rotor", note: "shape drawn" };
       case "nacelles": return { qty: count("nacelles"), text: "Nacelles", note: "shape drawn" };
       case "rotors": return { qty: count("rotors"), text: `${RotorWord}${tilting.length && tilting.length < rotors.length ? ` (${tilting.length} tilting, ${rotors.length - tilting.length} lift-only)` : ""}: ${sizeText()}` };
@@ -424,10 +426,17 @@ export function buildPlan(p, SR) {
       "Where along the boom each rotor sits is the sizing's rotor station; that number is not shown (open audit finding F-116).",
     ],
     arms: arms.length ? [
-      armPylon
+      arms[0].chord > 0
+        ? (armPylon
+          ? `Stand the rotor pylon on the cabin roof, then set the support across the deck on top of it, ${m(arms[0].z - fus.z)} above the fuselage centreline.`
+          : `Set the support across the top of the cabin structure, ${m(arms[0].z - fus.z)} above the fuselage centreline: its two halves meet on the centreline as one cross-bar.`)
+      : armPylon
         ? `Stand the rotor pylon on the cabin roof, then bolt the ${plural(arms.length, "arm")} to the deck on top of it, ${m(arms[0].z - fus.z)} above the fuselage centreline.`
         : `Bolt the ${plural(arms.length, "arm")} into the cabin structure, one to each side.`,
-      `Each arm runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(2 * arms[0].radius)} across.`,
+      arms[0].chord > 0
+        ? `Each half of the support runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(arms[0].chord)} chord, ${m(2 * arms[0].radius)} deep.`
+        : `Each arm runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(2 * arms[0].radius)} across.`,
+      ...(arms[0].chord > 0 ? ["The support is the one NASA give their side-by-side: a faired cross-bar that makes no lift, aspect ratio 15 and 40 % thick, weighed as a tilt-rotor wing for a 2 g jump take-off and a torsion frequency of 0.8 per rev (Johnson, Silva and Solis, AHS 2018)."] : []),
     ] : [],
     motors: [
       ...(nacelles.length ? [fixedNacelles
@@ -490,7 +499,7 @@ export function buildPlan(p, SR) {
              rows: [["Booms", String(count("booms"))], ["From the centreline", list(boomYs)], ["Diameter", m(2 * booms[0].radius)]] } : null,
     pylons: { title: "Boom pylons", scale: "To scale: as the geometry places them.", rows: [["Pylons", String(count("pylons"))]] },
     arms: arms.length ? { title: "Rotor arms", scale: `To scale: as the geometry runs them, from ${armPylon ? "the pylon deck" : "the cabin"} to each rotor hub.`,
-             rows: [["Arms", String(arms.length)], ["Length", list([...new Set(arms.map((a) => m(armLen(a))))])], ["Diameter", m(2 * arms[0].radius)], ...(armPylon ? [["Pylon", "carries the arm deck"]] : [])] } : null,
+             rows: [["Arms", String(arms.length)], ["Length", list([...new Set(arms.map((a) => m(armLen(a))))])], ...(arms[0].chord > 0 ? [["Chord", m(arms[0].chord)], ["Depth", m(2 * arms[0].radius)]] : [["Diameter", m(2 * arms[0].radius)]]), ...(armPylon ? [["Pylon", "carries the arm deck"]] : [])] } : null,
     motors: { title: "Motors", scale: "Drawn: NASA RAVEN's motor proportions, scaled to the rotor diameter. Power, torque and mass are not shown (F-25, F-142).",
               rows: [["Motors", String(count("motors"))], ["For a rotor of", N.D]] },
     nacelles: nacelles.length ? { title: "Nacelles", scale: "Drawn: NASA RAVEN SWFT's nacelle profile, scaled to the rotor.",

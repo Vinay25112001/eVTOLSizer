@@ -31,9 +31,9 @@ export default {
     "vCruise": 50.42,
     "MTOW": 2223,
     "errorPct": {
-     "MTOW": -13.6,
-     "empty": -17.8,
-     "struct": -26.8
+     "MTOW": -13.4,
+     "empty": -17.6,
+     "struct": -26.4
     },
     "errorModel": "nasa-configs.mjs (NASA technology inputs)"
    },

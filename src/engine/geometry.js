@@ -1406,7 +1406,7 @@ export function aircraftGeometry(p = {}, SR = null) {
                               { margin: hubSpacingFor(p?.configType, cfg?.nRotors ?? p?.nPropHover),
                                 interleaved }), fD)
                            : fD * 1.6 + Rrot;
-    const boomR = Number(SR.boomDetail?.radiusM) || 0.10;
+    const boomR = Number(SR.boomDetail?.radiusM) || 0.10; const supportChord = Number(SR.boomDetail?.chordM) || 0;   // chord: the side-by-side's faired support (engine/rotorsupport.js), radiusM then half its depth; drawn with that section and its two halves meeting on the centreline
     /* ── THE ARMS GO OVER THE CABIN, NOT THROUGH IT ────────────────
        zArm was fD * 0.34 — 34% of the fuselage WIDTH above the body axis.
        The body's own half-height is 0.5 * fD, so that plane is INSIDE the
@@ -1484,12 +1484,12 @@ export function aircraftGeometry(p = {}, SR = null) {
          all have. The deck rim is sized to the arms it carries. */
       const raised = zArm > bodyHalfHeightAt(0) * 0.999;
       const rDeck = Math.max(2.5 * boomR, 0.18 * fD);
-      const rSkin = raised
+      const rSkin = supportChord > 0 ? 0 : raised   // a faired support is one cross-bar: over the pylon, or carried through the cabin top as NDARC's w_attach implies
         ? rDeck
         : 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);
       const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);
       bodies.push({ kind: "boom", label: `Arm ${k + 1}`, x0: x0Arm, x1: x,
-        y0: y0Arm, y, z: zArm, radius: boomR });
+        y0: y0Arm, y, z: zArm, radius: boomR, ...(supportChord > 0 ? { chord: supportChord } : {}) });
       if (coax) {
         /* Upper and lower disc of the pair, straddling the arm-top hub height
            so the stack sits where a single coplanar rotor would. */

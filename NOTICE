@@ -56,6 +56,16 @@ turbofan.mjs quotes pyCycle's published example-cycle results as the
 benchmarks the cycle is measured against. The reference engines' figures
 are from the EASA type-certificate data sheets named in turbofan-plan.js.
 
+turboprop-plan.js runs the same cycle in the layout of pyCycle's
+multi-spool turboshaft example, without its axial stage, and
+validation/aircraft-turboprop.mjs quotes that example's published
+benchmark results. Its component values are NASA's state-of-the-art
+values for a PW127E-like engine (Antcliff et al., AIAA 2016-1028, a work
+of the US Government), its gearbox efficiency the 1980 Lockheed-Georgia
+study's (NASA CR-159355), and its reference engine's figures those of
+EASA type-certificate data sheet IM.E.041 Issue 07 (PW100 series). No
+page of these documents is reproduced.
+
 --------------------------------------------------------------------------
 DERIVED DATA SUBSET — AIRCRAFT TYRES
 

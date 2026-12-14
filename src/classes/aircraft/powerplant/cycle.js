@@ -368,3 +368,69 @@ export function mixedTurbofanDesign(spec, W0) {
   }
   return r1;
 }
+
+/* ------------------------------------------------------------------
+   Three-spool free-turbine engine, design point: pyCycle's
+   example_cycles/multi_spool_turboshaft.py. The LP compressor turns on
+   the intermediate spool with the LPT; the HP compressor (an axial part,
+   if hpcAxiPR > 1, ahead of the centrifugal part) on the HP spool with the
+   HPT; the free power turbine on the output shaft. A bleed station after
+   the compressor named by bld25After ("lpc" or "hpcAxi") cools the LPT,
+   one after the HP compressor the HPT.
+   spec: { altM, M0, dTisa, power (W, at the power turbine's shaft),
+           nozzlePR, lpcPR, hpcAxiPR, hpcPR, T4 (K),
+           eta: { lpc, hpcAxi, hpc, hpt, lpt, pt }, recovery,
+           dPqP: { duct1, icduct, duct6, burner, duct43, itduct, duct12 },
+           Cv, bld25After, bleeds: { cool1, cool2, cool3, cool4 } (fracW),
+           coolingEntry: { cool1, cool2, cool3, cool4 } (frac_P), hpx (W,
+           taken off the HP spool), fuel }
+   pyCycle's design balance: the power turbine delivers the power and the
+   exhaust leaves at the total-to-ambient pressure ratio nozzlePR, which
+   fixes the power turbine's exit pressure; the mass flow is the one that
+   then gives the power. Every figure per unit of flow is independent of
+   the flow (no area is fixed at the design point) but for hpx, a fixed
+   power, so rescaling the flow converges: in one step without hpx.
+   ------------------------------------------------------------------ */
+export function turbopropDesign(spec) {
+  const fc = flightCondition(spec.altM, spec.M0, spec.dTisa ?? 0);
+  const B = spec.bleeds, E = spec.coolingEntry, D = spec.dPqP;
+  const bl = (names) => names.map((k) => ({ name: k, fracW: B[k].fracW }));
+  const run = (W) => {
+    const inl = inlet(fc, W, spec.recovery);
+    const d1 = duct(inl.out, D.duct1, "LPC inlet");
+    const lpc = compressor(d1, spec.lpcPR, spec.eta.lpc, [], "LPC exit");
+    const atLpc = spec.bld25After === "lpc";
+    const b25lp = atLpc ? bleedOut(lpc.out, bl(["cool1", "cool2"]), "LPC bleed") : null;
+    const ic = duct(atLpc ? b25lp.out : lpc.out, D.icduct, "HPC inlet");
+    const axi = spec.hpcAxiPR > 1 ? compressor(ic, spec.hpcAxiPR, spec.eta.hpcAxi, [], "axial HPC exit") : null;
+    if (!atLpc && !axi) throw new Error("turboprop: the LPT's cooling is bled after an axial HPC that is not there");
+    const b25 = atLpc ? b25lp : bleedOut(axi.out, bl(["cool1", "cool2"]), "centrifugal HPC inlet");
+    const hpc = compressor(atLpc ? (axi ? axi.out : ic) : b25.out, spec.hpcPR, spec.eta.hpc, [], "HPC exit");
+    const b3 = bleedOut(hpc.out, bl(["cool3", "cool4"]), "HPC bleed");
+    const d6 = duct(b3.out, D.duct6, "combustor inlet");
+    const bur = burner(d6, spec.T4, D.burner, spec.fuel, "HPT inlet");
+    const hpt = turbineFor(bur.out, (axi ? axi.power : 0) + hpc.power + (spec.hpx ?? 0), spec.eta.hpt,
+      [{ st: b3.bleeds.cool3, fracP: E.cool3 }, { st: b3.bleeds.cool4, fracP: E.cool4 }], "HPT exit");
+    const d43 = duct(hpt.out, D.duct43, "LPT inlet");
+    const lpt = turbineFor(d43, lpc.power, spec.eta.lpt,
+      [{ st: b25.bleeds.cool1, fracP: E.cool1 }, { st: b25.bleeds.cool2, fracP: E.cool2 }], "LPT exit");
+    const itd = duct(lpt.out, D.itduct, "PT inlet");
+    const PtExit = (spec.nozzlePR * fc.Ps) / (1 - D.duct12);
+    if (!(itd.Pt > PtExit)) throw new Error("turboprop: no pressure is left for the power turbine");
+    const pt = turbine(itd, itd.Pt / PtExit, spec.eta.pt, [], "PT exit");
+    const d12 = duct(pt.out, D.duct12, "exhaust inlet");
+    const nz = nozzleCV(d12, fc.Ps, spec.Cv, "exhaust");
+    const Fn = nz.Fg - inl.Fram;
+    return { spec, fc, W, hpx: spec.hpx ?? 0, inl, d1, lpc, b25, ic, axi, hpc, b3, d6, bur, hpt, d43, lpt, itd, pt, d12, nz,
+      power: pt.power, Fg: nz.Fg, Fn, Wfuel: bur.Wfuel, PSFC: bur.Wfuel / pt.power, OPR: hpc.out.Pt / inl.out.Pt };
+  };
+  if (!(spec.power > 0)) throw new Error("turboprop: the design power must be positive");
+  let W = spec.power / 2.5e5, r = run(W);              // a start at 250 kJ per kg of air
+  for (let i = 0; i < 30; i++) {
+    if (!(r.pt.power > 0)) throw new Error("turboprop: the power turbine gives no power");
+    const Wn = (W * spec.power) / r.pt.power;
+    if (Math.abs(Wn - W) < 1e-12 * W) break;
+    W = Wn; r = run(W);
+  }
+  return r;
+}

@@ -364,9 +364,11 @@ function ticks(lo, hi, n = 5) {
 }
 /* The T–s chart drawn: positions in a 640 × 340 box, ticks, labels and each point's hover text, in the page's units. */
 export const TS_BOX = Object.freeze({ W: 640, H: 340, l: 58, r: 110, t: 14, b: 44 });
-function tsDrawn(ts, system) {
+/* ts: { core, byp?, isobars, names?, aria? }: a layout with one stream (the turboprop) leaves byp out. */
+export function tsDrawn(ts, system) {
   const B = TS_BOX, tx = (v) => inUnits(v, "s", system), ty = (v) => inUnits(v, "T", system);
-  const all = [...ts.core, ...ts.byp];
+  const byp = ts.byp ?? [], names = ts.names ?? { core: "Core stream", byp: "Bypass stream" };
+  const all = [...ts.core, ...byp];
   const Tmax = Math.max(...all.map((p) => p.T)) * 1.06, Tmin = Math.min(...all.map((p) => p.T)) * 0.9;
   const s0 = Math.min(...all.map((p) => p.s)), s1 = Math.max(...all.map((p) => p.s)), pad = 0.12 * (s1 - s0);
   const xa = tx(s0 - pad), xb = tx(s1 + pad), ya = ty(Tmin), yb = ty(Tmax);
@@ -374,7 +376,7 @@ function tsDrawn(ts, system) {
   const PY = (v) => +(B.H - B.b - ((v - ya) / (yb - ya)) * (B.H - B.t - B.b)).toFixed(1);
   const X = (s) => PX(tx(s)), Y = (T) => PY(ty(T));
   const line = (pts) => pts.map((p) => `${X(p.s)},${Y(p.T)}`).join(" ");
-  const series = [["core", "Core stream", ts.core], ["byp", "Bypass stream", ts.byp]].map(([k, name, pts]) => {
+  const series = [["core", names.core, ts.core], ["byp", names.byp, byp]].filter(([, , pts]) => pts.length).map(([k, name, pts]) => {
     const at = pts[k === "core" ? pts.length - 1 : 2];
     return { k, name, points: line(pts), label: { x: X(at.s) + 10, y: Y(at.T) + (k === "core" ? 4 : -10) },
       dots: pts.map((p) => {
@@ -389,7 +391,7 @@ function tsDrawn(ts, system) {
     const e = pts[pts.length - 1];
     return pts.length > 1 ? { label: b.label, points: line(pts), lx: X(e.s) + 4, ly: Y(e.T) + 4 } : null;
   }).filter(Boolean);
-  return { ...B, series, isobars,
+  return { ...B, series, isobars, aria: ts.aria ?? "Total temperature against entropy, station by station, for the core and the bypass air",
     yTicks: ticks(ya, yb).map((v) => ({ y: PY(v), label: v.toLocaleString("en-US") })),
     xTicks: ticks(xa, xb).map((v) => ({ x: PX(v), label: v.toLocaleString("en-US") })),
     xTitle: `Entropy from the free stream, ${unitOf("s", system)}`, yTitle: `Total temperature, ${unitOf("T", system)}` };
@@ -528,6 +530,7 @@ export function turbofanPlan(result, settings = TURBOFAN_SETTINGS, system = "SI"
   const u = (k) => unitOf(k, system);
   const ui = {
     kicker: `Engine · ${kind === "separate" ? "separate-flow turbofan" : "mixed-flow turbofan"}`,
+    sceneLabel: "The sized turbofan in 3D, station by station",
     headline: `${ref.maker} ${ref.model} class · ${f(r.Fn, "F", 2)} at the design point · ${perf.BPR.toFixed(2)} bypass ratio · ${perf.OPR.toFixed(1)} pressure ratio`,
     t4: TURBOFAN_CHOICES.t4.map(([v]) => [v, v === 0 ? "as designed" : `${v > 0 ? "+" : "−"}${f(Math.abs(v), "T", 0)}`]),
     opr: TURBOFAN_CHOICES.opr,
@@ -536,11 +539,12 @@ export function turbofanPlan(result, settings = TURBOFAN_SETTINGS, system = "SI"
     stations: { heads: ["Station", `Total temperature (${u("T")})`, `Total pressure (${u("P")})`, `Mass flow (${u("W")})`, "Mach", `Flow area (${u("A")})`],
       rows: rows.map((s) => ({ id: s.id, name: s.name, hex: s.hex, cells: [figure(s.Tt, "T", 1, system), figure(s.Pt, "P", 1, system), figure(s.W, "W", 2, system),
         s.MN != null ? s.MN.toFixed(3) : "—", s.A != null ? figure(s.A, "A", 0, system) : "—"] })) },
-    components: { heads: ["Component", "Stages", "Pressure ratio", "Isentropic efficiency", "Polytropic efficiency", `Power (${u("pow")})`, `Stage exit temperatures (${u("T")})`],
+    components: { caption: "The turbomachinery. Stage exits split each component at equal pressure ratio per stage, at its polytropic efficiency: a drawing convention, not a stage design.",
+      heads: ["Component", "Stages", "Pressure ratio", "Isentropic efficiency", "Polytropic efficiency", `Power (${u("pow")})`, `Stage exit temperatures (${u("T")})`],
       rows: components.map((c) => ({ id: c.id, name: c.name, cells: [String(c.stages), c.PR.toFixed(3), c.eta.toFixed(4), c.etaPoly.toFixed(4), figure(c.power, "pow", 0, system)],
         stagesText: [c.Tin, ...c.stageExits.map((x) => x.Tt)].map((t) => figure(t, "T", 0, system)).join(" → ") })) },
     chart: tsDrawn(ts, system),
   };
-  return { ready: true, type, kind, system, settings: st, ref, r, B, rows, components, perf, n1, n2, fp, ts, corePath, bypPath, parts, facts, notes, ui,
+  return { ready: true, type, kind, scene: "turbofan", system, settings: st, ref, r, B, rows, components, perf, n1, n2, fp, ts, corePath, bypPath, parts, facts, notes, ui,
     title: TURBOFAN_TITLE, whatIf: what };
 }

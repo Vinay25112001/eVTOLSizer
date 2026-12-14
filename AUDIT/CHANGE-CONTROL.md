@@ -10750,3 +10750,217 @@ gap is shown.
   `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-074 — The aircraft Build tab's engine: the sized turboprop's cycle, gearbox and propeller, station by station (analysis only)
+
+**Findings:** none opened or closed. N-31 is unchanged: the three gates outside `npm test` that keep a three.js
+allowlist still fail only on the two pilot-training scenes; the new scene is on their lists.
+**Decision:** the user's request of 2026-12-08 ("detailed engine deisgn, in all configs so users can see every small
+details of how it is working how it is connected based on their paratemrts"), in the order the user agreed: the
+turbofans (CHG-073), the turboprop (this change), then the piston engine, each its own change. No calibration of the
+cycle to the sizer's PSFC: the gap is shown.
+**Files:**
+- `src/classes/aircraft/powerplant/cycle.js`: adds `turbopropDesign(spec)`, pyCycle's
+  `example_cycles/multi_spool_turboshaft.py` element by element (intake, LPC, intercompressor duct, an optional
+  axial HPC stage, the centrifugal HPC, the bleeds, burner, HPT and LPT with their cooling flows, the free power
+  turbine down to the exhaust rule, the exhaust), the air flow iterated until the power turbine gives the power asked.
+  No existing function changes.
+- `src/classes/aircraft/powerplant/turboprop-plan.js` (new, pure): the plan the panel and the scene draw. It reads
+  the sizing only through `tf()` and `TURBOPROP_FIELDS` (`type`, `converged`, `inputs`, `shpEach`, `cruise`,
+  `propulsion`); it holds the reference engine (`REF_ENGINE`, the PW127M), NASA's template (`TEMPLATE`), the flow
+  path, the propeller's momentum theory, the what-ifs, the refusals and every displayed string and figure.
+- `src/classes/aircraft/powerplant/turboprop-scene.js` (new): the 3D engine on the cutaway kit, three views. Loaded
+  lazily; owns no number.
+- `src/classes/aircraft/powerplant/EngineView.jsx`: takes the jet plan, or the turboprop plan where the jet plan finds
+  no jet, and fetches the plan's scene. The chart's and the scene's labels and the components caption now come from
+  the plan. A piston aircraft still gets no engine section.
+- `src/classes/aircraft/powerplant/turbofan-plan.js`: `tsDrawn` is exported and draws a one-stream chart; the plan
+  carries `scene`, `ui.sceneLabel`, the chart's `aria` and the components caption. The jets' panels print the same
+  text as before.
+- `validation/aircraft-turboprop.mjs` (new): the gate, 34 checks, in `npm test` after `aircraft-turbofan`.
+  `package.json` adds it and `test:aircraft-turboprop`; `validation/harness-manifest.mjs` gets one entry.
+- `validation/aircraft-turbofan.mjs`: still 44 checks. Its render check of a propeller aircraft now uses the piston
+  trainer (the turboprop has its own gate); its import allowlist, lazy-load and who-imports-whom checks name the
+  turboprop plan and scene.
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: the
+  three.js allowlists name `classes/aircraft/powerplant/turboprop-scene.js` (CHG-071 precedent).
+- `NOTICE`: a paragraph for the turboprop plan's sources (no page reproduced).
+- Not touched: the sizing, `AUDIT/FORMULA-REGISTER.md`, `docs/THEORY.md`, the paper, every snapshot.
+
+### BEFORE
+
+- The regional turboprop's Build tab showed the sized aircraft and its parts. The engine was a nacelle of the
+  sizer's size with its shaft power and PSFC as numbers; the engine section of CHG-073 refused it as "not a jet".
+
+### AFTER
+
+- **One sized engine, run as a cycle at its design point.** The design shaft power is one engine's take-off shaft
+  power times the lapse the sizer itself applies at cruise (`turboprop/size.js`), at the sized cruise Mach and
+  altitude. The power turbine gives that over the gearbox's 99 % (NASA CR-159355, p. 104).
+- **The engine is pyCycle's multi-spool turboshaft without its axial compressor stage**, with NASA's
+  state-of-the-art values for the PW127E-like engine (Antcliff et al., AIAA 2016-1028, p. 3, Table 1): component
+  efficiencies, cooling flows, burner loss and efficiency, turbine inlet temperature, nozzle coefficient. pyCycle's
+  duct losses, station Mach numbers and exhaust rule (1.1 × ambient) are kept where Antcliff gives none. Pressure
+  ratio 14.7, the manufacturer's static take-off value Antcliff quotes, applied at the design point
+  `[assumption: NASA's model runs at 15.9 at the start of cruise]`, split equally between the two centrifugal
+  compressors. Readings of Antcliff's table: the "diffuser" efficiency 0.975 as the intake's total-pressure recovery,
+  the "HPC-IGV" cooling entering ahead of the HPT rotor and the "HPC-HPT" cooling behind it, the "LPC-LPT" cooling
+  entering at the LPT exit. Each reading is a note in the panel.
+- **The reference engine is the PW127M** as EASA TCDS IM.E.041 Issue 07 gives it (layout p. 9; take-off power
+  2,051 kW p. 10; inter-turbine limit 800 °C p. 12; output shaft 1,212 rpm p. 13; HP 34,360 rpm p. 14; LP
+  28,870 rpm and torque 17,354 N·m p. 15; 2,130 × 720 mm and 481.7 kg p. 9), with Antcliff's stage counts (one
+  centrifugal stage each, single-stage HPT and LPT, two-stage power turbine).
+- **The propeller is the sizer's** (diameter, blades, speed, efficiency). Its thrust is the sizer's efficiency ×
+  shaft power ÷ speed; momentum theory gives the slipstream, the ideal efficiency and the helical tip Mach.
+- **What the reader sees, in SI or imperial:** a facts table, each figure tagged sized, source, derived or drawn
+  with its source; every station's total temperature, total pressure, mass flow, Mach number and area; every
+  component with its pressure ratio, efficiencies, power and per-stage exit temperatures; the output torque at the
+  design point and at take-off against the PW127M's limit; the spool speeds at the take-off limit; the cycle's PSFC
+  beside the sizer's; NASA's static take-off point run as a check; a temperature–entropy chart with two isobars;
+  notes on what is assumed. What-ifs: turbine inlet temperature ±100 K and pressure ratio × 0.8 or × 1.2 at the
+  same shaft power.
+- **The 3D engine:** assembled, cutaway and half section. Propeller blades at the helix angle of the sized flight
+  speed and slipstream, the spinner, a planetary reduction gearbox turning at the sun-to-carrier ratio, the intake,
+  both impellers with their diffusers, the combustor, the three turbines and the three concentric shafts turning at
+  the plan's speed ratios, the exhaust, the sizer's nacelle. Flow markers through the core are coloured by total
+  temperature; slipstream markers in the assembled view.
+- **Refusals,** in plain words with no figures: an unconverged sizing, no shaft power, a cycle or a what-if that
+  cannot close. A piston aircraft has no engine section at all.
+
+### MOVED NUMBERS
+
+- None. The sizing does not read the new modules (the gate holds every sizing result unchanged through planning,
+  what-ifs and refusals, and holds that only the panel uses the turboprop plan). `golden-master`,
+  `validation-domain`, `paper-claims` and `render-freeze` pass unchanged.
+- **What the view shows on the default design** (sizing mode; analysis mode in brackets):
+  - design shaft power 1,817 kW (1,589), from 2,299 kW (2,051) take-off × the sizer's lapse 0.7904 (0.7747); power
+    turbine 1,836 kW (1,605); pressure ratio 14.70; turbine inlet 1,589 K; air 4.97 kg/s (4.32);
+  - PSFC 256.1 g/(kW·h) (255.6) against the sizer's 304.1, −15.8 % (−15.9 %); NASA's model at its start of cruise
+    262.8;
+  - propeller thrust 11.67 kN (10.23), jet thrust 0.43 kN (0.37), 3.5 % of the total; ideal propeller efficiency
+    97.1 % (97.4 %) against the sizer's 86 %; helical tip Mach 0.867 (0.868);
+  - output torque 14.32 kN·m (12.52); at take-off 18.11 kN·m (16.16), +4.4 % (−6.9 %) against the PW127M's 17.35
+    kN·m limit; spool speeds at the take-off limit HP 32,453 and LP 27,267 rpm (the sheet's 34,360 and 28,870, the
+    sized take-off power being the PW127M's);
+  - gas after the HPT and after the LPT 1,348 K and 1,201 K (1,349, 1,203); thermal, propulsive, overall efficiency
+    34.3, 84.9, 29.1 % (34.4, 84.9, 29.2 %);
+  - NASA's static take-off point, the template at 1,790 kW: 5.47 kg/s, 1.22 kN, 278.1 g/(kW·h), so −0.7, −4.5 and
+    −3.5 % against Antcliff's Table 2.
+
+### GATES THIS CHANGE MOVED
+
+- `aircraft-turboprop`: new, 34 checks, in `npm test`.
+- `aircraft-turbofan`: 44 checks, 4 edited as listed under Files; still passes.
+- `harness-manifest` and `report-manifest`: one entry; both pass.
+- `drone-build-fly`, `evtol-build-lab`, `mission-flight-3d`: allowlist extended; each still fails only N-31's check.
+
+### FORMULA / SOURCE
+
+- **pyCycle** (OpenMDAO/pyCycle, Apache-2.0, commit ee7e161): `example_cycles/multi_spool_turboshaft.py` (the
+  layout, the design point, every cycle parameter of the benchmark) and `tests/benchmark_multi_spool_turboshaft.py`
+  (its published run); the elements as read for CHG-073.
+- **Antcliff, Guynn, Marien, Wells, Schneider and Tong, AIAA 2016-1028** (NASA's PW127E-like NPSS model): p. 3, the
+  architecture and stages; Table 1, the state-of-the-art component values; Table 2, the static take-off and
+  start-of-cruise points.
+- **EASA TCDS IM.E.041 Issue 07** (PW100 series, 20 December 2023): pp. 9–15 for the PW127M as listed above.
+- **NASA CR-159355** (Lockheed-Georgia, 1980), p. 104: the gearbox efficiency (99 %) and the accessory power it took
+  (149 kW; none is taken here, Antcliff's table lists none).
+- **Momentum theory** for the propeller disc (actuator disc: slipstream speed V0 + 2vi far behind, ideal efficiency
+  V0 / (V0 + vi)).
+
+### LIMITS (each stated in the module, the panel's notes or the check)
+
+- **Complete combustion, no dissociation:** the fuel-air ratio reads 0.47 % low (−0.468 %) against pyCycle's chemical
+  equilibrium on pyCycle's own case (measured and bounded by the gate).
+- **One operating point:** no compressor maps, no off-design, no propeller map. The turbine inlet temperature is
+  NASA's state-of-the-art value at the cruise design point.
+- **The PSFC is the cycle's own** and is not made to agree with the sizer's.
+- **Drawn, sized by nothing:** impeller and blade shapes and counts, hub radii, axial spacing, the combustor liner,
+  wall thicknesses. The engine is drawn on one axis: the PW127's own gearbox, intake, combustor and exhaust
+  arrangement is not drawn from a source; the gearbox is drawn as one planetary stage. The power turbine's two stage
+  exits split it at equal pressure ratio per stage at its polytropic efficiency, not a stage design. Spool speeds
+  are the sheet's take-off limits scaled at constant tip speed by √(sheet's ÷ sized take-off power).
+
+### VALIDATION
+
+- **The gate** (`validation/aircraft-turboprop.mjs`, 34 checks):
+  - pyCycle's published multi-spool turboshaft run, fuel as its elements: the pressure ratio and the 1,800 hp pass
+    through exactly; the air flow +0.490 %, the turbine pressure ratios +0.220 % (HPT), +0.175 % (LPT) and −0.394 %
+    (power turbine), the exhaust Mach number −0.008 %, the PSFC +0.021 %, the HPC exit temperature +0.001 %, each
+    inside the gate's bound (0.7, 0.4, 0.4, 0.6, 0.05, 0.1, 0.01 %); the fuel-air ratio −0.468 %, inside the band
+    complete combustion gives against equilibrium (−0.30 to −0.65 %);
+  - the plan, sizing and analysis mode: the design power from the sizer's lapse; the template typed apart from
+    Antcliff's Table 1 and Table 2, CR-159355 and pyCycle; the reference engine typed apart from the sheet; the
+    template reaching the cycle unchanged; mass closes to 1e-12 and energy to 1e-8 of the fuel's heat; the three
+    spools balance; the stage splits; the propeller's momentum theory; torque and spool speeds; the slipstream tubes'
+    continuity; the flow path's areas; overall efficiency = thermal × propulsive; the PSFC gap; NASA's static take-off
+    point (air flow −0.709 %, jet thrust −4.471 %, PSFC −3.535 %, within 1.5, 7 and 5 %); the what-ifs' directions;
+    the refusals; the sizing unchanged;
+  - rendered by React's server renderer in SI and imperial: every fact, station, component, the caption and every
+    note; no other-system unit; the chart's tips and both labels; the notice with the view on its own; nothing for
+    the piston trainer;
+  - the source: each module's import allowlist, `tf()`-only reads, the scene reads no sizing and stands still under
+    reduced motion, three.js lazy, only the panel uses the plan and names the scene.
+- **Each check can fail: 36 plants** (`p74/plants.py`), each applied alone to the scratch tree, all red
+  (`p74/plants.out`), every one of the 34 checks and the 4 edited checks of `aircraft-turbofan` failed by at least
+  one. Among them: the power target, the exhaust rule, the reported PSFC, the burner temperature; the scene's name,
+  the gearbox loss, the recovery, an HP speed limit, an unequal split, a cooling flow that never re-enters, an
+  exhaust that bypasses the power turbine, an LPT that overworks; one power-turbine stage, momentum theory without its
+  2, spool speeds scaled with power, a wake that does not contract, an impeller exit width, the burner efficiency
+  left out (twice), a what-if ignored; `tf()` bypassed, the inputs mutated; a note printing undefined, feet on the SI
+  page, grams on the imperial page, the scene unnamed, a notice for a piston aircraft; extra imports (constants, the
+  scene statically, the build plan importing the turboprop plan, the panel importing the cycle, the scene importing
+  the gas), reduced motion.
+- **Found in review and fixed before the lanes:** the scene's frame was taken before the engine's world matrix was
+  updated, so the cut views framed only half the engine; the slipstream markers were too many and too large for the
+  view; the combustor was labelled "annular" though no source for the PW127 gives its type (now "Combustor", drawn
+  as an annular liner and said so).
+- **Looked at by eye:** a production build of the tree in Edge, the turboprop in all three views and the panel (dark
+  in SI, light in imperial) and the jet airliner unchanged: 0 console errors. Both unit systems are also rendered by
+  the gate.
+- **Observed, not acted on:**
+  - the gas after the HPT and after the LPT (1,348 K and 1,201 K when sizing; 1,349 K and 1,203 K in analysis) is
+    above the PW127M's 800 °C (1,073 K) inter-turbine limit. The sheet does not say where that temperature is
+    measured, and the cycle runs NASA's take-off turbine inlet temperature at the cruise design point, so the panel
+    states both and does not compare them;
+  - the output torque at the sized take-off power is 18.11 kN·m when sizing, +4.4 % against the PW127M's limit: the
+    sized take-off power (2,299 kW) is above the PW127M's (2,051 kW) at the sheet's propeller speed. In analysis,
+    where the take-off power is the PW127M's, it is 16.16 kN·m, −6.9 %;
+  - the PSFC gap (−15.8 % when sizing, −15.9 % in analysis) is a comparison of two estimates, not a finding against
+    either;
+  - `import-resolution` passes on an empty git index: run by mistake with `GIT_INDEX_FILE` naming a missing file, it
+    reported "0 imports across 0 files" and passed. It sets no floor on the count. Not changed here; the lanes'
+    rerun used a copy of the real index with this change's files added (1,096 imports across 356 files).
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (161): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`, `battery-binding`,
+  `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`,
+  `constants`, `control-authority`, `control-surface-stations`, `control-surfaces`,
+  `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`, `cpacs-export`,
+  `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-worker`, `drone-frames`, `drone-motor`, `drone-obstacles`,
+  `drone-playback`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`,
+  `trainer`, `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`,
+  `turboprop`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

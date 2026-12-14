@@ -237,9 +237,9 @@ console.log("\n4. Source");
      pack scene drawn on it (panels/cutaway, panels/evtol-pack, gated by
      validation/evtol-pack-view.mjs), the eVTOL cabin scene
      (panels/evtol-cabin, gated by validation/evtol-cabin-view.mjs) and the
-     aircraft turbofan scene (classes/aircraft/powerplant, gated by
-     validation/aircraft-turbofan.mjs). */
-  check("no other source file imports three.js", JSON.stringify(threeUsers.sort()) === JSON.stringify(["classes/aircraft/powerplant/turbofan-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
+     aircraft turbofan and turboprop scenes (classes/aircraft/powerplant,
+     gated by validation/aircraft-turbofan.mjs and aircraft-turboprop.mjs). */
+  check("no other source file imports three.js", JSON.stringify(threeUsers.sort()) === JSON.stringify(["classes/aircraft/powerplant/turbofan-scene.js", "classes/aircraft/powerplant/turboprop-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
   const partsUsers = files.filter((p) => /from\s+"\.\/drone-parts|import\("\.\/drone-parts/.test(readFileSync(p, "utf8"))).map((p) => p.replace(/\\/g, "/").split("/src/")[1]).sort();
   check("only the scene imports the parts, so they too load with the 3D only",
     JSON.stringify(partsUsers) === JSON.stringify(["classes/drone/build-fly/drone-scene.js"]), partsUsers.join(", "));

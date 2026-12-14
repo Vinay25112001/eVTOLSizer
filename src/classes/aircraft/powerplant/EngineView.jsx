@@ -1,12 +1,14 @@
 /* =====================================================================
-   ENGINE VIEW — the panel (aircraft Build tab, jet airliner and business jet)
+   ENGINE VIEW — the panel (aircraft Build tab: jet airliner, business jet,
+   regional turboprop)
    =====================================================================
-   The sized turbofan in 3D, with its cycle beside it: every station's
+   The sized turbofan or turboprop in 3D, with its cycle beside it: every station's
    temperature, pressure, flow and area, every component's pressure ratio,
    efficiency and power, the temperature–entropy path the air takes, and
    where each figure comes from. Every number, sentence and label comes
-   from turbofan-plan.js; nothing here works a number out, and the panel
-   reads no sizing field itself.
+   from turbofan-plan.js or turboprop-plan.js (the jet plan first; a
+   propeller aircraft's refusal hands over to the turboprop plan); nothing
+   here works a number out, and the panel reads no sizing field itself.
 
    The reader can move the turbine inlet temperature and the overall
    pressure ratio and see what the cycle does; the sizing does not change.
@@ -21,10 +23,18 @@ import { useUnitSystem } from "../../../lib/unit-system.jsx";
 import { T, S, MONO, SANS } from "../../../ui/tokens.js";
 import { ProvChip, chip, panel, kicker } from "../build-fly/ui.jsx";
 import { turbofanPlan, TURBOFAN_CHOICES, TURBOFAN_SETTINGS } from "./turbofan-plan.js";
+import { turbopropPlan } from "./turboprop-plan.js";
 
 const COND = "'IBM Plex Sans Condensed','Arial Narrow',sans-serif";
 const ACC = "#F2B23A", ACC_INK = "#1A1405";
 const PROV = { sized: "sized", source: "sourced", derived: "derived", drawn: "drawn" };
+/* the engine plan for a sizing: the jet's, or, where that plan finds no jet, the turboprop's */
+const planFor = (r, s, u) => { const jet = turbofanPlan(r, s, u); return jet.kind === "not-jet" ? turbopropPlan(r, s, u) : jet; };
+/* the scenes, each fetched only when the panel scrolls into view */
+const SCENES = {
+  turbofan: () => import("./turbofan-scene.js").then((m) => m.mountTurbofan),
+  turboprop: () => import("./turboprop-scene.js").then((m) => m.mountTurboprop),
+};
 /* the T–s chart's two series, checked with the dataviz validator in each theme (CVD and contrast pass) */
 const SERIES = { light: { core: "#B07A00", byp: "#1A4FCC" }, dark: { core: "#D08A10", byp: "#4090D8" } };
 
@@ -60,14 +70,14 @@ function Stage({ plan, dark, narrow, view, picked, setPicked, highlightKey }) {
   useEffect(() => {
     if (!wanted) return undefined;
     let cancelled = false, canvas = null;
-    import("./turbofan-scene.js").then((mod) => {
+    SCENES[plan.scene]().then((mount) => {
       if (cancelled || !hostRef.current) return;
       canvas = document.createElement("canvas");
       Object.assign(canvas.style, { width: "100%", height: "100%", display: "block", touchAction: "none", cursor: "grab" });
       hostRef.current.appendChild(canvas);
       try {
         const L = latest.current;
-        apiRef.current = mod.mountTurbofan({
+        apiRef.current = mount({
           canvas, labelLayer: labelRef.current, plan: L.plan, dark: L.dark,
           onHover: (k, x, y) => { const r = stageRef.current?.getBoundingClientRect(); setTip(k && r ? { k, x: x - r.left, y: y - r.top } : null); },
           onPick: (k) => setPicked(k),
@@ -79,7 +89,7 @@ function Stage({ plan, dark, narrow, view, picked, setPicked, highlightKey }) {
     const ro = window.ResizeObserver ? new window.ResizeObserver(() => apiRef.current?.resize()) : null;
     if (ro && hostRef.current) ro.observe(hostRef.current);
     return () => { cancelled = true; ro?.disconnect(); apiRef.current?.dispose(); apiRef.current = null; canvas?.remove(); };
-  }, [wanted]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wanted, plan.scene]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { apiRef.current?.setPlan(plan); }, [plan]);
   useEffect(() => { apiRef.current?.setDark(dark); }, [dark]);
   useEffect(() => { apiRef.current?.setView(view); }, [view]);
@@ -91,7 +101,7 @@ function Stage({ plan, dark, narrow, view, picked, setPicked, highlightKey }) {
   return (
     <div ref={wrapRef}>
       <div ref={stageRef} style={{ position: "relative", height: narrow ? 380 : 480, borderRadius: 10, overflow: "hidden", background: SC.inset }}>
-        <div ref={hostRef} style={{ position: "absolute", inset: 0 }} role="img" aria-label="The sized turbofan in 3D, station by station" />
+        <div ref={hostRef} style={{ position: "absolute", inset: 0 }} role="img" aria-label={plan.ui.sceneLabel} />
         <div ref={labelRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0 }} />
         {state !== "ready" && (
           <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: SC.muted, fontSize: T.label, padding: S.md, textAlign: "center" }}>
@@ -174,7 +184,7 @@ function TsChart({ c, dark }) {
           <svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke={SC.muted} strokeWidth="1" strokeDasharray="4 3" /></svg>constant pressure
         </span>
       </div>
-      <svg viewBox={`0 0 ${c.W} ${c.H}`} width="100%" role="img" aria-label="Total temperature against entropy, station by station, for the core and the bypass air"
+      <svg viewBox={`0 0 ${c.W} ${c.H}`} width="100%" role="img" aria-label={c.aria}
         onMouseLeave={() => setHover(null)} style={{ display: "block", fontFamily: SANS }}>
         {c.yTicks.map((t) => (
           <g key={`y${t.label}`}>
@@ -226,7 +236,7 @@ export function EngineView({ result }) {
   const { system } = useUnitSystem();
   const [settings, setSettings] = useState({ t4: TURBOFAN_SETTINGS.t4, opr: TURBOFAN_SETTINGS.opr });
   const [view, setView] = useState(TURBOFAN_SETTINGS.view);
-  const plan = useMemo(() => turbofanPlan(result, settings, system), [result, settings, system]);
+  const plan = useMemo(() => planFor(result, settings, system), [result, settings, system]);
   const [picked, setPicked] = useState(null);
   const [hl, setHl] = useState(null);
   const [narrow, setNarrow] = useState(false);
@@ -240,7 +250,7 @@ export function EngineView({ result }) {
   }, [plan.ready]);
   useEffect(() => { setPicked(null); }, [plan.r]);
 
-  if (plan.kind === "not-jet") return null;
+  if (plan.kind === "not-turboprop") return null;   // neither a jet nor a turboprop: no engine section
   if (!plan.ready) {
     return (
       <section style={panel()} aria-label="The sized engine">
@@ -331,7 +341,7 @@ export function EngineView({ result }) {
         <div style={{ overflowX: "auto" }}>
           <table data-engine-components="" style={{ width: "100%", borderCollapse: "collapse", fontSize: T.label, fontFamily: SANS }}>
             <caption style={{ textAlign: "left", fontSize: T.label, color: SC.muted, paddingBottom: 6 }}>
-              The turbomachinery. Stage exits split each component at equal pressure ratio per stage, at its polytropic efficiency: a drawing convention, not a stage design.
+              {ui.components.caption}
             </caption>
             <thead><tr>{ui.components.heads.map((x, i) => <th key={x} style={i === 0 || i === ui.components.heads.length - 1 ? { ...th, textAlign: "left" } : th}>{x}</th>)}</tr></thead>
             <tbody>

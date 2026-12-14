@@ -78,6 +78,18 @@ phrases are quoted with their page; no page, figure or table of these
 documents is reproduced.
 
 --------------------------------------------------------------------------
+DRONE POWER PATH — NBS HANDBOOK 100 AND MICROCHIP AN885
+
+src/classes/drone/internals/power-path-plan.js takes standard annealed
+copper's resistivity and temperature coefficient and the American Wire
+Gage law from NBS Handbook 100, Copper Wire Tables (1966, a work of the
+US Government), and the six-step commutation sequence and its carrier
+rule of thumb from Microchip application note AN885 (DS00885A, 2003).
+The lead gauges and lengths and the cells' DC resistances are the
+vendors' own catalogue entries already carried in src/data. Pages are
+cited; no page, figure or table of these documents is reproduced.
+
+--------------------------------------------------------------------------
 DERIVED DATA SUBSET — AIRCRAFT TYRES
 
 src/data/tyres.js is a DERIVED SUBSET of the Goodyear Aircraft Tire Data

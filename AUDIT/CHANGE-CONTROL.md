@@ -11430,3 +11430,351 @@ data edge and what the pack's printed voltage can drive. Every moved number gets
   `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-078 — The drone Build tab's power path: the sized drone wired from the cells to the propeller (analysis only)
+
+**Findings:** none opened or closed. Two observations are recorded below and raised with the user; neither is opened
+as a finding. N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail only on
+the two pilot-training scenes (this change adds no three.js).
+**Decision:** the user's request of 2026-12-08 ("internal detailings very accuratly to show how accurate we are
+showing each and every components and electronics"). The drone scope was set on 2026-12-14: "Power path
+(Recommended), Motor internals (Recommended), Flight electronics, Coaxial pair aero, each and every detailes of the
+drones". The power path comes first, after the N-195 fix (CHG-077). The two sources were downloaded with the user's
+approval ("Download both (Recommended)"): NBS Handbook 100 and Microchip AN885.
+**Files:**
+- `src/classes/drone/internals/power-path-plan.js` (new, pure): the plan the panel draws.
+  - It reads the design only through `droneSized()` and `POWER_PATH_FIELDS`:
+    - `result`: status, rotors, hover, thrustToWeight, packDischarge, rho;
+    - `selection`: propeller, motor, esc, battery, packVoltageV, packCells;
+    - `declared`: avionicsPowerW;
+    - `built`: cell.
+  - It carries the copper constants and the AWG law, the six-step sequence, the published leads and cell
+    resistances, the two operating points, the rating checks, the loss split, and every displayed string and figure
+    in the reader's units.
+  - It imports the catalogue and the sizer's own rotor, motor and ESC models, and the shared units.
+- `src/classes/drone/internals/PowerPathView.jsx` (new): the panel. It works out no number.
+- `src/classes/drone/build-fly/BuildTab.jsx`: mounts the panel once, below the build, with the tab's one design.
+  One import, one paragraph of the header comment, and a fragment around the return.
+- `validation/drone-power-path.mjs` (new): the gate, 38 checks. It runs in `npm test` after `drone-flight-energy`,
+  and alone as `npm run test:drone-power`.
+- `validation/harness-manifest.mjs`: one entry, saying what the gate proves.
+- `package.json`: the gate in `test`, and the `test:drone-power` script.
+- `NOTICE`: a section for the two documents. No page, figure or table of either is reproduced.
+- Not touched: the sizing, `AUDIT/FORMULA-REGISTER.md`, `docs/THEORY.md`, the paper, every snapshot.
+
+### BEFORE
+
+- The drone Build tab showed the sized parts, the build steps and the spec sheet.
+- How the power gets from the pack to the propeller was not shown anywhere:
+  - the bus and the speed controllers;
+  - the six switches and the motor leads;
+  - what the leads and the cells lose;
+  - whether the power module carries the current.
+
+### AFTER
+
+- **The path, drawn from the sizing:**
+  - the pack's cells in their series and parallel strings (up to 48 drawn, the rest counted);
+  - the power module, with a branch to the flight controller;
+  - the bus, one branch drawn in full and the others as stubs;
+  - the speed controller with its duty, the three motor leads, the motor, and the propeller;
+  - each segment labelled with the current it carries;
+  - while playing, the flow dashes move faster where the current is larger, and the propeller turns at a fixed,
+    slowed rate.
+- **Inside the speed controller:** AN885's six steps, slowed to 0.7 s a step.
+  - Three half-bridges: the step's upper switch is on, and its lower switch chops at the sized duty.
+  - Each leg is tapped between its two switches. Its lead runs to its own corner of the delta winding.
+  - A rotor arrow turns 60° a step, and the six-step table is beside the bridges.
+  - Under reduced motion, nothing moves; the ◀ ▶ buttons step through by hand.
+- **Two operating points:**
+  - hover is the sizer's own point;
+  - the thrust ceiling is the sizer's CHG-077 ceiling, run through the sizer's own motor and ESC models. Its duty is
+    1 where the pack voltage binds, and below 1 where the propeller data's edge binds (8S).
+- **The reader's switches:**
+  - the operating point;
+  - the conductor temperature: 20, 60 or 100 °C on the SI page, and 68, 140 or 212 °F on the imperial page;
+  - the power module, any of the catalogue's eight. The sizer counts none, so this is the reader's pick; the first
+    in the catalogue is the default.
+- **What the leads lose:**
+  - **published gauges and lengths only:**
+    - XRotor Pro 40A: 16 AWG × 500 mm input, 16 AWG × 75 mm motor leads;
+    - XRotor Micro 4-in-1: 14 AWG × 100 mm input, motor solder tabs;
+  - **the copper:** NBS Handbook 100's resistivity and temperature coefficient, with the AWG law;
+  - **the input pair** is taken at the mean bus current. A four-in-one board carries its motors' summed current
+    through its one pair;
+  - **the motor leads** are taken at the six-step RMS, I × √(2/3);
+  - an ESC that publishes no leads gets none.
+- **The cells' sag:** the datasheet's DC resistance × S ÷ P × the pack current.
+  - Molicel P42A 16 mΩ, P45B 15 mΩ, P50B 12.8 mΩ.
+  - Cells only, no interconnect. "not published" for the other cells.
+- **Where one rotor's bus power goes, adding back to it:**
+  - the ESC-plus-motor-model residual (esc.js: not an ESC efficiency);
+  - the motor's copper loss;
+  - its no-load loss and model closure;
+  - the shaft power.
+- **The rating checks:**
+  - the pack's continuous discharge;
+  - the power module: continuous and burst current, cell range, voltage, and the regulated output to the flight
+    controller (the declared avionics power through its first rail);
+  - the ESC: continuous and burst current, each motor;
+  - the motor's continuous current.
+  - Each check is read ✓ within, ⚠ ABOVE or — not stated.
+- **What it rests on:** a facts table. Each figure is tagged sized, source, derived or assumed, with its formula and
+  source. A caveat comes first and the notes come last.
+
+### MOVED NUMBERS
+
+- **None.** The sizing does not read the new module:
+  - the gate plans both points with every module at 100 °C on the imperial page and holds the sizing result
+    unchanged;
+  - the gate holds that nothing in the sizing, trade, risk or dynamics imports `internals/`.
+- **What the view shows on the app's default drone.** The setup:
+  - QUAD/X: 6S3P P42A, KDE4213XF-360, APC 14×7, XRotor Pro 40A;
+  - the PM02 V3 power module;
+  - conductors at 20 °C;
+  - the ceiling's figures are in brackets.
+
+| Quantity | Hover (thrust ceiling) |
+|---|---|
+| Operating point | 4,371 rpm, duty 0.588 (7,218 rpm, duty 1.000) |
+| Pack current, rotors + avionics | 18.66 + 0.37 = 19.03 A (86.83 + 0.37 = 87.20 A) |
+| Cell sag, 6 × 16 mΩ ÷ 3 = 32.0 mΩ | 0.61 V, 2.8 % (2.79 V, 12.9 %) |
+| One rotor's bus power | 100.75 W (469 W) |
+| Bus-power split: residual / copper / no-load and closure / shaft | 14.6 / 3.7 / 4.9 / 77.5 W; shaft 76.9 % (55.4 / 29.7 / 8.4 / 375.4 W; shaft 80.1 %) |
+| Motor current; terminal voltage = back-EMF + resistance drop | 6.79 A; 12.14 + 0.55 = 12.69 V (19.14 A; 20.05 + 1.55 = 21.60 V) |
+| Published leads, all rotors | 1.51 W, 0.4 % of the bus power; 1.99 W at 100 °C (27.7 W, 1.5 %; 36.45 W at 100 °C) |
+| Input lead, each conductor | 6.59 mΩ |
+| Motor lead, each | 0.99 mΩ; RMS 5.54 A (15.63 A) |
+| Electrical frequency, 14 pole pairs | 1,020 Hz, a step every 163 µs (1,684 Hz, 99 µs) |
+| AN885's carrier | ≥ 16.8 kHz, from the ceiling's 1,684 Hz |
+| Propeller | 9.76 N, 77.5 W, figure of merit 0.797 (28.30 N, 375 W) |
+
+- **Rating checks, hover:** every one within, except the PM02 V3's voltage, which is not stated.
+  - The regulated output is 1.54 A of 3.0 A at 5.2 V.
+- **Rating checks, ceiling:**
+  - the PM02 V3's continuous rating is **ABOVE: 87.2 A of 60 A**. Its burst, 87.2 A of 100 A for under 60 s, is
+    within;
+  - the ESC is within at 21.71 A of 40 A, and the motor at 19.14 A of 38 A.
+- **8S with the same motor:** the ceiling is the data edge, 7,480 rpm at duty 0.780.
+- **A hexa on the XRotor Micro 4-in-1:**
+  - two boards, carrying 4 and 2 motors;
+  - leads 0.32 W in hover;
+  - motor leads "not published" (solder tabs).
+- **The Matek PDB-XT60 under the 6S pack:** cells 6S of its 3S-4S, ⚠ ABOVE; voltage 25.2 V charged of 18 V, ⚠ ABOVE.
+
+### GATES THIS CHANGE MOVED
+
+- `drone-power-path`: new, 38 checks, in `npm test`.
+- `report-manifest`: the gate counts toward the described harnesses (runner 161, report 116, runner-only 45). It
+  passes.
+- `drone-build-fly`, `studio-units`, `scope-check`: they render or read the Build tab, which now carries the panel.
+  None of them was edited. `drone-build-fly` still fails only N-31's check.
+
+### FORMULA / SOURCE
+
+- **NBS Handbook 100, Copper Wire Tables** (National Bureau of Standards, 1966; a work of the US Government):
+  - pp. 3-4: standard annealed copper, 0.017 241 Ω·mm²/m at 20 °C, and its temperature coefficient 0.003 93 per
+    °C at 20 °C;
+  - p. 6: the AWG law. No. 0000 is 0.4600 in and No. 36 is 0.0050 in, with 39 gauges between, so each step is
+    92^(1/39);
+  - p. 7: No. 16 is 50.8 mil. The gate checks the law against it.
+- **Microchip AN885, Brushless DC (BLDC) Motor Fundamentals** (DS00885A, 2003):
+  - p. 5: in each step one winding is energised positive, one negative, and the third is not energised;
+  - p. 8: six steps of 60° make an electrical cycle, and there is one electrical cycle per pole pair per
+    revolution. Of the approaches it names, one keeps the upper switch on for the whole step and modulates the
+    lower switch at the duty; the view draws that one. Its rule of thumb puts the PWM frequency at least 10 times
+    the motor's highest frequency;
+  - p. 10, Fig. 8: the winding energising sequence; p. 11, Fig. 9: the six switches Q0-Q5.
+  - The view's order is one valid six-step sequence. The gate checks its properties, not Fig. 8's drawn order,
+    which follows a motor's Hall layout.
+  - Each lead therefore conducts four steps of six, and its RMS is √(2/3) of the motor current. The gate derives
+    this from the sequence.
+- **The catalogue's own words** (`src/data/drone-components.js`):
+  - the two Hobbywing ESCs' connector entries;
+  - Molicel's DC impedance entries;
+  - the eight power modules' current, cell-range, voltage and BEC ratings.
+  - The gate holds every quoted figure word for word against its entry.
+- **The sizer's own models:** `esc.js` (`escPoint`, `escLimitStatus`), `motor.js` (`motorPointFromShaftPower`,
+  `motorConstants`, `limitStatus`) and `rotor.js`. They are reused, not copied.
+- Nothing is added to `AUDIT/FORMULA-REGISTER.md`; register entries are the holder's.
+
+### LIMITS (each stated in the module, the panel's notes or the check)
+
+- **The input leads are taken at the mean bus current.** The ESC's input capacitors are assumed to carry the
+  switching ripple, so the ripple's RMS is not modelled.
+- **Six-step block commutation is assumed for every ESC (AN885).**
+  - A sinusoidal or field-oriented drive has a different lead RMS, and it is not modelled.
+  - 9 of the 10 catalogue ESCs do not state their rectification mode. The panel says so.
+- **The lead current is motor.js's motor current.**
+  - The motors are delta-wound, as the catalogue gives them.
+  - The current inside the delta is not split among the windings.
+- **The cells' sag is cells only:** no interconnect, no state-of-charge or temperature dependence.
+  - Each figure is the datasheet's DC figure at its own conditions: P42A at 10 A for 1 s; P45B and P50B at 50 %
+    state of charge.
+- **Not counted, because none is published:**
+  - connector, solder-joint and PCB resistances;
+  - the power module's shunt;
+  - the ESC's carrier frequency.
+- **The power module is the reader's pick.** The sizer counts no power module. Its mass is in the declared avionics
+  or nowhere.
+- **Drawn, sized by nothing:**
+  - the positions and lengths in the drawing;
+  - the lead colours;
+  - the slowed step time (the real one is in the table);
+  - the flow and spin speeds: the flow is scaled from the current for the eye, and the spin is fixed.
+
+### VALIDATION
+
+- **The gate** (`validation/drone-power-path.mjs`, 38 checks):
+  - **the sources, typed apart from the module:**
+    - HB100's two defining diameters and step ratio, and No. 16 at 50.8 mil;
+    - the resistance against a formula typed in the gate, at five gauges, lengths and temperatures;
+    - the six-step sequence: one terminal high, one low and one off each step; each step changes one terminal; each
+      lead conducts four of six;
+    - every lead and cell quote word for word;
+    - every module's cell range;
+  - **the plan:**
+    - hover duty, bus current, motor current and terminal voltage are the sizer's;
+    - the pack's rotor current is the sizer's discharge-check current;
+    - the ceiling's speed and thrust are the sizer's, at duty 1 (6S) and at the edge with duty below 1 (8S);
+    - the loss split adds back to the bus power;
+    - the leads, their temperature rise, the sag and the frequencies, each worked apart in the gate;
+    - the default module within its ratings in hover and above its continuous rating at the ceiling;
+    - the Matek board flagged twice;
+    - the four-in-one board's summed current;
+    - "not published" where nothing is;
+    - the unsized notice;
+    - every module's short name;
+    - the sizing unchanged;
+  - **rendered by React's server renderer, SI and imperial:**
+    - no null, undefined or NaN;
+    - the caveat first;
+    - every check and fact in its row;
+    - the bridge at step 1 with exactly A+ and B− on;
+    - each motor lead from its own leg's tap to its own corner of the delta;
+    - the step buttons named apart from the Build tab's own;
+    - no other-system unit on either page (°C and W on SI; °F, hp and lbf on imperial);
+  - **the source:**
+    - import allowlists;
+    - `droneSized()`-only reads;
+    - the panel computes nothing;
+    - the sizing imports nothing of the view;
+    - mounted once in the Build tab, below the build.
+- **Each check can fail: 40 plants** (`p78/plants.py`, outputs `p78/plants.out`, `p78/plants2.out`, and
+  `p78/plants3.out` after the rename below). Each was applied alone to the scratch tree, and all 40 turned the gate
+  red.
+  - **The constants:**
+    - resistivity 0.01724;
+    - coefficient 0.004;
+    - the AWG law on 93;
+    - the P42A at 10 mΩ;
+    - the input lead at 400 mm;
+    - the lead RMS at √(1/2);
+    - AN885's carrier at 5 ×.
+  - **The six-step sequence:**
+    - a step with one terminal both high and low;
+    - a step reversed.
+  - **The plan's arithmetic:**
+    - cell ranges written with "~" not read;
+    - hover bus current 1 % off;
+    - the avionics dropped;
+    - the ceiling at the data edge;
+    - the ceiling ESC always at duty 1;
+    - the closure dropped from the split;
+    - the input pair as one conductor;
+    - the leads always at 20 °C;
+    - the pack resistance divided by S;
+    - every cell given the P42A's resistance;
+    - poles taken for pole pairs;
+    - continuous judged against burst;
+    - the module's voltage never judged;
+    - a four-in-one taken as one channel;
+    - every ESC given the XRotor Pro's leads;
+    - an unconverged design drawn;
+    - every design read as unsized;
+    - the module's whole name in the box.
+  - **What the plan reads and writes:**
+    - the plan writing to the design;
+    - newtons printed on the imperial page;
+    - a field read directly.
+  - **The panel:**
+    - an undefined printed;
+    - the caveat unmarked;
+    - the first fact dropped;
+    - upper and lower switches swapped;
+    - lead B to the middle of the A-C side;
+    - a step button named as the Build tab's;
+    - the panel importing the sizer;
+    - the panel formatting a number.
+  - **The wiring of the source:**
+    - the risk model importing the plan;
+    - the panel mounted twice.
+- **Found in review and fixed before the lanes:**
+  - **unit misses:** the propeller's inch designation unpaired on the SI page, newtons and a watt figure on the
+    imperial page, and °C on the imperial page. `studio-units` and the gate caught them. The conductor temperature
+    now reads °F on the imperial page;
+  - **two buttons with one name:** the panel's step buttons had the same accessible name as the Build tab's own
+    stepper. The Edge probe's strict locator caught it; they are now "Previous/Next commutation step", with a check;
+  - **lead B drawn to the wrong place:** it ran to the middle of the delta's A-C side, and the third corner had no
+    lead (seen in the screenshots). It is re-routed and checked;
+  - **the module's name** ran out of its box. A short name is now used, with a check;
+  - **idle legs and leads** almost vanished on the light theme;
+  - **the citation:** the handbook is cited as printed, NBS (1966), not NIST;
+  - **a file name shared with the eVTOL view:** the plan was first named `power-plan.js`, like the eVTOL
+    powertrain's. The first lane run failed `evtol-power-view`'s analysis-only check (31 pass, 1 fail), which counts
+    every import of a `power-plan.js`. The drone plan is now `power-path-plan.js`, so neither gate was edited; the
+    lanes were run again in full.
+- **Edge:** a production build of the tree (`p78/dist78`), the drone Build tab (`p78/pp-probe.mjs`, screenshots in
+  `p78/shots78`).
+  - Three loads: dark SI, light imperial, and dark SI under reduced motion. 0 page errors.
+  - One panel on each load, with its caveat.
+  - The bridge advances while playing and stands still under reduced motion.
+  - "Still" holds it, and ▶ and ◀ step it.
+  - Thrust ceiling: the headline reads 87.2 A and 469 W a rotor, and the PM02 V3's continuous rating is ⚠ ABOVE.
+  - 100 °C raises the leads' loss.
+  - The Matek board is flagged on both cells and volts.
+  - The imperial page reads 68 / 140 / 212 °F, lbf and hp.
+- **Observed, not acted on (raised with the user):**
+  - **The default power module at the thrust ceiling.** The PM02 V3 carries 87.2 A against its 60 A continuous
+    rating; that is within its 100 A burst for under 60 s. The sizer books no power module at all. The view only
+    shows it.
+  - **The cells' sag at the ceiling.** The P42A's published DC resistance would drop the 6S3P pack 2.79 V (12.9 %)
+    at the ceiling's 87.2 A. The CHG-077 ceiling is taken at the printed voltage, by the user's N-195 decision. With
+    the sag, the duty-1 speed and the T/W would be lower. The panel's notes say so.
+  - `import-resolution` still passes on an empty git index (noted at CHG-074). Here it was run apart from the lanes
+    on a copy of the real index with this change's files added: 1,114 imports across 360 files (1,103 across 358 at
+    HEAD). On the real index, where the new files are not yet tracked, it fails on `BuildTab.jsx`'s import of the
+    panel, as it should until the commit.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (163): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`,
+  `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`,
+  `evtol-pack-view`, `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`,
+  `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

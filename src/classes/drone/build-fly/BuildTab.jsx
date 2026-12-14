@@ -10,6 +10,11 @@
    what is not): the parts on a cutting mat ruled in true centimetres,
    assembled step by step. It is loaded with three.js only when this tab
    opens, onto a fresh canvas each time.
+
+   Below the build (CHG-078), the power path: the sized drone wired from
+   its cells to its propeller, the speed controller's six switches
+   stepping at the sized duty (internals/PowerPathView.jsx). Analysis
+   only; the sizing does not read it.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -22,6 +27,7 @@ import { MODELLABLE_MOTORS, BLDC_MOTORS, ESCS, BATTERIES, FLIGHT_CONTROLLERS } f
 import { PROP_CHOICES } from "../design-state.js";
 import { buildAirframe } from "../geometry3d.js";
 import FrameDiagram from "../FrameDiagram.jsx";
+import { PowerPathView } from "../internals/PowerPathView.jsx";
 import { BUILD_STEPS, rotorMismatch, massLabelG, stepSummary, isFourInOne, stepNeeds, stepActions, billOfMaterials, partFacts } from "./build-steps.js";
 
 const num = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
@@ -536,6 +542,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
   );
 
   return (
+    <>
     <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, alignItems: "flex-start" }}>
       <div ref={leftRef} style={{ flex: "1 1 600px", minWidth: 0, display: "flex", flexDirection: "column", gap: S.md }}>
         <Workbench airframe={airframe} kit={kit} step={step} dark={dark} highlightKey={hl} narrow={narrow} result={result} ok={ok}
@@ -627,5 +634,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
         </footer>
       </section>
     </div>
+    <div style={{ marginTop: S.md }}><PowerPathView design={design} /></div>
+    </>
   );
 }

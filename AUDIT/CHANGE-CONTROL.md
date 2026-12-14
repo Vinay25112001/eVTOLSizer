@@ -11268,3 +11268,165 @@ None. No source, gate or snapshot changes; this record is the only file.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-077 — N-195 fixed: the drone's thrust ceiling is the lower of the data edge and the speed the pack can drive
+
+**Findings:** N-195 CLOSED (HIGH, VERIFIED). Nothing else opened or closed.
+**Decision:** the user, 2026-12-14, the same answer that recorded N-195 in CHG-076: "Record now, fix next
+(Recommended)". The option read, in part: "Then fix it as the next change: the thrust ceiling becomes the lower of the
+data edge and what the pack's printed voltage can drive. Every moved number gets reported."
+**Files:**
+- `src/classes/drone/sizing.js`: the fix.
+- `src/classes/drone/trade.js`, `risk.js`, `autopilot.js`, `AutopilotPanel.jsx`, `FlightPanel.jsx`,
+  `flight-energy.js`: text only. Each still described the ceiling as the measured maximum.
+- `validation/drone-sizing.mjs`: one check's pattern and one detail string edited, 7 checks added (31 → 38).
+- `validation/drone-trade.mjs`: 1 check added (20 → 21).
+
+### BEFORE
+
+- `maxThrustPerRotorN` (sizing.js l.244-259) took the thrust at the propeller's last measured rpm. It never ran the
+  ESC point, so it never asked whether the pack could drive the motor there (N-195, CHG-076).
+- On the app's default drone (4 rotors, 6S) the ceiling needed a duty of 1.039. It reported 3.13 against a drivable
+  2.90. On 4S the same motor reported 3.56 and "met" against a drivable 1.46.
+
+### AFTER
+
+- `maxThrustPerRotorN` keeps its 20 lines (l.240-259), so no registered line moves. It now takes the thrust at the
+  lower of two speeds:
+  - the edge of the propeller data, as before;
+  - the speed at which the motor needs the whole printed pack voltage (duty 1).
+- The second speed comes from a new function at the end of the file, `packVoltageRpm`:
+  - the duty is `escPoint`'s own, so the rule is the engine's, not a copy;
+  - the first crossing is found by walking the measured rpm points upward, then bisecting (60 halvings) the first
+    bracket in which the duty passes 1;
+  - if even the lowest measured speed needs more than the pack, the ceiling is that speed and the reason says so.
+    A converged design never gets there: its hover point is measured and drivable.
+- The result carries three new fields: `edgeRpm`, `voltageLimited` and `dutyAtEdge`.
+  - `limitedBy` names the pack and the speed when the pack binds. Otherwise it reads as before (the motor current
+    label first, then the data edge).
+- Mass, hover power, endurance and the other four mission checks do not read the ceiling. They do not move.
+- Still not modelled, so the ceiling remains an upper bound:
+  - the pack sits at its printed voltage, with no sag under the ceiling current;
+  - no voltage is lost in the ESC.
+
+### MOVED NUMBERS
+
+**The app's default drone on every frame.** Parts: 6S3P P42A, KDE4213XF-360, APC 14×7, the 40 A ESC. Script:
+`p77/moved.mjs`, run on the committed tree and on this one.
+
+| Frames | Rotors | Thrust/weight | Ceiling per rotor | Ceiling speed | Hover throttle | PX4 `MPC_THR_HOVER` |
+|---|---|---|---|---|---|---|
+| QUAD, 8 frames | 4 | 3.131 → 2.901 | 30.54 → 28.30 N | 7,480 → 7,218 rpm | 31.94 → 34.47 % | 0.32 → 0.34 |
+| HEXA, 4 frames | 6 | 4.046 → 3.749 | same | same | 24.72 → 26.68 % | 0.25 → 0.27 |
+| OCTA + OCTAQUAD, 9 frames | 8 | 4.738 → 4.390 | same | same | 21.11 → 22.78 % | 0.21 → 0.23 |
+| DECA, 2 frames | 10 | 5.280 → 4.892 | same | same | 18.94 → 20.44 % | 0.19 → 0.20 |
+| DODECAHEXA, 2 frames | 12 | 5.716 → 5.296 | same | same | 17.50 → 18.88 % | 0.17 → 0.19 |
+
+- Every frame still meets the 2.0 required.
+- On all 25 frames, single-rotor-loss controllability (ACAI, the Risk tab) is unchanged: 0 of 4, 0 of 6, 8 of 8,
+  10 of 10 and 12 of 12.
+- The Build tab's spec sheet reads T/W 2.90 and throttle 34 %, where it read 3.13 and 32 %. Measured by
+  `drone-build-fly`'s spec-sheet check.
+
+**The default quad with other series counts:**
+
+| Series | Thrust/weight | Check | Mission met | Hover throttle |
+|---|---|---|---|---|
+| 3S | infeasible before and after (the pack cannot drive hover) | — | — | — |
+| 4S | 3.564 → 1.457 | met → NOT met | yes → no | 28.06 → 68.63 % |
+| 5S | 3.333 → 2.135 | met | yes | 30.00 → 46.84 % |
+| 6S | 3.131 → 2.901 | met | yes | 31.94 → 34.47 % |
+| 7S, 8S | unchanged: the pack drives the data edge | met | yes | unchanged |
+
+**The trade study** (the `drone-trade` gate's study, 4,000 combinations; script `p77/trade.mjs`):
+- Designs meeting the mission: 637 → 636.
+  - The one that left: ANCF 12.5×9, KDE4213XF-360, 4 rotors, P50B 6S3P. Its margin of 2.07 fell below 2.0.
+  - It now counts under "mission not met: thrustToWeightMet" (524 → 525).
+- 180 of the 636 survivors have a lower thrust margin, from −0.37 % to −8.5 %. All 180 are KDE4213XF-360 designs at
+  6S. The lowest margin in the set went from 2.016 to 2.004.
+- The Pareto front is unchanged: the same 18 designs.
+
+**Flight runs that reach the ceiling.** The flight model takes the ceiling as every rotor's thrust limit.
+- `drone-dynamics`, QUAD/X rotor-out row: peak tilt 181° → 180°.
+- `drone-flight-worker`, HEXA/X with rotor 2 dead (script `p77/fw.mjs`):
+
+| Quantity | Before | After |
+|---|---|---|
+| Hits the ground | 8.36 s | 8.24 s |
+| Trace | 419 samples | 413 samples |
+| First impact | 7.866 s at 36.4 m/s | 7.752 s at 34.0 m/s |
+| Peak tilt | 180.0° | 178.5° |
+| Yaw drift | 159.8° | 7.6° |
+| Allocator failures | 3,959 | 3,904 |
+
+- `drone-autopilot`: hover thrust 32 % → 34 % of the ceiling, in the `MOT_THST_HOVER` refusal text.
+- Runs that never reach the ceiling do not move: the `drone-flight-energy`, `drone-live-flight` and
+  `drone-playback` gates print the same output as before.
+
+### FORMULA / SOURCE
+
+- The rule is the engine's own: `src/classes/drone/esc.js` `escPoint`, where duty = motor voltage ÷ pack voltage and a
+  duty above 1 is infeasible.
+- Microchip AN885 (2003), DS00885A page 8:
+  - modulating the bridge lowers the average stator voltage below the bus voltage;
+  - it never raises it.
+- The new function is not added to `AUDIT/FORMULA-REGISTER.md`; register entries are the holder's.
+  - The registered lines in `sizing.js` (l.87, 89, 222, 281, 286, 288, 320, 369, 370) did not move.
+  - `formula-register`: 2,429 matched, 0 differing.
+
+### VALIDATION
+
+- **Plants:** 12, each applied alone to the scratch tree (`p77/plants.py`, outputs `p77/plants.out` and
+  `p77/plants2.out`). All 12 turned a gate RED, and every added or edited check was hit by at least one.
+  1. the ceiling back at the data edge;
+  2. the ceiling at full charge instead of the printed voltage;
+  3. 8 halvings instead of 60;
+  4. the too-weak pack bisected like any other;
+  5. the thrust taken at the edge with the speed at the ceiling;
+  6. `dutyAtEdge` reported as 0;
+  7. the sizing result dropping the new fields;
+  8. the reason never naming the pack;
+  9. hover throttle taken over the edge thrust;
+  10. the margin's definition back to "whichever binds first";
+  11. a drivable edge sent to the bisection;
+  12. the reason no longer saying duty 1.
+- **Not plantable:** the upward walk only matters when the duty is not monotonic in rpm, and no catalogue design is
+  non-monotonic. The property it guards is checked directly instead: every measured speed below the ceiling is
+  drivable.
+- **Edge:** a production build of the scratch tree (`p77/dist77`) was opened in Edge.
+  - Tabs: Build, Sizing, Autopilot, Trade study, Risk, Fly and Flight sim, each in dark SI and light IMP.
+  - 14 loads, 0 page errors.
+  - Build and Sizing read T/W 2.90 and hover throttle 34 %.
+  - Autopilot reads hover thrust 34 % "of the thrust ceiling" and `MPC_THR_HOVER` 0.34.
+- Gates run on this tree, all exit 0 (162): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`,
+  `trainer`, `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`,
+  `turboprop`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

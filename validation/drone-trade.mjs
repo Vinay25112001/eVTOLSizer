@@ -221,6 +221,17 @@ check("every kept design carries the real parts it was built from",
 check("every kept design met its mission",
   study.designs.every((d) => d.result.meetsMission === true));
 
+/* N-195: the thrust margin is taken where the pack can drive the motor, and
+   the objective's own definition says so rather than naming the data edge. */
+check("every kept design's thrust margin is one its pack can drive, and the definition says so",
+  study.designs.every((d) => d.thrustMargin === d.result.thrustToWeight.available
+    && (d.result.thrustToWeight.voltageLimited ? d.result.thrustToWeight.atRpm < d.result.thrustToWeight.edgeRpm
+      : d.result.thrustToWeight.atRpm === d.result.thrustToWeight.edgeRpm)
+    && d.result.thrustToWeight.voltageLimited === (d.result.thrustToWeight.dutyAtEdge > 1))
+    && /pack voltage/.test(OBJECTIVES.thrustMargin.from) && !/whichever binds first/.test(OBJECTIVES.thrustMargin.from),
+  `${study.designs.filter((d) => d.result.thrustToWeight.voltageLimited).length} of ${study.designs.length} `
+  + `set by the pack's voltage, the rest by the edge of the propeller data`);
+
 check("the chosen ESC is within its PUBLISHED rating on every design",
   study.designs.every((d) => d.result.checks.escWithinLimits !== false),
   "an ESC with no published rating is not silently accepted");

@@ -1476,7 +1476,7 @@ export default function FlightPanel({ design, frame }) {
                     <>
                       <line x1={r.p.sx} y1={r.p.sy} x2={r.tipTop.sx} y2={r.tipTop.sy}
                             stroke="#54c7a8" strokeWidth="3.5" strokeLinecap="round" opacity="0.95" />
-                      {/* thrust as a share of this rotor's measured maximum */}
+                      {/* thrust as a share of this rotor's thrust ceiling */}
                       <text x={r.p.sx + 8} y={r.p.sy - 6} fill="#54c7a8" fontSize="9" fontFamily={MONO}>
                         {(100 * frac).toFixed(0)}%
                       </text>

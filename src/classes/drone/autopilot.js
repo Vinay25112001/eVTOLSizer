@@ -31,7 +31,7 @@
 
    2. THRUST FRACTION IS NOT CONTROL-SIGNAL FRACTION, EXCEPT WHEN IT IS.
       What this tool computes is `hoverThrottleFraction` = hover thrust /
-      maximum measured thrust. That is a THRUST ratio. MPC_THR_HOVER is a
+      the thrust ceiling (N-195). That is a THRUST ratio. MPC_THR_HOVER is a
       CONTROL SIGNAL ratio. PX4 publishes the relation between them:
         rel_thrust = factor * rel_signal^2 + (1 - factor) * rel_signal
       so the two coincide exactly — and only — when factor is 0, which is

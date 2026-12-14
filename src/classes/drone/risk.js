@@ -233,8 +233,8 @@ export function riskRegister({ design, airframe = null, acaiPerRotor = null } = 
     title: "The hover point sits near the top of the measured range",
     evidence: `Hover at ${result.hover.rpm.toFixed(0)} rpm against a measured ceiling of ${rpmHi} rpm `
       + `— ${(100 * headroom).toFixed(0)} % of the range left above it.`,
-    consequence: "Thrust margin is bounded by the edge of the DATA, not by the motor. The quoted "
-      + "thrust-to-weight cannot be exceeded without leaving what was measured.",
+    consequence: "Thrust margin is bounded by the edge of the DATA (or lower, by the pack voltage), not "
+      + "by the motor. The quoted thrust-to-weight cannot be exceeded without leaving what was measured.",
     reduce: "A larger propeller, or one measured to higher rpm.",
   });
 

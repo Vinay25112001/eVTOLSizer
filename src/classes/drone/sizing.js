@@ -237,21 +237,21 @@ export function evaluateAtMass(massKg, sel, declared, opts = {}) {
   };
 }
 
-/* Available static thrust at the propeller's maximum measured RPM —
-   the ceiling the thrust-to-weight check is made against. It is a
-   MEASURED ceiling, not a motor rating, and whichever of the two binds
-   first is reported. */
+/* Available static thrust — the ceiling the thrust-to-weight check is made
+   against — at the LOWER of two speeds: the propeller's last measured rpm,
+   and the rpm at which the motor needs the whole pack voltage (duty 1, see
+   `packVoltageRpm` at the end of this file; N-195). An ESC never boosts. */
 export function maxThrustPerRotorN(sel, rho) {
-  const pts = sel.propeller.static;
-  const maxRpm = pts[pts.length - 1][0];
+  const pts = sel.propeller.static, edgeRpm = pts[pts.length - 1][0];
+  const v = packVoltageRpm(sel, rho, edgeRpm), maxRpm = v.rpm ?? edgeRpm;
   const t = staticThrustN(sel.propeller, maxRpm, rho);
   const shaft = staticShaftPowerW(sel.propeller, maxRpm, rho);
   const mc = motorConstants(sel.motor);
   const mp = motorPointFromShaftPower(mc, { shaftPowerW: shaft.powerW, rpm: maxRpm });
   const ml = limitStatus(mc, mp);
   return {
-    thrustN: t.thrustN, atRpm: maxRpm,
-    limitedBy: ml.current.within === false ? "motor continuous current rating"
+    thrustN: t.thrustN, atRpm: maxRpm, edgeRpm, voltageLimited: v.rpm != null, dutyAtEdge: v.dutyAtEdge,
+    limitedBy: v.rpm != null ? v.reason : ml.current.within === false ? "motor continuous current rating"
       : "the propeller's maximum MEASURED rpm — not a physical ceiling, the edge of the data",
     motorCurrentA: mp.currentA, motorLimits: ml,
   };
@@ -400,10 +400,46 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
     thrustToWeight: Object.freeze({
       available: twAvailable, required: declared.thrustToWeightRequired,
       maxThrustPerRotorN: maxT.thrustN, atRpm: maxT.atRpm, limitedBy: maxT.limitedBy,
+      edgeRpm: maxT.edgeRpm, voltageLimited: maxT.voltageLimited, dutyAtEdge: maxT.dutyAtEdge,
       hoverThrottleFraction: last.thrustPerRotorN / maxT.thrustN,
     }),
     packDischarge,
     iterations: history.length, history,
     warnings: Object.freeze([...new Set([...um.warnings, ...(pe.warnings ?? []), ...last.warnings])]),
   };
+}
+
+/* THE PACK-VOLTAGE CEILING (N-195). The thrust ceiling above used to be the
+   edge of the propeller data alone, so the thrust-to-weight check could pass
+   at a speed the pack cannot drive: on 4S the default motor reported 3.56
+   against a drivable 1.46. The ESC point already refuses a duty above 1
+   (esc.js, "An ESC steps down, never up"); this applies the same rule, at
+   the same printed pack voltage the hover point is sized at, to the ceiling.
+
+   Duty is taken from `escPoint` itself, so the rule is the engine's, not a
+   copy. The first crossing is found by walking the measured rpm points
+   upward and bisecting the first bracket in which the duty passes 1, so a
+   duty that is not monotonic in rpm cannot hide a lower crossing. If even
+   the lowest measured speed needs more than the pack, no measured speed is
+   drivable: the ceiling is that lowest point and the reason says so — a
+   converged design never gets here, because its hover point is measured
+   and drivable.
+
+   The pack is taken at its printed voltage, not under load: the cells' own
+   sag under the ceiling current lowers it further and is not modelled here. */
+function packVoltageRpm(sel, rho, edgeRpm) {
+  const mc = motorConstants(sel.motor), V = sel.packVoltageV;
+  const duty = (rpm) => escPoint(motorPointFromShaftPower(mc, {
+    shaftPowerW: staticShaftPowerW(sel.propeller, rpm, rho).powerW, rpm }), { packVoltageV: V }).duty;
+  const dutyAtEdge = duty(edgeRpm);
+  if (dutyAtEdge <= 1) return { rpm: null, dutyAtEdge, reason: null };
+  const rpms = sel.propeller.static.map((p) => p[0]);
+  if (duty(rpms[0]) > 1)
+    return { rpm: rpms[0], dutyAtEdge, reason: `the pack's ${V.toFixed(1)} V cannot drive even the `
+      + `lowest measured speed (${rpms[0]} rpm); the ceiling is that speed and is not reachable` };
+  let lo = rpms[0], hi = edgeRpm;
+  for (let i = 1; i < rpms.length; i++) if (duty(rpms[i]) > 1) { lo = rpms[i - 1]; hi = rpms[i]; break; }
+  for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (duty(m) > 1) hi = m; else lo = m; }
+  return { rpm: lo, dutyAtEdge, reason: `the pack's printed ${V.toFixed(1)} V — the motor needs the `
+    + `whole of it (duty 1) at ${lo.toFixed(0)} rpm, below the ${edgeRpm} rpm edge of the propeller data` };
 }

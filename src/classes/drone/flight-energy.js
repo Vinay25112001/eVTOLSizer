@@ -69,9 +69,9 @@
    A thrust ABOVE the measured ceiling is a different matter: it cannot
    be bounded from below-the-data, so it is counted separately as
    `refusedSamples` and makes the whole figure unavailable. In practice
-   the allocator cannot ask for it — `maxThrustPerRotorN` is derived from
-   the propeller's own maximum measured rpm, so the ceiling the allocator
-   enforces IS the measured ceiling — but a future component set could
+   the allocator cannot ask for it — `maxThrustPerRotorN` is taken at or
+   below the propeller's own maximum measured rpm (lower when the pack
+   voltage binds, N-195), so it never leaves the data — but a future set could
    break that, and it would be caught rather than silently extrapolated.
    ===================================================================== */
 import { rpmForThrust } from "./rotor.js";

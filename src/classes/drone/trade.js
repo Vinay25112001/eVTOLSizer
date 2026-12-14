@@ -61,7 +61,7 @@ export const OBJECTIVES = Object.freeze({
   }),
   thrustMargin: Object.freeze({
     label: "Thrust margin", units: "T/W", direction: "max",
-    from: "measured maximum propeller thrust, or the motor's published continuous current, whichever binds first",
+    from: "propeller thrust at the lower of its last measured rpm and the rpm where the motor needs the whole pack voltage",
   }),
   hoverPowerW: Object.freeze({
     label: "Hover power", units: "W", direction: "min",

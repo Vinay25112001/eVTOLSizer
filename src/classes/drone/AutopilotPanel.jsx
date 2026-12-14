@@ -120,7 +120,7 @@ export default function AutopilotPanel({ design, frame }) {
         <Kpi label="Propeller" value={num(ctx.propDiameterIn)} unit="in"
              sub="sets the published tuning tables" />
         <Kpi label="Hover thrust" value={num(100 * ctx.hoverThrustFraction, 0)} unit="%"
-             sub="of measured maximum" />
+             sub="of the thrust ceiling" />
         <Kpi label="Hover endurance" value={num(ctx.enduranceMin)} unit="min" />
       </div>
 

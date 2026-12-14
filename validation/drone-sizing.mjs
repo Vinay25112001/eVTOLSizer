@@ -52,6 +52,9 @@ import { assemblePack, packEnergyWh } from "../src/classes/drone/battery.js";
 import { PROPELLERS, findPropeller } from "../src/data/drone-propellers.js";
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
 import { VEHICLES } from "../src/data/drone-vehicles.js";
+import { staticThrustN, staticShaftPowerW } from "../src/classes/drone/rotor.js";
+import { motorConstants, motorPointFromShaftPower } from "../src/classes/drone/motor.js";
+import { escPoint } from "../src/classes/drone/esc.js";
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => {
@@ -145,10 +148,10 @@ check("the endurance band is ordered and straddles the nominal",
 check("hover throttle fraction agrees with the thrust ratio",
   Math.abs(r.thrustToWeight.hoverThrottleFraction -
            r.hover.thrustPerRotorN / r.thrustToWeight.maxThrustPerRotorN) < 1e-9,
-  `${(100 * r.thrustToWeight.hoverThrottleFraction).toFixed(0)} % of the measured maximum`);
+  `${(100 * r.thrustToWeight.hoverThrottleFraction).toFixed(0)} % of the thrust ceiling`);
 
 check("the thrust ceiling says which limit binds",
-  /measured|current rating/i.test(r.thrustToWeight.limitedBy),
+  /measured|current rating|whole of it \(duty 1\)/i.test(r.thrustToWeight.limitedBy),
   r.thrustToWeight.limitedBy.slice(0, 70));
 
 /* ── 3. REFUSALS ───────────────────────────────────────────────────── */
@@ -260,6 +263,71 @@ check("the loop reports HOW it ended, never just the last iterate",
 check("the iteration history is kept for inspection",
   Array.isArray(r.history) && r.history.length >= 1 &&
   r.history.every((h) => h.massKg > 0 && h.packs >= 1));
+
+/* ── 8. THE CEILING IS ONE THE PACK CAN DRIVE (N-195) ─────────────────
+   The thrust-to-weight ceiling used to be the thrust at the propeller's
+   last measured rpm, whatever the pack. An ESC steps down, never up, so a
+   speed at which the motor needs more than the pack's voltage cannot be
+   flown; on 4S the default motor read 3.56 and "met" against a drivable
+   1.46. The duty here is computed from the motor and ESC blocks directly,
+   at the same printed voltage the hover point is sized at. */
+console.log("-".repeat(78));
+const dutyAt = (sel, rpm, rho = 1.225) => escPoint(motorPointFromShaftPower(motorConstants(sel.motor),
+  { shaftPowerW: staticShaftPowerW(sel.propeller, rpm, rho).powerW, rpm }), { packVoltageV: sel.packVoltageV }).duty;
+const tw = r.thrustToWeight, edgeRpm = prop.static[prop.static.length - 1][0];
+check("on this 6S design the pack, not the data edge, sets the ceiling, at duty 1 exactly",
+  tw.voltageLimited === true && tw.atRpm < edgeRpm && Math.abs(dutyAt(SEL, tw.atRpm) - 1) < 1e-9
+    && dutyAt(SEL, edgeRpm) > 1,
+  `duty ${dutyAt(SEL, edgeRpm).toFixed(3)} at the ${edgeRpm} rpm edge; ceiling ${tw.atRpm.toFixed(0)} rpm, `
+  + `T/W ${tw.available.toFixed(2)}`);
+check("it is the first speed at which the pack runs out: drivable just below, not just above",
+  dutyAt(SEL, tw.atRpm - 1) < 1 && dutyAt(SEL, tw.atRpm + 1) > 1
+    && prop.static.every(([rpm]) => rpm > tw.atRpm || dutyAt(SEL, rpm) <= 1));
+check("the ceiling thrust is the propeller's measured thrust at the ceiling speed",
+  Math.abs(tw.maxThrustPerRotorN - staticThrustN(prop, tw.atRpm, r.rho).thrustN) < 1e-9
+    && Math.abs(tw.available - SEL.rotors * tw.maxThrustPerRotorN / (r.massKg * G)) < 1e-12,
+  `${tw.maxThrustPerRotorN.toFixed(2)} N per rotor, against `
+  + `${staticThrustN(prop, edgeRpm, r.rho).thrustN.toFixed(2)} N at the edge of the data`);
+
+const pack4 = assemblePack(cell, { series: 4, parallel: 3, overheadFraction: 0.15 });
+const SEL4 = { ...SEL, battery: pack4, packVoltageV: pack4.voltagePrintedV, packCells: 4 };
+const r4 = sizeDrone({ mission: MIS, selection: SEL4, declared: DECL });
+const edgeTw4 = r4.massKg ? SEL.rotors * staticThrustN(prop, edgeRpm, r4.rho).thrustN / (r4.massKg * G) : NaN;
+check("N-195's case: on 4S the edge of the data would pass, the drivable ceiling does not, and the check says so",
+  r4.status.startsWith("converged") && edgeTw4 >= DECL.thrustToWeightRequired
+    && r4.thrustToWeight.available < DECL.thrustToWeightRequired
+    && r4.checks.thrustToWeightMet === false && r4.meetsMission === false,
+  `${edgeTw4.toFixed(2)} at the edge, ${r4.thrustToWeight.available.toFixed(2)} drivable at `
+  + `${pack4.voltagePrintedV.toFixed(1)} V, against ${DECL.thrustToWeightRequired} required`);
+
+const pack8 = assemblePack(cell, { series: 8, parallel: 3, overheadFraction: 0.15 });
+const SEL8 = { ...SEL, battery: pack8, packVoltageV: pack8.voltagePrintedV, packCells: 8 };
+const t8 = maxThrustPerRotorN(SEL8, 1.225);
+check("where the pack can drive the edge of the data, the ceiling stays at the edge",
+  t8.voltageLimited === false && t8.atRpm === edgeRpm && t8.dutyAtEdge <= 1 && /measured/i.test(t8.limitedBy),
+  `8S: duty ${t8.dutyAtEdge.toFixed(3)} at ${edgeRpm} rpm`);
+
+const tLow = maxThrustPerRotorN({ ...SEL, packVoltageV: 2.5 }, 1.225);
+check("a pack too weak for even the lowest measured speed is reported as such, not bisected past the data",
+  tLow.voltageLimited === true && tLow.atRpm === prop.static[0][0] && /cannot drive even/.test(tLow.limitedBy),
+  tLow.limitedBy.slice(0, 90));
+
+let nSweep = 0, nLimited = 0, nEdge = 0, sweepBad = [];
+for (const m of MODELLABLE_MOTORS) for (let s = 3; s <= 8; s++) {
+  const pk = assemblePack(cell, { series: s, parallel: 3, overheadFraction: 0.15 });
+  const sel = { ...SEL, motor: m, battery: pk, packVoltageV: pk.voltagePrintedV, packCells: s };
+  let x; try { x = sizeDrone({ mission: MIS, selection: sel, declared: DECL }); } catch { continue; }
+  if (!x.status?.startsWith("converged")) continue;
+  nSweep++; const t = x.thrustToWeight;
+  t.voltageLimited ? nLimited++ : nEdge++;
+  const ok = x.hover.rpm < t.atRpm && t.hoverThrottleFraction < 1 && dutyAt(sel, t.atRpm) <= 1 + 1e-9
+    && (t.dutyAtEdge > 1) === t.voltageLimited && t.atRpm <= t.edgeRpm;
+  if (!ok) sweepBad.push(`${m.model} ${s}S`);
+}
+check("across every modellable motor at 3S-8S, each converged ceiling is drivable and above hover",
+  nSweep >= 10 && nLimited >= 1 && nEdge >= 1 && sweepBad.length === 0,
+  `${nSweep} converged: ${nLimited} set by the pack, ${nEdge} by the data edge`
+  + (sweepBad.length ? `; wrong: ${sweepBad.join(", ")}` : ""));
 
 console.log("=".repeat(78));
 console.log(fail === 0 ? `DRONE SIZING GATE PASSED (${pass} checks)`

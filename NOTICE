@@ -66,6 +66,17 @@ study's (NASA CR-159355), and its reference engine's figures those of
 EASA type-certificate data sheet IM.E.041 Issue 07 (PW100 series). No
 page of these documents is reproduced.
 
+piston-plan.js scales the Lycoming IO-360-L2A, whose figures are those of
+EASA type-certificate data sheet IM.E.032 Issue 03 (Lycoming IO-360
+series), FAA type-certificate data sheet 3A12 Rev. 80 (Cessna 172) and
+Lycoming's Operator's Manual 60297-12; the parts are drawn as that
+manual describes them. Its fuel-air cycle efficiency is read from
+Heywood's Fig. 5-9 as MIT OpenCourseWare 2.61, Internal Combustion
+Engines (Spring 2017, CC BY-NC-SA 4.0) shows it, and its fuel heating
+value is NASA's X-57 estimate (a work of the US Government). Short
+phrases are quoted with their page; no page, figure or table of these
+documents is reproduced.
+
 --------------------------------------------------------------------------
 DERIVED DATA SUBSET — AIRCRAFT TYRES
 

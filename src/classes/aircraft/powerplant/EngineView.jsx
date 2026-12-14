@@ -1,17 +1,21 @@
 /* =====================================================================
    ENGINE VIEW — the panel (aircraft Build tab: jet airliner, business jet,
-   regional turboprop)
+   regional turboprop, trainer)
    =====================================================================
    The sized turbofan or turboprop in 3D, with its cycle beside it: every station's
    temperature, pressure, flow and area, every component's pressure ratio,
    efficiency and power, the temperature–entropy path the air takes, and
-   where each figure comes from. Every number, sentence and label comes
-   from turbofan-plan.js or turboprop-plan.js (the jet plan first; a
-   propeller aircraft's refusal hands over to the turboprop plan); nothing
-   here works a number out, and the panel reads no sizing field itself.
+   where each figure comes from; for the trainer, its piston engine
+   cylinder by cylinder, the four strokes, and its power with altitude.
+   Every number, sentence and label comes from turbofan-plan.js,
+   turboprop-plan.js or piston-plan.js (the jet plan first; a propeller
+   aircraft's refusal hands over to the turboprop plan, and that plan's to
+   the piston plan); nothing here works a number out, and the panel reads
+   no sizing field itself.
 
-   The reader can move the turbine inlet temperature and the overall
-   pressure ratio and see what the cycle does; the sizing does not change.
+   For the gas turbines the reader can move the turbine inlet temperature
+   and the overall pressure ratio and see what the cycle does; the sizing
+   does not change. The piston engine has no what-if.
 
    three.js and the engine scene are fetched only when the panel scrolls
    into view, onto a fresh canvas each time.
@@ -24,16 +28,23 @@ import { T, S, MONO, SANS } from "../../../ui/tokens.js";
 import { ProvChip, chip, panel, kicker } from "../build-fly/ui.jsx";
 import { turbofanPlan, TURBOFAN_CHOICES, TURBOFAN_SETTINGS } from "./turbofan-plan.js";
 import { turbopropPlan } from "./turboprop-plan.js";
+import { pistonPlan } from "./piston-plan.js";
 
 const COND = "'IBM Plex Sans Condensed','Arial Narrow',sans-serif";
 const ACC = "#F2B23A", ACC_INK = "#1A1405";
 const PROV = { sized: "sized", source: "sourced", derived: "derived", drawn: "drawn" };
-/* the engine plan for a sizing: the jet's, or, where that plan finds no jet, the turboprop's */
-const planFor = (r, s, u) => { const jet = turbofanPlan(r, s, u); return jet.kind === "not-jet" ? turbopropPlan(r, s, u) : jet; };
+/* the engine plan for a sizing: the jet's; where that plan finds no jet, the turboprop's; where that finds no turboprop, the piston engine's */
+const planFor = (r, s, u) => {
+  const jet = turbofanPlan(r, s, u);
+  if (jet.kind !== "not-jet") return jet;
+  const tp = turbopropPlan(r, s, u);
+  return tp.kind === "not-turboprop" ? pistonPlan(r, s, u) : tp;
+};
 /* the scenes, each fetched only when the panel scrolls into view */
 const SCENES = {
   turbofan: () => import("./turbofan-scene.js").then((m) => m.mountTurbofan),
   turboprop: () => import("./turboprop-scene.js").then((m) => m.mountTurboprop),
+  piston: () => import("./piston-scene.js").then((m) => m.mountPiston),
 };
 /* the T–s chart's two series, checked with the dataviz validator in each theme (CVD and contrast pass) */
 const SERIES = { light: { core: "#B07A00", byp: "#1A4FCC" }, dark: { core: "#D08A10", byp: "#4090D8" } };
@@ -163,6 +174,20 @@ function RampKey({ ramp }) {
   );
 }
 
+/* A colour key of named swatches (the piston engine's four strokes), each in the theme's own step. */
+function SwatchKey({ sw, dark }) {
+  return (
+    <div aria-label={`${sw.title} colour key`} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: S.md, fontSize: T.micro, color: SC.muted, fontFamily: SANS }}>
+      <span>{sw.title}</span>
+      {sw.items.map((x) => (
+        <span key={x.name} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: SC.text }}>
+          <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: dark ? x.dark : x.light }} />{x.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /* The temperature–entropy chart: the path the core and the bypass air take, with two lines of constant pressure.
    Every position, tick and label is the plan's (ui.chart). */
 function TsChart({ c, dark }) {
@@ -172,7 +197,7 @@ function TsChart({ c, dark }) {
   return (
     <figure style={{ margin: 0, maxWidth: 760 }} data-engine-ts="">
       <figcaption style={{ fontFamily: COND, fontSize: T.body, textTransform: "uppercase", letterSpacing: "0.06em", color: SC.text, marginBottom: 4 }}>
-        Temperature and entropy through the engine
+        {c.caption ?? "Temperature and entropy through the engine"}
       </figcaption>
       <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, fontSize: T.micro, color: SC.muted, fontFamily: SANS, marginBottom: 4 }} aria-label="Legend">
         {c.series.map((x) => (
@@ -181,7 +206,7 @@ function TsChart({ c, dark }) {
           </span>
         ))}
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke={SC.muted} strokeWidth="1" strokeDasharray="4 3" /></svg>constant pressure
+          <svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke={SC.muted} strokeWidth="1" strokeDasharray="4 3" /></svg>{c.refLegend ?? "constant pressure"}
         </span>
       </div>
       <svg viewBox={`0 0 ${c.W} ${c.H}`} width="100%" role="img" aria-label={c.aria}
@@ -250,7 +275,7 @@ export function EngineView({ result }) {
   }, [plan.ready]);
   useEffect(() => { setPicked(null); }, [plan.r]);
 
-  if (plan.kind === "not-turboprop") return null;   // neither a jet nor a turboprop: no engine section
+  if (plan.kind === "not-piston") return null;   // neither a jet, a turboprop nor a piston engine: no engine section
   if (!plan.ready) {
     return (
       <section style={panel()} aria-label="The sized engine">
@@ -276,10 +301,10 @@ export function EngineView({ result }) {
             </div>
           </div>
           <div role="group" aria-label="View" style={{ display: "flex", gap: 4 }}>
-            {TURBOFAN_CHOICES.view.map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} style={chip(view === k)}>{l}</button>)}
+            {(ui.views ?? TURBOFAN_CHOICES.view).map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} style={chip(view === k)}>{l}</button>)}
           </div>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, alignItems: "center" }}>
+        {ui.t4 && ui.opr && <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, alignItems: "center" }}>
           <div role="group" aria-label="Turbine inlet temperature, what if" style={{ display: "flex", gap: 4, alignItems: "center" }}>
             <span style={{ fontSize: T.micro, color: SC.muted, fontFamily: SANS, marginRight: 4 }}>Turbine inlet</span>
             {ui.t4.map(([v, l]) => <button key={v} type="button" aria-pressed={settings.t4 === v} onClick={() => set("t4", v)} style={chip(settings.t4 === v)}>{l}</button>)}
@@ -289,14 +314,14 @@ export function EngineView({ result }) {
             {ui.opr.map(([v, l]) => <button key={v} type="button" aria-pressed={settings.opr === v} onClick={() => set("opr", v)} style={chip(settings.opr === v)}>{l}</button>)}
           </div>
           {plan.whatIf && <span role="status" style={{ fontSize: T.micro, color: SC.caution, fontFamily: SANS }}>What-if: the cycle moves, the sizing does not.</span>}
-        </div>
+        </div>}
 
         <Stage plan={plan} dark={dark} narrow={narrow} view={view} picked={picked} setPicked={setPicked} highlightKey={hl} />
-        <RampKey ramp={ui.ramp} />
+        {ui.ramp ? <RampKey ramp={ui.ramp} /> : ui.swatches && <SwatchKey sw={ui.swatches} dark={dark} />}
 
         <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "minmax(0,1.6fr) minmax(0,1fr)", gap: S.lg }}>
           <table data-engine-facts="" style={{ width: "100%", borderCollapse: "collapse", fontSize: T.label, fontFamily: SANS }}>
-            <caption style={{ textAlign: "left", fontSize: T.label, color: SC.muted, paddingBottom: 6 }}>The engine at the design point, and where each figure comes from.</caption>
+            <caption style={{ textAlign: "left", fontSize: T.label, color: SC.muted, paddingBottom: 6 }}>{ui.factsCaption ?? "The engine at the design point, and where each figure comes from."}</caption>
             <thead><tr><th style={{ ...th, textAlign: "left" }}>Figure</th><th style={th}>Value</th><th style={{ ...th, textAlign: "left" }}>Basis</th></tr></thead>
             <tbody>
               {plan.facts.map((f) => (
@@ -323,15 +348,16 @@ export function EngineView({ result }) {
 
         <div style={{ overflowX: "auto" }}>
           <table data-engine-stations="" style={{ width: "100%", borderCollapse: "collapse", fontSize: T.label, fontFamily: SANS }}>
-            <caption style={{ textAlign: "left", fontSize: T.label, color: SC.muted, paddingBottom: 6 }}>Station by station: the cycle's totals, and each station's flow area at the template's Mach number.</caption>
-            <thead><tr>{ui.stations.heads.map((x, i) => <th key={x} style={i ? th : { ...th, textAlign: "left" }}>{x}</th>)}</tr></thead>
+            <caption style={{ textAlign: "left", fontSize: T.label, color: SC.muted, paddingBottom: 6 }}>{ui.stations.caption ?? "Station by station: the cycle's totals, and each station's flow area at the template's Mach number."}</caption>
+            <thead><tr>{ui.stations.heads.map((x, i) => <th key={x} style={i && !(i > ui.stations.rows[0]?.cells.length && ui.stations.rows[0]?.note) ? th : { ...th, textAlign: "left" }}>{x}</th>)}</tr></thead>
             <tbody>
               {ui.stations.rows.map((s) => (
                 <tr key={s.id} style={{ borderTop: `1px solid ${SC.border}` }}>
                   <td style={{ padding: "5px 8px 5px 0", color: SC.text, whiteSpace: "nowrap" }}>
-                    <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: s.hex, marginRight: 8, verticalAlign: "middle" }} />{s.name}
+                    <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: dark ? (s.hexDark ?? s.hex) : s.hex, marginRight: 8, verticalAlign: "middle" }} />{s.name}
                   </td>
                   {s.cells.map((x, i) => <td key={i} style={td}>{x}</td>)}
+                  {s.note && <td style={{ padding: "5px 8px", color: SC.muted, fontSize: T.micro, textAlign: "left", whiteSpace: "normal", minWidth: 220 }}>{s.note}</td>}
                 </tr>
               ))}
             </tbody>

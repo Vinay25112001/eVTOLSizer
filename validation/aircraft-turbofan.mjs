@@ -47,8 +47,9 @@
           untouched; the refusals refuse.
      4. THE PANEL, RENDERED in the real Build tab, SI and US: every fact,
         station and component row and every note, no null/undefined/NaN,
-        no figure of the other system; the refusals' notices; nothing on
-        the piston trainer (the turboprop's engine is aircraft-turboprop.mjs's).
+        no figure of the other system; the refusals' notices; no jet on
+        the piston trainer (the turboprop's engine is aircraft-turboprop.mjs's,
+        the trainer's aircraft-piston.mjs's).
      5. SOURCE: allowlisted imports; the plan reads the sizing only through
         tf(); the panel reads no sizing field and works out no number;
         three.js and the scenes load lazily; motion follows the reader's
@@ -387,9 +388,10 @@ for (const sys of ["SI", "IMP"]) {
   const j = CASES["transport/size"].result;
   const tp = E.designAircraft({ type: "trainer", mode: "size", params: { ...E.typeOf("trainer").defaults } });
   const nc = render({ ...j, converged: false }, "SI", true), ne = render({ ...j, raw: { ...j.raw, thrustEachLbf: 0 } }, "IMP", true), pr = render(tp, "SI");
-  check("the view on its own: an unconverged sizing and one with no thrust get their notice and no engine; the piston trainer's Build tab has no engine section",
-    /data-engine-notice="not-converged"/.test(nc.html) && /data-engine-notice="no-engine"/.test(ne.html) && !/data-engine-view/.test(nc.html + ne.html + pr.html)
-    && !pr.err && pr.html.length > 400 && !/The sized engine/.test(pr.html) && ![nc, ne].some((r) => r.err || BAD.test(r.txt)));
+  check("the view on its own: an unconverged sizing and one with no thrust get their notice and no engine; the piston trainer's Build tab has no jet (only its piston engine)",
+    /data-engine-notice="not-converged"/.test(nc.html) && /data-engine-notice="no-engine"/.test(ne.html) && !/data-engine-view/.test(nc.html + ne.html)
+    && !pr.err && pr.html.length > 400 && (pr.html.match(/data-engine-view="[^"]*"/g) || []).every((m) => m === 'data-engine-view="piston"')
+    && ![nc, ne].some((r) => r.err || BAD.test(r.txt)));
 }
 
 /* ── 5. Source ── */
@@ -403,7 +405,7 @@ console.log("\n5. Source");
     "cycle.js": ["../../transport/atmosphere.js", "./thermo.js"],
     "turbofan-plan.js": ["../../../lib/units.js", "../../../panels/cutaway/heat-ramp.js", "../../transport/engine-deck.js", "../../transport/size.js", "./cycle.js", "./thermo.js"],
     "turbofan-scene.js": ["../../../panels/cutaway/kit.js", "./turbofan-plan.js", "three"],
-    "EngineView.jsx": ["../../../lib/display.js", "../../../lib/theme.js", "../../../lib/unit-system.jsx", "../../../ui/tokens.js", "../build-fly/ui.jsx", "./turbofan-plan.js", "./turboprop-plan.js", "react"],
+    "EngineView.jsx": ["../../../lib/display.js", "../../../lib/theme.js", "../../../lib/unit-system.jsx", "../../../ui/tokens.js", "../build-fly/ui.jsx", "./piston-plan.js", "./turbofan-plan.js", "./turboprop-plan.js", "react"],
   };
   const off = Object.entries(want).filter(([f, w]) => JSON.stringify(imports(read(PP + f))) !== JSON.stringify([...w].sort())).map(([f]) => `${f}: ${imports(read(PP + f)).join(", ")}`);
   check("each module imports only its allowlist: the gas nothing, the cycle the gas and the atmosphere, the scene three, the kit and the plan",
@@ -439,8 +441,8 @@ console.log("\n5. Source");
   const users = { cycle: usersOf("cycle.js"), thermo: usersOf("thermo.js"), plan: usersOf("turbofan-plan.js"), view: usersOf("EngineView.jsx") };
   const ok = JSON.stringify(users.cycle) === JSON.stringify([PPs + "turbofan-plan.js", PPs + "turboprop-plan.js"])
     && JSON.stringify(users.thermo) === JSON.stringify([PPs + "cycle.js", PPs + "turbofan-plan.js", PPs + "turboprop-plan.js"])
-    && JSON.stringify(users.plan) === JSON.stringify([PPs + "EngineView.jsx", PPs + "turbofan-scene.js", PPs + "turboprop-plan.js", PPs + "turboprop-scene.js"]) && JSON.stringify(users.view) === JSON.stringify(["classes/aircraft/build-fly/BuildTab.jsx"]);
-  check("analysis only: only the two plans import the cycle, only the cycle and the plans the gas, only the panel, the scenes and the turboprop plan the jet plan, only the Build tab the panel",
+    && JSON.stringify(users.plan) === JSON.stringify([PPs + "EngineView.jsx", PPs + "piston-plan.js", PPs + "turbofan-scene.js", PPs + "turboprop-plan.js", PPs + "turboprop-scene.js"]) && JSON.stringify(users.view) === JSON.stringify(["classes/aircraft/build-fly/BuildTab.jsx"]);
+  check("analysis only: only the two plans import the cycle, only the cycle and the plans the gas, only the panel, the scenes and the turboprop and piston plans the jet plan, only the Build tab the panel",
     ok, Object.entries(users).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" | "));
   const bt = read("src/classes/aircraft/build-fly/BuildTab.jsx");
   check("the Build tab mounts the engine view once, after the build", (bt.match(/<EngineView result=\{result\} \/>/g) || []).length === 1

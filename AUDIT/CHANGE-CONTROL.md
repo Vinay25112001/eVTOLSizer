@@ -10964,3 +10964,212 @@ cycle to the sizer's PSFC: the gap is shown.
   `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-075 — The aircraft Build tab's engine: the sized piston engine, cylinder by cylinder (analysis only)
+
+**Findings:** none opened or closed. N-31 is unchanged: the three gates outside `npm test` that keep a three.js
+allowlist still fail only on the two pilot-training scenes; the new scene is on their lists.
+**Decision:** the user's request of 2026-12-08 ("detailed engine deisgn, in all configs so users can see every small
+details of how it is working how it is connected based on their paratemrts"), in the order the user agreed: the
+turbofans (CHG-073), the turboprop (CHG-074), then the piston engine (this change). The sources were downloaded with
+the user's approval of 2026-12-14 (EASA TCDS IM.E.032, MIT 2.61's lectures, Lycoming's operator's manual). The
+sizer's fuel use and engine weight are checked against Lycoming's figures and shown, not calibrated.
+**Files:**
+- `src/classes/aircraft/powerplant/piston-plan.js` (new, pure): the plan the panel and the scene draw. It reads the
+  sizing only through `tf()` and `PISTON_FIELDS` (`type`, `converged`, `hp`, `inputs`, `fuel`, `cruise`,
+  `groups`); it holds the reference engine (`REF_ENGINE`, the IO-360-L2A), the efficiency template (`TEMPLATE`),
+  the four strokes and their colours (`STROKES`), the scaling, the propeller's momentum theory, the checks against
+  Lycoming's table and dry weights, the refusals and every displayed string and figure. It imports the standard
+  atmosphere, the sizer's own lapse (`trainer/performance.js`, `pistonPowerRatio`) and the jet plan's shared units.
+- `src/classes/aircraft/powerplant/piston-scene.js` (new): the 3D engine on the cutaway kit, three views. Loaded
+  lazily; owns no number.
+- `src/classes/aircraft/powerplant/EngineView.jsx`: takes the jet plan, else the turboprop plan, else the piston
+  plan, and fetches the plan's scene. The view buttons, the facts and stations captions, the chart's caption and
+  legend and a colour key may now come from the plan; the stations table takes an optional note column and a dark
+  swatch; the what-if row shows only for a plan that has what-ifs. The jets' and the turboprop's panels print the
+  same HTML as before (old against new panel, rendered by React's server renderer: transport, business jet and
+  turboprop, sizing and analysis, converged and not, SI and imperial, 24 cases, all identical).
+- `validation/aircraft-piston.mjs` (new): the gate, 34 checks, in `npm test` after `aircraft-turboprop`.
+  `package.json` adds it and `test:aircraft-piston`; `validation/harness-manifest.mjs` gets one entry.
+- `validation/aircraft-turbofan.mjs`: still 44 checks. Its propeller-aircraft render check now holds that the piston
+  trainer's Build tab carries its piston engine and no jet; its import allowlist and who-imports-whom checks name the
+  piston plan.
+- `validation/aircraft-turboprop.mjs`: still 34 checks. Its view-on-its-own check now holds that the trainer gets
+  its piston engine, not the turboprop's.
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: the
+  three.js allowlists name `classes/aircraft/powerplant/piston-scene.js` (CHG-071 precedent).
+- `NOTICE`: a paragraph for the piston plan's sources (no page, figure or table reproduced).
+- Not touched: the sizing, `AUDIT/FORMULA-REGISTER.md`, `docs/THEORY.md`, the paper, every snapshot.
+
+### BEFORE
+
+- The piston trainer's Build tab showed the sized aircraft and its parts. The engine was a cowling of the sizer's
+  size with its rated power and fuel use as numbers; the engine section of CHG-073 and CHG-074 showed nothing for it.
+
+### AFTER
+
+- **One sized engine: the 172S's Lycoming IO-360-L2A, scaled to the sizing.** The reference is typed from EASA TCDS
+  IM.E.032 Issue 03 (layout, bore 5.125 in, stroke 4.375 in, 361.0 in³, 8.5:1, p. 6; 757 × 848 × 631 mm, p. 7;
+  268 lb dry, p. 9; 180 hp at 2,700 rpm, p. 12; RSA-5 injection, p. 13), FAA TCDS 3A12 Rev. 80 (the 172S's engine,
+  2,700 rpm, propeller 75–76 in, p. 28) and Lycoming's manual 60297-12 (numbering and sides, p. 1-1; dual magnetos and
+  injection, p. 1-3; ratings 180 hp at 2,700 and 160 hp at 2,400 rpm, firing order 1-3-2-4, spark 25° before top
+  centre, 1:1 drive, p. 2-2; 278 lb dry, p. 2-8; the operating table, p. 3-14).
+- **The scaling:** the L2A's brake mean effective pressure is the same at both its ratings (10.08 bar); the
+  displacement is the one that gives the sizer's rated power at the sizer's propeller speed at that pressure, the bore
+  and stroke keep the L2A's ratio, four cylinders at every size. The analysed C172S (180 hp at 2,700 rpm) gets the
+  L2A itself (361.0 in³, 5.125 × 4.375 in).
+- **In cruise:** the shaft power is the sizer's level-flight power, the fuel flow is that times the sizer's fuel use
+  at its fuel density, the brake efficiency follows from the fuel's lower heating value (43.5 MJ/kg, NASA's X-57
+  estimates) and the heat out closes the fuel's energy. Set above it at 8.5:1: the ideal constant-volume cycle (MIT
+  2.61, lecture 3), the fuel-air cycle read off Heywood's Fig. 5-9 as MIT's lecture 6 shows it (0.435), and the best
+  real engine at 0.85 of that (the same lecture). Power with altitude is the sizer's own lapse (Loftin's Fig. 6.28).
+- **Checks shown, not calibrated:** the sizer's fuel use at Lycoming's two cruise settings (120 hp at 2,180 rpm,
+  8.8 gal/h; 104 hp at 2,080 rpm, 7.6 gal/h), and the sizer's engine weight at the L2A's 180 hp against both dry
+  weights.
+- **The propeller is the sizer's** (diameter, blades, speed, efficiency). Its thrust is the sizer's efficiency × the
+  cruise shaft power ÷ speed; momentum theory gives the slipstream and the ideal efficiency; the tip Mach is given at
+  the rated speed standing and in cruise.
+- **What the reader sees, in SI or imperial:** a facts table, each figure tagged sized, source, derived or drawn with
+  its source and page; the four strokes with their piston direction, valves and a note; each cylinder's stroke,
+  side and firing angle; every part with what it does and its figures; a power-with-altitude chart with the sizer's
+  full-throttle line, the cruise point and the rated and cruise-setting lines; notes on what is assumed. No what-if.
+- **The 3D engine:** assembled, cutaway and half section. Four opposed finned cylinders, odd numbers on the right
+  seen from the rear, pistons and rods moving by the crank's kinematics at the sized propeller speed (slowed for the
+  eye), the charge in each cylinder coloured by its stroke, the spark at 25° before top centre, valves lifting in
+  their strokes, the camshaft at half speed, push-rod tubes, two magnetos with their leads, the injector, intake
+  and exhaust pipes, baffles, the sump, the propeller and spinner; intake, exhaust and cooling-air markers. It stands
+  still under reduced motion.
+- **Refusals,** in plain words with no figures: an unconverged sizing, no rated power, no propeller speed, no cruise
+  power. The jets and the turboprop keep their own engines.
+
+### MOVED NUMBERS
+
+- None. The sizing does not read the new modules (the gate holds every sizing result unchanged through planning
+  and refusals, and holds that only the panel and the scene use the piston plan). `golden-master`,
+  `validation-domain`, `paper-claims` and `render-freeze` pass unchanged.
+- **What the view shows on the default design** (sizing mode; analysis mode, the C172S at 180 hp, in brackets):
+  - engine 118.3 kW, 158.6 hp (134.2 kW, 180 hp) at 2,700 rpm; 5.214 L, 318.2 in³ (5.916 L, 361.0 in³); bore ×
+    stroke 124.8 × 106.5 mm (130.2 × 111.1 mm); 10.08 bar; torque 418 N·m (475); mean piston speed 9.59 m/s (10.00);
+  - cruise 88.4 kW, 118.6 hp, 74.7 % of rated (86.8 kW, 116.5 hp, 64.7 %); fuel 23.1 kg/h, 32.2 L/h, 51.0 lb/h,
+    8.50 gal/h (22.7 kg/h, 31.6 L/h, 50.1 lb/h, 8.35 gal/h); heat out 191.0 kW (187.6);
+  - brake efficiency 31.6 % against the ideal cycle's 57.5 %, the fuel-air cycle's 43.5 % and the best real engine's
+    37.0 % (the same in both modes: it follows from the sizer's 0.43 lb/(hp·h) alone);
+  - full throttle at 8,500 ft by the sizer's lapse 0.7369: 116.9 hp, 1.40 % short of the cruise power (132.6 hp,
+    13.9 % above it);
+  - Lycoming's table against the sizer's fuel use: 8.60 against 8.8 gal/h (−2.27 %), 7.45 against 7.6 gal/h
+    (−1.93 %); the sizer's engine weight at 180 hp, 270 lb: +0.75 % on EASA's 268 lb, −2.88 % on the manual's 278 lb;
+  - propeller thrust 1,178 N, 264.8 lbf (1,157 N, 260.1 lbf); slipstream 3.17 m/s (3.12) at the disc; ideal efficiency
+    95.3 % against the sizer's 85 %; tip Mach 0.802 standing, 0.849 in cruise;
+  - engine, engine-section and propeller masses are the sizer's groups: 107.9, 36.5, 14.2 kg (122.5, 41.4, 14.4).
+
+### GATES THIS CHANGE MOVED
+
+- `aircraft-piston`: new, 34 checks, in `npm test`.
+- `aircraft-turbofan`: 44 checks, 3 edited as listed under Files; still passes.
+- `aircraft-turboprop`: 34 checks, 1 edited as listed under Files; still passes.
+- `harness-manifest` and `report-manifest`: one entry; both pass.
+- `drone-build-fly`, `evtol-build-lab`, `mission-flight-3d`: allowlist extended; each still fails only N-31's check.
+
+### FORMULA / SOURCE
+
+- **EASA TCDS IM.E.032 Issue 03** (Lycoming IO-360 series, 24 August 2022): pp. 6, 7, 9, 12, 13 as listed above.
+- **FAA TCDS 3A12 Rev. 80** (Cessna 172), p. 28: the 172S's engine, its 2,700 rpm limit and propeller diameters.
+- **Lycoming Operator's Manual 60297-12** (8th ed., October 2005): pp. 1-1, 1-3, 2-2, 2-8, 3-14 as listed above.
+- **MIT OpenCourseWare 2.61, Internal Combustion Engines** (Spring 2017, CC BY-NC-SA 4.0): lecture 3, the ideal
+  constant-volume cycle and the peak pressure 14–17° after top centre at the best spark timing; lecture 6, p. 3, Heywood's Fig. 5-9 (fuel-air cycle 0.435 at r = 8.5 on the stoichiometric
+  curve, read from the gridlines; the figure's own marked point, r = 10, reads 0.46 and is checked), the best real
+  engine at about 0.85 of it.
+- **Borer, NASA X-57 flight performance estimates (2024):** avgas lower heating value 43.5 MJ/kg.
+- **Loftin, NASA RP-1060, Fig. 6.28:** the sizer's own lapse, reused.
+- **Momentum theory** for the propeller disc (T = 2ρA(V + v)v, ideal efficiency V / (V + v)).
+
+### LIMITS (each stated in the module, the panel's notes or the check)
+
+- **No cycle is run cylinder by cylinder:** no pressure trace, no valve timing, no friction split. The efficiency
+  ladder is a set of ceilings over the sizer's brake efficiency, not a model of it.
+- **Power with altitude is the sizer's** (Loftin); Lycoming's altitude chart for the L2A (manual Fig. 3-25, p. 3-40)
+  is not read.
+- **The fixed-pitch propeller's cruise speed is not modelled:** the tip Mach is given at the rated speed.
+- **Drawn, sized by nothing:** the rod length, fin pitch, baffle shapes, exhaust routing, the stagger between the
+  two banks, the camshaft's sense of turn, valve events at the dead centres. The drawn engine is the L2A's overall
+  size scaled with the bore.
+
+### VALIDATION
+
+- **The gate** (`validation/aircraft-piston.mjs`, 34 checks):
+  - the sources typed apart: the reference engine against the sheets and the manual; the sheet against itself (four
+    cylinders of its bore and stroke sweep its displacement, 0.002 % and −0.005 %; its millimetres its inches; its
+    180 hp its 134 kW, 0.169 %; its 268 lb its 122 kg, −0.358 %); the efficiency template; the sizer's propeller
+    against FAA's 75–76 in and 2,700 rpm;
+  - the plan, sizing and analysis mode: the brake mean effective pressure the same at both ratings and the plan's;
+    the rated power at the propeller speed in the L2A's proportions; the analysed C172S's engine the L2A itself;
+    torque, piston speed and the clearance volume giving back 8.5:1; cruise and fuel the sizer's; the fuel's energy
+    closing; the efficiency ladder in order; the lapse the sizer's through Loftin's points; the propeller's momentum
+    theory; the table and weight checks worked apart and within 3 %; the masses the sizer's groups; the firing order,
+    one cylinder in each stroke at every crank angle; the sizing unchanged and no what-if; the drawn sizes the plan's;
+    every fact's basis and every source fact's page; the refusals;
+  - rendered by React's server renderer in SI and imperial: the headline, every fact, stroke and cylinder row, the
+    captions, the colour key and every note; no other-system unit; the chart's tips, lines, axis titles and caption;
+    the notice with the view on its own; the jets and the turboprop keep their own engines;
+  - the source: each module's import allowlist, `tf()`-only reads, the scene reads no sizing and stands still under
+    reduced motion, three.js lazy, only the panel and the scene use the plan and only the panel names the scene.
+- **Each check can fail: 35 plants** (`p75/plants.py`), each applied alone to the scratch tree, all red
+  (`p75/plants.out`), every one of the 34 checks and the edited checks of `aircraft-turbofan` (3) and
+  `aircraft-turboprop` (1) failed by at least one. Among them: a mistyped bore, a mistyped sheet in the gate, the
+  fuel-air cycle read at 10:1, a 78 in propeller; the scene's name, a missing refusal, the pressure from the wrong
+  rating, a long stroke, a large displacement, the clearance over r, high fuel flow, heat short, the best real engine
+  at the full fuel-air cycle, the lapse 500 ft high, momentum theory without its 2, a high table check, the sizer's
+  fuel use moved, the engine section shown as the engine, the banks swapped, the inputs mutated, the drawn size not
+  scaled, a page dropped; a note printing undefined, cubic inches on the SI page, grams on the imperial page, the
+  legend fixed, the jets losing their engine; extra imports (constants, the scene statically, the build plan
+  importing the piston plan, the piston scene importing the jet plan), `tf()` bypassed, reduced motion; the trainer
+  refused, the trainer's view tagged a turbofan.
+- **Found in review and fixed before the lanes:** the kit can hand the first frame a negative time step, which drove
+  the scene's markers off their curves (78–82 page errors a load in Edge; the step is now clamped at zero and the
+  markers wrap); the spinner hid the engine in the cut views (now glass, and the cut views look from the rear right);
+  the camshaft was drawn above the crankcase; the magneto leads were too heavy; the chart's cruise label sat on the
+  line; a few units were written as text and did not follow the unit system; the plan's knot was 0.514444 m/s, not
+  1852/3600 (caught by the gate's own propeller check).
+- **Looked at by eye:** a production build of the tree in Edge, the trainer in all three views and the panel (dark in
+  SI, light in imperial): 0 console errors. Both unit systems are also rendered by the gate.
+- **Observed, not acted on:**
+  - on the default sizing, cruise at 8,500 ft needs 1.40 % more than full throttle gives there by the sizer's own
+    lapse (0.7369 against its 0.75 cruise fraction). The sizer already warns of this (`trainer/warnings.js`); the view
+    shows the same shortfall and does not change it;
+  - the two dry weights differ (268 lb in EASA's sheet, 278 lb in the manual); the sizer's 270 lb is checked against
+    both;
+  - `import-resolution` still passes on an empty git index (noted at CHG-074). Not changed here; the lanes' rerun
+    used a copy of the real index with this change's files added.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (162): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`,
+  `trainer`, `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`,
+  `turboprop`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

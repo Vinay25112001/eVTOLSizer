@@ -36,7 +36,8 @@
      3. THE PANEL, RENDERED in the real Build tab, SI and US: every fact,
         station and component row and every note, no null/undefined/NaN,
         no figure of the other system; the chart and the scene's labels
-        are the plan's; the refusals' notices; nothing for the trainer.
+        are the plan's; the refusals' notices; the trainer gets its piston
+        engine (aircraft-piston.mjs's), not this one.
      4. SOURCE: allowlisted imports; the plan reads the sizing only
         through tf(); the scene reads no sizing and stands still under
         reduced motion; three.js and the scene load lazily; only the panel
@@ -280,9 +281,9 @@ for (const sys of ["SI", "IMP"]) {
 {
   const j = CASES.size.result, tr = E.designAircraft({ type: "trainer", mode: "size", params: { ...E.typeOf("trainer").defaults } });
   const nc = render({ ...j, converged: false }, "SI", true), alone = render(tr, "IMP", true);
-  check("the view on its own: an unconverged turboprop gets its notice and no engine; the trainer gets nothing at all",
+  check("the view on its own: an unconverged turboprop gets its notice and no engine; the trainer gets its piston engine, not the turboprop's",
     /data-engine-notice="not-converged"/.test(nc.html) && !/data-engine-view/.test(nc.html) && !nc.err && !BAD.test(text(nc.html))
-    && !alone.err && alone.html === "");
+    && !alone.err && /data-engine-view="piston"/.test(alone.html) && !/data-engine-view="turboprop"/.test(alone.html));
 }
 
 /* ── 4. Source ── */

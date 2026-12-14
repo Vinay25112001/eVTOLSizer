@@ -11778,3 +11778,174 @@ approval ("Download both (Recommended)"): NBS Handbook 100 and Microchip AN885.
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-079 — N-196 and N-197 recorded: the drone sizer books no power module, and it runs the pack at its printed voltage under any load
+
+**Findings:** N-196 found here (MEDIUM, VERIFIED, OPEN) and N-197 found here (HIGH, VERIFIED, OPEN); neither is fixed.
+Nothing else opened or closed.
+**Decision:** the user, 2026-12-14, answering the question asked with the CHG-078 commit: "Record and fix". The option
+read: "Record them, then fix them in the sizer before the next drone view (moves sized numbers)." The question named the
+two things CHG-078's power-path view shows on the default quad: the PM02 V3 power module carries 87.2 A at the thrust
+ceiling against its 60 A continuous rating, and the cells sag 2.79 V (12.9 %) at the ceiling, which the ceiling ignores.
+- Recorded here, as N-195 was (CHG-076). The repair is the next change, CHG-080. How far it reaches is put to the user
+  there, with the measurements below.
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- CHG-078's view showed both on the default design only, as observations. Neither had been measured across the
+  catalogue, and neither was a finding.
+
+### AFTER
+
+### N-196 — The drone sizer books no power module: the part the whole pack current passes through is not weighed or held to a rating — MEDIUM — VERIFIED, OPEN
+
+**What the sizer does, read in the code (10b9a21):**
+- `src/classes/drone/sizing.js` l.286: the fixed mass is payload + structure + declared avionics + rotors × the unit
+  mass of motor, ESC and propeller. No term for a power module or distribution board.
+- l.114-119: the declared avionics mass is "Flight controller, receiver, GNSS, telemetry, cabling". It names no power
+  module, and its reference is the Pixhawk 6X module and baseboard (74 g).
+- l.372-377: the five mission checks hold the motor, the ESC and the pack to their ratings. Nothing on the path
+  between the pack and the ESCs is checked.
+- Outside `src/classes/drone/internals/` (CHG-078's analysis-only view), no drone module reads `POWER_DISTRIBUTION`.
+  The catalogue carries eight entries (`src/data/drone-components.js` l.2280-2565), each with continuous and burst
+  ratings, a cell range and a mass where the vendor gives them.
+
+**Measured** (`p79/measure.mjs`, run against the committed tree 10b9a21):
+- Method: the default design (APC 14×7, 4 rotors, the 40 A ESC, every declared default) with each of the catalogue's
+  modellable motors, series 3 to 8, parallel 2 to 4, and each of the three cells with a published DC resistance, sized
+  as the studio sizes it. 162 designs tried, 96 converged; none with the KDE10218XF-105 converged.
+- The pack current at hover is 14.5 to 27.3 A, and at the sizer's thrust ceiling 27.7 to 98.4 A (rotors' bus current
+  from the sizer's own `escPoint`, plus the declared avionics power over the printed voltage).
+
+| Module | Continuous / burst A | Cell range | Mass g | Series out of range | Ceiling above continuous | Ceiling above burst |
+|---|---|---|---|---|---|---|
+| Holybro PM02 V3 | 60 / 100 | 2S-12S | 20 | 0 | 72 | 0 |
+| Holybro PM06 V2 | 70 / 120 | 2S-14S | 24 | 0 | 63 | 0 |
+| Holybro PM07 | 90 / 140 | 2S-14S | 43.8 | 0 | 9 | 0 |
+| Holybro PM02D | 60 / 100 | 2-6S (LV) / 2-12S (HV) | 20 | 36 | 72 | 0 |
+| CUAV CAN PMU | 110 / — | 2-15S | 76 | 0 | 0 | — |
+| CUAV HV PM | 60 / — | 3S-14S | not given | 0 | 72 | — |
+| Mauch HS-200-HV | 200 / 1200 | 4-14S | not given | 6 | 0 | 0 |
+| Matek PDB-XT60 | 100 / — | 3S-4S | 7.5 | 72 | 0 | — |
+
+- Counts are of the 96 converged designs. No hover current is above any module's continuous rating, and no ceiling
+  current is above a published burst rating. Every design has at least one module that carries its ceiling current
+  continuously within its cell range. For PM02D the range counted is the LV variant's.
+- On the default design (KDE4213XF-360, 6S3P P42A): 19.0 A at hover and 87.2 A at the ceiling, above the continuous
+  rating of four of the eight (PM02 V3, PM02D, HV PM, PM06 V2).
+
+**Grade:** MEDIUM. No existing check gives a wrong verdict. A part the drone carries on its main current path is
+neither weighed nor held to a rating, though the catalogue holds the ratings. The module masses, 7.5 to 76 g where
+given, are 5 to 51 % of the declared 0.15 kg avionics mass. This is the same class as N-194 (CHG-070, MEDIUM), the eVTOL
+HV feeder the sizer books no weight for.
+
+### N-197 — The drone sizer runs the pack at its printed voltage under any load, so its thrust ceiling and hover point ignore the cells' internal resistance — HIGH — VERIFIED, OPEN
+
+**What the sizer does, read in the code (10b9a21):**
+- `src/classes/drone/design-state.js` l.67: the selection's pack voltage is the printed voltage
+  (`packVoltageV: built.pack.voltagePrintedV`).
+- `src/classes/drone/sizing.js` l.412-429 and l.430: the pack-voltage ceiling (N-195, CHG-077) works at that voltage.
+  Its own comment says the sag under the ceiling current "is not modelled here".
+- `src/classes/drone/esc.js` l.316: the bus current is the bus power over that voltage, at hover and at the ceiling.
+- `src/classes/drone/sizing.js` l.363-364: the endurance is the usable energy over the hover bus power. No energy is
+  lost inside the cells.
+- `src/classes/drone/dynamics.js` l.679 and l.824-831: the flight model takes the same ceiling as each rotor's thrust
+  limit.
+
+**The method the sizer cites includes the term.** The sizer cites Dai et al., IEEE/ASME T-Mech 24(1) 2019
+(arXiv:1809.02472), for its usable fraction (l.110), avionics power (l.126) and thrust ratio (l.133). Sec. III-D.1 of
+that paper models the battery with a series internal resistance:
+- Eq. (36): Ub = Ue + Ib Rb, so the ESC's input voltage is the battery voltage less the drop across Rb.
+- Eq. (37): Ib = np Ie + Iother.
+- Eq. (42): the battery efficiency ηb = (1 − Ib Rb / Ub)(1 − Iother / Ib).
+- Table I takes Rb from the product description.
+- (Read in the ar5iv HTML rendering of arXiv:1809.02472.)
+
+**Measured** (`p79/measure.mjs`, the same 96 converged designs as N-196):
+- Method: the pack resistance is S × the cell's published DC resistance ÷ P. The loaded voltage at a given speed is the
+  high root of Eq. (36) with Ib = P / Ue: Ue = (V0 + √(V0² − 4 Rb P)) / 2. Here V0 is the printed voltage and P the bus
+  power (the sizer's `escPoint` for every rotor, plus the declared avionics), iterated because the bus power depends on
+  the duty.
+- The ceiling is found as the sizer finds it, from the first measured bracket where the duty passes 1, bisected, at
+  that loaded voltage.
+- Control: with Rb = 0 the same code returns the sizer's own ceiling on all 96 designs (largest T/W difference 0.000).
+- **Ceiling:**
+  - The sag lowers the thrust ceiling in 69 of the 96. Thrust-to-weight falls 0.4 to 27.9 %. The sag at the sizer's
+    ceiling current is 3.3 to 21.9 % of the printed voltage.
+  - In 10 designs the thrust-to-weight check reads met (required 2.0) and is not met under the sag:
+
+| Cell | Motor | S | P | Reported T/W (rpm) | T/W under sag (rpm) | Loaded V | Ceiling A |
+|---|---|---|---|---|---|---|---|
+| P42A | KDE4014XF-380 | 5 | 3 | 2.407 (6,394) | 1.997 (5,864) | 16.41 | 71.4 |
+| P42A | KDE4014XF-380 | 5 | 4 | 2.170 (6,394) | 1.880 (5,980) | 16.76 | 71.4 |
+| P42A | KDE4213XF-360 | 5 | 2 | 2.393 (6,092) | 1.893 (5,470) | 16.05 | 60.8 |
+| P42A | KDE4213XF-360 | 5 | 3 | 2.135 (6,092) | 1.811 (5,650) | 16.61 | 60.8 |
+| P45B | KDE4014XF-380 | 5 | 4 | 2.170 (6,394) | 1.895 (6,003) | 16.83 | 71.4 |
+| P45B | KDE4213XF-360 | 5 | 2 | 2.393 (6,092) | 1.917 (5,502) | 16.15 | 60.8 |
+| P45B | KDE4213XF-360 | 5 | 3 | 2.135 (6,092) | 1.828 (5,674) | 16.69 | 60.8 |
+| P50B | KDE4014XF-380 | 5 | 4 | 2.157 (6,394) | 1.920 (6,055) | 16.98 | 71.4 |
+| P50B | KDE4213XF-360 | 5 | 2 | 2.384 (6,092) | 1.965 (5,576) | 16.38 | 60.8 |
+| P50B | KDE4213XF-360 | 5 | 3 | 2.125 (6,092) | 1.858 (5,728) | 16.86 | 60.8 |
+
+  - The default design (KDE4213XF-360, 6S3P P42A, 32.0 mΩ) reports 2.901 at 7,218 rpm. Under the sag it reaches
+    2.320 at 6,520 rpm, at 19.36 V, still above 2.0.
+- **Hover:**
+  - The cells drop 0.33 to 0.94 V at the hover current (0.61 V on the default design). Dai's first factor of ηb is
+    0.9458 to 0.9810, so the endurance the sizer reports is 1.94 to 5.73 % above the method's (2.9 % on the default
+    design: 34.62 min reported).
+  - No endurance check flips in this sweep: with the loss, the lowest endurance is 17.02 min against the 15 min
+    required.
+
+**Grade:** HIGH. A mission check gives a wrong verdict on valid catalogue inputs: 10 designs read met and are not met.
+The same ceiling is the rotor limit in the flight model. The term is in the method the sizer cites (Dai Eq. 36), and the
+resistance is in the catalogue's own cell entries.
+
+**Limits of this measurement:**
+- Only three of the ten batteries publish a DC resistance:
+  - P42A, 16 mΩ (DC, 10 A / 1 s);
+  - P45B, 15 mΩ (DC, 50 % SOC);
+  - P50B, 12.8 mΩ (DC, 50 % SOC).
+- The Samsung 50E and 40T and the LG M50LT carry none (`internal_impedance: null`), and the four Tattu packs have no
+  such field. Those designs cannot be measured, and a repair cannot reach them without a source.
+- The resistance is the cells' only: no interconnect, wiring or power module, and no dependence on temperature or
+  state of charge.
+- The voltage is the printed one less the sag, not the end-of-discharge voltage, which would lower the ceiling further.
+
+**Not repaired here.** The repair is the next change, CHG-080, as the user decided. Its reach is put to the user there
+with these measurements:
+- whether the ceiling only, or the hover point and endurance too, run at the loaded voltage;
+- which current a power module is held to;
+- whether a module's mass is booked.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- The code lines cited above, read at 10b9a21.
+- Dai, Quan, Ren and Cai, "An Analytical Design Optimization Method for Electric Propulsion Systems of Multicopter UAVs
+  with Desired Hovering Endurance", IEEE/ASME Transactions on Mechatronics 24(1), 228-239 (2019), arXiv:1809.02472:
+  Sec. III-D.1 Eqs. (36), (37), (42); Table I.
+- The loaded voltage is Eq. (36) solved for Ue with Ib = P / Ue (its high root). That is algebra, not a new model.
+- The power modules' ratings, cell ranges and masses, and the cells' DC resistances, are the catalogue's own entries
+  in `src/data/drone-components.js`, each with its vendor source there.
+
+### VALIDATION
+
+- The measurement is `p79/measure.mjs` (output `p79/measure.out`). It imports the committed engine and writes nothing
+  in the repo. Its control is `p79/measure-r0.mjs` (output `p79/measure-r0.out`): with the resistance set to zero,
+  all 96 ceilings equal the sizer's own.
+- The cell sag it computes on the default design agrees with CHG-078's view: 0.61 V at 19.03 A, and 2.79 V at 87.2 A.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

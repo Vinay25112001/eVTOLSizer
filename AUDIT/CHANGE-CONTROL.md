@@ -10552,3 +10552,201 @@ every moved number reported. It serves the request of 2026-12-08 to redesign the
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-073 — The aircraft Build tab's engine: the sized turbofan's cycle, station by station (analysis only)
+
+**Findings:** none opened or closed. N-31 is unchanged: the three gates outside `npm test` that keep a three.js
+allowlist still fail only on the two pilot-training scenes; the new scene is on their lists.
+**Decision:** the user's request of 2026-12-08 ("detailed engine deisgn, in all configs so users can see every small
+details of how it is working how it is connected based on their paratemrts"), taken in the order the user agreed:
+the turbofans first (this change), then the turboprop and the piston engine, each its own change. All detailed views
+go in the Build tabs; the look was approved on the prototype. No calibration of the cycle to the sizer's TSFC: the
+gap is shown.
+**Files:**
+- `src/classes/aircraft/powerplant/thermo.js` (new, pure, SI): the gas. NASA Glenn seven-term fits for N2, O2, Ar,
+  CO2 and H2O (NASA/TP-2002-211556), dry air of pyCycle's composition, lean complete combustion of a CxHy fuel,
+  Jet-A as a liquid with its own heat of formation. T from h and from s by Newton iteration.
+- `src/classes/aircraft/powerplant/cycle.js` (new, pure, SI): pyCycle's elements read in its source (compressor
+  with bleeds, turbine with cooling flows, burner, duct, inlet, convergent and convergent-divergent nozzles,
+  mixer, shafts), the separate-flow and mixed-flow design points, the stage split.
+- `src/classes/aircraft/powerplant/turbofan-plan.js` (new, pure): the plan the panel and the scene draw. It reads
+  the sizing only through `tf()` and `TURBOFAN_FIELDS` (`type`, `converged`, `inputs`, `thrustEachLbf`,
+  `geometryInputs`); it holds the reference engines (`REF_ENGINES`), pyCycle's two templates (`TEMPLATE`), the
+  flow path, the what-ifs, the refusals and every displayed string and figure (`plan.ui`).
+- `src/classes/aircraft/powerplant/turbofan-scene.js` (new): the 3D engine on the cutaway kit
+  (`panels/cutaway/kit.js`), three views, flow markers coloured by total temperature, spools turning at the plan's
+  speed ratio, still under reduced motion. Loaded lazily; owns no number.
+- `src/classes/aircraft/powerplant/EngineView.jsx` (new): the panel. Facts, stations and components tables, the
+  temperature–entropy chart, the notes, the what-if and view selectors; it formats nothing itself.
+- `src/classes/aircraft/build-fly/BuildTab.jsx`: mounts `EngineView` once, after the build section. A refused build
+  still returns its refusal alone.
+- `validation/aircraft-turbofan.mjs` (new): the gate, 44 checks, in `npm test` after `aircraft-build-fly`.
+  `package.json` adds it and `test:aircraft-turbofan`; `validation/harness-manifest.mjs` gets one entry.
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: the
+  three.js allowlists name `classes/aircraft/powerplant/turbofan-scene.js` (CHG-071 precedent).
+- `NOTICE`: a section for the NASA Glenn coefficients and pyCycle (Apache-2.0, commit ee7e161; no pyCycle file is
+  included).
+- Not touched: the sizing, `AUDIT/FORMULA-REGISTER.md`, `docs/THEORY.md`, the paper, every snapshot.
+
+### BEFORE
+
+- The jet airliner's and the business jet's Build tab showed the sized aircraft and its parts. The engine was a
+  nacelle of the sizer's diameter and length, with its thrust, bypass ratio and TSFC as numbers: nothing showed what
+  is inside it, how the air goes through, or what each part does to it.
+
+### AFTER
+
+- **One sized engine, run as a cycle at its design point.** The design thrust is one engine's sea-level static
+  thrust times the lapse the sizer itself applies at cruise (`transport/size.js` `cruiseLapse`: the deck's
+  maximum-thrust ratio times the rating fraction, or Scholz's correlation), at the sized cruise Mach and altitude.
+  The gate holds it equal to the sizing's own `cruiseThrustRatio` when sizing, in both lapse methods.
+- **The engines are pyCycle's templates with the sizer's numbers put in:**
+  - jet airliner: the separate-flow HBTF (`example_cycles/high_bypass_turbofan.py`), CFM56-7B27 class;
+  - business jet: the mixed-flow turbofan (`example_cycles/mixedflow_turbofan.py`) without its afterburner and
+    inlet duct, with the HBTF's turbine inlet temperature and a convergent nozzle at the HBTF core's Cv, PW306D1
+    class (the ICAO databank lists the PW306A/B as mixed turbofans; the D1 is not in it).
+  - Bypass ratio from the sizing; overall pressure ratio the reference engine's take-off value in the ICAO
+    emissions databank (28.63, 20), applied at the design point `[assumption: no cruise value is published]`;
+    the fan ratio solved for the template's own rule (core-to-bypass jet velocity ratio 1.6443; mixer total-pressure
+    ratio 1.05); efficiencies, losses, bleeds and station Mach numbers the template's, unchanged.
+- **What the reader sees, in SI or imperial:** a facts table, each figure tagged sized, source, derived or drawn
+  with its source; every station's total temperature, total pressure, mass flow, Mach number and area; every
+  component with its pressure ratio, efficiency (isentropic and polytropic), power, temperatures and per-stage exit
+  temperatures, the stage counts being the type-certificate sheets'; a temperature–entropy chart of both streams
+  with two isobars; notes on what is assumed. What-ifs: turbine inlet temperature ±100 K and pressure ratio × 0.8 or
+  × 1.2 at the same thrust; a what-if the cycle cannot close says so and offers the way back.
+- **The 3D engine:** assembled, cutaway and half section. The fan is drawn at the cycle's diameter (fan-face area
+  at Mach 0.751, hub/tip 0.3125 as pyCycle's N+3 reference); the core at the cycle's station areas; a blade row for
+  every stage; the sizer's nacelle as a dashed hoop.
+- **Refusals,** in plain words with no figures: a propeller aircraft (no engine section at all), an unconverged
+  sizing, no engine thrust, a cycle that cannot close.
+
+### MOVED NUMBERS
+
+- None. The sizing does not read the new modules (the gate holds every sizing result unchanged through planning,
+  what-ifs and refusals, and holds that only the plan imports the cycle). `golden-master`, `validation-domain`,
+  `paper-claims` and `render-freeze` pass unchanged.
+- **What the view shows on the default designs** (sizing mode; analysis mode in brackets):
+  - jet airliner: design thrust 23.09 kN (22.58), fan ratio 1.723, air 134.4 kg/s (131.4), fan 1477 mm (1461)
+    against the sizer's 2157 mm nacelle (2134); TSFC 18.44 g/(kN·s) against the sizer's 17.00 (+8.5 %); thermal,
+    propulsive, overall efficiency 43.7, 67.2, 29.3 %;
+  - business jet: 3.88 kN (3.32), fan ratio 2.054, 15.4 kg/s (13.2), fan 606 mm (561) against 1318 mm (1219);
+    TSFC 18.12 against 19.83 (−8.6 %); 45.4, 65.0, 29.5 %.
+
+### GATES THIS CHANGE MOVED
+
+- `aircraft-turbofan`: new, 44 checks, in `npm test`.
+- `harness-manifest` and `report-manifest`: one entry; both pass.
+- `drone-build-fly`, `evtol-build-lab`, `mission-flight-3d`: allowlist extended; each still fails only N-31's check.
+
+### FORMULA / SOURCE
+
+- **pyCycle** (Hendricks & Gray, Aerospace 6(8):87, 2019; OpenMDAO/pyCycle, Apache-2.0, commit ee7e161), read in
+  its source: `elements/compressor.py`, `turbine.py`, `combustor.py`, `nozzle.py`, `mixer.py`, `shaft.py`;
+  `thermo/cea/thermo_add.py`; `constants.py` (air composition); the templates `example_cycles/
+  high_bypass_turbofan.py`, `mixedflow_turbofan.py`, `N+3ref/N3ref.py`; the published runs
+  `tests/benchmark_hbtf.py`, `tests/benchmark_mixedflow_turbofan.py`; the N+3 reference's top-of-climb element
+  states, Hendricks & Gray 2019, Appendix A.
+- **McBride, Zehe & Gordon, NASA/TP-2002-211556:** p. 2 eqs. (1)–(3), p. 7 R, the species listings, Table B3 (Jet-A
+  liquid and gas). Copied by script and checked against pyCycle's `janaf.py`: all agree except N2's two b2, 4.3e-6
+  lower in pyCycle (an entropy constant; it cancels in every process here).
+- **EASA TCDS E.004 Issue 07** (CFM56-7B): stages, speeds, gas limit, dimensions, dry mass, take-off thrust, bleed
+  ports. **EASA TCDS IM.E.051 Issue 04** (PW305/PW306): the same for the PW306D1.
+- **ICAO Aircraft Engine Emissions Databank** (EASA download 131424): UID 3CM034 (CFM56-7B27) and 7PW077 (PW306A),
+  bypass and pressure ratios, engine type.
+
+### LIMITS (each stated in the module, the panel's notes or the check)
+
+- **Complete combustion, no dissociation:** the fuel-air ratio reads 0.5 % low at 1590 K and 0.9 % low at 1750 K
+  against pyCycle's chemical equilibrium (measured and bounded by the gate).
+- **One operating point:** no compressor or turbine maps, no off-design, no take-off or climb rating.
+- **The pressure ratio** is the databank's take-off value used at cruise `[assumption]`. **The PW306D1** is taken to
+  be the PW306A's mixed turbofan.
+- **The TSFC is the cycle's own** and is not made to agree with the sizer's. Matching the airliner's would take all
+  five efficiencies 0.05 higher, the business jet's 0.06 lower, outside the published range of component
+  efficiencies.
+- **Drawn, sized by nothing:** blade counts and shapes, hub radii between stations, axial spacing, the nacelle at
+  1.22 × the fan diameter, wall thicknesses. The stage split is equal pressure ratio per stage at the component's
+  polytropic efficiency, not a stage design. Spool speeds are the reference engine's 100 % speeds scaled at
+  constant tip speed by √(reference take-off thrust ÷ sized take-off thrust).
+
+### VALIDATION
+
+- **The gate** (`validation/aircraft-turbofan.mjs`, 44 checks):
+  - the gas: formation enthalpies, zero enthalpy of N2 and O2 at 298.15 K, cp, R against `R_GAS`, round trips,
+    Jet-A's heating value recomputed (43.032 MJ/kg as a liquid; 44.845 MJ/kg as its elements, pyCycle's);
+  - pyCycle's published runs, fuel as its elements: the N+3 top-of-climb elements fed their published inlet
+    states (every figure the burner does not set within 0.02 %; the burner's fuel-air ratio −0.9 %); the HBTF whole
+    (W +0.335 %, OPR −0.001 %, hptPR +0.230 %, lptPR +0.554 %, Fg +0.198 %, TSFC −0.193 %, Tt3 +0.001 %, FAR
+    −0.527 %); the mixed-flow turbofan whole (W +0.319 %, turbine ratios ±0.154 %, Fg +0.062 %, FAR −0.870 %,
+    afterburner FAR −1.105 %); dissociation's ordering; the template equals pyCycle's values (no calibration);
+  - the plan: the lapse in both methods; mass closes to 1e-12 and energy to 1e-7 of the fuel's heat; both spools
+    balance; the stage splits end on the component's exit; fan diameter and spool speeds; overall efficiency =
+    thermal × propulsive; the TSFC gap; the reference engines equal their sheets; the what-ifs' directions; the
+    refusals; the sizing unchanged;
+  - rendered by React's server renderer in SI and imperial: every fact, station, component and note, no other-system
+    unit, the chart's tips; the notices with the view on its own; the turboprop has no engine section;
+  - the source: each module's import allowlist, `tf()`-only reads, the panel computes no number, three.js lazy,
+    reduced motion, who imports whom, the tab mounts the view once.
+- **Each check can fail: 48 plants** (`p73/plants.py`), each applied alone to the scratch tree, all red
+  (`p73/plants-final2.txt`; run again on the final code after the lanes' fix, `p73/plants-final3.txt`), every one of
+  the 44 checks failed by at least one. Among them: a coefficient, argon,
+  the Newton tolerance, Jet-A as a gas; bleed work, cooling work, pressure thrust, burner loss, the mixer's enthalpy
+  average, fuel enthalpy; an efficiency calibrated, the velocity ratio, T4, the lapse, the bypass ratio, the duct
+  losses, the fan and mixer rules, the bleed and extraction balances, the stage entropy, the last stage; hub/tip,
+  spool scaling, overall efficiency, the TSFC gap, an N2 limit, a what-if ignored; `tf()` bypassed, the inputs
+  mutated; a fact cell, an unconverted altitude, kelvin on the imperial page, the chart's tip, the notice; extra
+  imports (constants, the scene statically, three in the tab, the build plan importing the engine), reduced motion,
+  a second mount, the raw error in a refusal, a notice for a propeller aircraft, one isobar.
+- **Found by the plants and fixed:** the lazy-load check matched only `import … from`; a bare `import
+  "./turbofan-scene.js"` passed it (the allowlist check caught it). It now matches both forms; two plants hold it.
+- **Found by the lanes and fixed:** `load-factor-source` failed. Its scan for load factors written outside
+  `loadcases.js` read the drawing's axial-station key `nz` (the nozzle exit's fraction of the nacelle length, 0.98
+  and 1.0) as a load factor n_z. The key is now `exit`. Nothing it draws or reports moved (the plan's output for both
+  jets in both modes is identical), and all four lanes were run again on the final code.
+- **Found and fixed in review before the lanes:** the drawn fan was clamped to the sizer's nacelle and shrank (now
+  the nacelle is drawn round the cycle's fan and the sizer's is the dashed hoop); a nacelle note could print a
+  negative percentage; the mixed-flow template's dropped inlet duct was undocumented; a cycle that would not close
+  printed the raw solver error with an unformatted figure; a failed what-if left no way back; the panel formatted
+  numbers itself (moved into the plan); the scene's header still said it drew the sizer's nacelle.
+- **Looked at by eye:** a production build of the tree in Edge, both jets in all three views and the panel (the
+  airliner dark in SI, the business jet light in imperial): 0 console errors. Both unit systems of both jets are
+  also rendered by the gate.
+- **Observed, not acted on:**
+  - the cycle's fan is 68 % of the sizer's nacelle diameter on the airliner and 46 % on the business jet. The
+    sizer's nacelle is its reference nacelle scaled by √thrust (FLOPS Eq. 70–71); the cycle's fan is sized at the
+    cruise design point. The panel states both and the gap;
+  - the TSFC gaps (+8.5 %, −8.6 %) are a comparison of two estimates, not a finding against either.
+- `VALIDATION.md` is not regenerated here.
+- Gates run on this tree, all exit 0 (160): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-polar`,
+  `aircraft-turbofan`, `analysis-layers`, `api`, `autorotation`, `battery-binding`, `battery-thermal`,
+  `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`,
+  `constants`, `control-authority`, `control-surface-stations`, `control-surfaces`,
+  `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`, `cpacs-export`,
+  `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-worker`, `drone-frames`, `drone-motor`, `drone-obstacles`,
+  `drone-playback`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`,
+  `trainer`, `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`,
+  `turboprop`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

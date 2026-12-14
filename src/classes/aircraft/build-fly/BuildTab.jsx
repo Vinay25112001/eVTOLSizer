@@ -8,6 +8,10 @@
    arrangement the drawing is made from; where a number is a drawing
    convention the table says "not computed" and why, and gives none.
    The last step hands over to the Fly tab.
+
+   Below the build, for the two jets (CHG-073), the engine: the sized
+   turbofan in 3D with its cycle, station by station (powerplant/
+   EngineView.jsx). Analysis only; the sizing does not read it.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -16,6 +20,7 @@ import { T, S, SANS } from "../../../ui/tokens.js";
 import { buildPlanOf, STEP_GROUPS } from "./plan.js";
 import { ProvChip, FactValue, chip, primaryBtn, panel, kicker, useLazyScene } from "./ui.jsx";
 import { Q, Ruled } from "../../ui-kit.jsx";
+import { EngineView } from "../powerplant/EngineView.jsx";
 
 const pad2 = (i) => String(i + 1).padStart(2, "0");
 
@@ -50,6 +55,7 @@ export function AircraftBuildTab({ result, setTab }) {
   const last = i === steps.length - 1;
 
   return (
+    <>
     <section style={panel()} aria-label="Build the sized aeroplane">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: S.sm }}>
         <div>
@@ -111,5 +117,7 @@ export function AircraftBuildTab({ result, setTab }) {
           : <button type="button" style={primaryBtn()} onClick={() => setI((k) => Math.min(steps.length - 1, k + 1))}>Next: {steps[i + 1].title} →</button>}
       </div>
     </section>
+    <EngineView result={result} />
+    </>
   );
 }

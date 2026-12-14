@@ -40,6 +40,23 @@ the Apache License 2.0 (copy alongside it as LICENSE.txt). It is included
 unmodified and used only to validate this tool's CPACS export.
 
 --------------------------------------------------------------------------
+ENGINE CYCLES — NASA GLENN COEFFICIENTS AND pyCYCLE
+
+src/classes/aircraft/powerplant/thermo.js carries the NASA Glenn
+coefficients for N2, O2, Ar, CO2 and H2O as printed in McBride, Zehe and
+Gordon, NASA/TP-2002-211556 (a work of the US Government), together with
+the dry-air composition and Jet-A formula that pyCycle uses.
+
+cycle.js and turbofan-plan.js are an independent implementation of the
+design-point cycle methods of NASA's pyCycle (OpenMDAO/pyCycle, Apache
+License 2.0, commit ee7e161). No pyCycle source file is included. The
+turbofan templates (component efficiencies, losses, bleeds, Mach numbers)
+are the values in pyCycle's example cycles, and validation/aircraft-
+turbofan.mjs quotes pyCycle's published example-cycle results as the
+benchmarks the cycle is measured against. The reference engines' figures
+are from the EASA type-certificate data sheets named in turbofan-plan.js.
+
+--------------------------------------------------------------------------
 DERIVED DATA SUBSET — AIRCRAFT TYRES
 
 src/data/tyres.js is a DERIVED SUBSET of the Goodyear Aircraft Tire Data

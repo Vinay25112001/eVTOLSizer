@@ -180,6 +180,9 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
             holdAlt: spRef.current?.altitudeM, soc: f.last?.soc, packW: f.last?.packPowerW, packA: f.last?.packCurrentA, wh: f.energyWh,
             fracs, motors: model.rotors.map((r) => r.motor), spin: model.rotors.map((r) => r.w), failed: [...failed],
             ended: f.ended, x: st[0], y: st[1],
+            /* ArduPilot's own message when its thrust-loss check fires (N-200). */
+            thrustLoss: f.loss.flagged.length ? { motor: model.rotors[f.loss.flagged[0].index].motor } : null,
+            boost: f.loss.ratio,
           });
         }
       }
@@ -234,6 +237,11 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
             <div>HDG {String(Math.round(hud.hdg) % 360).padStart(3, "0")}°</div>
             <div>R {num(hud.roll, 0)}° · P {num(hud.pitch, 0)}°</div>
             <div style={{ opacity: 0.7 }}>T+ {clock(hud.t)}</div>
+            {hud.thrustLoss && (
+              <div data-hud="thrust-loss" style={{ color: "#e0574a", fontSize: 11 }}>
+                Potential Thrust Loss ({hud.thrustLoss.motor}){hud.boost > 0 ? ` · boost ${num(100 * hud.boost, 0)} %` : ""}
+              </div>
+            )}
           </div>
         )}
         <canvas ref={mapRef} data-hud="map" width={168} height={168} aria-label="Minimap, north up" style={{ position: "absolute", right: 8, top: 8, borderRadius: 6, border: "1px solid rgba(255,255,255,0.12)", width: mapPx, height: mapPx }} />
@@ -394,6 +402,7 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
           <Card title="What you are flying">
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: T.label, color: SC.text, lineHeight: 1.6 }}>
               <li><b>Computed.</b> The Flight sim tab's 6-DOF (Bauersfeld &amp; Scaramuzza's equations, RK4 at 2 ms), its ArduPilot-gain attitude controller, its altitude loop, the motor lag and the pack chain, stepped live as you fly. validation/drone-live-flight.mjs proves the steps equal the Flight sim's, bit for bit.</li>
+              <li><b>A motor you stop.</b> It gives no thrust from then on, and the mixer is not told, as ArduPilot's is not: a quad loses control, and a frame of six motors or more gets ArduPilot's thrust boost once its thrust-loss check has seen a second of descent at full throttle with attitude control.</li>
               <li><b>Mode: Stabilize with altitude hold.</b> The sticks command an attitude; letting go levels the drone but does not stop it, because there is no position hold. Loiter is withdrawn: {LOITER_WITHDRAWN.reason}.</li>
               <li><b>Not modelled.</b> Wind and gusts; voltage sag (the pack holds its nominal voltage); ground effect; take-off and ground contact (touching down ends the flight); impacts (touching an obstacle ends the flight).</li>
               <li><b>Audit findings that bear on this flight.</b> F-101: drag is applied per body axis, not along the velocity, which makes forward-flight thrust and energy optimistic (thrust 0.89× and ideal power about 16 % low at <span data-units="as-printed">20 m/s</span> on the audited airframe). F-102 is fixed (CHG-083): the rate loop's output is ArduPilot's normalised command, turned into newton-metres by ArduPilot's own mixer factors, behind ArduPilot's sqrt limiter and with its integrator; the loop's rate filters, input shaping and quaternion attitude error are still not modelled.</li>

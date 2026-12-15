@@ -38,11 +38,13 @@
    exactly which part of it no longer holds.
 
    WHAT THE PICTURE CANNOT TELL YOU, and the panel says so beside it: a
-   scenario that flies proves nothing about controllability. The
-   hexacopter in the failure case below flies every scenario offered here
-   with a rotor dead, while half of all moment directions are
-   unattainable to it. That is on the Airframe tab, measured by ACAI, and
-   it is not visible in any trajectory.
+   scenario that flies proves nothing about controllability. A run
+   samples only the moment directions its scenario demands; whole
+   directions can stay unattainable to an airframe with a rotor dead.
+   That is on the Airframe tab, measured by ACAI, and it is not visible
+   in any trajectory. Nor does staying off the ground mean the run flew:
+   the outcome reads failed when the attitude never comes back to the
+   command (ATTITUDE_RECOVERY in dynamics.js, N-200).
    ===================================================================== */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1599,8 +1601,13 @@ export default function FlightPanel({ design, frame }) {
                       </td></tr>
                 ) : null}
                 <tr><td style={td()}>outcome</td>
-                    <td style={{ ...td(true), color: run.crashed ? "#e0574a" : "#54c7a8", fontWeight: 600 }}>
-                      {run.crashed ? `ground at ${num(run.hitGroundAtS, 2)} s` : "flew the scenario"}</td></tr>
+                    <td style={{ ...td(true), color: run.crashed || !run.attitudeRecovered ? "#e0574a" : "#54c7a8", fontWeight: 600 }}>
+                      {run.crashed ? `ground at ${num(run.hitGroundAtS, 2)} s`
+                        : run.attitudeRecovered ? "flew the scenario"
+                        : `attitude never recovered: ${num(run.endTiltErrorDeg, 1)}° off the command at the end`}</td></tr>
+                {/* ArduPilot's lost-motor handling, as it ran in this flight (N-200). */}
+                <tr><td style={td()}>thrust boost</td>
+                    <td style={td(true)}>{thrustBoostText(run.thrustLoss)}</td></tr>
                 <tr><td style={td()}>axes lost</td>
                     <td style={{ ...td(true), color: run.axesDropped.length ? "#e0574a" : SC.muted }}>
                       {run.axesDropped.length ? run.axesDropped.join(", ") : "none"}</td></tr>
@@ -1676,8 +1683,22 @@ export default function FlightPanel({ design, frame }) {
           airframe may fly every scenario offered here while whole directions of moment remain
           unattainable — a simulation samples only the directions its scenario demands. The
           Airframe tab measures the whole attainable set with ACAI, and that is the test to read.
+          As in ArduPilot, the mixer is never told a rotor died: it keeps commanding it, and only
+          a frame of six motors or more, not co-rotating, gets ArduPilot's thrust boost.
         </div>
       </Card>
     </div>
   );
+}
+
+/* What ArduPilot's thrust-loss check and thrust boost did in a run.
+   The message is ArduPilot's own; the boost exists only on six motors
+   or more, not co-rotating (ARDUPILOT_MOTOR_LOSS in dynamics.js). */
+function thrustBoostText(L) {
+  if (!L) return "not computed";
+  const f = L.flagged[0];
+  const frame = "ArduPilot boosts six motors or more, not co-rotating";
+  if (!f) return L.canBoost ? "never triggered" : `not on this frame: ${frame}`;
+  return `"Potential Thrust Loss (${f.motor})" at ${f.t.toFixed(2)} s; `
+    + (L.canBoost ? `boost on for ${L.boostedS.toFixed(2)} s` : `no boost: ${frame}`);
 }

@@ -13223,3 +13223,326 @@ None. No source, gate or snapshot changes; this record is the only file.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-085 — N-200 fixed: a drone with a dead motor now flies on ArduPilot's fixed mixer, with Copter's thrust-loss check and the motors library's thrust boost; a run whose attitude never comes back reads failed. N-203 found
+
+**Findings:** N-200 CLOSED here (HIGH, VERIFIED; opened in CHG-082's record). N-203 found here, not fixed (HIGH,
+VERIFIED, OPEN). Nothing else opened or closed. N-202 is unchanged and OPEN. N-31 is unchanged: the three gates
+outside `npm test` that keep a three.js allowlist still fail only on the two pilot-training scenes. This change adds
+no three.js.
+**Decision:** the user, 2026-12-15, answering the question asked before this change: "Stock ArduPilot
+(Recommended)". The option read: "Fixed frame factors, so the dead motor is still commanded. ArduPilot's thrust-loss
+trigger and thrust boost apply on 6+ motors, not co-rotating frames. A quad that loses a motor loses control, as
+ArduPilot says. Rotor-out results move: the quad runs that now fly level while spinning would crash. Any run that
+never recovers attitude reads as failed."
+- Numbering, as CHG-084's record says: this is N-200's fix; Loiter's return is CHG-086.
+
+### N-200 — CLOSED here
+
+- As recorded (CHG-082): `simulate` built the mixer with a dead rotor's column zeroed, so the allocator knew which
+  rotor died. ArduPilot's does not. A rotor-out hexacopter could hold a fixed 20° bank with no moment, and the run
+  read "flew the scenario".
+- **Now:** the mixer is built once, from the healthy frame, and never rebuilt. A dead rotor's command produces no
+  thrust. The other rotors respond only to the attitude error the missing thrust causes. On six motors or more, not
+  co-rotating, ArduPilot's thrust-loss check and thrust boost run as described under FORMULA / SOURCE. A run whose
+  thrust vector is more than 6° off the command at any point in its last second reads "attitude never recovered"
+  (ATTITUDE_RECOVERY, below).
+- The first sentence of N-200's measurement still holds for the allocator itself. With the failure-aware columns,
+  section 6c and the 72-direction sweep in `drone-dynamics` still measure them, as F-100's evidence. No flight uses
+  them now.
+
+### N-203 — The Flight sim and the Risk tab fly and judge the frame chosen at the top of the page against a design sized for the Sizing tab's rotor count, which opens at 4 and is not tied to the frame — HIGH — VERIFIED, OPEN
+
+- **Where:**
+  - `src/classes/drone/FlightPanel.jsx`: l.429-436 builds the airframe from `frame`, and l.461-465 builds the model
+    from `result`, which `useDroneDesign` (`design-state.js` l.67-77) sizes for `v.rotors`.
+    `DESIGN_DEFAULTS.rotors` is 4 (`design-state.js` l.26), and the Rotors field is on the Sizing tab
+    (`SizingPanel.jsx` l.196). `buildModel` (`dynamics.js` l.645-650) takes the sized mass whole and subtracts per-unit
+    masses for the airframe's rotor count. Picking HEXA in the header changes neither the field nor the sized mass.
+  - `src/classes/drone/RiskPanel.jsx` l.30-52: the per-rotor ACAI sets `a.rotors` (the frame's) against
+    `result.massKg` and `result.thrustToWeight.maxThrustPerRotorN` (the sizing's). This was read, not measured.
+  - Build · guided and Fly · 3D guard against this with `rotorMismatch` (`build-fly/build-steps.js` l.38;
+    `BuildTab.jsx` l.354, l.548-552 and l.579-583; `FlyTab.jsx` l.330-341), since 4771052. The Flight sim and the
+    Risk tab do not, and print nothing.
+- **Measured** (`p85/mismatch.mjs` and `p85/app-repro.mjs`, node, with the app's own arguments; Edge `p85/probe85.out`
+  and `p85/probe85b.out`). Both use HEXA/X and the 20° roll upset preset:
+
+  | Sizing tab Rotors | model mass | T/W on six rotors | motor 1 dead | motor 3 dead |
+  |---|---|---|---|---|
+  | 4, as the app opens | 3.999 kg | 3.463 | "flew the scenario", max tilt 23.1°, yaw drift 95.6° | "flew the scenario", 20.0°, 157.3° |
+  | 6 | 4.639 kg | 2.732 | ground at 1.96 s | ground at 5.34 s |
+
+  With Rotors at 4, the model's mass books four motor, propeller and ESC units for the six it flies.
+- Earlier records that probed a non-quad frame's Flight sim on the app's opening design were on the four-rotor sizing:
+  CHG-082's "app's default HEXA X6" Edge trace was one.
+- **Why HIGH:** on every frame but a quadrotor, the Flight sim opens on an aircraft the sizing did not close, and its
+  rotor-out verdict flips. Nothing on the tab says so.
+- **Next:** not fixed here, because it is outside N-200's scope. It gets a fix of its own; the order is put to the
+  user with this change's commit question. The measurement below sizes every frame for its own rotor count, so it is
+  unaffected.
+
+**Files:**
+- `src/classes/drone/dynamics.js` (1,503 → 1,690 lines). No registered line moves: every edit above l.1503 is line for
+  line, and the new code is appended.
+  - l.436: the Loiter comment's "rotor-out" clause names the frame's own mixer.
+  - l.676: `buildModel` returns `frameType`, so co-rotating frames can be told apart.
+  - l.733: `simulate` builds the mixer from the healthy geometry (every eta 1), and its motor-loss state with it.
+  - l.822-832: the boost ratio slews before the mix, the mix is given it, `checkForFailedMotor` runs on the mix and
+    `thrustLossCheck` after it. l.845: each trace row carries the thrust-vector error. l.941-956: a broken blade no
+    longer rebuilds the mixer. l.978: the outcome adds `attitudeRecovered`, `endTiltErrorDeg` and `thrustLoss`.
+  - l.1284-1295: "WHERE THIS IS NOT ArduPilot" now says what is still not ArduPilot. The columns are least-norm, and
+    the mixer is never told (no axis was dropped in any of the 1,164 runs below).
+  - l.294, l.1302, l.1325-1339, l.1349 and l.1368-1369: `allocateDegraded` passes the boost state to
+    `mixAttitudeFirst`. Blended by the ratio, the lost motor leaves the yaw room, the yaw floor goes from 0.2 to
+    0.5, and the lost motor stops capping the scale and the collective (`boostedHigh`). It returns the unclipped
+    outputs and the throttle that the check reads.
+  - l.1505-1690, new: the comment mapping each step to ArduPilot, `ARDUPILOT_MOTOR_LOSS`, `makeMotorLoss`,
+    `spoolBoost`, `checkForFailedMotor`, `thrustErrorDeg`, `thrustLossCheck`, `boostedHigh`, `ATTITUDE_RECOVERY` and
+    `motorLossOutcome`.
+- `src/classes/drone/live-flight.js` l.48, l.75, l.113-122 and l.135: Fly · 3D does the same, step for step. A motor
+  stopped in flight no longer rebuilds the mixer.
+- `src/classes/drone/FlightPanel.jsx`:
+  - l.40-47: the header says what an outcome means.
+  - l.1603-1607: the outcome reads "attitude never recovered: X° off the command at the end" in red.
+  - l.1608-1610: a new row, "thrust boost".
+  - l.1686-1687: the caveat says the mixer is not told.
+  - l.1694-1704: `thrustBoostText`.
+- `src/classes/drone/build-fly/FlyTab.jsx` l.183-184 and l.240-244: the HUD shows ArduPilot's message, "Potential
+  Thrust Loss (n)", and the boost ratio. l.405: the notes say what a stopped motor does.
+- `validation/drone-dynamics.mjs`: 63 → 70 checks (below).
+- `AUDIT/PHASE-2-LEDGER.md`: two rows' notes (Register rows, below).
+
+### BEFORE
+
+- `simulate` and the live flight: `buildMixer(geom)` with the dead rotor's eta 0, rebuilt when a blade broke.
+- No thrust-loss check and no thrust boost.
+- The outcome: "flew the scenario" unless the aircraft hit the ground.
+
+### AFTER
+
+- **Mixer:** `buildMixer` on the healthy geometry, once per flight. A dead rotor is commanded as before; its thrust
+  is 0.
+- **Thrust-loss check** (`thrustLossCheck`, every 2 ms step, after the mix): a count of seconds that resets
+  whenever any of these is false:
+  - the target lean is within 15°;
+  - the throttle input is at least 0.9, or the collective is at its ceiling;
+  - the throttle input is at least 0.25;
+  - the aircraft is descending;
+  - the angle between the target and actual thrust vectors is under 30°.
+
+  At 1 s the boost switches on, and the motor that `checkForFailedMotor` holds as lost is recorded as ArduPilot's
+  "Potential Thrust Loss (n)". It runs on any motor count.
+- **Lost motor and balance** (`checkForFailedMotor`, after every mix):
+  - Each output, as a fraction of the rotor's ceiling, is low-passed with alpha = dt / (dt + 0.5).
+  - The highest output is the lost motor. It is frozen while the boost is on.
+  - balance = highest × n / sum. The thrust is unbalanced at 1.5 or more, only on six motors or more and not on
+    X_COR or CW_X_COR. It is balanced again at 1.25 or less.
+  - The boost switches off once the throttle is below 1, the highest output is under 0.9 and the thrust is balanced.
+- **Ratio** (`spoolBoost`): rises by dt / 0.5 s while the boost is on and the thrust unbalanced, and falls at the same
+  rate otherwise.
+- **Verdict** (`motorLossOutcome`): recovered when the thrust-vector error stays at or below 6° over the last 1 s.
+  The bound comes from the measurement below. Healthy runs end at 0. The worst run still flying under control ends
+  2.935° off (DODECAHEXA/X, the yaw turn, motor 9 dead). The smallest error left by a run that never recovers is
+  12.18° (HEXA/X, the built-in disturbance scenario, motor 3 dead). It is this tool's line; ArduPilot calls only 30°
+  for 2 s a crash.
+
+### MOVED NUMBERS
+
+**Every frame's default design, sized for its own rotor count, in every built-in scenario.** The harness is
+`p85/all85b.mjs`, with 1,164 runs = 11 frames (QUAD/X, HEXA/X, DODECAHEXA/X and the eight OCTAQUAD types) × the 12
+`SCENARIOS` and `SCENARIO_PRESETS` entries × (healthy + each motor dead). HEAD beae333 against this tree; output in
+`p85/b-head.out`, `p85/b-new.out` and `p85/b-summary.txt`. Runs are paired by occurrence, because two scenario keys
+repeat across the two tables.
+- **Healthy, 132 runs:** all unchanged (ground contact, final altitude, maximum tilt, yaw drift).
+- **Motor dead, 1,032 runs:** every one moved.
+
+| frame | runs | HEAD → now |
+|---|---|---|
+| QUAD/X | 48 | flew → ground, 48 (at 0.84 to 1.34 s) |
+| HEXA/X | 72 | flew → ground 44; flew → attitude never recovered 16; ground → ground 8; ground → attitude never recovered 4. None recovered |
+| each OCTAQUAD type (8) | 96 each | flew → flew, recovered 80; flew → ground 16 |
+| DODECAHEXA/X | 144 | flew → flew, recovered 120; flew → ground 24 |
+
+- Totals: flew → ground 244; flew → recovered 760; flew → never recovered 16; ground → ground 8;
+  ground → never recovered 4.
+- The 16 OCTAQUAD and 24 DODECAHEXA "ground" runs are the descent scenarios. Each now touches down gently at the end
+  of its descent: OCTAQUAD/X at 6.32 s, at 0.65 m/s down, attitude 0.65° off; DODECAHEXA/X at 6.94 s, at 0.13 m/s.
+  The verdict reads ground contact as "ground".
+- **Thrust-loss check:** it flagged 54 runs, all HEXA/X, and boosted in all 54. In 4 yaw-turn runs it names another
+  motor than the dead one (motor 3 dead: motor 2; motor 5 dead: motor 1), as ArduPilot's highest-output rule can.
+- **Axes dropped:** none in any run (HEAD: 48 rotor-out runs).
+- **With ArduPilot's hexacopter minimums** (rate IMAX 1.0, yaw headroom 0, `p85/tune.mjs`), HEXA/X still recovers 0
+  of 72. ArduPilot calls hexacopter loss handling "marginal".
+
+**`drone-dynamics`, the ROTOR LOSS table** (gate's designs):
+
+| frame | ACAI | hover, HEAD → now | 20° upset, HEAD → now |
+|---|---|---|---|
+| QUAD/X | false | lost axes → ground 0.84 s | lost axes, 20° tilt → ground 0.98 s |
+| HEXA/X | false | held → ground 1.48 s | held → ground 1.84 s |
+| OCTA/PLUS | true | held → held | held → held |
+
+The hexacopter row now agrees with ACAI; at HEAD it did not, which was N-200.
+
+**Other gates' evidence that moved** (lanes, CHG-083's `p83r` against `p85r`, `p83/gatediff.py`; every check still
+passes):
+- `drone-flight-energy`: its HEXA/X run with motor 2 dead, 120 s steady, now reaches the ground at 2.16 s, where it
+  flew the 120 s (`p85/energy-dead.mjs`). The sub-floor checks still pass on the shorter run:
+  - 5,993 of 36,006 rotor-samples (16.6 %) below 0.386 N → 70 of 654 (10.7 %);
+  - the energy interval [18.537, 18.630] Wh → [0.283, 0.284] Wh;
+  - the bound 0.5038 % of the energy → 0.3851 %.
+- `drone-flight-worker`: its HEXA/X motor-2-dead run through the worker: 235 → 103 trace samples, 128 kB → 58 kB,
+  still identical to the inline run.
+- `drone-live-flight`: the hexa with a motor failed from the start: allocation degraded on 0 → 638 steps, still bit
+  for bit with `simulate()`. The mixer is no longer rebuilt without the motor, so it now saturates.
+- `studio-units`: 36,325 → 36,331 pieces of text checked (the Flight sim's thrust-boost row and outcome text).
+- Not moved: `api` (the commit hash only), `chart-markers` and `rotor-out-view` (temporary directory names only);
+  the other 159 gates' logs are identical.
+
+**Edge** (production build `p85/dist85`, dark SI and light IMP identical, no page errors; screenshots in
+`p85/shots85`):
+- Flight sim:
+  - QUAD/X, hover, motor 1 killed: "ground at 1.04 s"; thrust boost "not on this frame: ArduPilot boosts six motors
+    or more, not co-rotating"; maximum tilt 175.3°.
+  - HEXA/X with the Sizing tab's Rotors at 6, the 20° roll upset:
+    - healthy: "flew the scenario", "never triggered", 20.0°.
+    - Motor 1 killed: "ground at 1.96 s", "never triggered", 160.9°. With obstacles on, the airframe first touches
+      the ground at 1.73 s and bounces, so the check never completes its second; without obstacles it flags at
+      1.82 s.
+    - Motor 3 killed: "ground at 5.34 s"; '"Potential Thrust Loss (3)" at 1.44 s; boost on for 3.91 s'; 141.1°. It
+      drifts into the hangar at 4.17 s at 8.2 m/s, then falls.
+  - HEXA/X as the app opens it, with Rotors at 4: N-203.
+  - OCTAQUAD/X_COR, hover, motor 1 killed: flew, "not on this frame". OCTAQUAD/X, upset, motor 1 killed: flew, "never
+    triggered".
+- Fly · 3D, HEXA/X at Rotors 6, from a 5 m hold:
+  - Motor 3 stopped: the HUD shows "Potential Thrust Loss (3) · boost 100 %", and the flight ends against the hangar
+    at 8.6 m/s.
+  - Motor 1 stopped: the HUD shows "boost 10 %", then 100 %. It touches down at 2.9 m/s down and 21.7 m/s across.
+- Node reproduces each Flight sim HEXA/X figure above exactly, with the worker's arguments: obstacles, impact
+  response and pack energy (`p85/app-repro.mjs`).
+
+### FORMULA / SOURCE
+
+ArduPilot master, read 2026-12-15 (no commit hash was shown). There were two independent reads, each through a
+web-fetch agent. Their content is untrusted, but they agreed on every constant used here. The notes are in
+`p85/ardupilot-notes.md`.
+- `ArduCopter/crash_check.cpp`, `thrust_loss_check`:
+  - It returns early if the option is disabled or the boost is already on.
+  - It resets when disarmed or landed, when the lean exceeds THRUST_LOSS_CHECK_ANGLE_DEVIATION_RAD (15°), when the
+    throttle input is under THRUST_LOSS_CHECK_MINIMUM_THROTTLE (0.9) and the throttle is not at its upper limit,
+    when the throttle input is under 0.25, when the aircraft is not descending, or when the attitude error is
+    CRASH_CHECK_ANGLE_DEVIATION_DEG (30°) or more.
+  - After THRUST_LOSS_CHECK_TRIGGER_SEC (1 s) of loops it sends "Potential Thrust Loss (%d)" and calls
+    `set_thrust_boost(true)`.
+  - There is no motor-count test.
+- `libraries/AP_Motors/AP_MotorsMatrix.cpp`:
+  - `check_for_failed_motor`: alpha = dt / (dt + 0.5); balance = high × n / sum; unbalanced at 1.5 or more only when
+    n ≥ 6 and the frame is not X_COR or CW_X_COR; balanced at 1.25 or less.
+  - The boost clears when the throttle is below its maximum, high is under 0.9 and the thrust is balanced. The lost
+    index updates only while the boost is off.
+  - The source comment reads "Quads cannot make use of motor loss handling".
+  - `output_armed_stabilizing` blends with the boost ratio: the yaw floor (0.5 against MOT_YAW_HEADROOM), the lost
+    motor's yaw room and its part in rpy_high, and the throttle cap. No factor is recomputed after a failure.
+- `libraries/AP_Motors/AP_MotorsMulticopter.cpp`, `output_logic`: spool_step = dt / MOT_SPOOL_TIME. The ratio rises
+  while the boost is on and the thrust unbalanced, and falls otherwise. `AP_MotorsMulticopter.h`:
+  AP_MOTORS_SPOOL_UP_TIME_DEFAULT 0.5, AP_MOTORS_YAW_HEADROOM_DEFAULT 200.
+- ArduPilot is GPLv3+. Its behaviour is described here; no code is copied.
+
+### Register rows
+
+- `AUDIT/FORMULA-REGISTER.md`: no row edited. Every registered line of `dynamics.js` stays where it was.
+- `AUDIT/PHASE-2-LEDGER.md`: two rows' notes, edited (the holder's; named in the commit question). No verdict changes,
+  and the section-1 summary is unchanged.
+  - `FORMULA-STAB-019`, notes 2 and 4. Note 2: F-100 stands. Since CHG-085, a flight runs this test on the healthy
+    frame's columns, never told. The failure-aware figures are kept as history. Section 6c and the sweep still use
+    that mixer. The boost path is checked by the gate's thrust-boost checks, not by note 1's independent
+    implementation. Note 4: a rotor the mixer was built without is excluded; in flight there are none since CHG-085.
+  - `FORMULA-STAB-021`, note 2: "as FORMULA-STAB-019, F-100, and N-200 closed by CHG-085".
+- `formula-register` and `phase2-ledger` are in the gates below.
+
+### LIMITS
+
+- **Time, not loop ticks:** ArduPilot counts 400 calls at its default 400 Hz; this counts 1 s of 2 ms steps.
+- **The throttle input** is the altitude-hold collective without its tilt compensation (ArduPilot's
+  `get_throttle_in` is before angle boost), as a fraction of the most the frame gives at zero moment.
+- **Not modelled:**
+  - the compensation gain for voltage and air density (held at 1);
+  - THR_MIX slewing;
+  - the battery current limit (the throttle ceiling is already 1.0);
+  - the crash check that disarms after 2 s past 30°, because a run ends at the ground.
+- **The mixer's columns are least-norm** from the frame's geometry, not ArduPilot's normalised frame-table factors
+  (unchanged; "WHERE THIS IS NOT ArduPilot").
+- **The 6° / 1 s recovery line is this tool's,** from the measurement above, not ArduPilot's.
+- **HEXA/X holds its rate I term at IMAX** in the runs that never recover; ArduPilot calls hexacopter loss handling
+  "marginal".
+- **No flight-log validation:** no ArduPilot log of a motor loss has been compared.
+- **One motor at a time:** a second dead motor runs through the same code, but it has not been measured.
+- **The descent scenarios' touchdowns read as "ground",** as before.
+- **N-203 is open:** the Flight sim's opening design on a non-quad frame is sized for four rotors.
+- **`drone-flight-energy`'s sub-floor bound** is now exercised on a 2.16 s run that ends at the ground, not a 120 s
+  flight; the check is unchanged and still passes.
+
+### VALIDATION
+
+- **New and changed checks:** `drone-dynamics`, 63 → 70.
+  - Section 7:
+    - The quadrotor check's evidence is now the crash (hover: ground 0.84 s), its mixer never told, where it was
+      a lost yaw axis.
+    - The hexacopter N-199 check reads the axes lost directly.
+    - New: "hexacopter: with ArduPilot's mixer the simulation agrees with ACAI — rotor 1 dead, it does not
+      recover (N-200)".
+  - Section 7b, new (6):
+    1. HEXA/X from 30 m with motor 3 dead: ArduPilot's check names motor 3.
+    2. The same flight holds altitude and reads NOT recovered.
+    3. The check flags after 1 s of its conditions, not 499 steps, and one climbing step restarts it.
+    4. The ratio climbs 0 → 0.5 → 1 over 0.5 s. The lost motor stays index 2 though index 4 is now highest.
+    5. There is no boost on QUAD/X or OCTAQUAD/X_COR (flagged 1, ratio 0).
+    6. The verdict's bound: 6° held is recovered, 6.01° is not.
+  - Section 8's last check reads "would NOT have disproved it".
+- **Mutations:** 8, each alone, on a copy of the final tree (`p85/ed/mutate.py`, `p85/ed/mutate-all.py`; output in
+  `p85/mut2.out`). Each turned the gate RED; the unmutated copy passes 70 of 70.
+  1. The mixer told of the failure: 5 checks.
+  2. The trigger at half a second: 2.
+  3. The boost on any motor count: 1.
+  4. The spool twice as fast: 1.
+  5. The verdict strict at the bound: 1.
+  6. The verdict ignoring attitude: 2.
+  7. The lost motor re-picked under boost: 1.
+  8. Climbing not resetting the count: 2.
+- **Independent and edge checks** (not shipped): `p85/app-repro.mjs` and `p85/mismatch.mjs` (N-203, and the Edge
+  figures); `p85/hi.mjs` (HEXA/X from 30 m); `p85/desc.mjs` (descent touchdown speeds).
+- **Edge:** as in MOVED NUMBERS.
+- **Not regenerated:** `VALIDATION.md`.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -27,20 +27,19 @@
    controller. The two share no arithmetic beyond the effectiveness
    matrix itself.
 
-   THEY AGREE, AND THE WAY THEY AGREE IS INSTRUCTIVE. On a quadrotor
-   both say a single rotor loss is unrecoverable. On an octorotor both
-   say it is survivable. On a PNPNPN hexacopter ACAI says uncontrollable
-   and the simulation says FINE - until the scenario demands control
-   authority, at which point the simulation fails too, exactly as ACAI
-   predicted.
+   THEY AGREE. On a quadrotor both say a single rotor loss is
+   unrecoverable. On an octorotor both say it is survivable. On a PNPNPN
+   hexacopter ACAI says uncontrollable, and until CHG-085 the simulation
+   said FINE: its mixer was told which rotor had died and rebuilt itself
+   around the rest, which ArduPilot's mixer never is (N-200). Flying
+   ArduPilot's fixed mixer and its thrust boost, the simulation says what
+   ACAI says.
 
-   That difference is the point, and the gate records it rather than
-   tuning it away: a simulation samples ONE trajectory, while ACAI bounds
-   the WHOLE attainable set. An undisturbed hover never asks for the
-   authority the failure removed, so it cannot reveal its absence. This
-   is a live demonstration that passing a scenario is not the same as
-   being controllable, and it is why the controllability test is not
-   replaced by the simulation that appears to supersede it.
+   What that episode showed is kept: a simulation samples ONE trajectory,
+   while ACAI bounds the WHOLE attainable set. A scenario that never asks
+   for the authority a failure removed cannot reveal its absence, so
+   passing a scenario is not being controllable, and the controllability
+   test is not replaced by a simulation that appears to supersede it.
    ===================================================================== */
 import {
   buildModel, simulate, SCENARIOS, derivative, rk4, inertiaFromDesign,
@@ -49,6 +48,8 @@ import {
   makeScenario, SCENARIO_PRESETS, SCENARIO_LIMITS, tiltAccelerationMps2, ARDUPILOT_LOITER,
   LOITER_WITHDRAWN, makeController, controllerStep, sqrtController, angleLoopAccelRadS2,
   rateIntegrator, commandAuthorityNm, noteMixerLimits, ARDUPILOT_RATE_LOOP,
+  ARDUPILOT_MOTOR_LOSS, ATTITUDE_RECOVERY, makeMotorLoss, spoolBoost, checkForFailedMotor,
+  thrustLossCheck, motorLossOutcome,
 } from "../src/classes/drone/dynamics.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
 import { sizeDrone } from "../src/classes/drone/sizing.js";
@@ -559,7 +560,10 @@ for (const [fc, ft] of [["QUAD", "X"], ["HEXA", "X"], ["OCTA", "PLUS"]]) {
     frame: `${fc}/${ft}`,
     acaiControllable: a?.controllable ?? null,
     fullRankButUncontrollable: a?.fullRankButUncontrollable ?? null,
-    hoverHeld: hoverSim.axesDropped.length === 0,
+    /* HELD means flying AND level again: a run that sits at a fixed bank
+       has not recovered, whatever its altitude (ATTITUDE_RECOVERY, N-200). */
+    hoverHeld: !hoverSim.crashed && hoverSim.attitudeRecovered,
+    hoverText: verdictText(hoverSim),
     /* The upset STARTS at 20 degrees, so peak tilt is not the question.
        Nor is SETTLING: the controller runs ArduPilot's gains for a
        450-class QUADROTOR, unmodified, and applying them to a different
@@ -567,10 +571,11 @@ for (const [fc, ft] of [["QUAD", "X"], ["HEXA", "X"], ["OCTA", "PLUS"]]) {
        response damps is therefore a property of the TUNING, not of the
        aircraft, and it is not evidence about controllability.
 
-       What IS evidence is whether the response stays bounded and the
-       aircraft keeps flying: a genuinely uncontrollable airframe departs
-       and cannot hold altitude, whatever the gains. */
-    upsetHeld: upsetSim.axesDropped.length === 0 && !upsetSim.crashed &&
+       What IS evidence is whether the response stays bounded, the
+       aircraft keeps flying and, by the end, is back at the commanded
+       attitude: a genuinely uncontrollable airframe departs, or holds
+       the wrong attitude, whatever the gains. */
+    upsetHeld: upsetSim.axesDropped.length === 0 && !upsetSim.crashed && upsetSim.attitudeRecovered &&
       Math.abs(upsetSim.finalAltitudeM - 3) < 0.5 &&
       upsetSim.trace.every((r) => Math.hypot(r.rollDeg, r.pitchDeg) < 60),
     hoverYawDrift: hoverSim.yawDriftDeg, upsetTilt: upsetSim.maxTiltDeg,
@@ -578,11 +583,16 @@ for (const [fc, ft] of [["QUAD", "X"], ["HEXA", "X"], ["OCTA", "PLUS"]]) {
     upsetAltitude: upsetSim.finalAltitudeM, upsetYawDrift: upsetSim.yawDriftDeg,
     upsetRaisedS: upsetSim.collectiveRaisedS, upsetLoweredS: upsetSim.collectiveSaturatedS,
     upsetEndTilt: ((r) => Math.hypot(r.rollDeg, r.pitchDeg))(upsetSim.trace[upsetSim.trace.length - 1]),
+    upsetText: verdictText(upsetSim), hoverDropped: hoverSim.axesDropped.join(", "),
+    hoverFlagged: hoverSim.thrustLoss.flagged, upsetFlagged: upsetSim.thrustLoss.flagged,
   };
   verdicts.push(v);
   console.log(`  ${v.frame.padEnd(12)}${String(v.acaiControllable).padStart(16)}` +
-    `${(v.hoverHeld ? "held" : "lost axes").padStart(14)}` +
-    `${(v.upsetHeld ? "held" : `lost axes, ${v.upsetTilt.toFixed(0)}° tilt`).padStart(26)}`);
+    `${v.hoverText.padStart(14)}${v.upsetText.padStart(26)}`);
+}
+function verdictText(run) {
+  if (run.crashed) return `ground ${run.hitGroundAtS.toFixed(2)} s`;
+  return run.attitudeRecovered ? "held" : `${run.endTiltErrorDeg.toFixed(1)}° off`;
 }
 
 const q = verdicts.find((v) => v.frame.startsWith("QUAD"));
@@ -591,8 +601,8 @@ const o = verdicts.find((v) => v.frame.startsWith("OCTA"));
 
 check("quadrotor: both methods say a rotor loss is unrecoverable",
   q.acaiControllable === false && !q.hoverHeld,
-  `ACAI uncontrollable, and the simulation loses yaw and drifts ${q.hoverYawDrift.toFixed(0)}° — ` +
-  `three inputs cannot span four axes at any thrust margin`);
+  `ACAI uncontrollable, and the simulation, its mixer never told the rotor died (as ArduPilot's ` +
+  `is not), hover: ${q.hoverText} — three inputs cannot span four axes at any thrust margin`);
 
 check("octorotor: both methods say a rotor loss is survivable",
   o.acaiControllable === true && o.hoverHeld && o.upsetHeld,
@@ -604,22 +614,109 @@ check("octorotor: both methods say a rotor loss is survivable",
    axis for it. A mixer that gave yaw up whenever no attitude fitted was
    tried while N-199 was written, and it is what this check catches. */
 check("hexacopter: saturation scales its attitude and drops no axis, as ArduPilot drops none (N-199)",
-  h.upsetHeld && h.upsetDropped === "",
-  `the 20° upset with rotor 1 dead: axes lost ${h.upsetDropped || "none"}, peak tilt ${h.upsetTilt.toFixed(1)}°, `
-  + `altitude ${h.upsetAltitude.toFixed(2)} m, yaw drift ${h.upsetYawDrift.toFixed(0)}°; collective raised `
-  + `${Number(h.upsetRaisedS).toFixed(2)} s and lowered ${Number(h.upsetLoweredS).toFixed(2)} s. Held, not levelled: `
-  + `still ${h.upsetEndTilt.toFixed(1)}° at the end, the recovery needing the rotor the least-norm collective gives `
-  + "no share to pull (N-200, open)");
+  h.upsetDropped === "" && h.hoverDropped === "",
+  `rotor 1 dead: axes lost in the hover ${h.hoverDropped || "none"}, in the 20° upset ${h.upsetDropped || "none"}; `
+  + `the upset's collective raised ${Number(h.upsetRaisedS).toFixed(2)} s and lowered ${Number(h.upsetLoweredS).toFixed(2)} s`);
+
+/* Until CHG-085 this hexacopter HELD the upset: its mixer knew rotor 1
+   was dead. ArduPilot's does not, and with ArduPilot's mixer the
+   simulation reaches ACAI's verdict (N-200). */
+check("hexacopter: with ArduPilot's mixer the simulation agrees with ACAI — rotor 1 dead, it does not recover (N-200)",
+  h.acaiControllable === false && !h.hoverHeld && !h.upsetHeld,
+  `hover: ${h.hoverText}, thrust loss flagged ${h.hoverFlagged.length ? h.hoverFlagged.map((f) => `motor ${f.motor} at ${f.t.toFixed(2)} s`).join(", ") : "never"}; `
+  + `20° upset: ${h.upsetText}, flagged ${h.upsetFlagged.length ? h.upsetFlagged.map((f) => `motor ${f.motor} at ${f.t.toFixed(2)} s`).join(", ") : "never"}`);
 
 check("hexacopter: ACAI finds it FULL RANK but uncontrollable",
   h.acaiControllable === false && h.fullRankButUncontrollable === true,
   "Du et al.'s published counter-intuitive result, reproduced on a PNPNPN hexacopter");
 
+/* ── 7b. THE MIXER IS NOT TOLD; THE THRUST BOOST (N-200) ────────────
+   ArduPilot's motor factors are fixed when the frame is set up, so a
+   motor that stops is still commanded and nothing re-plans around it.
+   Its only reaction is Copter's thrust-loss check and the mixer's thrust
+   boost, on six motors or more, not co-rotating. These checks hold this
+   simulation to that, each against the quantity only it moves. */
+console.log("-".repeat(78));
+{
+  const hexa = modelFor("HEXA", "X");
+  const hov = SCENARIOS.hover;
+  const high = { ...hov, startAltitudeM: 30, target: (t, s) => ({ ...hov.target(t, s), altitudeM: 30 }) };
+  const r3 = simulate({ model: hexa.model, scenario: high, declared: DD, durationS: 15, failed: new Set([3]) });
+  const f3 = r3.thrustLoss.flagged;
+  /* check_for_failed_motor names the motor whose filtered OUTPUT is the
+     highest. A dead motor's output climbs only because the mixer keeps
+     commanding it; told of the failure, the mixer would command it 0. */
+  check("a stopped motor is still commanded: ArduPilot's check names it as the lost motor",
+    f3.length === 1 && f3[0].motor === 3 && r3.thrustLoss.canBoost,
+    `hexacopter from 30 m, motor 3 dead: "Potential Thrust Loss (${f3[0]?.motor})" at ${f3[0]?.t.toFixed(3)} s`);
+
+  const altLo = Math.min(...r3.trace.filter((r) => r.t > 4).map((r) => r.altitudeM));
+  check("a flight that holds altitude at the wrong attitude reads NOT recovered",
+    !r3.crashed && altLo > 25 && r3.attitudeRecovered === false
+      && r3.endTiltErrorDeg > ATTITUDE_RECOVERY.maxErrorDeg,
+    `the same flight stays above ${altLo.toFixed(1)} m after 4 s and never lands, yet ends `
+    + `${r3.endTiltErrorDeg.toFixed(1)}° off the commanded attitude (bound ${ATTITUDE_RECOVERY.maxErrorDeg}° `
+    + `over the last ${ATTITUDE_RECOVERY.windowS} s); boost on for ${r3.thrustLoss.boostedS.toFixed(2)} s`);
+
+  /* The trigger and the boost, stepped directly in simulate()'s order -
+     slew the ratio, mix, check_for_failed_motor, thrust_loss_check - at
+     full throttle, sinking, level, with motor index 2 asked for the most. */
+  const dt = 0.002, N = Math.round(ARDUPILOT_MOTOR_LOSS.triggerS / dt);
+  const level = { rollRad: 0, pitchRad: 0, yawRad: 0 }, q0 = eulerToQ(level);
+  const healthyMixer = (M) => buildMixer(M.model.geom.map((g) => ({ ...g, eta: 1 })), M.model.kMu);
+  const step = (L, t, velDownMps, hi) => {
+    spoolBoost(L, dt);
+    checkForFailedMotor(L, { raw: L.filt.map((_, i) => (i === hi ? L.F : 0.3 * L.F)), throttle: 1 }, dt);
+    thrustLossCheck(L, { t, dt, target: level, q: q0, velDownMps, limited: true, throttleInN: L.cMaxN });
+  };
+  const A = makeMotorLoss(hexa.model, healthyMixer(hexa));
+  for (let k = 1; k < N; k++) step(A, k * dt, 0.5, 2);
+  const beforeFlag = A.boost;
+  step(A, N * dt, -0.1, 2);
+  for (let k = 1; k < N; k++) step(A, (N + k) * dt, 0.5, 2);
+  const afterReset = A.boost;
+  step(A, 2 * N * dt, 0.5, 2);
+  check("the thrust-loss check flags after one second of its conditions, and a climbing step restarts it",
+    !beforeFlag && !afterReset && A.boost && A.flagged.length === 1 && A.flagged[0].index === 2,
+    `${N - 1} steps of ${dt * 1000} ms: no flag; one climbing step, then ${N - 1} more: no flag; `
+    + `the ${N}th: flagged, lost motor index ${A.flagged[0]?.index}`);
+
+  /* From the flag on, motor index 4 is asked for the most: under boost
+     ArduPilot keeps the motor it named, so the lost motor must stay 2. */
+  const half = Math.round(ARDUPILOT_MOTOR_LOSS.spoolTimeS / 2 / dt), r0 = A.ratio;
+  for (let k = 1; k <= half; k++) step(A, (2 * N + k) * dt, 0.5, 4);
+  const rHalf = A.ratio;
+  for (let k = 1; k <= half; k++) step(A, (2 * N + half + k) * dt, 0.5, 4);
+  const top = A.filt.indexOf(Math.max(...A.filt));
+  check("then the boost ratio climbs from 0 to 1 over MOT_SPOOL_TIME, on the motor named at the flag",
+    r0 === 0 && !A.balanced && Math.abs(rHalf - 0.5) < 1e-9 && Math.abs(A.ratio - 1) < 1e-9 && A.lost === 2 && top === 4,
+    `${ARDUPILOT_MOTOR_LOSS.spoolTimeS} s: ratio ${r0} at the flag, ${rHalf.toFixed(3)} at half, ${A.ratio.toFixed(3)} at the end; `
+    + `lost motor index ${A.lost} though index ${top} now has the highest output`);
+
+  /* And never on a quad or a co-rotating frame: they stay "balanced". */
+  const noBoost = [["QUAD", "X"], ["OCTAQUAD", "X_COR"]].map(([fc, ft]) => {
+    const M = modelFor(fc, ft), B = makeMotorLoss(M.model, healthyMixer(M));
+    for (let k = 1; k <= N + 2 * half; k++) step(B, k * dt, 0.5, 0);
+    return { frame: `${fc}/${ft}`, canBoost: B.canBoost, flagged: B.flagged.length, ratio: B.ratio, balanced: B.balanced };
+  });
+  check("no boost on a quadrotor or a co-rotating frame, though the check still flags it",
+    noBoost.every((b) => !b.canBoost && b.flagged === 1 && b.ratio === 0 && b.balanced),
+    noBoost.map((b) => `${b.frame}: flagged ${b.flagged}, ratio ${b.ratio}`).join("; "));
+
+  /* The verdict's own arithmetic, on a trace made for it. */
+  const trace = (deg) => Array.from({ length: 2001 }, (_, i) => ({ t: i * dt, tiltErrDeg: i * dt > 3 ? deg : 0 }));
+  const outcome = (deg) => motorLossOutcome(makeMotorLoss(hexa.model, healthyMixer(hexa)), trace(deg), hexa.model);
+  const atBound = outcome(ATTITUDE_RECOVERY.maxErrorDeg), over = outcome(ATTITUDE_RECOVERY.maxErrorDeg + 0.01);
+  check("recovered means within the bound over the whole last window, and no further",
+    atBound.attitudeRecovered === true && over.attitudeRecovered === false && outcome(0.5).attitudeRecovered === true,
+    `${ATTITUDE_RECOVERY.maxErrorDeg}° held: recovered; ${ATTITUDE_RECOVERY.maxErrorDeg + 0.01}° held: not`);
+}
+
 /* ── 8. WHY A FLYING SIMULATION IS NOT A CONTROLLABILITY PROOF ─────
-   The hexacopter flies every scenario above with a rotor dead (since
-   N-199 by giving up yaw, as ArduPilot does), and ACAI
-   still says uncontrollable. Deciding which is right needs the question
-   ACAI actually asks: is EVERY moment direction attainable while holding
+   Until CHG-085 the hexacopter flew every scenario above with a rotor
+   dead while ACAI said uncontrollable: its mixer had been told which
+   rotor died (N-200). Deciding which was right needs the question ACAI
+   actually asks: is EVERY moment direction attainable while holding
    hover?
 
    That is answered here WITHOUT ACAI - by sweeping directions on the
@@ -674,12 +771,12 @@ check("the hexacopter blocks HALF its directions and sits exactly on the boundar
   `${sweep.HEXA.blocked} of ${sweep.HEXA.N} directions unattainable and ACAI exactly ` +
   `${sweep.HEXA.acai.toFixed(6)} — Du et al.'s PNPNPN case lies ON the controllability boundary`);
 
-check("and that is why a flying scenario does NOT disprove it",
-  h.hoverHeld === true && sweep.HEXA.blocked > 0,
-  `the hexacopter flies every scenario here with a rotor dead while HALF of all moment ` +
-  `directions are unattainable. A simulation samples only the directions its scenario ` +
-  `happens to demand; ACAI bounds the whole attainable set. Passing a scenario is not ` +
-  `controllability, which is why the simulation does not supersede the test`);
+check("and that is why a flying scenario would NOT have disproved it",
+  h.hoverHeld === false && sweep.HEXA.blocked > 0,
+  `HALF of the hexacopter's moment directions are unattainable with a rotor dead, and with ` +
+  `ArduPilot's mixer its simulation now fails too. Until CHG-085 that simulation flew, its ` +
+  `mixer told which rotor had died (N-200): a simulation samples only the directions its ` +
+  `scenario demands; ACAI bounds the whole attainable set, which is why it is the test`);
 
 
 /* ── SCENARIOS THE USER BUILDS ─────────────────────────────────────────

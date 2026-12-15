@@ -291,7 +291,7 @@ export function allocateDegraded(mixer, wrench, fMaxN = Infinity, opts = {}) {
   /* Keep every axis it can: all four, then without yaw, then without
      pitch, then thrust alone - the order a rank failure drops them in. */
   for (let keep = 4; keep >= 1; keep--) {
-    const r = mixAttitudeFirst(mixer, wrench, fMaxN, keep, opts.hoverN);
+    const r = mixAttitudeFirst(mixer, wrench, fMaxN, keep, opts.hoverN, opts.boost);
     if (!r) continue;
     const met = keep === 4 && r.momentScale * r.yawScale >= 0.999;
     return { ...r, axesDropped: AXIS.slice(keep), degraded: keep < 4 || r.saturated,
@@ -433,7 +433,7 @@ export const ARDUPILOT_LOITER = Object.freeze({
    3 m/s (3.000 to 3.001 m/s at 10 s, 3.42 to 3.48 m/s at the peak) and,
    released, stop and hold (at most 0.001 m/s from 25 s to 30 s). The
    withdrawal stands until bringing the mode back is its own change,
-   measured on the mixer N-200 will leave, a dead rotor included.
+   measured on the frame's own mixer (CHG-085), a dead rotor included.
 
    WHY THE GATE DID NOT CATCH THE DIVERGENCE. The checks that passed
    flew QUAD/X for 14 seconds and examined the last four; the divergence
@@ -673,7 +673,7 @@ export function buildModel({ sizing, airframe, declared }) {
     /* The rotor-tip envelope, for contact. A multirotor strikes
        things with its blades, not its hub. */
     envelopeRadiusM: airframe.spanM / 2,
-    rotors, geom, kMu, rho: sizing.rho,
+    rotors, geom, kMu, rho: sizing.rho, frameType: airframe.frameType ?? null,
     cBody: declared.bodyDragCoefficient, areaM2,
     motorTauS: declared.motorTimeConstantS,
     maxThrustPerRotorN: sizing.thrustToWeight.maxThrustPerRotorN,
@@ -730,7 +730,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
   const ctl = makeController(ARDUPILOT_GAINS, commandAuthorityNm(model));
   const n = model.rotors.length;
   const geom = model.geom.map((g, i) => ({ ...g, eta: failed.has(model.rotors[i].motor) ? 0 : 1 }));
-  let mixer = buildMixer(geom, model.kMu);
+  const mixer = buildMixer(model.geom.map((g) => ({ ...g, eta: 1 })), model.kMu), loss = makeMotorLoss(model, mixer);
 
   let state = [
     0, 0, -(scenario.startAltitudeM ?? 2), 0, 0, 0,
@@ -819,9 +819,9 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     const collective = scenario.collective
       ? scenario.collective(t, state)
       : Math.max(0, model.m * 9.80665 * tiltComp + 6 * model.m * altErr - 4 * model.m * vz);
-
+    const boost = spoolBoost(loss, dt);   // ArduPilot's output_logic slews the boost ratio before it mixes
     const demand = allocateDegraded(mixer,
-      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * 9.80665 });  noteMixerLimits(ctl, demand);
+      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * 9.80665, boost });  noteMixerLimits(ctl, demand);  checkForFailedMotor(loss, demand, dt);
     if (demand.degraded) {
       allocationFailed++;
       if (demand.axesDropped.length > axesDropped.length) axesDropped = demand.axesDropped;
@@ -829,7 +829,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     }
     const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
       : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));
-
+    thrustLossCheck(loss, { t, dt, target, q, velDownMps: state[5], limited: demand.collectiveSaturated, throttleInN: scenario.collective ? collective : collective - model.m * 9.80665 * (tiltComp - 1) });
     /* First-order motor lag on THRUST, which is the observable the rotor
        block gives; lagging thrust rather than rpm avoids inventing a
        second curve between them. */
@@ -842,7 +842,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
         rollDeg: e.rollRad * 180 / Math.PI, pitchDeg: e.pitchRad * 180 / Math.PI,
         yawDeg: e.yawRad * 180 / Math.PI,
         p: rates[0], q: rates[1], r: rates[2],
-        thrusts: [...thrusts], collective,
+        thrusts: [...thrusts], collective, tiltErrDeg: loss.errDeg,
         yawErrDeg: angErr[2] * 180 / Math.PI,
       };
 
@@ -941,16 +941,16 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
                          speedMps: Math.hypot(...vIn), altitudeM: -state[2] });
         }
 
-        /* Blades break above a DECLARED closing speed. The mixer is
-           rebuilt because a dead rotor changes what the allocator can
-           attain; leaving it stale would keep commanding thrust from a
-           motor that is gone. */
+        /* Blades break above a DECLARED closing speed. The rotor gives
+           no thrust from then on; the mixer is NOT rebuilt, because
+           ArduPilot's mixer is never told a motor stopped: it keeps
+           commanding the dead motor, and only its lost-motor handling
+           (thrust boost, six motors or more) reacts (N-200). */
         if (isImpact && closing > (impact.bladeBreakSpeedMps ?? Infinity)) {
           const near = nearestRotorIndex(model, state, hit.nNed);
           if (near >= 0 && geom[near].eta !== 0) {
             geom[near] = { ...geom[near], eta: 0 };
             broken.push({ t, motor: model.rotors[near].motor, closingMps: closing });
-            mixer = buildMixer(geom, model.kMu);
           }
         }
         /* Settled on the ground ends the flight, as it did before: the
@@ -975,7 +975,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
        whether the last SAMPLED trace point happens to be low: the trace
        is recorded every 20 ms and the crossing can fall between samples. */
     impacts, broken, brakingS,
-    crashed: hitGround,
+    crashed: hitGround, ...motorLossOutcome(loss, trace, model),
     hitGroundAtS: hitGround ? last.t : null,
     /* ENERGY, only when an energy model was given. `null` is the honest
        value otherwise: the loop did not compute it, so it must not
@@ -1281,25 +1281,25 @@ export const SCENARIO_PRESETS = Object.freeze({
    [T, ceiling], with mix 0.5 (AC_ATTITUDE_CONTROL_THR_MIX_DEFAULT, also
    THR_MIX_MAX's default) and hover clamped to [0.125, 0.6875] of the
    ceiling as get_throttle_hover is.
-   WHERE THIS IS NOT ArduPilot. The columns come from the failure-aware
-   mixer, so a dead rotor is known exactly; ArduPilot finds a lost motor
-   only on six or more, by its thrust-boost logic, which is not modelled.
-   The mix is held at 0.5; ArduPilot slews it between THR_MIX_MIN (0.1)
-   and THR_MIX_MAX with its vertical-velocity tracking. The factors are
-   least-norm, which for a symmetric frame are ArduPilot's up to scale.
-   No axis is given up for saturation, as ArduPilot gives up none: one
-   goes only when these columns cannot span it or the collective would
-   need a rotor to pull. Knowing the dead rotor is what lets a quad
-   with one out fly level, spinning in yaw; ArduPilot's lost-motor
-   handling needs six motors, so for a quad that is optimistic (N-200,
-   open). */
+   WHERE THIS IS NOT ArduPilot. The columns are least-norm from the
+   frame's own geometry, which for a symmetric frame are ArduPilot's
+   factors up to scale; like ArduPilot's they are fixed at start-up and
+   never told that a motor stopped (N-200, CHG-085): a dead motor is
+   still commanded, and only the thrust boost reacts, on six motors or
+   more (ARDUPILOT_MOTOR_LOSS, at the end of this file). The mix is held
+   at 0.5; ArduPilot slews it between THR_MIX_MIN (0.1) and THR_MIX_MAX
+   with its vertical-velocity tracking. No axis is given up for
+   saturation, as ArduPilot gives up none: one goes only when these
+   columns cannot span it or the collective would need a rotor to pull,
+   which a healthy frame's columns never do (no axis was dropped in any
+   of the 1,164 runs CHG-085 measured). */
 const ARDUPILOT_MIX = Object.freeze({
   yawHeadroom: 0.2,                     // MOT_YAW_HEADROOM 200 x 0.001
   throttleRpyMix: 0.5,                  // AC_ATTITUDE_CONTROL_THR_MIX_DEFAULT
   hoverMin: 0.125, hoverMax: 0.6875,    // get_throttle_hover's clamp
 });
 
-function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
+function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN, bo = NO_BOOST) {
   const m = mixColumns(mixer, keep, wrench);
   if (!m) return null;
   const { cols, direct } = m, a = cols[0], F = fMaxN;
@@ -1325,15 +1325,15 @@ function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
   const yMax = Math.max(0, ...yv.map((x, i) => (live[i] ? Math.abs(x) : 0)));
   if (yMax > 1e-12) {
     const best = Math.min(0.5 * cMax, cAvg);
-    live.forEach((on, i) => {
-      if (!on || Math.abs(yv[i]) <= 1e-12) return;
-      const base = best * a[i] + rp[i];
-      ky = Math.min(ky, Math.max(yv[i] > 0 ? F - base : base, 0) / Math.abs(yv[i]));
-    });
-    ky = Math.min(1, Math.max(ky, 0.5 * MX.yawHeadroom * F / yMax));
+    const room = (i) => Math.max(yv[i] > 0 ? F - (best * a[i] + rp[i]) : best * a[i] + rp[i], 0) / Math.abs(yv[i]);
+    /* Under thrust boost the lost motor is left out, then blended back by the boost ratio. */
+    live.forEach((on, i) => { if (on && Math.abs(yv[i]) > 1e-12 && !(bo.on && i === bo.lost)) ky = Math.min(ky, room(i)); });
+    if (bo.on && live[bo.lost] && Math.abs(yv[bo.lost]) > 1e-12) ky = bo.ratio * ky + (1 - bo.ratio) * Math.min(ky, room(bo.lost));
+    /* The floor rises from MOT_YAW_HEADROOM to 0.5 with the boost ratio. */
+    ky = Math.min(1, Math.max(ky, 0.5 * (bo.ratio * ARDUPILOT_MOTOR_LOSS.boostYawHeadroom + (1 - bo.ratio) * MX.yawHeadroom) * F / yMax));
   }
   const r = rp.map((x, i) => x + ky * yv[i]);
-
+  const rHi = boostedHigh(r, a, live, bo);   // the lost motor's part in ArduPilot's rpy_high, under boost
   /* 2. The largest attitude scale that fits for some collective. A rotor
         with no share of the collective can add thrust, never take it. */
   let sCap = 1;
@@ -1346,7 +1346,7 @@ function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
     live.forEach((on, i) => {
       if (!on || !lifts[i]) return;
       lo = Math.max(lo, -s * r[i] / a[i]);                  // a rotor cannot pull
-      hi = Math.min(hi, (F - s * r[i]) / a[i]);             // nor pass its ceiling
+      hi = Math.min(hi, (F - s * rHi[i]) / a[i]);           // nor pass its ceiling
     });
     return [lo, hi];
   };
@@ -1365,8 +1365,8 @@ function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
   const thrusts = asked && direct ? direct
     : a.map((x, i) => (live[i] ? Math.min(F, Math.max(0, c * x + s * r[i])) : 0));
   const tol = 1e-9 * Math.max(1, Math.abs(wrench[0]));
-  return { thrusts, momentScale: s, yawScale: s * ky, collectiveN: c,
-           collectiveSaturated: c < wrench[0] - tol, collectiveRaised: c > wrench[0] + tol,
+  return { thrusts, raw: asked && direct ? direct : a.map((x, i) => (live[i] ? c * x + s * r[i] : 0)), throttle: c / cMax,
+           momentScale: s, yawScale: s * ky, collectiveN: c, collectiveSaturated: c < wrench[0] - tol, collectiveRaised: c > wrench[0] + tol,
            saturated: s < 1 - 1e-9 || ky < 1 - 1e-9 || Math.abs(c - wrench[0]) > tol };
 }
 
@@ -1500,4 +1500,191 @@ export function noteMixerLimits(ctl, demand) {
   const dropped = (axis) => demand.axesDropped.includes(axis);
   ctl.limit = [rpy || dropped("roll"), rpy || dropped("pitch"),
                rpy || demand.yawScale < 1 - 1e-9 || dropped("yaw")];
+}
+
+/* ── A MOTOR THAT STOPS: ArduPilot's lost-motor handling (N-200) ────
+   ArduPilot's mixer is NEVER TOLD that a motor stopped. Its factors are
+   fixed from the frame table at start-up (AP_MotorsMatrix add_motor_raw,
+   normalise_rpy_factors) and are not recomputed after a failure, so it
+   keeps commanding the dead motor while the other motors' commands
+   follow the attitude errors that the missing thrust causes. `simulate`
+   and the live flight do the same: the mixer is built once from the
+   healthy frame, and a dead rotor's command simply produces no thrust.
+
+   What ArduPilot does have is THRUST BOOST, in four parts, all here:
+   1. Copter::thrust_loss_check (crash_check.cpp, run every main loop):
+      boost is switched on after 1 s (THRUST_LOSS_CHECK_TRIGGER_SEC) in
+      which, together, the target lean is within 15 degrees
+      (THRUST_LOSS_CHECK_ANGLE_DEVIATION_RAD), the throttle input is at
+      least 0.9 (THRUST_LOSS_CHECK_MINIMUM_THROTTLE) or the throttle is
+      at its upper limit, the throttle input is at least 0.25, the
+      aircraft is descending, and the angle between the target and the
+      actual thrust vectors is under 30 degrees
+      (CRASH_CHECK_ANGLE_DEVIATION_DEG). Any test failing resets the
+      count. It runs on any motor count and prints "Potential Thrust
+      Loss (n)".
+   2. AP_MotorsMatrix::check_for_failed_motor, after every mix: each
+      motor's output is low-passed (alpha = dt / (dt + 0.5)); the
+      highest is the lost-motor candidate (frozen while boost is on);
+      balance = highest x motors / sum. The thrust is called UNBALANCED
+      at 1.5 or more, ONLY with six motors or more and not on a
+      co-rotating frame (MOTOR_FRAME_TYPE_X_COR, CW_X_COR), and balanced
+      again at 1.25 or less. Boost is switched off once the throttle is
+      below its maximum, the highest output is under 0.9 and the thrust
+      is balanced.
+   3. AP_MotorsMulticopter::output_logic: the boost RATIO rises at
+      dt / MOT_SPOOL_TIME (0.5 s default) while boost is on and the
+      thrust unbalanced, and falls at the same rate otherwise.
+   4. output_armed_stabilizing, blended by that ratio: the lost motor is
+      left out of the yaw room, the yaw headroom floor rises from
+      MOT_YAW_HEADROOM (0.2) to 0.5, and the lost motor no longer caps
+      the attitude scale or the collective (rpy_high), so it may be
+      asked for more than it can give. The throttle ceiling also goes to
+      1.0, which here it already is: no battery current limit is
+      modelled.
+   So a quad never gets the boost - the ratio stays 0 below six motors,
+   as ArduPilot's comment says ("Quads cannot make use of motor loss
+   handling because it doesn't have enough degrees of freedom") - and a
+   six-or-more frame gets it only once the check has seen a second of
+   descent at full throttle with attitude control.
+
+   WHERE THIS IS NOT ArduPilot. Time, not loop ticks: ArduPilot counts
+   400 calls at its default 400 Hz loop; this counts 1 s of 2 ms steps.
+   The throttle input is the altitude-hold collective without its
+   tilt compensation (ArduPilot's get_throttle_in is before angle
+   boost), as a fraction of the most the frame gives at zero moment.
+   The compensation gain (voltage and air density) is taken as 1. The
+   crash check that DISARMS after 2 s past 30 degrees of attitude error
+   (CRASH_CHECK_TRIGGER_SEC) is not modelled: a run ends at the ground.
+   Read from ArduPilot master (AP_MotorsMatrix.cpp, AP_MotorsMulticopter
+   .cpp, AP_Motors_Class.h, ArduCopter/crash_check.cpp, land_detector.cpp,
+   Copter.cpp, AP_Scheduler.cpp, AC_AttitudeControl.h), 2026-12-15.
+   ArduPilot is GPLv3: its behaviour is described here, no code is
+   copied. */
+export const ARDUPILOT_MOTOR_LOSS = Object.freeze({
+  minMotors: 6,                 // check_for_failed_motor: number_motors >= 6
+  unbalancedAt: 1.5,            // thrust_balance >= 1.5
+  balancedAt: 1.25,             // thrust_balance <= 1.25
+  filterS: 0.5,                 // alpha = dt / (dt + 0.5)
+  clearBelow: 0.9,              // rpyt_high < 0.9 clears boost
+  spoolTimeS: 0.5,              // MOT_SPOOL_TIME default (AP_MOTORS_SPOOL_UP_TIME_DEFAULT)
+  boostYawHeadroom: 0.5,        // boost_ratio(0.5, MOT_YAW_HEADROOM x 0.001)
+  triggerS: 1,                  // THRUST_LOSS_CHECK_TRIGGER_SEC
+  leanMaxRad: 15 * Math.PI / 180,  // THRUST_LOSS_CHECK_ANGLE_DEVIATION_RAD
+  minThrottle: 0.9,             // THRUST_LOSS_CHECK_MINIMUM_THROTTLE
+  lowThrottle: 0.25,            // get_throttle_in() < 0.25 resets
+  attitudeErrorMaxDeg: 30,      // CRASH_CHECK_ANGLE_DEVIATION_DEG
+  corotating: Object.freeze(["X_COR", "CW_X_COR"]),
+});
+const NO_BOOST = Object.freeze({ on: false, ratio: 0, lost: -1 });
+
+/* The lost-motor state one flight carries. The filtered outputs start at
+   the hover share, because every flight here starts in a steady hover. */
+export function makeMotorLoss(model, mixer) {
+  const n = model.rotors.length, F = model.maxThrustPerRotorN;
+  const a = mixColumns(mixer, 4)?.cols[0] ?? new Array(n).fill(1 / n);
+  const corotating = ARDUPILOT_MOTOR_LOSS.corotating.includes(model.frameType);
+  return { n, F, cMaxN: F / Math.max(...a), corotating,
+           canBoost: n >= ARDUPILOT_MOTOR_LOSS.minMotors && !corotating,
+           boost: false, ratio: 0, balanced: true, lost: 0,
+           filt: new Array(n).fill(model.hoverThrustPerRotorN / F),
+           counter: 0, flagged: [], boostedS: 0, errDeg: 0 };
+}
+
+/* output_logic, THROTTLE_UNLIMITED: the ratio slews, then the mix uses it. */
+export function spoolBoost(loss, dt) {
+  const step = dt / ARDUPILOT_MOTOR_LOSS.spoolTimeS;
+  loss.ratio = loss.boost && !loss.balanced ? Math.min(1, loss.ratio + step) : Math.max(0, loss.ratio - step);
+  if (loss.ratio > 0) loss.boostedS += dt;
+  return { on: loss.boost, ratio: loss.ratio, lost: loss.lost };
+}
+
+/* check_for_failed_motor, on the outputs just mixed (unclipped, as a
+   fraction of the rotor's ceiling) and the collective they carry. */
+export function checkForFailedMotor(loss, demand, dt) {
+  if (!demand.raw) return;
+  const L = ARDUPILOT_MOTOR_LOSS, alpha = dt / (dt + L.filterS);
+  let high = 0, sum = 0;
+  demand.raw.forEach((x, i) => {
+    loss.filt[i] += alpha * (x / loss.F - loss.filt[i]);
+    sum += loss.filt[i];
+    if (loss.filt[i] > high) { high = loss.filt[i]; if (!loss.boost) loss.lost = i; }
+  });
+  const balance = sum > 0.1 ? high * loss.n / sum : 1;
+  if (loss.n >= L.minMotors && balance >= L.unbalancedAt && loss.balanced && !loss.corotating) loss.balanced = false;
+  if (balance <= L.balancedAt && !loss.balanced) loss.balanced = true;
+  if (1 > demand.throttle && high < L.clearBelow && loss.balanced) loss.boost = false;
+}
+
+/* The angle between the target and the actual thrust vectors, which is
+   what ArduPilot's get_att_error_angle_deg() returns. */
+export function thrustErrorDeg(q, target) {
+  const zb = qRotate(q, [0, 0, 1]);
+  const zt = qRotate(eulerToQ({ rollRad: target.rollRad ?? 0, pitchRad: target.pitchRad ?? 0,
+                                yawRad: target.yawRad ?? 0 }), [0, 0, 1]);
+  return Math.acos(Math.max(-1, Math.min(1, zb[0] * zt[0] + zb[1] * zt[1] + zb[2] * zt[2]))) * 180 / Math.PI;
+}
+
+/* Copter::thrust_loss_check, every step, after the mix. */
+export function thrustLossCheck(loss, { t, dt, target, q, velDownMps, limited, throttleInN }) {
+  const L = ARDUPILOT_MOTOR_LOSS;
+  loss.errDeg = thrustErrorDeg(q, target);
+  if (loss.boost) return;
+  const thr = throttleInN / loss.cMaxN;
+  const lean2 = (target.rollRad ?? 0) ** 2 + (target.pitchRad ?? 0) ** 2;
+  const armed = lean2 <= L.leanMaxRad ** 2 && !(thr < L.minThrottle && !limited) && !(thr < L.lowThrottle)
+    && velDownMps > 0 && loss.errDeg < L.attitudeErrorMaxDeg;
+  if (!armed) { loss.counter = 0; return; }
+  if (++loss.counter >= Math.round(L.triggerS / dt)) {
+    loss.counter = 0;
+    loss.boost = true;
+    loss.flagged.push({ t, index: loss.lost });
+  }
+}
+
+/* boost_ratio(rpy_high without the lost motor, the lost motor's output),
+   when the lost motor is the highest: under full boost it no longer caps
+   the scale or the collective. In units of each rotor's collective share. */
+function boostedHigh(r, a, live, bo) {
+  const k = bo.lost;
+  if (!bo.on || !live[k] || !(a[k] > 0)) return r;
+  const others = Math.max(-Infinity, ...r.map((x, i) => (live[i] && i !== k && a[i] > 0 ? x / a[i] : -Infinity)));
+  const own = r[k] / a[k];
+  if (!(own > others)) return r;
+  return r.map((x, i) => (i === k ? (bo.ratio * others + (1 - bo.ratio) * own) * a[k] : x));
+}
+
+/* ── DID THE ATTITUDE COME BACK? ─────────────────────────────────────
+   A run that never hits the ground has not therefore flown. A rotor-out
+   hexacopter once sat at a fixed 20 degree bank for the whole run and
+   read "flew the scenario" (N-200). The attitude is RECOVERED when, over
+   the last ATTITUDE_RECOVERY.windowS of the run, the thrust vector stays
+   within ATTITUDE_RECOVERY.maxErrorDeg of the commanded one.
+
+   The bound comes from the two cases it must separate, measured on the
+   default design sized for each frame's own rotor count, 11 frames (each
+   X, each OCTAQUAD), every scenario, healthy and with each motor dead
+   (CHG-085): healthy runs end 0; the worst run that is still flying
+   under control, a dodecahexacopter with a rotor out turning at its yaw
+   limit, ends 2.94 degrees off; the smallest error a run is LEFT with
+   when it never recovers is 12.18 degrees (a hexacopter with a rotor
+   out, its rate I term held at IMAX). 6 degrees is about twice the one
+   and half the other. It is this tool's line, not ArduPilot's: ArduPilot
+   only calls 30 degrees for 2 s a crash (crash_check), which a 20 degree
+   hold never reaches. */
+export const ATTITUDE_RECOVERY = Object.freeze({ windowS: 1, maxErrorDeg: 6 });
+
+export function motorLossOutcome(loss, trace, model) {
+  const end = trace[trace.length - 1].t;
+  const tail = trace.filter((r) => r.t >= end - ATTITUDE_RECOVERY.windowS - 1e-9);
+  const endTiltErrorDeg = Math.max(...tail.map((r) => r.tiltErrDeg ?? 0));
+  return {
+    attitudeRecovered: endTiltErrorDeg <= ATTITUDE_RECOVERY.maxErrorDeg,
+    endTiltErrorDeg,
+    thrustLoss: Object.freeze({
+      canBoost: loss.canBoost,
+      flagged: loss.flagged.map((f) => ({ t: f.t, motor: model.rotors[f.index].motor })),
+      boostedS: loss.boostedS,
+    }),
+  };
 }

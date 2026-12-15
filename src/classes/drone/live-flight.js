@@ -32,8 +32,10 @@
      and also ends it when the rotor envelope touches an obstacle (the
      same signed distance firstContact() uses). Nothing after a contact
      is modelled, as in `simulate`.
-   - A motor failed in flight: thrust command forced to zero and the
-     mixer rebuilt — what `simulate` itself does when a blade breaks.
+   - A motor failed in flight: it gives no thrust from then on, and the
+     mixer is NOT told, as `simulate` does when a blade breaks and as
+     ArduPilot's mixer is not: ArduPilot's lost-motor handling (thrust
+     boost, six motors or more) is the only thing that reacts (N-200).
 
    WHAT IT DOES NOT ADD: no wind, no voltage sag, no ground effect, no
    take-off from the ground and no position hold (loiter is withdrawn in
@@ -43,6 +45,7 @@ import {
   makeController, controllerStep, buildMixer, allocateDegraded, rk4,
   qToEuler, eulerToQ, G_NED, SCENARIO_LIMITS,
   ARDUPILOT_GAINS, commandAuthorityNm, noteMixerLimits,
+  makeMotorLoss, spoolBoost, checkForFailedMotor, thrustLossCheck,
 } from "./dynamics.js";
 import { packPoint } from "./flight-energy.js";
 import { signedDistance } from "./obstacles.js";
@@ -61,12 +64,15 @@ export function createFlight({
   if (!model?.rotors?.length) throw new Error("live-flight: a dynamics model is required");
   const n = model.rotors.length;
   const geom = model.geom.map((g, i) => ({ ...g, eta: failed.has(model.rotors[i].motor) ? 0 : 1 }));
+  /* simulate(): the frame's own mixer, built once and never told a motor stopped. */
+  const mixer = buildMixer(model.geom.map((g) => ({ ...g, eta: 1 })), model.kMu);
   return {
     model, dt, every, energy, obstacles, startAltitudeM,
     traceIntervalS: every * dt,
     ctl: makeController(ARDUPILOT_GAINS, commandAuthorityNm(model)),
     geom,
-    mixer: buildMixer(geom, model.kMu),
+    mixer,
+    loss: makeMotorLoss(model, mixer),
     state: [
       0, 0, -startAltitudeM, 0, 0, 0,
       ...eulerToQ(initialAttitude), 0, 0, 0,
@@ -104,12 +110,17 @@ export function stepFlight(f, target, collectiveFn = null) {
     ? collectiveFn(t, state)
     : Math.max(0, model.m * G_NED[2] * tiltComp + 6 * model.m * altErr - 4 * model.m * vz);
 
+  const boost = spoolBoost(f.loss, dt);
   const demand = allocateDegraded(f.mixer,
-    [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * G_NED[2] });
+    [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * G_NED[2], boost });
   noteMixerLimits(f.ctl, demand);
+  checkForFailedMotor(f.loss, demand, dt);
   if (demand.degraded) f.allocationFailed++;
   const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
     : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));
+  /* simulate(): ArduPilot's thrust-loss check, after the mix. */
+  thrustLossCheck(f.loss, { t, dt, target, q, velDownMps: state[5], limited: demand.collectiveSaturated,
+    throttleInN: collectiveFn ? collective : collective - model.m * G_NED[2] * (tiltComp - 1) });
   /* simulate(): first-order lag on thrust. */
   f.thrusts = f.thrusts.map((x, i) => x + (cmd[i] - x) * Math.min(1, dt / model.motorTauS));
 
@@ -121,7 +132,7 @@ export function stepFlight(f, target, collectiveFn = null) {
       rollDeg: e.rollRad * 180 / Math.PI, pitchDeg: e.pitchRad * 180 / Math.PI,
       yawDeg: e.yawRad * 180 / Math.PI,
       p: rates[0], q: rates[1], r: rates[2],
-      thrusts: [...f.thrusts], collective,
+      thrusts: [...f.thrusts], collective, tiltErrDeg: f.loss.errDeg,
       yawErrDeg: angErr[2] * 180 / Math.PI,
     };
     if (energy) {
@@ -180,14 +191,14 @@ export function advanceFlight(f, seconds, target) {
   return rows;
 }
 
-/* A motor stops in flight: its command is forced to zero from now on and
-   the mixer is rebuilt, which is what simulate() does when a blade
-   breaks. Its lagged thrust then decays at the motor time constant. */
+/* A motor stops in flight: it gives no thrust from now on and its lagged
+   thrust decays at the motor time constant. The mixer is not rebuilt,
+   which is what simulate() does when a blade breaks: ArduPilot's mixer
+   keeps commanding a dead motor (N-200). */
 export function failMotor(f, motor) {
   const i = f.model.rotors.findIndex((r) => r.motor === motor);
   if (i < 0 || f.geom[i].eta === 0) return false;
   f.geom = f.geom.map((g, k) => (k === i ? { ...g, eta: 0 } : g));
-  f.mixer = buildMixer(f.geom, f.model.kMu);
   f.failedMotors = [...f.failedMotors, motor];
   return true;
 }

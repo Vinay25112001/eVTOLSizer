@@ -1606,9 +1606,13 @@ export default function FlightPanel({ design, frame }) {
                       {run.axesDropped.length ? run.axesDropped.join(", ") : "none"}</td></tr>
                 <tr><td style={td()}>moment saturated</td>
                     <td style={td(true)}>{run.fullRankButUnattainable ? "yes" : "no"}</td></tr>
-                <tr><td style={td()}>thrust at its limit</td>
-                    <td style={td(true)}>{run.collectiveSaturatedS > 0
-                      ? `${num(run.collectiveSaturatedS, 2)} s, the collective held at the most the rotors give` : "never"}</td></tr>
+                <tr><td style={td()}>collective moved</td>
+                    <td style={td(true)}>{run.collectiveSaturatedS > 0 || (run.collectiveRaisedS ?? 0) > 0
+                      ? `lowered ${num(run.collectiveSaturatedS, 2)} s, raised ${num(run.collectiveRaisedS ?? 0, 2)} s, to keep the attitude`
+                      : "never"}</td></tr>
+                <tr><td style={td()}>yaw cut back</td>
+                    <td style={td(true)}>{(run.yawCutS ?? 0) > 0
+                      ? `${num(run.yawCutS, 2)} s, yaw gave way first, as on ArduPilot` : "never"}</td></tr>
                 <tr><td style={td()}>max tilt</td><td style={td(true)}>{num(run.maxTiltDeg, 1)}°</td></tr>
                 <tr><td style={td()}>yaw drift</td><td style={td(true)}>{num(run.yawDriftDeg, 1)}°</td></tr>
                 <tr><td style={td()}>Ixx / Iyy / Izz</td>

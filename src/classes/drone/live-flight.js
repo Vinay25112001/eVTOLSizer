@@ -104,7 +104,7 @@ export function stepFlight(f, target, collectiveFn = null) {
     : Math.max(0, model.m * G_NED[2] * tiltComp + 6 * model.m * altErr - 4 * model.m * vz);
 
   const demand = allocateDegraded(f.mixer,
-    [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN);
+    [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * G_NED[2] });
   if (demand.degraded) f.allocationFailed++;
   const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
     : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));

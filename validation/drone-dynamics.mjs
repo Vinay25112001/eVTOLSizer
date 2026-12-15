@@ -211,15 +211,15 @@ check("a commanded 180 degree yaw is achieved",
 
 /* ── 6. A ROTOR CANNOT PULL ────────────────────────────────────────── */
 const mixQ = buildMixer(quad.model.geom, quad.model.kMu);
-check("an unattainable moment demand is SCALED, not clamped and not abandoned",
+check("an unattainable yaw demand is CUT BACK, not clamped and not abandoned",
   (() => {
     const r = allocateDegraded(mixQ, [quad.model.m * 9.80665, 0, 0, 900], quad.model.maxThrustPerRotorN);
     return r.degraded === true && r.saturated === true &&
-           r.momentScale > 0 && r.momentScale < 1 && r.axesDropped.length === 0 &&
+           r.yawScale > 0 && r.yawScale < 1 && r.axesDropped.length === 0 &&
            r.thrusts.every((x) => x >= -1e-9 && x <= quad.model.maxThrustPerRotorN + 1e-9);
   })(),
-  "a rotor produces lift or nothing. ArduPilot scales a saturated demand and prioritises " +
-  "attitude over yaw; abandoning the axis is only correct when it is unattainable at ANY scale");
+  "a rotor produces lift or nothing. ArduPilot cuts a yaw demand back to the room the rotors " +
+  "have; abandoning the axis is only correct when it is unattainable at ANY scale");
 
 check("an axis unattainable at any scale IS dropped",
   (() => {
@@ -238,7 +238,8 @@ check("an axis unattainable at any scale IS dropped",
    the motors give instead. These checks pin that the collective is HELD
    at the most the rotors give, that the result is continuous and never
    falls as the demand rises across the ceiling, and that the run says
-   how long it was held there. */
+   how long it was held there. Since N-199 the throttle is also LOWERED
+   below the ceiling when attitude needs the room, as ArduPilot does. */
 console.log("-".repeat(78));
 {
   const F = quad.model.maxThrustPerRotorN, N = quad.model.geom.length;
@@ -250,11 +251,14 @@ console.log("-".repeat(78));
 
   const tilt = allocateDegraded(mixQ, [1.5 * N * F, 0.2, -0.1, 0.05], F);
   const sumT = tilt.thrusts.reduce((a, x) => a + x, 0);
-  check("with an attitude demand too, the collective is held and every motor stays in [0, ceiling]",
-    tilt.collectiveSaturated === true &&
-    tilt.thrusts.every((x) => x >= -1e-9 && x <= F + 1e-9) && Math.abs(sumT - N * F) < 1e-6,
-    `total ${sumT.toFixed(3)} N of ${(N * F).toFixed(3)} N; moment scale ${tilt.momentScale.toFixed(3)}, `
-    + "since every motor is already at its ceiling. ArduPilot would lower the throttle instead (recorded with N-198)");
+  const got = [1, 2, 3].map((j) => mixQ.B.reduce((a, row, i) => a + row[j] * tilt.thrusts[i], 0));
+  check("with an attitude demand too, the throttle is LOWERED so the attitude is kept in full",
+    tilt.collectiveSaturated === true && tilt.momentScale === 1 && tilt.yawScale === 1 &&
+    tilt.thrusts.every((x) => x >= -1e-9 && x <= F + 1e-9) && Math.abs(Math.max(...tilt.thrusts) - F) < 1e-9 &&
+    sumT < N * F && [0.2, -0.1, 0.05].every((x, j) => Math.abs(got[j] - x) < 1e-9),
+    `total ${sumT.toFixed(3)} N of ${(N * F).toFixed(3)} N, the busiest motor at its ceiling; moments `
+    + `${got.map((x) => x.toFixed(3)).join(", ")} N m of 0.2, -0.1, 0.05 asked. ArduPilot's order (N-199); `
+    + "the old allocator held the total at the ceiling and gave the moments up");
 
   const hexa = modelFor("HEXA", "X");
   const Fh = hexa.model.maxThrustPerRotorN;
@@ -265,10 +269,16 @@ console.log("-".repeat(78));
   });
   const sq = sweep(mixQ, N, F), sh = sweep(mixH, 5, Fh);
   const rising = (v) => v.every((x, j) => x > 0 && (j === 0 || x >= v[j - 1] - 1e-6));
+  /* The most collective that keeps all four axes: a rotor's ceiling over
+     its share of one newton. With rotor 1 dead the rotor opposite it has
+     no share of a collective that holds yaw, so this is four rotors'
+     worth, not five; five would roll the aircraft over. */
+  const cMaxH = Fh / Math.max(...allocate(mixH, [1, 0, 0, 0]));
   check("the total thrust never falls as the demand rises across the ceiling",
-    rising(sq) && rising(sh) && Math.abs(sh[200] - 5 * Fh) < 1e-6 && Math.abs(sq[200] - N * F) < 1e-6,
+    rising(sq) && rising(sh) && Math.abs(sh[200] - cMaxH) < 1e-6 && Math.abs(sq[200] - N * F) < 1e-6,
     `0.5x to 1.5x the ceiling, 201 steps each: QUAD/X tops out at ${sq[200].toFixed(2)} N, `
-    + `HEXA/X with a dead rotor at ${sh[200].toFixed(2)} N = 5 x ${Fh.toFixed(2)} N`);
+    + `HEXA/X with a dead rotor at ${sh[200].toFixed(2)} N = ${(cMaxH / Fh).toFixed(2)} x ${Fh.toFixed(2)} N, `
+    + "the most it gives with the attitude held");
 
   /* No shipped frame reaches this, because equal thrust columns make the
      thrust-only set give the most collective; the guard is for the mixer
@@ -308,6 +318,91 @@ console.log("-".repeat(78));
     + `axes lost ${deadQ.axesDropped.join(", ") || "none"}, at the ceiling for ${Number(deadQ.collectiveSaturatedS).toFixed(2)} s`);
 }
 
+/* ── 6c. ATTITUDE FIRST, IN ARDUPILOT'S ORDER (N-199) ─────────────
+   AP_MotorsMatrix::output_armed_stabilizing gives way in a fixed order:
+   yaw is cut back first, but never below MOT_YAW_HEADROOM; then the
+   throttle moves, raised at a low collective up to throttle_avg_max and
+   lowered at the ceiling, to keep roll and pitch; only then are roll,
+   pitch and yaw scaled together. These checks pin that order. */
+console.log("-".repeat(78));
+{
+  const F = quad.model.maxThrustPerRotorN, W = quad.model.m * 9.80665;
+  const g1 = allocate(mixQ, [0, 1, 0, 0]), g3 = allocate(mixQ, [0, 0, 0, 1]);
+  const big = (g) => Math.max(...g.map(Math.abs));
+  const moments = (f) => [1, 2, 3].map((j) => mixQ.B.reduce((a, row, i) => a + row[j] * f[i], 0));
+  const roll = 6 / big(g1);                       // six newtons each way on the busiest rotor
+  const ry = allocateDegraded(mixQ, [W, roll, 0, 900], F);
+  const gotRY = moments(ry.thrusts);
+  check("roll is kept in full and the yaw gives way",
+    ry.momentScale === 1 && ry.yawScale > 0 && ry.yawScale < 1 && ry.axesDropped.length === 0 &&
+    Math.abs(gotRY[0] - roll) < 1e-9 && ry.thrusts.every((x) => x >= -1e-9 && x <= F + 1e-9),
+    `roll ${gotRY[0].toFixed(3)} of ${roll.toFixed(3)} N m kept; yaw ${gotRY[2].toFixed(3)} of 900 N m `
+    + `(${(100 * ry.yawScale).toFixed(1)} %)`);
+  /* A roll past the rotors' range: yaw is cut back no further than the
+     headroom, and only then are roll and yaw scaled TOGETHER. */
+  const ryFloor = allocateDegraded(mixQ, [W, 0.999 * (F - W / 4) / big(g1), 0, 900], F);
+  const floorN = 0.5 * 0.2 * F;                   // MOT_YAW_HEADROOM 0.2 x the 0.5 factor
+  const yawBefore = (ryFloor.yawScale / ryFloor.momentScale) * big(g3) * 900;
+  check("but the yaw is never cut below ArduPilot's yaw headroom before everything is scaled",
+    Math.abs(yawBefore - floorN) < 1e-9 && ryFloor.momentScale > 0 && ryFloor.momentScale < 1 &&
+    ryFloor.axesDropped.length === 0 && ryFloor.thrusts.every((x) => x >= -1e-9 && x <= F + 1e-9),
+    `a roll leaving no room: the busiest rotor's yaw is cut to ${yawBefore.toFixed(3)} N, the floor `
+    + `${floorN.toFixed(3)} N (MOT_YAW_HEADROOM 200 x 0.001 of a 0.5 factor), then roll and yaw are scaled `
+    + `together to ${(100 * ryFloor.momentScale).toFixed(1)} %`);
+
+  const low = 0.05 * W, rollLow = 4 / big(g1);
+  const up = allocateDegraded(mixQ, [low, rollLow, 0, 0], F, { hoverN: W });
+  const noHover = allocateDegraded(mixQ, [low, rollLow, 0, 0], F);
+  const need = 4 / Math.max(...allocate(mixQ, [1, 0, 0, 0]));   // lowest rotor at zero
+  check("at a low collective the throttle is RAISED to keep the attitude, up to ArduPilot's avg max",
+    up.collectiveRaised === true && up.momentScale === 1 && Math.abs(up.collectiveN - need) < 1e-6 &&
+    Math.abs(moments(up.thrusts)[0] - rollLow) < 1e-9 && up.collectiveN <= 0.5 * low + 0.5 * W + 1e-9 &&
+    noHover.collectiveRaised === false && noHover.momentScale < 1,
+    `asked ${low.toFixed(2)} N with a roll needing ${need.toFixed(2)} N: given ${up.collectiveN.toFixed(2)} N `
+    + `(avg max ${(0.5 * low + 0.5 * W).toFixed(2)} N, mix 0.5); without a hover weight the roll is scaled `
+    + `to ${(100 * noHover.momentScale).toFixed(1)} % instead`);
+
+  /* A descent that asks for a 15 degree pitch: the altitude loop wants
+     no collective at all, and a rotor cannot pull, so the attitude needs
+     the throttle raised. simulate passes the hover weight for that. */
+  const down = simulate({ model: quad.model, declared: DD, durationS: 6, scenario: makeScenario({
+    startAltitudeM: 6, segments: [{ durationS: 6, altitudeM: 2, pitchDeg: 15 }] }) });
+  check("a descent with a pitch demand raises the collective rather than give the pitch up",
+    !down.crashed && down.collectiveRaisedS > 0 && down.trace.some((r) => r.collective <= 1e-9) &&
+    Math.abs(down.finalAltitudeM - 2) < 0.1,
+    `4 m down at 15° pitch: the collective raised for ${Number(down.collectiveRaisedS).toFixed(2)} s, `
+    + `peak tilt ${down.maxTiltDeg.toFixed(1)}°, ended at ${down.finalAltitudeM.toFixed(2)} m`);
+
+  check("the run says how long the yaw gave way and how long the collective moved",
+    turn.yawCutS > 0 && Number.isFinite(turn.collectiveRaisedS) && Number.isFinite(turn.collectiveSaturatedS),
+    `the 180° yaw turn: yaw cut back for ${Number(turn.yawCutS).toFixed(2)} s, the collective lowered `
+    + `${Number(turn.collectiveSaturatedS).toFixed(2)} s and raised ${Number(turn.collectiveRaisedS).toFixed(2)} s`);
+
+  /* What the mixer REPORTS it delivered must be what the rotors give. A
+     rotor with no share of the collective - the dead rotor's opposite on
+     a hexacopter (Du et al.) - is where that can break: it can add
+     thrust, never take it away, so a moment that needs it to pull is
+     not there at any scale. Swept over roll and pitch directions. */
+  const hx = modelFor("HEXA", "X"), Fx = hx.model.maxThrustPerRotorN, Wx = hx.model.m * 9.80665;
+  const mixX = buildMixer(hx.model.geom.map((g, i) => ({ ...g, eta: i === 1 ? 0 : 1 })), hx.model.kMu);
+  const wrenchOf = (f) => [0, 1, 2, 3].map((j) => mixX.B.reduce((a, row, i) => a + row[j] * f[i], 0));
+  let worst = 0, scaled = 0, none = 0, kept = 0;
+  for (let k = 0; k < 72; k++) {
+    const th = (2 * Math.PI * k) / 72, ask = [Wx, 2 * Math.cos(th), 2 * Math.sin(th), 0.2];
+    const r = allocateDegraded(mixX, ask, Fx, { hoverN: Wx });
+    const got = wrenchOf(r.thrusts);
+    const want = [r.collectiveN, r.momentScale * ask[1], r.momentScale * ask[2], r.yawScale * ask[3]];
+    if (r.axesDropped.length) { worst = Infinity; continue; }
+    worst = Math.max(worst, ...got.map((x, j) => Math.abs(x - want[j])),
+      ...r.thrusts.map((x) => Math.max(0, -x, x - Fx)));
+    if (r.momentScale <= 1e-9) none++; else if (r.momentScale < 1 - 1e-9) scaled++; else kept++;
+  }
+  check("what the mixer reports it delivered is what the rotors give, with a rotor dead",
+    worst < 1e-6 && none > 0 && kept > 0,
+    `HEXA/X, rotor 1 dead, 72 roll and pitch directions of 2 N m: worst mismatch ${worst.toExponential(1)} `
+    + `(N, N m); held in full ${kept}, scaled ${scaled}, none at any scale ${none}`);
+}
+
 /* ── 7. THE AGREEMENT WITH ACAI ────────────────────────────────────── */
 console.log("-".repeat(78));
 console.log("  ROTOR LOSS: two independent methods, no shared arithmetic.");
@@ -343,6 +438,10 @@ for (const [fc, ft] of [["QUAD", "X"], ["HEXA", "X"], ["OCTA", "PLUS"]]) {
       Math.abs(upsetSim.finalAltitudeM - 3) < 0.5 &&
       upsetSim.trace.every((r) => Math.hypot(r.rollDeg, r.pitchDeg) < 60),
     hoverYawDrift: hoverSim.yawDriftDeg, upsetTilt: upsetSim.maxTiltDeg,
+    upsetDropped: upsetSim.axesDropped.join(", "), upsetCrashed: upsetSim.crashed,
+    upsetAltitude: upsetSim.finalAltitudeM, upsetYawDrift: upsetSim.yawDriftDeg,
+    upsetRaisedS: upsetSim.collectiveRaisedS, upsetLoweredS: upsetSim.collectiveSaturatedS,
+    upsetEndTilt: ((r) => Math.hypot(r.rollDeg, r.pitchDeg))(upsetSim.trace[upsetSim.trace.length - 1]),
   };
   verdicts.push(v);
   console.log(`  ${v.frame.padEnd(12)}${String(v.acaiControllable).padStart(16)}` +
@@ -365,12 +464,24 @@ check("octorotor: both methods say a rotor loss is survivable",
   `bounded and holding altitude. It oscillates, because the gains are ArduPilot's for a ` +
   `quadrotor — that is tuning, not controllability`);
 
+/* Saturation only ever SCALES the attitude: ArduPilot's mixer drops no
+   axis for it. A mixer that gave yaw up whenever no attitude fitted was
+   tried while N-199 was written, and it is what this check catches. */
+check("hexacopter: saturation scales its attitude and drops no axis, as ArduPilot drops none (N-199)",
+  h.upsetHeld && h.upsetDropped === "",
+  `the 20° upset with rotor 1 dead: axes lost ${h.upsetDropped || "none"}, peak tilt ${h.upsetTilt.toFixed(1)}°, `
+  + `altitude ${h.upsetAltitude.toFixed(2)} m, yaw drift ${h.upsetYawDrift.toFixed(0)}°; collective raised `
+  + `${Number(h.upsetRaisedS).toFixed(2)} s and lowered ${Number(h.upsetLoweredS).toFixed(2)} s. Held, not levelled: `
+  + `still ${h.upsetEndTilt.toFixed(1)}° at the end, the recovery needing the rotor the least-norm collective gives `
+  + "no share to pull (N-200, open)");
+
 check("hexacopter: ACAI finds it FULL RANK but uncontrollable",
   h.acaiControllable === false && h.fullRankButUncontrollable === true,
   "Du et al.'s published counter-intuitive result, reproduced on a PNPNPN hexacopter");
 
 /* ── 8. WHY A FLYING SIMULATION IS NOT A CONTROLLABILITY PROOF ─────
-   The hexacopter flies every scenario above with a rotor dead, and ACAI
+   The hexacopter flies every scenario above with a rotor dead (since
+   N-199 by giving up yaw, as ArduPilot does), and ACAI
    still says uncontrollable. Deciding which is right needs the question
    ACAI actually asks: is EVERY moment direction attainable while holding
    hover?

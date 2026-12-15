@@ -264,67 +264,67 @@ export function allocate(mixer, wrench) {
 /* Rank is not the only way an allocation can fail, and it is not the
    interesting way.
 
-   A ROTOR CANNOT PULL. Every demanded thrust must lie in [0, fMax], and
-   a mixer can be full rank while the solution it returns asks a rotor
-   for negative lift. Du, Quan, Yang & Cai's central result is exactly
-   this: "a hexacopter is uncontrollable when one rotor fails, even
-   though the hexacopter is over-actuated and its controllability matrix
-   is row full rank". ACAI measures it as the radius of the largest
-   sphere that fits inside the ATTAINABLE set, which is bounded by those
-   limits.
+   A ROTOR CANNOT PULL, AND IT HAS A CEILING. Every thrust lies in
+   [0, fMax], and a mixer can be full rank while its solution asks a
+   rotor for negative lift. Du, Quan, Yang & Cai's central result is
+   exactly this: "a hexacopter is uncontrollable when one rotor fails,
+   even though the hexacopter is over-actuated and its controllability
+   matrix is row full rank". ACAI measures it as the radius of the
+   largest sphere that fits inside the ATTAINABLE set those limits bound.
 
-   Clamping a negative demand to zero and carrying on would hide that:
-   the simulation would fly a wrench the aircraft cannot produce and look
-   fine. So saturation is DETECTED and reported, and the axes are then
-   dropped in the same order as for a rank failure. */
-export function allocateDegraded(mixer, wrench, fMaxN = Infinity) {
-  const full = allocate(mixer, wrench);
-  if (full) {
-    const sat = full.some((x, i) => (mixer.B[i][0] > 0) && (x < -1e-9 || x > fMaxN + 1e-9));
-    if (!sat) return { thrusts: full, axesDropped: [], degraded: false, saturated: false, momentScale: 1 };
-
-    /* Saturated, but full rank. A real autopilot does not abandon the
-       axis - it SCALES the moment demand until the solution fits inside
-       the attainable set, prioritising attitude over yaw. ArduPilot does
-       exactly this. So scale the moments (never the collective, which is
-       holding the aircraft up) down to the boundary.
-
-       Only if NO positive scale fits - the axis is unattainable at any
-       magnitude, which is what a lost rotor does - is the axis dropped. */
-    let lo = 0, hi = 1;
-    const fits = (k) => {
-      const t = allocate(mixer, [wrench[0], wrench[1] * k, wrench[2] * k, wrench[3] * k]);
-      return t && !t.some((x, i) => mixer.B[i][0] > 0 && (x < -1e-9 || x > fMaxN + 1e-9));
-    };
-    if (fits(0)) {
-      for (let i = 0; i < 40; i++) { const mid = 0.5 * (lo + hi); (fits(mid) ? (lo = mid) : (hi = mid)); }
-      const t = allocate(mixer, [wrench[0], wrench[1] * lo, wrench[2] * lo, wrench[3] * lo]);
-      return { thrusts: t, axesDropped: [], degraded: true, saturated: true,
-               momentScale: lo, fullRankButUnattainable: lo < 0.999 };
-    }
-    /* Even zero moment does not fit: the collective alone is unattainable. */
-    const reduced = reduceAxes(mixer, wrench, fMaxN);
-    return { saturated: true, fullRankButUnattainable: true, momentScale: 0, ...reduced };
+   WHAT GIVES WAY, AND IN WHAT ORDER, is ArduPilot's (N-199, CHG-082):
+   yaw is cut back first; then the THROTTLE moves - raised at a low
+   collective, lowered at the ceiling - to keep roll and pitch; and only
+   if they still do not fit are roll, pitch and yaw scaled together.
+   `mixAttitudeFirst`, at the end of this file, is that order. This
+   allocator used to do the opposite: hold the collective and give up
+   attitude. An axis is DROPPED only when the mixer cannot span it, a
+   rank loss, or holding it would need a rotor to pull; saturation only
+   ever scales, as on ArduPilot, which drops no axis. `opts.hoverN`,
+   the hover weight, lets the collective rise above a low demand as
+   ArduPilot's throttle_avg_max allows; without it the collective is
+   never raised. `simulate` and the live flight pass it. `momentScale`
+   is the roll and pitch share delivered, `yawScale` the yaw's. */
+export function allocateDegraded(mixer, wrench, fMaxN = Infinity, opts = {}) {
+  const AXIS = ["thrust", "roll", "pitch", "yaw"];
+  const fullRank = mixColumns(mixer, 4) !== null;
+  /* Keep every axis it can: all four, then without yaw, then without
+     pitch, then thrust alone - the order a rank failure drops them in. */
+  for (let keep = 4; keep >= 1; keep--) {
+    const r = mixAttitudeFirst(mixer, wrench, fMaxN, keep, opts.hoverN);
+    if (!r) continue;
+    const met = keep === 4 && r.momentScale * r.yawScale >= 0.999;
+    return { ...r, axesDropped: AXIS.slice(keep), degraded: keep < 4 || r.saturated,
+             momentScale: keep > 1 ? r.momentScale : 0, yawScale: keep === 4 ? r.yawScale : 0,
+             fullRankButUnattainable: fullRank && !met };
   }
-  return { ...reduceAxes(mixer, wrench, fMaxN), saturated: false };
+  /* No live rotor can lift: there is nothing to allocate. */
+  return { thrusts: mixer.B.map(() => 0), axesDropped: AXIS, degraded: true, saturated: true,
+           momentScale: 0, yawScale: 0, collectiveN: 0, collectiveSaturated: wrench[0] > 0,
+           collectiveRaised: false, fullRankButUnattainable: fullRank };
 }
 
-function reduceAxes(mixer, wrench, fMaxN) {
-
-  const AXIS = ["thrust", "roll", "pitch", "yaw"];
-  for (let keep = 3; keep >= 1; keep--) {
-    const idx = [...Array(keep).keys()];                  // keep the first `keep` axes
-    const A = idx.map((i) => idx.map((j) => mixer.BtB[i][j]));
-    const b = idx.map((i) => wrench[i]);
-    const y = solveN(A, b);
-    if (!y) continue;
-    const th = mixer.B.map((row) => idx.reduce((s, j, k) => s + row[j] * y[k], 0));
-    /* A reduced solution that still asks a live rotor to pull is no more
-       attainable than the full one; keep dropping axes. */
-    if (th.some((x, i) => mixer.B[i][0] > 0 && (x < -1e-9 || x > fMaxN + 1e-9))) continue;
-    return { thrusts: th, axesDropped: AXIS.slice(keep), degraded: true };
+/* Least-norm thrust per unit of each kept axis (the first `keep` of
+   [T, Mx, My, Mz]), or null when the kept axes cannot be spanned. The
+   allocation is linear in the wrench, so these columns ARE the mixer:
+   column 0 is ArduPilot's throttle factor, columns 1 to 3 its roll,
+   pitch and yaw factors, up to scale. `direct` is the plain least-norm
+   solution for the whole kept wrench, solved the way it always was, so a
+   demand that needs nothing moved comes back bit for bit as before. */
+function mixColumns(mixer, keep, wrench) {
+  const idx = [...Array(keep).keys()];
+  const A = idx.map((i) => idx.map((j) => mixer.BtB[i][j]));
+  const thrustsFor = (b) => {
+    const y = keep === 4 ? solve4(A, b) : solveN(A, b);
+    return y && mixer.B.map((row) => idx.reduce((s, j, k) => s + row[j] * y[k], 0));
+  };
+  const cols = [];
+  for (const j of idx) {
+    const col = thrustsFor(idx.map((i) => (i === j ? 1 : 0)));
+    if (!col) return null;
+    cols.push(col);
   }
-  return saturateCollective(mixer, wrench, fMaxN) ?? { thrusts: mixer.B.map(() => 0), axesDropped: AXIS, degraded: true };
+  return { cols, direct: wrench ? thrustsFor(idx.map((i) => wrench[i])) : null };
 }
 
 function solveN(A, b) {
@@ -755,7 +755,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
   const MAX_TRACE_SAMPLES = 12000;
   const every = Math.max(1, Math.round(
     Math.max(0.02, durationS / MAX_TRACE_SAMPLES) / dt));
-  let allocationFailed = 0, axesDropped = [], hitGround = false, fullRankButUnattainable = false, ceilingSteps = 0;
+  let allocationFailed = 0, axesDropped = [], hitGround = false, fullRankButUnattainable = false, ceilingSteps = 0, raisedSteps = 0, yawSteps = 0;
   const impacts = [], broken = [];
   const loiter = { ax: 0, ay: 0, idleS: 0 };
   let brakingS = 0;
@@ -821,11 +821,11 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
       : Math.max(0, model.m * 9.80665 * tiltComp + 6 * model.m * altErr - 4 * model.m * vz);
 
     const demand = allocateDegraded(mixer,
-      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN);
+      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * 9.80665 });
     if (demand.degraded) {
       allocationFailed++;
       if (demand.axesDropped.length > axesDropped.length) axesDropped = demand.axesDropped;
-      if (demand.fullRankButUnattainable) fullRankButUnattainable = true;  if (demand.collectiveSaturated) ceilingSteps++;
+      if (demand.fullRankButUnattainable) fullRankButUnattainable = true;  if (demand.collectiveSaturated) ceilingSteps++;  if (demand.collectiveRaised) raisedSteps++;  if (!demand.axesDropped.length && demand.yawScale < 1 - 1e-9) yawSteps++;
     }
     const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
       : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));
@@ -968,7 +968,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     allocationFailed,
     allocationRankDeficient: allocationFailed > 0,
     axesDropped,
-    fullRankButUnattainable, collectiveSaturatedS: ceilingSteps * dt,
+    fullRankButUnattainable, collectiveSaturatedS: ceilingSteps * dt, collectiveRaisedS: raisedSteps * dt, yawCutS: yawSteps * dt,
     yawUncontrolled: axesDropped.includes("yaw"),
     finalAltitudeM: last.altitudeM,
     /* Ground contact is detected by the integrator crossing zero, not by
@@ -1253,54 +1253,119 @@ export const SCENARIO_PRESETS = Object.freeze({
                  rollDeg: 0, pitchDeg: 0, yawDeg: 0, altitudeM: 4 }] },
 });
 
-/* THE COLLECTIVE SATURATES; IT IS NOT CUT (N-198, CHG-081).
-   `reduceAxes` ends here when even the collective alone, at the demanded
-   thrust, asks a live rotor for more than its ceiling: a climb that wants
-   more than the rotors give together, or a rotor-out aircraft asking more
-   of the survivors. It used to hand back zero for every rotor, so the
-   aircraft fell. A flight controller does not do that: ArduPilot's
-   AP_MotorsMatrix::output_armed_stabilizing clamps the throttle demand
-   to what the motors can give, and with no attitude demand every motor
-   runs at full.
-   So the collective is held at the most the rotors can give, and the
-   rest of this allocator's order is kept: the axis set (all four, then
-   without yaw, then without pitch, then thrust alone) is the one that
-   gives the most collective, which at the boundary is the set
-   `reduceAxes` was using just below it; then the moment demand is scaled
-   by the largest k in [0, 1] that still fits, the collective held, as
-   `allocateDegraded` does below the ceiling. The least-norm thrusts are
-   linear in the wrench, so the collective is the smallest of each live
-   rotor's ceiling over its share.
-   NOT ArduPilot's order: it keeps the roll, pitch and yaw demand first
-   and lowers the throttle to make room. This allocator holds the
-   collective everywhere (recorded with N-198). `simulate` reports the
-   time the collective spent held here as `collectiveSaturatedS`. */
-function saturateCollective(mixer, wrench, fMaxN) {
-  const AXIS = ["thrust", "roll", "pitch", "yaw"];
-  let best = null;
-  for (let keep = 4; keep >= 1; keep--) {
-    const idx = [...Array(keep).keys()], A = idx.map((i) => idx.map((j) => mixer.BtB[i][j]));
-    const thrustsFor = (w) => {
-      const y = solveN(A, w);
-      return y && mixer.B.map((row) => idx.reduce((s, j, k) => s + row[j] * y[k], 0));
-    };
-    const a = thrustsFor(idx.map((i) => (i === 0 ? 1 : 0)));    // per newton of collective
-    if (!a) continue;
-    let c = wrench[0];
-    a.forEach((x, i) => {
-      if (!(mixer.B[i][0] > 0)) return;
-      if (x > 1e-12) c = Math.min(c, fMaxN / x); else if (x < -1e-12) c = 0;   // a rotor would pull
+/* ── ATTITUDE FIRST: ArduPilot's mixer order (N-199, CHG-082) ─────────
+   AP_MotorsMatrix::output_armed_stabilizing (ArduPilot master, read
+   2026-12-15), mapped from its normalised 0..1 motor outputs onto this
+   allocator's least-norm columns. A live rotor's thrust is
+       f_i = c a_i + s (rp_i + ky yv_i),      0 <= f_i <= fMax,
+   with a_i its share of one newton of collective (ArduPilot's throttle
+   factor) and rp_i, yv_i its share of the demanded roll and pitch, and
+   yaw, moments (the roll, pitch and yaw factors). In ArduPilot's order:
+   1. YAW IS CUT BACK FIRST, to the room each rotor has once roll and
+      pitch are applied at the reference collective min(half the ceiling,
+      avg max) - ArduPilot's throttle_thrust_best_rpy, min(0.5, avg max)
+      in its units - but never below MOT_YAW_HEADROOM: 200 (PWM units)
+      x 0.001 = 0.2 of a full yaw command, whose busiest motor share is
+      0.5 (normalise_rpy_factors), so 0.1 fMax on the busiest rotor.
+   2. THE LARGEST ATTITUDE SCALE s in [0, 1] that fits for some
+      collective in [0, avg max] is kept: ArduPilot's rpy_scale, below 1
+      only when the attitude spread exceeds the rotors' range or needs
+      more collective than avg max allows.
+   3. THE COLLECTIVE IS MOVED THE LEAST THAT FITS: raised to keep the
+      lowest rotor at zero (up to avg max), lowered to keep the highest
+      at its ceiling - ArduPilot's thr_adj, capped both ways. With no
+      attitude demand every rotor then runs at its ceiling: the
+      collective is held there, never cut (N-198).
+   avg max is ArduPilot's throttle_avg_max (AC_AttitudeControl_Multi::
+   get_throttle_avg_max): max(T, T (1 - mix) + hover mix), kept in
+   [T, ceiling], with mix 0.5 (AC_ATTITUDE_CONTROL_THR_MIX_DEFAULT, also
+   THR_MIX_MAX's default) and hover clamped to [0.125, 0.6875] of the
+   ceiling as get_throttle_hover is.
+   WHERE THIS IS NOT ArduPilot. The columns come from the failure-aware
+   mixer, so a dead rotor is known exactly; ArduPilot finds a lost motor
+   only on six or more, by its thrust-boost logic, which is not modelled.
+   The mix is held at 0.5; ArduPilot slews it between THR_MIX_MIN (0.1)
+   and THR_MIX_MAX with its vertical-velocity tracking. The factors are
+   least-norm, which for a symmetric frame are ArduPilot's up to scale.
+   No axis is given up for saturation, as ArduPilot gives up none: one
+   goes only when these columns cannot span it or the collective would
+   need a rotor to pull. Knowing the dead rotor is what lets a quad
+   with one out fly level, spinning in yaw; ArduPilot's lost-motor
+   handling needs six motors, so for a quad that is optimistic (N-200,
+   open). */
+const ARDUPILOT_MIX = Object.freeze({
+  yawHeadroom: 0.2,                     // MOT_YAW_HEADROOM 200 x 0.001
+  throttleRpyMix: 0.5,                  // AC_ATTITUDE_CONTROL_THR_MIX_DEFAULT
+  hoverMin: 0.125, hoverMax: 0.6875,    // get_throttle_hover's clamp
+});
+
+function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
+  const m = mixColumns(mixer, keep, wrench);
+  if (!m) return null;
+  const { cols, direct } = m, a = cols[0], F = fMaxN;
+  const live = mixer.B.map((row) => row[0] > 0);
+  /* A collective that needs a rotor to pull is no collective at all. */
+  if (a.some((x, i) => live[i] && x < -1e-12)) return null;
+  const aMax = Math.max(0, ...a.filter((_, i) => live[i]));
+  if (!(aMax > 0)) return null;
+  const lifts = a.map((x, i) => live[i] && x > 1e-9 * aMax);
+  const share = (j, i) => (keep > j ? cols[j][i] * wrench[j] : 0);
+  const rp = a.map((_, i) => share(1, i) + share(2, i));    // roll and pitch
+  const yv = a.map((_, i) => share(3, i));                   // yaw
+  const cMax = F / aMax;                   // the most collective at zero moment
+  const T = Math.min(Math.max(0, wrench[0]), cMax);
+  const MX = ARDUPILOT_MIX;
+  const hov = !(hoverN > 0) ? T : Number.isFinite(cMax)
+    ? Math.min(Math.max(hoverN, MX.hoverMin * cMax), MX.hoverMax * cMax) : hoverN;
+  const cAvg = Math.min(cMax, Math.max(T, T * (1 - MX.throttleRpyMix) + hov * MX.throttleRpyMix));
+
+  /* 1. Yaw first: the room each rotor has at the reference collective,
+        and never less than the yaw headroom. */
+  let ky = 1;
+  const yMax = Math.max(0, ...yv.map((x, i) => (live[i] ? Math.abs(x) : 0)));
+  if (yMax > 1e-12) {
+    const best = Math.min(0.5 * cMax, cAvg);
+    live.forEach((on, i) => {
+      if (!on || Math.abs(yv[i]) <= 1e-12) return;
+      const base = best * a[i] + rp[i];
+      ky = Math.min(ky, Math.max(yv[i] > 0 ? F - base : base, 0) / Math.abs(yv[i]));
     });
-    if (c > 0 && (!best || c > best.c * (1 + 1e-9)))
-      best = { keep, c, a, m: thrustsFor(idx.map((i) => (i === 0 ? 0 : wrench[i]))) };
+    ky = Math.min(1, Math.max(ky, 0.5 * MX.yawHeadroom * F / yMax));
   }
-  if (!best) return null;
-  const { keep, c, a, m } = best;
-  const fits = (k) => a.every((x, i) => !(mixer.B[i][0] > 0)
-    || (c * x + k * m[i] >= -1e-9 && c * x + k * m[i] <= fMaxN + 1e-9));
-  let lo = 0, hi = 1;
-  if (fits(1)) lo = 1;
-  else for (let i = 0; i < 40; i++) { const mid = 0.5 * (lo + hi); (fits(mid) ? (lo = mid) : (hi = mid)); }
-  return { thrusts: a.map((x, i) => c * x + lo * m[i]), axesDropped: AXIS.slice(keep), degraded: true,
-           collectiveSaturated: true, collectiveN: c, momentScale: keep > 1 ? lo : 0 };
+  const r = rp.map((x, i) => x + ky * yv[i]);
+
+  /* 2. The largest attitude scale that fits for some collective. A rotor
+        with no share of the collective can add thrust, never take it. */
+  let sCap = 1;
+  live.forEach((on, i) => {
+    if (!on || lifts[i]) return;
+    if (r[i] < -1e-9) sCap = 0; else if (r[i] > F) sCap = Math.min(sCap, F / r[i]);
+  });
+  const band = (s) => {
+    let lo = 0, hi = cAvg;
+    live.forEach((on, i) => {
+      if (!on || !lifts[i]) return;
+      lo = Math.max(lo, -s * r[i] / a[i]);                  // a rotor cannot pull
+      hi = Math.min(hi, (F - s * r[i]) / a[i]);             // nor pass its ceiling
+    });
+    return [lo, hi];
+  };
+  const fitsAt = (s) => { const [lo, hi] = band(s); return lo <= hi + 1e-9; };
+  let s = sCap;
+  if (!fitsAt(s)) {
+    let lo = 0, hi = s;
+    for (let n = 0; n < 50; n++) { const mid = 0.5 * (lo + hi); (fitsAt(mid) ? (lo = mid) : (hi = mid)); }
+    s = lo;
+  }
+
+  /* 3. The collective moved the least that fits. */
+  const [lo, hi] = band(s);
+  const c = Math.max(lo, Math.min(T, hi));
+  const asked = s === 1 && ky === 1 && c === wrench[0];
+  const thrusts = asked && direct ? direct
+    : a.map((x, i) => (live[i] ? Math.min(F, Math.max(0, c * x + s * r[i])) : 0));
+  const tol = 1e-9 * Math.max(1, Math.abs(wrench[0]));
+  return { thrusts, momentScale: s, yawScale: s * ky, collectiveN: c,
+           collectiveSaturated: c < wrench[0] - tol, collectiveRaised: c > wrench[0] + tol,
+           saturated: s < 1 - 1e-9 || ky < 1 - 1e-9 || Math.abs(c - wrench[0]) > tol };
 }

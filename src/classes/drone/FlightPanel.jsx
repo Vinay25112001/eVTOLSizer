@@ -356,8 +356,8 @@ export default function FlightPanel({ design, frame }) {
     /* STABILIZE, BECAUSE LOITER IS WITHDRAWN. The pad used to emit
        loiter segments with a commanded velocity, and a trailing release
        segment so the aircraft would brake and hold. Neither survives:
-       dynamics.js LOITER_WITHDRAWN records why the velocity-and-position
-       cascade cannot do it, and makeScenario now refuses the mode. What
+       dynamics.js LOITER_WITHDRAWN records why it was withdrawn (since
+       CHG-083: the cause was F-102), and makeScenario refuses the mode. What
        is left commands a yaw and an altitude, which Stabilize holds
        honestly — and the four translation buttons are gone with it,
        because a translation this simulation can command is a HELD TILT

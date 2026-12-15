@@ -22,19 +22,19 @@
 
    WHAT THIS GATE DELIBERATELY DOES *NOT* ASSERT: that a simulated hover
    empties the pack at `enduranceMin()`. It does not, and it should not.
-   `enduranceMin` is energy divided by a STEADY hover power; the
-   simulation closes an attitude loop and an altitude loop and NO
-   position loop, exactly as ArduPilot's Stabilize mode does. So a
-   hovering aircraft drifts -- nothing arrests it -- and once it has
-   drifted it leans, the per-rotor thrusts spread apart, and because
-   power is convex in thrust a spread costs more than a uniform thrust of
-   the same mean. Measured on the reference hexacopter: steady at 451.6 W
-   and 7.8241 N per rotor for the first ~290 s, then rising to ~537 W
-   with thrusts spread 6.3-11.0 N, emptying at 29.0 min against the
-   idealised 31.5. That difference is the position loop's absence being
-   paid for, and it is a result worth showing rather than an error to
-   tune away. The gate pins the mechanism instead: it requires the
-   drifted flight to cost MORE than the steady one, and never less.
+   `enduranceMin` is energy divided by the STEADY hover power at the pack
+   terminals; the flight draws its energy from the cells, and the cells
+   also pay for the heat in their own resistance (CHG-080). Measured on
+   the reference hexacopter: 450.3 W at the terminals and 465.1 W in the
+   cells for the whole flight, level throughout, emptying at 30.59 min
+   against the idealised 31.60. Before CHG-083 this same hover held for
+   about 300 s, then leaned and spread its thrusts, at up to 537 W, and
+   emptied at 28.15 min. That drift was F-102's (the rate loop too soft,
+   so the hover diverged from rounding, as Loiter did), not the missing
+   position loop's, and it is gone. The simulation still closes an
+   attitude loop and an altitude loop and NO position loop, as
+   ArduPilot's Stabilize mode does, so a DISTURBED hover would still
+   drift; this one is not disturbed. Section 5 pins all three facts.
    ===================================================================== */
 import { buildModel, simulate } from "../src/classes/drone/dynamics.js";
 import { buildEnergyModel, packPoint, rotorPoint, ASSUMES, SOC_MEANING }
@@ -170,22 +170,34 @@ check("state of charge is a fraction of the DECLARED usable energy, not the pack
   `at usableFraction ${declared.usableFraction} an empty flight leaves `
   + `${(100 * (1 - declared.usableFraction)).toFixed(0)} % of published energy unreachable`);
 
-/* ── 5. THE MECHANISM THE IDEALISED FIGURE MISSES ──────────────────── */
+/* ── 5. WHAT SEPARATES THE FLIGHT FROM THE IDEALISED FIGURE ──────── */
 console.log("-".repeat(78));
-/* Not a tuned number — a direction. With no position loop the aircraft
-   drifts, and a drifted hover costs more than a steady one. The gate
-   requires the inequality and reports the size, so the size can move
-   with the model without the claim becoming wrong. */
+/* Until CHG-083 this section pinned a drift and required the drifted
+   flight to cost more. The drift was F-102's, so it is gone, and those
+   two checks went on passing only because the energy is drawn at the
+   cells' power (the mean) and because the peak sat 4e-13 W above the
+   hover. What is pinned now is what is true: the hover stays level, its
+   terminal power IS the steady hover's for the whole flight, and it
+   empties where the cells' hover power says, earlier than the terminal
+   figure. On the code before CHG-083 all three fail. */
+let maxTiltDeg = 0;
+for (const r of long.trace) maxTiltDeg = Math.max(maxTiltDeg, Math.hypot(r.rollDeg, r.pitchDeg));
+check("an undisturbed hover stays level for the whole flight (its old drift was F-102's)",
+  maxTiltDeg < 1e-6,
+  `max tilt ${maxTiltDeg.toExponential(2)} deg over ${(long.energy.emptyAtS / 60).toFixed(2)} min; before CHG-083, 29.8 deg`);
+const peakGapW = long.energy.peakPackPowerW - sizing.hover.busPowerW;
+check("and draws the steady hover at the pack terminals throughout: the peak IS the hover, to rounding",
+  Math.abs(peakGapW) <= 1e-9 * sizing.hover.busPowerW && long.energy.peakPackCurrentA > 0,
+  `peak ${long.energy.peakPackPowerW.toFixed(3)} W, ${peakGapW.toExponential(1)} W from the hover, `
+  + `${long.energy.peakPackCurrentA.toFixed(1)} A at the pack; before CHG-083, 568 W`);
 const ideal = enduranceMin({ usableWh: usable, powerW: sizing.hover.busPowerW }).minutes;
+const cellMin = usable / pp.cellPowerW * 60;
 const simulated = long.energy.emptyAtS / 60;
-check("a drifting hover costs MORE than the idealised steady hover, never less",
-  long.energy.meanPackPowerW > sizing.hover.busPowerW && simulated < ideal,
-  `${long.energy.meanPackPowerW.toFixed(1)} W mean vs ${sizing.hover.busPowerW.toFixed(1)} W steady; `
-  + `${simulated.toFixed(2)} min vs ${ideal.toFixed(2)} min — no position loop, so nothing arrests the drift`);
-check("the peak draw is recorded, and exceeds the steady hover",
-  long.energy.peakPackPowerW > sizing.hover.busPowerW
-    && long.energy.peakPackCurrentA > 0,
-  `peak ${long.energy.peakPackPowerW.toFixed(0)} W, ${long.energy.peakPackCurrentA.toFixed(1)} A at the pack`);
+const sampleMin = (long.trace[1].t - long.trace[0].t) / 60;
+check("it empties where the cells' hover power says, one sample at most, which is earlier than the terminal figure",
+  pp.cellPowerW > pp.packPowerW && Math.abs(simulated - cellMin) <= sampleMin && simulated < ideal,
+  `${simulated.toFixed(3)} min vs usable / cell power ${cellMin.toFixed(3)} min (${pp.cellPowerW.toFixed(1)} W in the cells, `
+  + `sample ${(sampleMin * 60).toFixed(2)} s); enduranceMin at ${sizing.hover.busPowerW.toFixed(1)} W: ${ideal.toFixed(2)} min`);
 
 /* ── 6. THE GAP IS BOUNDED, NOT INVENTED ───────────────────────────── */
 console.log("-".repeat(78));

@@ -19,8 +19,9 @@
      3. THE FLY TAB, rendered: a converged design whose rotor count
         matches its frame gets the arena; a mismatch or a design that
         does not converge is refused, saying why; the notices name what is
-        not modelled and the audit findings on the flight sim (F-101,
-        F-102), with F-101's figures as AUDIT/FINDINGS.md states them.
+        not modelled and the audit findings on the flight sim (F-101 open,
+        F-102 fixed in CHG-083), with F-101's figures as AUDIT/FINDINGS.md
+        states them.
      4. SOURCE. three.js is imported by drone-scene.js and the parts it
         draws with (drone-parts.js) alone, and neither imports any physics;
         the two tabs fetch the scene by ONE dynamic import each, so the
@@ -200,8 +201,9 @@ console.log("\n3. The Fly tab, rendered");
     && /Not modelled\..*Wind.*voltage sag.*ground effect.*take-off/.test(q.txt) && /Drawn, not computed\./.test(q.txt));
   check("Loiter is named as withdrawn, with dynamics.js's own reason", q.txt.includes(LOITER_WITHDRAWN.reason));
   const F = read("AUDIT/FINDINGS.md");
-  check("F-101 and F-102 are on screen, and F-101's figures are AUDIT/FINDINGS.md's",
-    /F-101: drag is applied per body axis/.test(q.txt) && /F-102: the rate loop/.test(q.txt)
+  check("F-101 is on screen, F-102 is named as fixed with what is still not modelled, and F-101's figures are AUDIT/FINDINGS.md's",
+    /F-101: drag is applied per body axis/.test(q.txt) && /F-102 is fixed \(CHG-083\)/.test(q.txt)
+    && /rate filters, input shaping and quaternion attitude error are still not modelled/.test(q.txt)
     && /thrust 0\.89× and ideal power about 16 % low at 20 m\/s/.test(q.txt)
     && /\| 20 m\/s \| 0\.8909 \| 0\.8409 \|/.test(F) && /about 16 % in ideal power at 20 m\/s/.test(F));
   const h = render(MOD.FlyHarness, { frame: HEXA_X });

@@ -12792,3 +12792,349 @@ replaced lines.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-083 — F-102 fixed: the drone rate loop now works in ArduPilot's units behind ArduPilot's limiter; N-201 found and fixed (the I term); Loiter stays withdrawn, its reason corrected: the cause was F-102
+
+**Findings:** F-102 CLOSED here (AUDIT/FINDINGS.md, MEDIUM, VERIFIED; two of its printed figures are corrected
+below). N-201 found here and CLOSED (MEDIUM, VERIFIED). N-200 is unchanged and OPEN, next as CHG-084. Nothing else
+opened or closed. N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail
+only on the two pilot-training scenes. This change adds no three.js.
+**Decisions:** the user, 2026-12-15, answering questions asked during this change.
+- Order: "F-102 first, then N-200 (Recommended)". In substance, the option read: this change fixes F-102 (the
+  rate loop's output turned into N m the way ArduPilot's mixer does it, and the angle limiter made ArduPilot's
+  sqrt controller), reporting every moved number; CHG-084 then fixes N-200 (ArduPilot's fixed mixer, Copter's
+  thrust-loss check and the motors library's thrust boost).
+- Scope: "Units, limiter and integrator (Recommended)". In substance: F-102 fixed as written; the integrator
+  recorded as a new finding (N-201) and fixed here, its I term capped at IMAX 0.5 and not grown while the mixer is
+  saturated; the rate filters and the quaternion attitude error listed as limits.
+- Loiter: "Record now, restore later (Recommended)". The option read: "CHG-083 keeps Loiter withdrawn. The false
+  reason and the failing check are replaced by the new measurement. Restoring Loiter on the Fly tab and in
+  scenarios becomes its own change (CHG-085), after N-200 (CHG-084), so it is measured on the final mixer,
+  rotor-out included."
+
+### F-102 — CLOSED here
+
+- **Where (9ef15b0):** `src/classes/drone/dynamics.js`, `controllerStep`.
+  - l.564-565: the angle loop's rate demand was min(P e, sqrt(2 a abs(e))), on the full published acceleration a.
+  - l.573: the rate PID's output was used as the moment, in N m. ArduPilot's rate PID gives a normalised command
+    that its mixer turns into motor outputs; one unit of it is several N m (8.853 N m of roll on the gate's quad).
+- **F-102's figures, corrected:** F-102 says the module asks up to 1.154 times ArduPilot's rate at 0.2 rad and
+  1.026 times at 1 rad. Those compare against ArduPilot's curve on the unhalved a. ArduPilot hands sqrt_controller
+  HALF the limit, so the old limiter asked **1.506 times** ArduPilot's rate at 0.2 rad (up to 1.512 at 0.2019 rad)
+  and **1.432 times** at 1 rad. Its linear region ended at 0.2019 rad, against 0.0505 rad in ArduPilot. The
+  finding's text is not edited (AUDIT/FINDINGS.md is never edited by a change); this record is the correction.
+- **Closed by:** the angle loop is now `sqrtController` on `angleLoopAccelRadS2` (half the limit, clamped); the
+  PID's output is the normalised command; the moment is that command times `commandAuthorityNm(model)`.
+
+### N-201 — The rate loop's I term was capped at ki instead of IMAX, and kept growing while the mixer was saturated — MEDIUM — VERIFIED, CLOSED here
+
+- **Where (9ef15b0):** `src/classes/drone/dynamics.js` l.571 and l.573. The integral of the rate error was
+  clamped to ±1 rad and multiplied by ki afterwards. So the I term could never pass ki: 0.17 on roll and pitch,
+  0.06 on yaw. The integral also kept growing while the allocator was scaling the attitude back.
+- **What ArduPilot does** (`AC_PID::update_i`, read below): it integrates the I term itself, I += e ki dt, and
+  clamps it to ±IMAX. AC_AttitudeControl_Multi's default IMAX is 0.5 on roll, pitch and yaw; the Hexsoon parameter
+  file the gains come from sets none. While the motors report the axis limited, I is held, unless the error would
+  shrink it.
+- **Measured:** `drone-dynamics` holds a 0.1 rad roll error and a 0.3 rad yaw error in `controllerStep` for 8,000
+  steps. The I term now ends at -0.5 on both. At 9ef15b0 it stopped at ki.
+- **Why MEDIUM:** every flight runs through it. It is the part of the loop that holds an attitude against a steady
+  moment, such as a rotor out or an offset centre of gravity. Its cap was ki: a third of IMAX on roll and pitch and
+  an eighth on yaw, before F-102's units are counted. And it wound up under saturation.
+- **When:** present at 9ef15b0. When it entered was not traced.
+
+### LOITER — withdrawal kept, its reason replaced (the user's decision above)
+
+- **Before:** `LOITER_WITHDRAWN` said the velocity-and-position cascade could not do it at ArduPilot's gains. It
+  diverged after 27 s at gain scale 0.125 and was stable at 0.1. A gate check, "still diverges", passed by
+  measuring that.
+- **Found here:** the cause was F-102. At 9ef15b0, a released stick from a standing hover over 150 s:
+  - QUAD/X: peak tilt 28.49°, 1.302 m/s (first above 0.01 m/s at 75.7 s);
+  - HEXA/X: 69.16°, 9.999 m/s (29.9 s);
+  - OCTA/PLUS: 101.4°, crashed.
+  - Asked for 3 m/s: QUAD/X 1.90 m/s at 10 s, HEXA/X 9.13, OCTA/PLUS 20.71, crashed.
+- **With this change** (`p83/m/loiter.mjs`, `p83/m/lexact.mjs`; all 25 frames, default designs):
+  - holding: 150 s at a worst 3.5e-15 m/s and 9.8e-14° of tilt;
+  - asked for 3 m/s: 3.000 to 3.001 m/s at 10 s, peak 3.42 to 3.48 m/s, peak tilt 21.13°;
+  - released: at most 0.00101 m/s after 25 s.
+- **Kept withdrawn:** the reason now names F-102 and says bringing Loiter back is a change of its own (CHG-085,
+  after CHG-084). `causedBy: "F-102"` and `holdsSince: "CHG-083"` are added. The 27 s and the two scales stay, as
+  measured before this change. The retracted claim of 0f43be3 stays retracted.
+- The gate's "still diverges" check is replaced by its opposite (below). The LOITER comment adds: "A check whose
+  horizon is shorter than the effect passes for ever."
+
+### THE ENERGY GATE'S DRIFT — it was F-102's, and two checks went on passing for another reason
+
+- **Before:** `drone-flight-energy` said a hover with no position loop drifts, leans and spreads its thrusts, so it
+  costs more than the steady hover, and pinned that with two checks. At 9ef15b0 its 40 min hover of the reference
+  hexacopter held for about 300 s (0.037° at 300 s), then leaned: 13.5° at 900 s, 24.9° at 1,500 s, at most 29.8°;
+  peak 568 W at the pack; empty at 28.15 min.
+- **Found here:** with the loop in ArduPilot's units the same hover stays level to the end (at most 4.75e-14°), at
+  450.309 W at the pack terminals throughout. The drift was F-102's, as Loiter's divergence was: nothing disturbs
+  this hover. The two checks still passed, on other things:
+  - "costs MORE": the mean is energy over time, and the energy is drawn at the cells' power, which includes the heat
+    in the cells' resistance (CHG-080): 465.1 W against 450.3 W.
+  - "the peak exceeds the steady hover": by 4.0e-13 W, rounding.
+- **Now** section 5 pins what is true, and on 9ef15b0's code all three fail:
+  1. an undisturbed hover stays level for the whole flight (under 1e-6°);
+  2. its peak IS the steady hover, to 1e-9 of it;
+  3. it empties where the cells' hover power says, within one sample: 30.593 min against usable energy over the
+     cells' 465.1 W, 30.590 min (sample 0.20 s). That is earlier than `enduranceMin` at the terminals' 450.3 W,
+     31.60 min.
+- The header now gives these figures and keeps the before. It still says that, with no position loop, a DISTURBED
+  hover would drift.
+
+**Files:**
+- `src/classes/drone/dynamics.js` (1,371 → 1,503 lines). No registered line other than the four rows below moves.
+  - l.347-349, l.406-458 and l.548-577 are rewritten line for line: the header comment; the LOITER comment and
+    `LOITER_WITHDRAWN`; `makeController` (now refuses to run without the authority) and `controllerStep`.
+  - l.730, l.824 and l.1009, same lines: `simulate` builds the controller with `commandAuthorityNm(model)`, passes
+    the mixer's limit flags to the next step (`noteMixerLimits`), and reports `rateAuthorityNm`.
+  - Appended, l.1373-1503: a comment on what was wrong and what is still not ArduPilot, then `ARDUPILOT_RATE_LOOP`,
+    `sqrtController`, `angleLoopAccelRadS2`, `rateIntegrator`, `commandAuthorityNm` and `noteMixerLimits`.
+- `src/classes/drone/live-flight.js` l.45, l.67 and l.109: Fly · yourself builds its controller and passes the
+  limit flags the same way.
+- `src/classes/drone/build-fly/FlyTab.jsx` l.399: the notice says F-102 is fixed (CHG-083), and that the rate
+  filters, input shaping and quaternion attitude error are still not modelled.
+- `src/classes/drone/FlightPanel.jsx` l.359-360: a comment only.
+- `validation/drone-dynamics.mjs`: 51 → 63 checks (below).
+- `validation/drone-build-fly.mjs` l.21-24 and l.203-205: the header and the F-102 check follow the notice.
+- `validation/drone-flight-energy.mjs`: the header's measured paragraph and section 5 are rewritten; 30 → 31 checks
+  (THE ENERGY GATE'S DRIFT, below).
+- `AUDIT/FORMULA-REGISTER.md`, 4 rows, and `AUDIT/PHASE-2-LEDGER.md`, 3 rows and 2 summary rows (Register rows,
+  below).
+
+### BEFORE
+
+- Angle loop: rate demand = min(P e, sqrt(2 a abs(e))), with a the full ATC_ACC_*_MAX.
+- Rate loop: integral of the rate error clamped to ±1 rad; output = p e + i × integral + d de/dt, used as N m.
+
+### AFTER
+
+- **Angle loop:** rate demand = `sqrtController(e, P, a/2 clamped, dt)`: e P up to (a/2)/P², then
+  sqrt(2 (a/2) (abs(e) - (a/2)/(2 P²))), then no more than abs(e)/dt. The clamp is 40 to 720 deg/s² on roll and
+  pitch and 10 to 120 on yaw. With no limit, P alone. With ArduPilot's P 11 and 700 deg/s², the linear region
+  ends at 0.0505 rad.
+- **Rate loop:** I = clamp(I + e ki dt, ±0.5), held while the previous step's mixer limited the axis unless the
+  error shrinks it. The output, p e + I + d de/dt, is a normalised command.
+- **The conversion** (`commandAuthorityNm`): the N m that one unit of roll, pitch and yaw command makes on this
+  airframe at full rotor thrust. It uses AP_MotorsMatrix's factors from each motor's angle (roll cos(angle + 90°),
+  pitch cos(angle), yaw ±1), each scaled to a largest magnitude of 0.5, through the healthy frame's effectiveness
+  matrix. On the gate's quad that is 8.853, 8.853 and 0.786 N m. Before, it was read as 1.
+- **The limit flags** (`noteMixerLimits`): roll, pitch and yaw when the allocator scaled the attitude back; yaw
+  alone when it cut yaw; any axis it dropped.
+
+### MOVED NUMBERS
+
+**Every frame's default design in every built-in scenario** (`p82/m/all82.mjs`, 1,164 runs; `p82/m/all82.tree2`,
+9ef15b0, against `p83/all83w.out`, this tree). The harness fails motor index i, but `simulate` matches motor
+numbers. So its "r0" run is a healthy duplicate and the frame's last motor is never failed. This was kept as in
+CHG-082 so the two compare.
+- **509 identical** in every field compared; **655 move**. Axes lost: moved in none. Collective raised: none, before
+  and after. **Crashes 8 → 7.**
+- **Healthy (150 of the 264 healthy and r0 runs move):**
+  - peak tilt in the pitch scenarios: QUAD/X 24.2 → 15.6°; HEXA/X 33.8 → 17.0° (step; hold 34.5, pulse 28.9);
+    the eight OCTAQUAD layouts 27.2 → 15.9° (PLUS 27.3 → 16.8°); DODECAHEXA/X 39.3 → 17.6°;
+  - the 20° upset no longer overshoots: HEXA/X 20.08 → 20.00°, DODECAHEXA/X 25.66 → 20.00°;
+  - the 180° yaw turn: steps the allocator could not meet in full, QUAD/X 262 → 118, HEXA/X 1,139 → 400, OCTAQUAD
+    447 → 187, DODECAHEXA/X 1,106 → 685. Yaw cut back 0.52 → 0.24 s on QUAD/X and 2.28 → 0.80 s on HEXA/X.
+    DODECAHEXA/X now completes the turn: 165.9 → 179.1°;
+  - final altitude moves by at most 0.050 m (DODECAHEXA/X pitch hold, 1.996 → 2.047 m).
+- **"Moment saturated" now reads yes where it read no in 237 runs (90 healthy, 147 rotor-out).** The cause is the D
+  term on a target that steps: for one or two 2 ms steps when the target steps, the command is more than the
+  rotors give. The steps not met in full rise in 394 runs and fall in 192. ArduPilot shapes its targets and filters
+  the target and the D term (ATC_INPUT_TC, FLTT and FLTD 20 Hz). Neither is modelled (LIMITS).
+- **Rotor out (505 of 900 move):**
+  - crashed → flew (1): HEXA/X pitch hold, motor 2: ground at 8.76 s, tilt 201.1° → flew, 17.0°, 2.056 m.
+  - crashed → crashed (7), all HEXA/X, ground earlier:
+    - motor 4, pitch step, pulse and hold: ground 3.26 → 2.54 s, tilt 201.2 → 200.8°;
+    - motors 2 and 3, the upset (each listed twice): ground 2.42 → 1.74 s, tilt 117.8 → 137.2°.
+  - flew → flew (497): peak tilt falls by more than 1° in 230 runs and rises in 9.
+    - Rises: QUAD/X upset, motors 2 and 3, 30.3 → 40.2° (each listed twice). It now levels: 20.3, 6.3, 0.4 and
+      0.1° at 1, 2, 4 and 8 s, against 19.8, 19.1, 20.9 and 22.5° before (`p83/m/dist.mjs`). Also QUAD/X pitch
+      scenarios, motor 2, 10.7 → 13.6°, and HEXA/X pitch pulse, motors 3 and 5, 35.1 → 48.5°.
+    - Largest falls: HEXA/X pitch step, motor 2, 60.8 → 17.0°; DODECAHEXA/X pitch, motors 5-8, 39.3 → 17.6°.
+    - Yaw drift moves by more than 5° in 36 runs: HEXA/X yaw turn, motor 5, 125.8 → 1.6°, motor 4, 66.8 → 161.0°;
+      QUAD/X upset, motor 1, 119.8 → 54.4°. These flights still run on the failure-aware allocator N-200 replaces.
+    - Time at the ceiling moves in 64 runs, by at most 1.68 s (OCTAQUAD/X_COR yaw turn, motors 2, 4, 5 and 7:
+      2.01 → 0.33 s).
+    - Final altitude moves by at most 0.079 m (QUAD/X upset, motor 1, 3.079 → 3.000 m).
+
+**Step responses** (`p83/m/step.mjs`; the target steps at 1 s; times are from the start):
+- QUAD/X:
+  - 15° pitch step: peak 24.51 → 15.69°; within 5 % from 5.78 → 1.28 s.
+  - Upset: roll below 2° from 3.62 → 0.28 s.
+  - Yaw turn: within 5° from 2.96 → 2.98 s; steps not met in full 287 → 118.
+- HEXA/X:
+  - pitch: 35.04 → 17.20°; within 5 % from never → 1.54 s.
+  - Upset: never → 0.54 s.
+  - Yaw: 6.70 → 5.46 s; 1,179 → 417.
+- OCTA/PLUS:
+  - pitch: 38.09 → 18.73°; within 5 % from never → 1.92 s.
+  - Upset: never → 0.62 s.
+  - Yaw: the turn 139.9 → 178.1°; within 5° from never → 7.88 s; 2,406 → 1,135.
+
+**In Edge** (production builds of 9ef15b0, `p82/dist82`, and of this tree, `p83/dist83`; dark SI and light IMP;
+Flight sim and Fly · yourself; 0 page errors): the same in both themes and unit systems.
+- The default quad, motor 1 dead, the 20° upset: still flew, axes lost yaw. Max tilt 27.6 → 20.1°, yaw drift
+  119.8 → 54.4°, collective lowered 0.44 → 0.05 s.
+- The default quad, the 15° pitch pulse: max tilt 29.1 → 15.6°, yaw drift 95.3 → 50.3°. The pitch hold (fresh
+  pages, dark SI): 24.5 → 16.9°, yaw drift 28.8 → 151.3°. Both read "axes lost: yaw", before and after. With the
+  Flight sim's default scenery and bounce on, the quad flies into the low wall (pulse at 5.01 → 5.08 s, hold at
+  4.50 → 4.56 s) and breaks a blade on motor 2. This was reproduced in node with the panel's own inputs
+  (`p83/m/appquad.mjs`); without the scenery neither run loses an axis.
+- The default quad, the 180° yaw turn: yaw cut back 0.52 → 0.24 s; the rest unchanged.
+- Unchanged: a step climb, and the default HEXA X6 with motor 1 dead in the upset (it holds 20.0°, N-200).
+- Fly · yourself: the F-102 notice now says it is fixed, and the old text is gone. Loiter's reason is the new one.
+
+**Gates whose printed figures move** (every gate's log compared line by line with 9ef15b0's, `p82r` against
+`p83r`):
+- `drone-dynamics`: as above, 51 → 63 checks; the 180° yaw reaches 179.8° (was 179.9°).
+- `drone-flight-energy`: 30 → 31 checks, as above. The steady window's worst thrust deviation is 2.71e-15 relative
+  (was 4.20e-13). Empty at 28.15 → 30.59 min; 237.17 Wh of 237.15 at the empty sample (was 237.15).
+- `drone-flight-worker`: the same pack, empty at 28.15 → 30.59 min; the full-length trace is 8,447 → 9,179 samples
+  over 1,689 → 1,836 s. Its scenario run has 410 → 235 samples and 222 → 128 kB, and the worker and inline runs are
+  still identical byte for byte.
+- `drone-live-flight`: hexa with the energy model 1.2536 → 1.2450 Wh over 501 rows. Forward and right stick 7.44 →
+  7.11 m. The yaw stick turns the nose 56.1° → 39.6° in 1 s (the check asks only that it turns clockwise). The obstacle strike is at
+  3.009 → 3.066 s (151 → 154 rows), and the live flight still matches `firstContact`.
+- `drone-playback`: the noise-floor figures of a held hover (1e-11 and below) and the interpolation example, 1.4643°
+  → 1.5433° per whole sample, still 6.0 times smaller interpolated.
+- `drone-build-fly`: the F-102 check's new name.
+- `studio-units`: 36,323 → 36,325 pieces of text and 5,671 → 5,673 labels on the same 478 pages (the F-102 notice is
+  longer).
+- `unverified-triage`: the reach of `checks` in gate files, 84 → 83. No gate file gained or lost the word: a plain
+  count finds 104 at 9ef15b0 and here. The gate tests every file with ONE regular expression carrying the `g` flag
+  (l.154-156). `test()` then starts each file where the previous match ended, so every reach the table prints is an
+  undercount, and it moves when an unrelated file changes length. This is recorded here for the user's decision,
+  not fixed (MEDIUM, as N-202 if the user agrees).
+- `api`: only the commit hash it prints. `chart-markers` and `rotor-out-view`: only React warnings' stack traces
+  (temporary bundle names and offsets).
+- Every other gate prints the same (156 of 167).
+
+### FORMULA / SOURCE
+
+ArduPilot master, read 2026-12-15 (no commit hash was shown):
+- `libraries/AC_AttitudeControl/control.cpp`, `sqrt_controller(error, p, second_ord_lim, dt)`. If the limit is
+  zero or negative, e p. If p is zero, the square root alone. Otherwise linear up to second_ord_lim/p², then
+  sqrt(2 second_ord_lim (abs(e) - linear_dist/2)). Then constrained to ±abs(e)/dt when dt > 0.
+- `libraries/AC_AttitudeControl/AC_AttitudeControl.cpp`: the angle P hands sqrt_controller the axis's acceleration
+  maximum divided by 2, constrained to [40°, 720°]/s² on roll and pitch and [10°, 120°]/s² on yaw. With no
+  maximum, P alone.
+- `libraries/AC_PID/AC_PID.cpp`, `update_all` and `update_i`. Output P + I + D. I += e ki dt only if not limited,
+  or if the I term and the error have opposite signs; then constrained to ±IMAX.
+- `libraries/AC_AttitudeControl/AC_AttitudeControl_Multi.cpp`: the rate controllers are passed the motors'
+  limit.roll, limit.pitch and limit.yaw, and their outputs go to set_roll, set_pitch and set_yaw. IMAX default 0.5
+  on roll, pitch and yaw. Filter defaults FLTT 20 Hz, FLTE 0 (roll, pitch) and 2.5 Hz (yaw), FLTD 20 Hz.
+- `libraries/AP_Motors/AP_MotorsMatrix.cpp`: `add_motor` takes roll factor cos(angle + 90°), pitch factor
+  cos(angle) and the yaw factor; `normalise_rpy_factors` scales each axis to a largest magnitude of 0.5. The output
+  is a thrust fraction of full thrust. `output_armed_stabilizing` sets limit.roll, limit.pitch and limit.yaw when
+  rpy_scale < 1, and limit.yaw when yaw is clipped.
+
+### Register rows
+
+Edited (FORMULA-REGISTER entries are the holder's; named in the commit question): the four rows that pinned the
+replaced lines.
+- `FORMULA-STAB-052` (C3): `wrap` l.564, `const r = angP[i] * x;` → `sqrtController` l.1455, `: error * p;`, the
+  linear branch.
+- `FORMULA-STAB-053`: `wrap` l.565, the old limiter → `sqrtController` l.1454, the square-root branch.
+- `FORMULA-STAB-054`: `wrap` l.571, the clamped integral → `rateIntegrator` l.1474, the clamped I term. Unit
+  verification stays DERIVED; the provenance adds that error (rad/s) × ki (1/rad) × dt (s) is the dimensionless I
+  term.
+- `FORMULA-STAB-056`: `wrap` l.573, same line, new expression: `return k[i].p * rateErr[i] + ctl.iTerm[i] + k[i].d * d;`.
+- `AUDIT/PHASE-2-LEDGER.md`: the three retained rows, sites moved and notes re-verified under CHG-083 from executed
+  checks (`p83/m/ledger83.mjs` and the gate).
+  - STAB-053 Q1 WARNING → PASS (F-102's limiter gone: equal to an independent re-typing of sqrt_controller over
+    18,003 points, worst difference 0).
+  - STAB-056 Q2 FAIL → PASS (F-102's units gone).
+  - STAB-054 keeps every verdict.
+  - Q20 stays WARNING on all three, re-measured. A NaN dt now adds nothing instead of making the moments NaN.
+    A NaN error makes the I term NaN for the rest of the run, as before.
+  - The section-1 summary follows, as CHG-024 did: Q1 1,247 / 7 / 18 / 16 → 1,248 / 6 / 18 / 16; Q2 1,005 / 192 /
+    10 / 81 → 1,006 / 192 / 9 / 81. Determinations stay 7,685 of 25,760.
+- `formula-register` and `phase2-ledger` are in the gates below.
+
+### LIMITS
+
+- **No PID filters** (FLTT, FLTE, FLTD) and **no input shaping** (ATC_INPUT_TC, the rate feedforward): a target
+  steps, and the D term kicks for a step (MOVED NUMBERS).
+- **The attitude error is per Euler axis**, not ArduPilot's quaternion error, which corrects the thrust vector
+  first.
+- Not modelled from AC_PID and the motors library: the slew limiter (SMAX), PD max (PDMX), and the compensation
+  gain for battery voltage and air density (held at 1).
+- The conversion is the healthy frame's at full rotor thrust, as ArduPilot's factors are. With a rotor dead it stays
+  the same, as ArduPilot's does. But the allocator still knows the dead rotor (N-200). The limit flags come from
+  this allocator, not from ArduPilot's mixer, until CHG-084.
+- The gains are still the EDU450's on every frame, and the altitude loop is not ArduPilot's (both unchanged).
+- Loiter stays withdrawn until CHG-085.
+- The `all82` harness's motor-index quirk (MOVED NUMBERS).
+
+### VALIDATION
+
+- **New and changed checks:** `drone-dynamics`, 51 → 63, and `drone-flight-energy`, 30 → 31 (its section 5, which
+  fails 3 of 3 on 9ef15b0's code).
+  - Section 5b, new (11):
+    1. `sqrtController` against a re-typed sqrt_controller, 9 cases over every branch and the one-step clamp;
+    2. half the limit, clamped, and P alone with none;
+    3. F-102's corrected figures, 1.506 and 1.432;
+    4. the conversion against an independent wrench from the frame file's angles and the airframe's positions, on
+       all 25 frames (worst relative difference 5.5e-16);
+    5. no cross-axis leak (1.7e-15);
+    6. `makeController` refuses to run without the conversion;
+    7. a hand-computed command, -3.0394, is -26.91 N m;
+    8. the I term reaches IMAX, held 8,000 steps;
+    9. the limit flags from real allocations (calm 000, attitude scaled back 111, yaw cut 001, yaw dropped with a
+       rotor out 001);
+    10. `simulate` reports the conversion;
+    11. a 15° pitch step peaks below 18° and stays within 5 % inside 1 s (15.69°, 0.28 s).
+  - Loiter: "still diverges" is replaced by "since CHG-083 a released stick in LOITER holds over 150 s" (worst
+    5.8e-14° and 2.4e-15 m/s). A new check: the cascade tracks a commanded 3 m/s and stops when released, on the
+    old table's frames (QUAD/X, HEXA/X, OCTA/PLUS: 3.000 to 3.001 m/s at 10 s, at most 0.0010 m/s after 25 s). The
+    withdrawal check also requires `causedBy` and `holdsSince`.
+- **Plants:** 8, each applied alone (`p83/ed/plant.py`, output `p83/plants.out`). Each turned a gate RED on named
+  checks:
+  1. the limit not halved (`drone-dynamics`, 3);
+  2. the command read as N m (5, including both Loiter checks and the octorotor's rotor-out check);
+  3. the integrator ignoring the limit flags (1);
+  4. the flags never set (1);
+  5. no one-step clamp (1);
+  6. the I term capped at ki, N-201 back (1);
+  7. `simulate` not passing the flags (`drone-live-flight`, 5: the live flight no longer matches `simulate` bit for
+     bit);
+  8. the old limiter, F-102 back (1).
+- **Independent and edge checks** (`p83/m/ledger83.mjs`, not shipped): the re-typed sqrt_controller over 18,003
+  points; continuity at the knee; one integrator step by hand; NaN and zero inputs on all three ledger rows.
+- **Edge:** as in MOVED NUMBERS; screenshots in `p83/shots-dist83` and `p83/shots-dist82`.
+- **Not regenerated:** `VALIDATION.md`.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

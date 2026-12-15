@@ -47,7 +47,8 @@ import {
   eulerToQ, qToEuler, qRotate, buildMixer, allocate, allocateDegraded,
   ARDUPILOT_GAINS, DECLARED_DYNAMICS_INPUTS, G_NED,
   makeScenario, SCENARIO_PRESETS, SCENARIO_LIMITS, tiltAccelerationMps2, ARDUPILOT_LOITER,
-  LOITER_WITHDRAWN,
+  LOITER_WITHDRAWN, makeController, controllerStep, sqrtController, angleLoopAccelRadS2,
+  rateIntegrator, commandAuthorityNm, noteMixerLimits, ARDUPILOT_RATE_LOOP,
 } from "../src/classes/drone/dynamics.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
 import { sizeDrone } from "../src/classes/drone/sizing.js";
@@ -208,6 +209,141 @@ const turn = simulate({ model: quad.model, scenario: SCENARIOS.yawTurn, declared
 check("a commanded 180 degree yaw is achieved",
   Math.abs(Math.abs(turn.yawDriftDeg) - 180) < 10,
   `${turn.yawDriftDeg.toFixed(1)}° of 180 commanded`);
+
+/* ── 5b. THE RATE LOOP IS ArduPilot's, IN ArduPilot's UNITS (F-102, N-201) ──
+   The rate PID's output is a NORMALISED command, which AP_MotorsMatrix
+   turns into thrust fractions through roll, pitch and yaw factors scaled
+   to +-0.5. It used to be read as newton-metres (F-102), the angle loop's
+   limiter was not sqrt_controller (F-102's second part), and the I term
+   was capped at ki and kept growing while the mixer saturated (N-201).
+   Each piece is re-derived here from the ArduPilot source without going
+   through dynamics.js, and the module has to agree. */
+console.log("-".repeat(78));
+{
+  const D2R = Math.PI / 180;
+  /* AP_Math/control.cpp sqrt_controller, re-typed. */
+  const apSqrt = (e, p, a, dt) => {
+    let r;
+    if (a <= 0) r = e * p;
+    else if (p === 0) r = e > 0 ? Math.sqrt(2 * a * e) : e < 0 ? -Math.sqrt(2 * a * -e) : 0;
+    else {
+      const ld = a / (p * p);
+      r = e > ld ? Math.sqrt(2 * a * (e - ld / 2)) : e < -ld ? -Math.sqrt(2 * a * (-e - ld / 2)) : e * p;
+    }
+    return dt > 0 ? Math.min(Math.abs(e) / dt, Math.max(-Math.abs(e) / dt, r)) : r;
+  };
+  const aRP = 700 * D2R / 2;                    // ATC_ACC_R_MAX 700 deg/s/s, halved
+  const cases = [[0.2, 11, aRP, 0.002], [-0.2, 11, aRP, 0.002], [0.03, 11, aRP, 0.002], [1, 11, aRP, 0],
+                 [0.3, 0, aRP, 0], [-0.3, 0, aRP, 0], [0.3, 11, 0, 0], [1e-4, 11, aRP, 0.1], [aRP / 121, 11, aRP, 0]];
+  const worstSq = Math.max(...cases.map(([e, p, a, dt]) => Math.abs(sqrtController(e, p, a, dt) - apSqrt(e, p, a, dt))));
+  check("the angle loop's limiter is ArduPilot's sqrt_controller, branch for branch",
+    worstSq < 1e-12, `${cases.length} cases over every branch and the one-step clamp, worst difference `
+    + `${worstSq.toExponential(1)} rad/s; 0.2 rad at P 11 asks ${sqrtController(0.2, 11, aRP, 0).toFixed(4)} rad/s`);
+
+  const accR = angleLoopAccelRadS2(ARDUPILOT_GAINS.accelMaxRadS2.roll, 0);
+  const accY = angleLoopAccelRadS2(ARDUPILOT_GAINS.accelMaxRadS2.yaw, 2);
+  const near = (x, y) => Math.abs(x - y) < 1e-12;
+  check("it is handed HALF the published acceleration, clamped to AC_AttitudeControl's range",
+    near(accR, 350 * D2R) && near(accY, 60 * D2R) && near(angleLoopAccelRadS2(2000 * D2R, 0), 720 * D2R)
+      && near(angleLoopAccelRadS2(20 * D2R, 1), 40 * D2R) && near(angleLoopAccelRadS2(300 * D2R, 2), 120 * D2R)
+      && near(angleLoopAccelRadS2(5 * D2R, 2), 10 * D2R) && angleLoopAccelRadS2(0, 0) === 0,
+    "roll and pitch 700 -> 350 deg/s^2, yaw 120 -> 60; clamped to 40..720 and 10..120; none -> P alone");
+
+  /* F-102 compared the old limiter with sqrt_controller on the FULL
+     limit. ArduPilot halves it, so the old limiter asked more than
+     F-102 printed. */
+  const oldLimiter = (e) => Math.min(11 * e, Math.sqrt(2 * 700 * D2R * e));
+  const r02 = oldLimiter(0.2) / sqrtController(0.2, 11, accR, 0);
+  const r1 = oldLimiter(1) / sqrtController(1, 11, accR, 0);
+  check("F-102's limiter figures, corrected: the old limiter asked 1.51 times ArduPilot's rate at 0.2 rad, 1.43 at 1 rad",
+    Math.abs(r02 - 1.51) < 0.005 && Math.abs(r1 - 1.43) < 0.005,
+    `${r02.toFixed(3)} and ${r1.toFixed(3)}; F-102 printed 1.154 and 1.026, comparing with the limit unhalved`);
+
+  /* ArduPilot's factors from the frame file's ANGLES (add_motor: roll
+     cos(angle + 90), pitch cos(angle), yaw +-1, each axis scaled to
+     +-0.5), applied to the airframe's rotor POSITIONS: the wrench
+     [T, Mx, My, Mz] one unit of each command makes at full thrust. */
+  const apWrench = (frame, airframe, F, kMu) => {
+    const at = new Map(airframe.rotors.map((r) => [r.motor, r]));
+    const ms = frame.motors.map((m) => ({ ...at.get(m.motor), angleDeg: m.angleDeg, yaw: m.rotation === "CCW" ? 1 : -1 }));
+    const half = (f) => { const mx = Math.max(...f.map(Math.abs)); return f.map((x) => 0.5 * x / mx); };
+    const f3 = [half(ms.map((m) => Math.cos((m.angleDeg + 90) * D2R))), half(ms.map((m) => Math.cos(m.angleDeg * D2R))),
+                half(ms.map((m) => m.yaw))];
+    return f3.map((f) => [0, 1, 2, 3].map((k) =>
+      ms.reduce((s, m, i) => s + F * f[i] * [1, -m.y, m.x, kMu * m.yaw][k], 0)));
+  };
+  const quadK = commandAuthorityNm(quad.model);
+  let worstRel = 0, worstCross = 0;
+  for (const frame of FRAMES) {
+    const m = modelFor(frame.frameClass, frame.frameType);
+    const K = commandAuthorityNm(m.model);
+    const W = apWrench(frame, m.airframe, m.model.maxThrustPerRotorN, m.model.kMu);
+    for (let ax = 0; ax < 3; ax++) {
+      worstRel = Math.max(worstRel, Math.abs(K[ax] - W[ax][ax + 1]) / W[ax][ax + 1]);
+      for (let k = 0; k < 4; k++) if (k !== ax + 1) worstCross = Math.max(worstCross, Math.abs(W[ax][k]) / W[ax][ax + 1]);
+    }
+  }
+  check("one unit of command makes the N m ArduPilot's mixer makes, on every frame",
+    worstRel < 1e-12, `${FRAMES.length} frames, worst relative difference ${worstRel.toExponential(1)}; QUAD/X `
+    + `${quadK.map((k) => k.toFixed(3)).join(", ")} N m per unit of roll, pitch, yaw (it was read as 1)`);
+  check("and on none of them does one axis's command leak onto another, so a per-axis scale is exact",
+    worstCross < 1e-9, `worst cross-axis share ${worstCross.toExponential(1)}`);
+
+  let refused = false;
+  try { makeController(); } catch (e) { refused = /commandAuthorityNm/.test(e.message); }
+  check("no controller can be made without that conversion, so the N m reading cannot come back silently", refused);
+
+  const ctl = makeController(ARDUPILOT_GAINS, quadK);
+  const step = controllerStep(ctl, { attitude: eulerToQ({ rollRad: 0.1 }), rates: [0, 0, 0], target: {}, dt: 0.002 });
+  const g = ARDUPILOT_GAINS.rate.roll;
+  const eR = -apSqrt(0.1, 11, aRP, 0.002);
+  const byHand = g.p * eR + eR * g.i * 0.002 + g.d * eR / 0.002;
+  check("the PID's output is the normalised command, and the moment is that command times the conversion",
+    Math.abs(step.command[0] - byHand) < 1e-12 && step.moment[0] === step.command[0] * quadK[0],
+    `a 0.1 rad roll error: command ${step.command[0].toFixed(4)}, ${step.moment[0].toFixed(2)} N m`);
+
+  const ki = g.i, dt = 0.002;
+  let I = 0; for (let n = 0; n < 5000; n++) I = rateIntegrator(I, 2, ki, dt, false, 0.5);
+  const held = makeController(ARDUPILOT_GAINS, quadK);
+  for (let n = 0; n < 8000; n++)
+    controllerStep(held, { attitude: eulerToQ({ rollRad: 0.1, yawRad: 0.3 }), rates: [0, 0, 0], target: {}, dt });
+  check("the I term is AC_PID's: error x ki x dt, capped at IMAX 0.5, held while limited unless it unwinds (N-201)",
+    Math.abs(rateIntegrator(0, 2, ki, dt, false, 0.5) - 2 * ki * dt) < 1e-15 && I === 0.5
+      && held.iTerm[0] === -0.5 && held.iTerm[2] === -0.5
+      && rateIntegrator(0.3, 2, ki, dt, true, 0.5) === 0.3 && rateIntegrator(0.3, -2, ki, dt, true, 0.5) < 0.3
+      && rateIntegrator(-0.3, -2, ki, dt, true, 0.5) === -0.3 && ARDUPILOT_RATE_LOOP.imax.every((x) => x === 0.5),
+    `a held 0.1 rad roll and 0.3 rad yaw error in controllerStep ends at ${held.iTerm[0]} and ${held.iTerm[2]}; `
+    + `it used to stop at ki itself: ${ki} on roll and pitch, ${ARDUPILOT_GAINS.rate.yaw.i} on yaw`);
+
+  const hoverN = quad.model.m * G_NED[2], F = quad.model.maxThrustPerRotorN;
+  const flags = (mixer, w) => {
+    const c = makeController(ARDUPILOT_GAINS, quadK);
+    noteMixerLimits(c, allocateDegraded(mixer, w, F, { hoverN }));
+    return c.limit.map(Number).join("");
+  };
+  const healthy = buildMixer(quad.model.geom, quad.model.kMu);
+  const oneOut = buildMixer(quad.model.geom.map((x, i) => ({ ...x, eta: i === 0 ? 0 : 1 })), quad.model.kMu);
+  const fl = [flags(healthy, [hoverN, 0.1, 0, 0]), flags(healthy, [hoverN, 200, 0, 0]),
+              flags(healthy, [hoverN, 0, 0, 50]), flags(oneOut, [hoverN, 0, 0, 0])];
+  check("the mixer's limit flags reach the integrator as ArduPilot sets them, from real allocations",
+    fl.join(" ") === "000 111 001 001",
+    `roll pitch yaw: calm ${fl[0]}, attitude scaled back ${fl[1]}, yaw cut ${fl[2]}, yaw dropped with a rotor out ${fl[3]}`);
+
+  const run = simulate({ model: quad.model, scenario: SCENARIOS.hover, declared: DD, durationS: 0.1 });
+  check("simulate flies on that conversion and reports it",
+    run.rateAuthorityNm.every((x, i) => x === quadK[i]), run.rateAuthorityNm.map((x) => x.toFixed(3)).join(", "));
+
+  /* What F-102 did to a response. With the old reading the 15 degree
+     step peaked at 24.5 degrees and needed 4.8 s to stay within 5 %; a
+     bound at a fifth of overshoot and one second fails that by a wide
+     margin and passes the fixed loop's 4.6 % and 0.28 s with room. */
+  const ps = simulate({ model: quad.model, scenario: SCENARIOS.pitchStep, declared: DD, durationS: 8 });
+  const peak = Math.max(...ps.trace.map((r) => r.pitchDeg));
+  const settle = ps.trace.find((r, i) => r.t > 1 && ps.trace.slice(i).every((y) => Math.abs(y.pitchDeg - 15) < 0.75));
+  check("a 15 degree pitch step overshoots by less than a fifth and stays within 5 % inside a second",
+    peak < 18 && settle && settle.t - 1 < 1,
+    `peak ${peak.toFixed(2)}°, within 5 % from ${settle ? (settle.t - 1).toFixed(2) : "never"} s after the step`);
+}
 
 /* ── 6. A ROTOR CANNOT PULL ────────────────────────────────────────── */
 const mixQ = buildMixer(quad.model.geom, quad.model.kMu);
@@ -682,10 +818,15 @@ console.log("\n-- Stabilize coasts; Loiter stops. The trajectory must show it --
      not see it. That is the more useful lesson than the bug — a check
      whose horizon is shorter than the phenomenon will pass for ever.
 
-     These replace them. They require the divergence to still be there,
-     over a horizon long enough to show it, so that any future
-     implementation has to demonstrably change this rather than re-pass
-     a short test. LOITER_WITHDRAWN carries the full measurements. */
+     The checks that replaced them required the divergence to still be
+     there over 150 s. CHG-083 found its cause: the rate loop under the
+     cascade read ArduPilot's normalised command as newton-metres (F-102)
+     and capped its I term at ki (N-201). With that fixed the divergence
+     is gone, so these now require that it STAYS gone over the same
+     horizon, and that the cascade tracks and stops on the frames the
+     old measurements were taken on. Loiter stays withdrawn until
+     restoring it is its own change. LOITER_WITHDRAWN carries both sets
+     of measurements. */
   let refusedLoiter = false;
   try { makeScenario({ segments: [{ durationS: 4, mode: "loiter", vxMps: 5, altitudeM: 5 }] }); }
   catch (e) { refusedLoiter = /loiter is withdrawn/.test(e.message); }
@@ -696,9 +837,10 @@ console.log("\n-- Stabilize coasts; Loiter stops. The trajectory must show it --
     LOITER_WITHDRAWN.divergesAfterS > 0 && LOITER_WITHDRAWN.stableScale < 1
       && LOITER_WITHDRAWN.divergentScale > LOITER_WITHDRAWN.stableScale
       && /0f43be3/.test(LOITER_WITHDRAWN.claimRetracted)
-      && /sqrt_controller/.test(LOITER_WITHDRAWN.missing),
-    `holds ${LOITER_WITHDRAWN.divergesAfterS} s then diverges; stable only at `
-    + `k <= ${LOITER_WITHDRAWN.stableScale} of ArduPilot's gain, which cannot track`);
+      && /sqrt_controller/.test(LOITER_WITHDRAWN.missing)
+      && LOITER_WITHDRAWN.causedBy === "F-102" && LOITER_WITHDRAWN.holdsSince === "CHG-083",
+    `before CHG-083 it held ${LOITER_WITHDRAWN.divergesAfterS} s then diverged, stable only at `
+    + `k <= ${LOITER_WITHDRAWN.stableScale} of ArduPilot's gain; the cause was ${LOITER_WITHDRAWN.causedBy}`);
 
   /* The defect itself, reachable only the way a harness reaches it: a
      raw target function, bypassing makeScenario's refusal. */
@@ -711,17 +853,32 @@ console.log("\n-- Stabilize coasts; Loiter stops. The trajectory must show it --
                          durationS: 150, failed: new Set() });
   const worstTilt = Math.max(...div.trace.map((r) => Math.hypot(r.rollDeg, r.pitchDeg)));
   const worstSpeed = Math.max(...div.trace.map(spd));
-  /* Bounded well below what QUAD/X actually reaches (29° and 1.3 m/s),
-     because the divergence is milder on a quad than on the hexacopter
-     the LOITER_WITHDRAWN figures were measured on — the point is that a
-     standing hover does not stay standing, not the size it grows to. */
-  check("a released stick in LOITER still diverges over 150 s, as recorded",
-    worstTilt > 10 && worstSpeed > 0.5,
-    `reaches ${worstTilt.toFixed(0)}° of tilt and ${worstSpeed.toFixed(1)} m/s from a standing `
-    + `hover on QUAD/X — an unstable cascade amplifying numerical noise, not a disturbance`);
-  check("and it is quiet for long enough that a short test would pass",
+  /* Before CHG-083 QUAD/X reached 28.5 degrees and 1.3 m/s here, and the
+     hexacopter 69 degrees and 10 m/s. A bound of 1 degree and 0.05 m/s
+     fails that by a factor of twenty and passes the fixed loop, which
+     stays at rounding level, with the same room. */
+  check("since CHG-083 a released stick in LOITER holds over 150 s: the divergence was F-102's",
+    worstTilt < 1 && worstSpeed < 0.05,
+    `worst ${worstTilt.toExponential(1)}° of tilt and ${worstSpeed.toExponential(1)} m/s from a standing `
+    + `hover on QUAD/X over 150 s`);
+  check("and the first 10 s were always quiet, which is why a short test could never tell",
     div.trace.filter((r) => r.t < 10).every((r) => Math.hypot(r.vx, r.vy) < 0.01),
-    "under 0.01 m/s for the first 10 s, which is why the 14 s checks this replaces passed");
+    "under 0.01 m/s for the first 10 s, which is why the 14 s checks the 150 s ones replaced had passed");
+  /* The frames LOITER_WITHDRAWN's table was measured on, at k = 1: before
+     CHG-083 a commanded 3 m/s gave 1.9, 9.1 and 20.7 m/s at 10 s and the
+     octocopter crashed. Within 0.05 m/s of the command and under 0.01 m/s
+     five seconds after a release fails all three. */
+  const track = ["QUAD/X", "HEXA/X", "OCTA/PLUS"].map((name) => {
+    const [fc, ft] = name.split("/");
+    const r = simulate({ model: modelFor(fc, ft).model, declared: DD, durationS: 30, failed: new Set(),
+      scenario: { startAltitudeM: 5, initialAttitude: {}, target: (t) => ({ rollRad: 0, pitchRad: 0, yawRad: 0,
+        altitudeM: 5, mode: "loiter", vxMps: t < 10 ? 3 : 0, vyMps: 0 }) } });
+    const at10 = r.trace.reduce((b, x) => (Math.abs(x.t - 10) < Math.abs(b.t - 10) ? x : b));
+    return { name, v10: spd(at10), late: Math.max(...r.trace.filter((x) => x.t >= 25).map(spd)), crashed: r.crashed };
+  });
+  check("and the cascade tracks a commanded 3 m/s and stops when released, on the frames of the old table",
+    track.every((x) => Math.abs(x.v10 - 3) < 0.05 && x.late < 0.01 && !x.crashed),
+    track.map((x) => `${x.name} ${x.v10.toFixed(3)} m/s at 10 s, ${x.late.toFixed(4)} m/s after 25 s`).join("; "));
 
   check("the braking numbers are ArduPilot's, not chosen here",
     ARDUPILOT_LOITER.brakeDelayS === 1.0 && ARDUPILOT_LOITER.brakeAccelMps2 === 2.5,

@@ -42,6 +42,7 @@
 import {
   makeController, controllerStep, buildMixer, allocateDegraded, rk4,
   qToEuler, eulerToQ, G_NED, SCENARIO_LIMITS,
+  ARDUPILOT_GAINS, commandAuthorityNm, noteMixerLimits,
 } from "./dynamics.js";
 import { packPoint } from "./flight-energy.js";
 import { signedDistance } from "./obstacles.js";
@@ -63,7 +64,7 @@ export function createFlight({
   return {
     model, dt, every, energy, obstacles, startAltitudeM,
     traceIntervalS: every * dt,
-    ctl: makeController(),
+    ctl: makeController(ARDUPILOT_GAINS, commandAuthorityNm(model)),
     geom,
     mixer: buildMixer(geom, model.kMu),
     state: [
@@ -105,6 +106,7 @@ export function stepFlight(f, target, collectiveFn = null) {
 
   const demand = allocateDegraded(f.mixer,
     [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * G_NED[2] });
+  noteMixerLimits(f.ctl, demand);
   if (demand.degraded) f.allocationFailed++;
   const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
     : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));

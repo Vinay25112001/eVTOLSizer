@@ -345,8 +345,8 @@ function solveN(A, b) {
 }
 
 /* ── THE CONTROLLER ─────────────────────────────────────────────────
-   ArduPilot's cascade: angle error -> rate demand (P, limited by the
-   published acceleration maxima), rate error -> moment (PID). */
+   ArduPilot's cascade: angle error -> rate demand (sqrt_controller), rate
+   error -> normalised command (PID) -> N m by its mixer factors (CHG-083). */
 /* ── LOITER: THE LOOP THAT MAKES RELEASING THE STICK MEAN SOMETHING ──
    Until now this simulation closed ATTITUDE and ALTITUDE and nothing
    else, which is ArduPilot's STABILIZE mode. In Stabilize, levelling the
@@ -404,22 +404,19 @@ export const ARDUPILOT_LOITER = Object.freeze({
 });
 
 /* ── LOITER IS WITHDRAWN, AND THIS IS WHY ────────────────────────────
-   The gains above are transcribed correctly. The cascade they drive is
-   UNSTABLE on this simulation's aircraft, and no rescaling of published
-   values makes it work, so the mode is no longer offered: `makeScenario`
-   refuses it and the control pad no longer emits it. `loiterStep` and
-   the branch in `simulate` are kept so the defect stays reproducible —
-   a harness can still reach them through a raw target function — but
-   nothing a user can build will fly it.
+   The gains above are transcribed correctly. The cascade they drive
+   DIVERGED on this simulation's aircraft, so the mode was withdrawn:
+   `makeScenario` refuses it and the control pad does not emit it.
+   `loiterStep` and the branch in `simulate` are kept, and a harness can
+   still reach them through a raw target function.
 
-   WHAT WAS MEASURED, on the reference 6S hexacopter unless stated.
-   A released stick at the published gains holds position EXACTLY for
-   about 27 seconds and then diverges: an unstable mode with a growth
-   time near one second amplifies floating-point noise until roll is
-   swinging plus or minus 50 degrees and the aircraft is doing 10 m/s.
-   Scaling the whole velocity-and-position cascade by k, the hold is
-   stable at k <= 0.1 and divergent at k >= 0.125 — a tenth of
-   ArduPilot's gain. But a gain low enough to hold cannot do the job:
+   WHAT WAS MEASURED BEFORE CHG-083, on the reference 6S hexacopter
+   unless stated. A released stick at the published gains held position
+   EXACTLY for about 27 seconds and then diverged: an unstable mode with
+   a growth time near one second amplified floating-point noise until
+   roll swung plus or minus 50 degrees at 10 m/s. Scaling the cascade by
+   k, the hold was stable at k <= 0.1 and divergent at k >= 0.125, and a
+   gain that low could not track:
 
      frame        k     commanded 3 m/s gave   residual after 20 s
      HEXA/X      0.10          3.44 m/s              2.95 m/s
@@ -427,30 +424,33 @@ export const ARDUPILOT_LOITER = Object.freeze({
      QUAD/X      0.10          4.24 m/s              1.37 m/s
      OCTA/PLUS   0.10          6.70 m/s             18.85 m/s
 
-   So it does not track the commanded velocity, it never comes to rest,
-   and the gain it needs is airframe-dependent — OCTA/PLUS diverges
-   where QUAD/X is stable. One number cannot cover the range.
+   THE CAUSE WAS F-102, NOT THE CASCADE. The rate loop under it used
+   ArduPilot's normalised command as newton-metres - 8.85 times too
+   soft on the reference quad's roll - with its I term capped at 0.17
+   (N-201), and an outer loop on an inner loop that slow diverges. With
+   the rate loop in ArduPilot's units (CHG-083) and k = 1, all 25 frames
+   hold a standing hover for 150 s (worst 4e-15 m/s), track a commanded
+   3 m/s (3.000 to 3.001 m/s at 10 s, 3.42 to 3.48 m/s at the peak) and,
+   released, stop and hold (at most 0.001 m/s from 25 s to 30 s). The
+   withdrawal stands until bringing the mode back is its own change,
+   measured on the mixer N-200 will leave, a dead rotor included.
 
-   WHY THE GATE DID NOT CATCH IT. The checks that passed flew QUAD/X,
-   the most forgiving frame in the set, for 14 seconds, and examined the
-   last four. The divergence needs about 27 seconds to rise out of
-   noise. A 14-second window on one airframe cannot see it, and the
-   checks in validation/drone-dynamics.mjs now assert the divergence
-   over 150 seconds instead, so a future implementation has to
-   demonstrably change this rather than merely re-pass a short test.
+   WHY THE GATE DID NOT CATCH THE DIVERGENCE. The checks that passed
+   flew QUAD/X for 14 seconds and examined the last four; the divergence
+   needed about 27 seconds to rise out of noise. The checks in
+   validation/drone-dynamics.mjs fly 150 seconds instead.
+   A check whose horizon is shorter than the effect passes for ever.
 
-   WHAT IS ACTUALLY MISSING is structural, not a number. AC_PosControl
-   is not a proportional position gain feeding a velocity PID: it limits
-   the velocity demand by stopping distance through `sqrt_controller`,
+   WHAT IS STILL NOT ArduPilot is structural. AC_PosControl limits the
+   velocity demand by stopping distance through `sqrt_controller`,
    shapes the input through `input_vel_accel_xy`, and runs the position,
    velocity and attitude loops at separated rates. This implementation
-   collapses all of that into one cascade at one rate. Restoring Loiter
-   means implementing that law against the ArduPilot source, not
-   choosing a gain here. */
+   is one cascade at one rate. That will be a stated limit of the mode
+   when it returns; it is no longer the reason the mode is withdrawn. */
 export const LOITER_WITHDRAWN = Object.freeze({
-  reason: "the velocity-and-position cascade is unstable on this aircraft at ArduPilot's published gains, and no scaling of them both holds station and tracks a commanded velocity",
-  divergesAfterS: 27,
-  stableScale: 0.1,
+  reason: "its position loop diverged at ArduPilot's gains because the rate loop under it was too soft (F-102); since that fix (CHG-083) it holds station and tracks a commanded speed on every frame tested, and bringing it back is a change of its own",
+  divergesAfterS: 27, causedBy: "F-102",               // measured before CHG-083
+  stableScale: 0.1, holdsSince: "CHG-083",
   divergentScale: 0.125,
   scaleIsAirframeDependent: true,
   claimRetracted: "release the stick and it brakes and holds (commit 0f43be3)",
@@ -545,9 +545,9 @@ export function leanForAccel(aMps2, maxTiltRad = 45 * Math.PI / 180) {
   return Math.sign(aMps2) * Math.min(th, maxTiltRad);
 }
 
-export function makeController(gains = ARDUPILOT_GAINS) {
-  return { integ: [0, 0, 0], lastErr: [0, 0, 0], gains };
-}
+export function makeController(gains = ARDUPILOT_GAINS, authorityNm = null) {
+  if (!(authorityNm?.length === 3 && authorityNm.every((k) => k > 0))) throw new Error(AUTHORITY_REQUIRED);
+  return { iTerm: [0, 0, 0], lastErr: [0, 0, 0], limit: [false, false, false], gains, authorityNm }; }
 
 export function controllerStep(ctl, { attitude, rates, target, dt }) {
   const e = qToEuler(attitude);
@@ -560,20 +560,20 @@ export function controllerStep(ctl, { attitude, rates, target, dt }) {
   const g = ctl.gains;
   const angP = [g.angP.roll, g.angP.pitch, g.angP.yaw];
   const accMax = [g.accelMaxRadS2.roll, g.accelMaxRadS2.pitch, g.accelMaxRadS2.yaw];
-  const rateDes = angErr.map((x, i) => {
-    const r = angP[i] * x;
-    const lim = Math.sqrt(2 * accMax[i] * Math.abs(x) + 1e-12);
-    return Math.max(-lim, Math.min(lim, r));
-  });
+  /* The angle loop is ArduPilot's sqrt_controller on HALF the published
+     acceleration limit, clamped to AC_AttitudeControl's range (F-102). */
+  const rateDes = angErr.map((x, i) => sqrtController(x, angP[i], angleLoopAccelRadS2(accMax[i], i), dt));
+  /* AC_PID: P + I + D, a NORMALISED command, not N m (F-102). The I term is
+     capped at IMAX and held while the mixer limits the axis (N-201). */
   const rateErr = [0, 1, 2].map((i) => rateDes[i] - rates[i]);
   const k = [g.rate.roll, g.rate.pitch, g.rate.yaw];
-  const moment = [0, 1, 2].map((i) => {
-    ctl.integ[i] = Math.max(-1, Math.min(1, ctl.integ[i] + rateErr[i] * dt));
+  const command = [0, 1, 2].map((i) => {
+    ctl.iTerm[i] = rateIntegrator(ctl.iTerm[i], rateErr[i], k[i].i, dt, ctl.limit[i], ARDUPILOT_RATE_LOOP.imax[i]);
     const d = dt > 0 ? (rateErr[i] - ctl.lastErr[i]) / dt : 0;
-    return k[i].p * rateErr[i] + k[i].i * ctl.integ[i] + k[i].d * d;
+    return k[i].p * rateErr[i] + ctl.iTerm[i] + k[i].d * d;
   });
   ctl.lastErr = rateErr;
-  return { moment, rateDes, angErr };
+  return { command, moment: command.map((u, i) => u * ctl.authorityNm[i]), rateDes, angErr };
 }
 
 /* ── THE EQUATIONS OF MOTION ────────────────────────────────────────
@@ -727,7 +727,7 @@ function nearestRotorIndex(model, state, nNed) {
 export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
                            failed = new Set(), obstacles = [], impact = null,
                            energy = null }) {
-  const ctl = makeController();
+  const ctl = makeController(ARDUPILOT_GAINS, commandAuthorityNm(model));
   const n = model.rotors.length;
   const geom = model.geom.map((g, i) => ({ ...g, eta: failed.has(model.rotors[i].motor) ? 0 : 1 }));
   let mixer = buildMixer(geom, model.kMu);
@@ -821,7 +821,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
       : Math.max(0, model.m * 9.80665 * tiltComp + 6 * model.m * altErr - 4 * model.m * vz);
 
     const demand = allocateDegraded(mixer,
-      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * 9.80665 });
+      [collective, moment[0], moment[1], moment[2]], model.maxThrustPerRotorN, { hoverN: model.m * 9.80665 });  noteMixerLimits(ctl, demand);
     if (demand.degraded) {
       allocationFailed++;
       if (demand.axesDropped.length > axesDropped.length) axesDropped = demand.axesDropped;
@@ -1006,7 +1006,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     }) : null,
     maxTiltDeg: Math.max(...trace.map((r) => Math.hypot(r.rollDeg, r.pitchDeg))),
     yawDriftDeg: Math.abs(last.yawDeg - trace[0].yawDeg),
-    inertia: model.inertia,
+    inertia: model.inertia, rateAuthorityNm: ctl.authorityNm,
     declared,
   };
 }
@@ -1368,4 +1368,136 @@ function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN) {
   return { thrusts, momentScale: s, yawScale: s * ky, collectiveN: c,
            collectiveSaturated: c < wrench[0] - tol, collectiveRaised: c > wrench[0] + tol,
            saturated: s < 1 - 1e-9 || ky < 1 - 1e-9 || Math.abs(c - wrench[0]) > tol };
+}
+
+/* ── THE RATE LOOP IN ArduPilot's UNITS (F-102, N-201; CHG-083) ──────
+   WHAT WAS WRONG (F-102). The rate PID's output was used as a moment in
+   newton-metres. ArduPilot's is not one: AC_AttitudeControl_Multi hands
+   get_rate_roll_pid().update_all(...) to _motors.set_roll(), and
+   AP_MotorsMatrix turns that NORMALISED command into thrust fractions
+   through roll, pitch and yaw factors each scaled to +-0.5
+   (normalise_rpy_factors). output_to_motors sends every fraction through
+   the thrust linearisation, so a fraction of 1 is the rotor's full
+   thrust. One unit of roll command is therefore sum f_roll_i fMax (-y_i)
+   N m, and the loop was that many times too soft or too stiff.
+   `commandAuthorityNm` is that conversion, done ArduPilot's way: the
+   factors come from each motor's ANGLE alone (add_motor: roll
+   cos(angle + 90 deg), pitch cos(angle), yaw +1 for CCW and -1 for CW),
+   the moment arms from where the rotor sits, through the same matrix
+   the allocator inverts. It is the HEALTHY frame's conversion, because
+   ArduPilot's factors do not change when a motor dies.
+
+   The angle loop's limiter was not ArduPilot's either (F-102's second
+   part). ArduPilot's sqrt_controller (AP_Math/control.cpp) is linear up
+   to a/P^2 and a square root beyond it, and
+   update_ang_vel_target_from_att_error calls it with HALF the
+   ATC_ACC_*_MAX, clamped to 40..720 deg/s^2 on roll and pitch and
+   10..120 deg/s^2 on yaw (AC_AttitudeControl.h). The module took
+   min(P e, sqrt(2 a |e|)) on the full limit, which asks 1.51 times
+   ArduPilot's rate at 0.2 rad and 1.43 times at 1 rad. F-102 printed
+   1.154 and 1.026 because its comparison left the halving out.
+
+   WHAT WAS WRONG (N-201). The integrator summed the rate error, clamped
+   that sum to +-1 rad and multiplied it by ki, so the I term could never
+   pass ki - 0.17 on roll and pitch, 0.06 on yaw - and it kept growing
+   while the mixer was saturated. AC_PID::update_i adds error x ki x dt to
+   the I term itself, clamps it to +-IMAX (0.5, AC_AttitudeControl_Multi's
+   default; the Hexsoon file sets none) and adds nothing while the motors'
+   limit flag for that axis is set, unless the error would shrink it. The
+   flags are the ones the mixer left on the step before:
+   output_armed_stabilizing sets roll, pitch and yaw when it scales the
+   attitude back, and yaw alone when it cuts yaw. `noteMixerLimits` sets
+   them from the allocation. An axis the allocator dropped counts as
+   limited, since no command on it can act.
+
+   WHERE THIS IS STILL NOT ArduPilot (stated, not modelled):
+   - the PID filters: target FLTT 20 Hz; error FLTE 0 on roll and pitch,
+     on yaw 2.5 Hz by default and 1.0 Hz in the Hexsoon file; derivative
+     FLTD 20 Hz. Without them a step in the target kicks the D term;
+   - input shaping: ArduPilot moves its attitude TARGET towards the stick
+     within the acceleration limits and feeds that rate forward; here
+     the target steps;
+   - the attitude error is a difference of Euler angles, not ArduPilot's
+     quaternion rotation vector;
+   - compensation_gain, ArduPilot's battery-voltage and air-density
+     correction, is taken as 1;
+   - the PID's slew limiter and PD maximum are not applied, and nothing
+     clamps the command;
+   - the altitude loop is this module's, not ArduPilot's position
+     controller. */
+const AUTHORITY_REQUIRED = "dynamics: makeController needs commandAuthorityNm(model), the N m that one "
+  + "unit of ArduPilot's normalised command makes on roll, pitch and yaw (F-102)";
+
+const DEG_RAD = Math.PI / 180;
+export const ARDUPILOT_RATE_LOOP = Object.freeze({
+  source: "ArduPilot AC_PID.cpp, AC_AttitudeControl.cpp/.h, AC_AttitudeControl_Multi.cpp/.h, "
+        + "AP_Math/control.cpp, AP_MotorsMatrix.cpp (master, read 2026-12-15)",
+  imax: Object.freeze([0.5, 0.5, 0.5]),               // rate IMAX default, roll, pitch, yaw
+  accelClampRadS2: Object.freeze([                    // angle loop's clamp on accel / 2
+    Object.freeze([40 * DEG_RAD, 720 * DEG_RAD]),
+    Object.freeze([40 * DEG_RAD, 720 * DEG_RAD]),
+    Object.freeze([10 * DEG_RAD, 120 * DEG_RAD]),
+  ]),
+});
+
+/* ArduPilot's sqrt_controller, branch for branch: P alone without a
+   second-order limit, a pure root without P, otherwise linear to a/P^2
+   and a root beyond; then never more than the error can close in one
+   step. */
+export function sqrtController(error, p, secondOrdLim, dt) {
+  let rate;
+  if (!(secondOrdLim > 0)) rate = error * p;
+  else if (p === 0) rate = Math.sign(error) * Math.sqrt(2 * secondOrdLim * Math.abs(error));
+  else {
+    const linearDist = secondOrdLim / (p * p);
+    rate = Math.abs(error) > linearDist
+      ? Math.sign(error) * Math.sqrt(2 * secondOrdLim * (Math.abs(error) - linearDist / 2))
+      : error * p;
+  }
+  return dt > 0 ? Math.max(-Math.abs(error) / dt, Math.min(Math.abs(error) / dt, rate)) : rate;
+}
+
+/* The acceleration the angle loop hands sqrt_controller: half the
+   published limit, clamped; with no limit ArduPilot uses P alone. */
+export function angleLoopAccelRadS2(accelMaxRadS2, axis) {
+  if (!(accelMaxRadS2 > 0)) return 0;
+  const [lo, hi] = ARDUPILOT_RATE_LOOP.accelClampRadS2[axis];
+  return Math.max(lo, Math.min(hi, accelMaxRadS2 / 2));
+}
+
+/* AC_PID::update_i. The I term itself is integrated and clamped to
+   +-IMAX, and it is held while the axis is limited unless the error
+   would shrink it. */
+export function rateIntegrator(iTerm, error, ki, dt, limited, imax) {
+  if (!(dt > 0)) return iTerm;
+  if (limited && !((iTerm > 0 && error < 0) || (iTerm < 0 && error > 0))) return iTerm;
+  return Math.max(-imax, Math.min(imax, iTerm + error * ki * dt));
+}
+
+/* The N m one unit of ArduPilot's roll, pitch and yaw command makes on
+   this airframe at full thrust: AP_MotorsMatrix's normalised factors
+   times fMax, through the effectiveness matrix of the healthy frame. */
+export function commandAuthorityNm(model) {
+  const B = effectivenessMatrix(model.geom.map((g) => ({ ...g, eta: 1 })), model.kMu);
+  const half = (f) => {
+    const m = Math.max(...f.map(Math.abs));
+    return f.map((x) => (m > 0 ? 0.5 * x / m : 0));
+  };
+  const factors = [
+    half(model.geom.map((g) => Math.cos(g.phi + Math.PI / 2))),   // roll
+    half(model.geom.map((g) => Math.cos(g.phi))),                 // pitch
+    half(model.geom.map((g) => g.w)),                             // yaw
+  ];
+  const F = model.maxThrustPerRotorN;
+  return factors.map((f, axis) => f.reduce((s, fi, i) => s + fi * F * B[i][axis + 1], 0));
+}
+
+/* The motors' limit flags as the mixer leaves them, for the next step's
+   integrator (N-201): roll, pitch and yaw when the attitude was scaled
+   back, yaw when yaw was cut, and any axis the allocator dropped. */
+export function noteMixerLimits(ctl, demand) {
+  const rpy = demand.momentScale < 1 - 1e-9;
+  const dropped = (axis) => demand.axesDropped.includes(axis);
+  ctl.limit = [rpy || dropped("roll"), rpy || dropped("pitch"),
+               rpy || demand.yawScale < 1 - 1e-9 || dropped("yaw")];
 }

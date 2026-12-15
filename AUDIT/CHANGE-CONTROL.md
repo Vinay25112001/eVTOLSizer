@@ -13138,3 +13138,88 @@ replaced lines.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-084 — N-202 recorded: the unverified-output triage gate undercounts each output's reach, because one regular expression with the `g` flag is reused across files
+
+**Findings:** N-202 found here, not fixed (MEDIUM, VERIFIED, OPEN). Nothing else opened or closed.
+**Decision:** the user, 2026-12-15, answering the question asked with the CHG-083 commit: "Record N-202, fix later
+(Recommended)". The option read: "Open it as N-202 (MEDIUM) in its own record-only change after CHG-083, then fix it
+in a small change of its own."
+- Recorded here, as N-195 (CHG-076) and N-196/N-197 (CHG-079) were.
+- Numbering: CHG-083's record names N-200's fix as CHG-084 and Loiter's return as CHG-085. This record takes CHG-084,
+  so they become CHG-085 and CHG-086, in the same order.
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- CHG-083's gate logs showed `unverified-triage` printing 84 → 83 gate files for the output `checks`, though no gate
+  file gained or lost the word.
+
+### AFTER
+
+### N-202 — The unverified-output triage gate undercounts each output's reach, because one regular expression with the `g` flag is reused across files — MEDIUM — VERIFIED, OPEN
+
+**What the gate does, read in the code (74c7cda):**
+- `validation/unverified-triage.mjs` l.153-157: for each unverified output it builds ONE regular expression,
+  `new RegExp("\\b" + k + "\\b", "g")`, and tests it against every file in turn: `if (re.test(t)) hit[bucket(f)]++`.
+- With the `g` flag, `test()` starts searching at the expression's `lastIndex` and, on a match, leaves `lastIndex` at
+  the end of that match; on a miss it resets it to 0. After a match at position p in one file, the next file is
+  searched only from p. A file whose mentions all come before p is counted as not naming the output, and the miss
+  resets the search for the file after it. The count can only fall short; it can never exceed the truth.
+- l.158 sorts the table by total, the ranking that section 4 says exists "so the next person sources in the order that
+  buys the most". l.166-168 list the outputs "named by NO validation harness"; l.169 checks that every output is
+  reached; l.178-180 list the outputs that leave the tool or decide a check.
+
+**Measured** (`p84/measure.mjs`, output `p84/measure.out`; run against the committed tree 74c7cda):
+- Method: the gate's own corpus (534 files) and buckets, and its 84 unverified outputs. Each output is counted twice
+  with the same expression: the gate's way, and with `lastIndex` reset to 0 before each file. That reset is the only
+  difference between the two counts.
+- 21 of the 84 totals are undercounted, in 28 of the 336 output-by-bucket cells (engine, UI, export, gate). None is
+  overcounted.
+- The printed totals sum to 961; the true ones sum to 1,044 (8.0 % under).
+- Worst cases:
+  - `checks`: 146 printed, 173 true; in gate files, 83 against 104.
+  - `nPropHover`: 92 against 110; in gate files, 60 against 77.
+  - `propDiam`: 83 against 99; in gate files, 57 against 72.
+- The printed ranking puts 32 of the 84 outputs in the wrong place, the furthest by 10 places (`Sv_eff`).
+- The printed figures move when unrelated files change length. At 9ef15b0 (`p84/measure-9ef15b0.out`) they summed to
+  963 (`checks` 147, 84 in gate files); at 74c7cda to 961 (`checks` 146, 83). The true sums are 1,044 in both, and no
+  file gained or lost a name between the two trees.
+- Not affected at 74c7cda: the list of outputs named by no harness (12 with either count), the 73 outputs that leave
+  the tool or decide a check, and the check that every output is reached. An undercount can only make an output look
+  less reached. In principle it could list a reached output as named by no harness, or fail l.169 for one; neither
+  happens today.
+
+**Grade:** MEDIUM. A gate prints wrong measurements and a wrong priority order, and its figures change with unrelated
+edits, so they cannot be compared between runs. No PASS/FAIL verdict is wrong today.
+
+**Not repaired here.** The repair is a small change of its own, decided by the user: the expression is tested with
+`lastIndex` reset before each file, or without the `g` flag. That change reports every printed figure that moves.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- The code lines cited above, read at 74c7cda.
+- ECMAScript's `RegExp.prototype.test` (ECMA-262, RegExpBuiltinExec) reads and writes `lastIndex` when the expression
+  has the global or sticky flag. The specification was not re-read for this record; the measurement shows the effect
+  directly, since resetting `lastIndex` is the only difference between the two counts.
+
+### VALIDATION
+
+- The measurement is `p84/measure.mjs` (outputs `p84/measure.out`, and `p84/measure-9ef15b0.out` from an archive of
+  9ef15b0's `src` and `validation`). It imports the committed registry and reads files only; it writes nothing in the
+  repo.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

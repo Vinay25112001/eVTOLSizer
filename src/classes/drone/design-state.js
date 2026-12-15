@@ -16,6 +16,7 @@ import { PROPELLERS, findPropeller } from "../../data/drone-propellers.js";
 import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
 import { assemblePack } from "./battery.js";
 import { sizeDrone, isaDensity } from "./sizing.js";
+import { DEFAULT_POWER_MODULE_ID, findPowerModule } from "./power-module.js";
 
 export const PROP_CHOICES = PROPELLERS
   .filter((p) => p.static?.length >= 4 && p.diameterM >= 0.15 && p.diameterM <= 0.48)
@@ -24,7 +25,7 @@ export const PROP_CHOICES = PROPELLERS
 export const DESIGN_DEFAULTS = Object.freeze({
   payloadKg: 0.5, hoverEnduranceMin: 15, rotors: 4, altitudeM: 0,
   propellerId: "apce_14x7_static_1006od", propellerMassG: 45,
-  motorModel: "KDE4213XF-360", escId: null, cellId: "molicel-inr21700-p42a",
+  motorModel: "KDE4213XF-360", escId: null, powerModuleId: DEFAULT_POWER_MODULE_ID, cellId: "molicel-inr21700-p42a",
   series: 6, parallel: 3, packOverhead: 0.15,
   structureMassKg: 0.6, usableFraction: 0.85, avionicsMassKg: 0.15,
   avionicsPowerW: 8, thrustToWeightRequired: 2.0,
@@ -41,6 +42,8 @@ export function useDroneDesign() {
     const esc = (v.escId ? ESCS.find((e) => e.id === v.escId) : null)
       ?? ESCS.find((e) => e.continuous_current_a >= 40) ?? ESCS[0];
     const cell = BATTERIES.find((b) => b.id === v.cellId) ?? BATTERIES[0];
+    /* The power module the design picks (N-196): its mass is booked and its published limits are the sixth check. */
+    const powerModule = findPowerModule(v.powerModuleId) ?? findPowerModule(DEFAULT_POWER_MODULE_ID);
     let pack = null, packError = null;
     try {
       pack = assemblePack(cell, {
@@ -48,8 +51,8 @@ export function useDroneDesign() {
         overheadFraction: v.packOverhead,
       });
     } catch (e) { packError = e.message; }
-    return { propeller, motor, esc, cell, pack, packError };
-  }, [v.propellerId, v.motorModel, v.escId, v.cellId, v.series, v.parallel, v.packOverhead]);
+    return { propeller, motor, esc, powerModule, cell, pack, packError };
+  }, [v.propellerId, v.motorModel, v.escId, v.powerModuleId, v.cellId, v.series, v.parallel, v.packOverhead]);
 
   const mission = useMemo(
     () => ({ payloadKg: v.payloadKg, hoverEnduranceMin: v.hoverEnduranceMin }),
@@ -63,7 +66,7 @@ export function useDroneDesign() {
 
   const selection = useMemo(() => (built.pack ? {
     rotors: Math.round(v.rotors), propeller: built.propeller, propellerMassG: v.propellerMassG,
-    motor: built.motor, esc: built.esc, battery: built.pack,
+    motor: built.motor, esc: built.esc, powerModule: built.powerModule, battery: built.pack,
     packVoltageV: built.pack.voltagePrintedV, packCells: built.pack.cellsSeries,
   } : null), [built, v.rotors, v.propellerMassG]);
 

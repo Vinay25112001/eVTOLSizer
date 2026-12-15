@@ -34,7 +34,7 @@ import { assemblePack } from "../src/classes/drone/battery.js";
 import { makeBox, firstContact } from "../src/classes/drone/obstacles.js";
 import { FRAMES } from "../src/data/drone-frames.js";
 import { findPropeller } from "../src/data/drone-propellers.js";
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
 import {
   createFlight, stepFlight, advanceFlight, failMotor, sticksToTarget, initialSetpoint,
   STICK_DEFAULTS, LIVE_DT_S, LIVE_SAMPLE_EVERY,
@@ -63,7 +63,7 @@ function design(frameClass, frameType) {
     rotors: frame.motors.length, propeller: prop, propellerMassG: 45,
     motor: MODELLABLE_MOTORS.find((m) => m.model === "KDE4213XF-360"),
     esc: ESCS.find((e) => e.continuous_current_a >= 40) ?? ESCS[0],
-    battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
+    powerModule: POWER_DISTRIBUTION.find((m) => m.id === "holybro-pm02-v3"), battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
   };
   const sizing = sizeDrone({ mission: { payloadKg: 0.5, hoverEnduranceMin: 15 }, selection, declared });
   const airframe = buildAirframe({ frame, propellerDiameterM: prop.diameterM, tipGapFraction: 0.10 });

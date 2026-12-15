@@ -23,7 +23,7 @@ import { Kpi } from "../../ui-kit.jsx";
 import { useUnitSystem } from "../../../lib/unit-system.jsx";
 import { convertText } from "../../../lib/units.js";
 import { FRAME_CLASSES, framesOfClass } from "../../../data/drone-frames.js";
-import { MODELLABLE_MOTORS, BLDC_MOTORS, ESCS, BATTERIES, FLIGHT_CONTROLLERS } from "../../../data/drone-components.js";
+import { MODELLABLE_MOTORS, BLDC_MOTORS, ESCS, BATTERIES, FLIGHT_CONTROLLERS, POWER_DISTRIBUTION } from "../../../data/drone-components.js";
 import { PROP_CHOICES } from "../design-state.js";
 import { buildAirframe } from "../geometry3d.js";
 import FrameDiagram from "../FrameDiagram.jsx";
@@ -272,12 +272,12 @@ function SpecSheet({ design }) {
   const { system } = useUnitSystem();
   const mb = result.massBreakdown;
   const bars = ok ? [["Payload", mb.payloadKg], ["Structure", mb.structureKg], ["Avionics", mb.avionicsKg],
-                     ["Propulsion", mb.propulsionKg], ["Battery", mb.batteryKg]] : [];
+                     ["Propulsion", mb.propulsionKg], ["Battery", mb.batteryKg], ["Power module", mb.powerModuleKg]] : [];
   const total = bars.reduce((s, [, x]) => s + x, 0);
   const checks = result.checks ? [
     ["Endurance met", result.checks.enduranceMet], ["Thrust-to-weight met", result.checks.thrustToWeightMet],
     ["Motor within limits", result.checks.motorWithinLimits], ["ESC within limits", result.checks.escWithinLimits],
-    ["Pack within limits", result.checks.packWithinLimits],
+    ["Pack within limits", result.checks.packWithinLimits], ["Power module within limits", result.checks.powerModuleWithinLimits],
   ] : [];
   return (
     <div>
@@ -295,6 +295,8 @@ function SpecSheet({ design }) {
                  sub={`required ${num(result.thrustToWeight.required, 2)}`} />
             <Kpi label="Hover throttle" value={num(100 * result.thrustToWeight.hoverThrottleFraction, 0)} unit="%" />
             <Kpi label="Hover bus power" value={num(result.hover.busPowerW, 0)} unit="W" />
+            <Kpi label="Pack in hover" value={num(result.hover.pack.voltageV, 2)} unit="V"
+                 sub={result.hover.pack.modelled ? `printed ${num(result.hover.pack.printedV, 1)} V, less its cells' sag` : "printed: no cell resistance published"} />
             <Kpi label="Hover rpm" value={num(result.hover.rpm, 0)} unit="rpm" />
           </div>
           <div style={{ marginTop: S.sm }}>
@@ -453,14 +455,25 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
     </>
   );
   if (cur.key === "esc") body = (
-    <div style={grid(190)}>
-      {ESCS.map((e) => (
-        <PartCard key={e.id} on={built.esc?.id === e.id} onClick={() => set("escId")(e.id)}
-          title={e.model} lines={[`${e.continuous_current_a != null ? `${e.continuous_current_a} A continuous` : "continuous current not published"}${e.burst_current_a ? ` · ${e.burst_current_a} A burst` : ""}`,
-                                  e.lipo_cell_count_min ? `${e.lipo_cell_count_min}–${e.lipo_cell_count_max} S` : null, massLabelG(e.mass_g)]}
-          foot={isFourInOne(e) ? `${e.manufacturer} · 4-in-1 board: the sizing counts its whole mass once per motor` : e.manufacturer} />
-      ))}
-    </div>
+    <>
+      <div style={grid(190)}>
+        {ESCS.map((e) => (
+          <PartCard key={e.id} on={built.esc?.id === e.id} onClick={() => set("escId")(e.id)}
+            title={e.model} lines={[`${e.continuous_current_a != null ? `${e.continuous_current_a} A continuous` : "continuous current not published"}${e.burst_current_a ? ` · ${e.burst_current_a} A burst` : ""}`,
+                                    e.lipo_cell_count_min ? `${e.lipo_cell_count_min}–${e.lipo_cell_count_max} S` : null, massLabelG(e.mass_g)]}
+            foot={isFourInOne(e) ? `${e.manufacturer} · 4-in-1 board: the sizing counts its whole mass once per motor` : e.manufacturer} />
+        ))}
+      </div>
+      <div data-build-power-module="" style={{ marginTop: S.md, fontSize: T.label, fontWeight: 700, color: SC.text }}>Power module · every pack current passes through it</div>
+      <div style={{ ...grid(190), marginTop: S.sm }}>
+        {POWER_DISTRIBUTION.map((m) => (
+          <PartCard key={m.id} on={built.powerModule?.id === m.id} onClick={() => set("powerModuleId")(m.id)}
+            title={m.model} lines={[`${m.max_continuous_current_a != null ? `${m.max_continuous_current_a} A continuous` : "continuous current not published"}${m.max_burst_current_a ? ` · ${m.max_burst_current_a} A burst` : ""}`,
+                                    m.lipo_cell_range ?? null, m.mass_g != null ? massLabelG(m.mass_g) : "mass not published: the sizing refuses it"]}
+            foot={m.manufacturer} />
+        ))}
+      </div>
+    </>
   );
   if (cur.key === "cell") body = (
     <div style={grid(200)}>

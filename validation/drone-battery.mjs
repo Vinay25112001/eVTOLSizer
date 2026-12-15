@@ -40,6 +40,7 @@ import {
   packEnergyWh, usableEnergyWh, enduranceMin, voltageFieldAudit,
   dischargeLimitStatus, normalisePack, packFromCatalogue,
   USABLE_FRACTION_SOURCES, PER_CELL_V,
+  assemblePack, publishedCellDcResistance, batteryResistanceOhm, loadedPackVoltage,
 } from "../src/classes/drone/battery.js";
 
 let pass = 0, fail = 0;
@@ -229,6 +230,48 @@ check("basis alone does NOT explain the low cluster, and the file says so",
 
 check("no vehicle's pack energy was derived where the vendor published one",
   VEHICLES.every((v) => !v.packEnergyIsDerived || findVehicleBattery(v.batteryId).energyWhPublished == null));
+
+/* ── 8. THE PACK UNDER LOAD (N-197, CHG-080) ───────────────────────────
+   Dai, Quan, Ren & Cai, IEEE/ASME T-Mech 24(1) 2019, Eq. (36): Ub = Ue + Ib Rb.
+   With the load drawing P = Ue Ib, Ue is the HIGH root of Ue^2 - Ub Ue + Rb P = 0,
+   Ue = (Ub + sqrt(Ub^2 - 4 Rb P)) / 2; past P = Ub^2 / 4 Rb there is no root
+   and the cells cannot deliver. The cells give Ib Ub: the load plus Ib^2 Rb.
+   The resistance is the datasheet's DC figure, never its AC one. */
+console.log("-".repeat(78));
+const DCR_TYPED = { "molicel-inr21700-p42a": 0.016, "molicel-inr21700-p45b": 0.015, "molicel-inr21700-p50b": 0.0128 };
+const dcrBad = BATTERIES.filter((c) => { const r = publishedCellDcResistance(c), want = DCR_TYPED[c.id] ?? null;
+  return want == null ? r !== null : !(r && Math.abs(r.ohm - want) < 1e-15 && /^DC\b/.test(r.quote)); });
+check("the cells' DC resistance is read from the datasheet text, the DC figure and not the AC one, and nowhere invented",
+  dcrBad.length === 0 && Object.keys(DCR_TYPED).length === 3,
+  `P42A 16, P45B 15, P50B 12.8 mOhm (their AC figures are 10, 7, 6.5); ${BATTERIES.length - 3} others publish none`
+  + (dcrBad.length ? `; wrong: ${dcrBad.map((c) => c.id).join(", ")}` : ""));
+const p42 = BATTERIES.find((c) => c.id === "molicel-inr21700-p42a"), pk63 = assemblePack(p42, { series: 6, parallel: 3, overheadFraction: 0.15 });
+check("a pack's resistance is S x r / P, and two such packs in parallel halve it",
+  Math.abs(pk63.dcResistance.ohm - 6 * 0.016 / 3) < 1e-15 && Math.abs(batteryResistanceOhm(pk63, 2) - 6 * 0.016 / 3 / 2) < 1e-15
+    && batteryResistanceOhm({ ...pk63, dcResistance: null }) === null,
+  `6S3P: ${(1000 * pk63.dcResistance.ohm).toFixed(1)} mOhm; two packs ${(1000 * batteryResistanceOhm(pk63, 2)).toFixed(1)} mOhm`);
+const V0 = 21.6, Rb = 0.032, P0 = 600, lv = loadedPackVoltage({ printedV: V0, resistanceOhm: Rb, powerAtV: () => P0 });
+const Vroot = (V0 + Math.sqrt(V0 * V0 - 4 * Rb * P0)) / 2, I0 = P0 / lv.voltageV;
+check("at a fixed load the loaded voltage is Eq. (36)'s high root, and the drop is Ib Rb",
+  lv.feasible && lv.modelled && Math.abs(lv.voltageV - Vroot) < 1e-12 && lv.voltageV > V0 / 2
+    && Math.abs(lv.currentA - I0) < 1e-12 && Math.abs(lv.sagV - I0 * Rb) < 1e-12,
+  `${V0} V - ${I0.toFixed(3)} A x ${Rb * 1000} mOhm = ${lv.voltageV.toFixed(4)} V`);
+check("the cells give Ib Ub = the load + Ib^2 Rb, and the efficiency is Ue / Ub (Eq. 42's first factor)",
+  Math.abs(lv.cellPowerW - I0 * V0) < 1e-9 && Math.abs(lv.cellLossW - I0 * I0 * Rb) < 1e-12
+    && Math.abs(lv.cellPowerW - (P0 + lv.cellLossW)) < 1e-9 && Math.abs(lv.efficiency - lv.voltageV / V0) < 1e-15,
+  `${lv.cellPowerW.toFixed(2)} W from the cells = ${P0} W + ${lv.cellLossW.toFixed(2)} W of heat`);
+const pMax = V0 * V0 / (4 * Rb), over = loadedPackVoltage({ printedV: V0, resistanceOhm: Rb, powerAtV: () => pMax * 1.001 });
+check("past Ub^2 / 4 Rb the cells cannot deliver, and say so with the limit",
+  over.feasible === false && Math.abs(over.maxPowerW - pMax) < 1e-9
+    && loadedPackVoltage({ printedV: V0, resistanceOhm: Rb, powerAtV: () => pMax * 0.999 }).feasible === true,
+  `limit ${pMax.toFixed(0)} W for ${V0} V across ${Rb * 1000} mOhm`);
+const lvV = loadedPackVoltage({ printedV: V0, resistanceOhm: Rb, powerAtV: (V) => 300 + 6000 / V });
+check("where the load depends on the voltage, the iteration lands on the fixed point",
+  lvV.feasible && Math.abs(lvV.voltageV * (V0 - lvV.voltageV) / Rb - (300 + 6000 / lvV.voltageV)) < 1e-8,
+  `${lvV.voltageV.toFixed(6)} V`);
+const lv0 = loadedPackVoltage({ printedV: V0, resistanceOhm: null, powerAtV: () => P0 });
+check("with no published resistance the pack is at its printed voltage, says it is not modelled, and the cells give the load",
+  lv0.feasible && lv0.modelled === false && lv0.voltageV === V0 && lv0.sagV === 0 && lv0.cellPowerW === P0 && lv0.resistanceOhm === null);
 
 console.log("=".repeat(78));
 console.log(fail === 0 ? `DRONE BATTERY GATE PASSED (${pass} checks)`

@@ -864,7 +864,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
            seconds the intervals sum to exactly P*T, which is what makes
            the hover identity against enduranceMin() hold. */
         if (s > 0) {
-          energyWh += pp.packPowerW * traceIntervalS / 3600;
+          energyWh += pp.cellPowerW * traceIntervalS / 3600;
           unaccountedMaxWh += pp.unaccountedMaxW * traceIntervalS / 3600;
         }
         row.packPowerW = pp.packPowerW;

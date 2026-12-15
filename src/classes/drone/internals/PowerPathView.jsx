@@ -2,11 +2,11 @@
    DRONE POWER PATH — the panel (drone Build tab, below the build)
    =====================================================================
    The sized drone wired up, cells to propeller: the pack cell by cell,
-   the power module the reader picks, the bus, the speed controller's six
+   the power module the design picked, the bus, the speed controller's six
    switches stepping through AN885's six-step sequence at the sized duty,
    the motor leads, the motor and the propeller. The reader switches
-   between the sized hover and the thrust ceiling, the conductor
-   temperature and the power module. Every number, sentence and path
+   between the sized hover and the thrust ceiling and the conductor
+   temperature; the module is picked in the ESC step. Every number, sentence and path
    comes from power-path-plan.js; nothing here works a number out, and the
    panel reads no sizing field.
 
@@ -204,12 +204,6 @@ export function PowerPathView({ design }) {
         <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, alignItems: "center" }} data-pp-settings="">
           <Choice label="Operating point" values={POWER_PATH_CHOICES.point} value={st.point} set={set("point")} />
           <Choice label="Conductor temperature" values={plan.tempChoices} value={st.tempC} set={set("tempC")} />
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: T.micro, color: SC.muted }}>Power module
-            <select value={st.module} onChange={(ev) => set("module")(ev.target.value)}
-              style={{ fontFamily: SANS, fontSize: T.label, background: SC.panel, color: SC.text, border: `1px solid ${SC.border}`, borderRadius: 6, padding: "4px 6px" }}>
-              {POWER_PATH_CHOICES.module.map(([k, name]) => <option key={k} value={k}>{name}</option>)}
-            </select>
-          </label>
           <button type="button" onClick={() => setPlaying(!playing)} aria-pressed={playing} style={chip(playing)}>{playing ? "❚❚ Still" : "▶ Show the flow"}</button>
         </div>
         <div style={box}>

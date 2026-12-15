@@ -47,7 +47,7 @@ const firmness = (s) => {
    every one to two decimals, a hover power to the hundredth of a watt. */
 const DP = { massKg: 2, enduranceMin: 1, thrustMargin: 2, hoverPowerW: 0, specificPowerWPerKg: 0 };
 
-export default function TradePanel({ mission, declared, altitudeM = 0, onSelect }) {
+export default function TradePanel({ mission, declared, powerModule, altitudeM = 0, onSelect }) {
   const [x, setX] = useState("massKg");
   const [y, setY] = useState("enduranceMin");
   /* The Pareto chart in the page's units (CHG-060). */
@@ -78,7 +78,7 @@ export default function TradePanel({ mission, declared, altitudeM = 0, onSelect 
     setTimeout(() => {
       const s = enumerateDesigns({
         mission, declared, pools,
-        options: { propellerMassG: 45, packOverhead: 0.15, altitudeM, maxCandidates: 6000 },
+        options: { propellerMassG: 45, packOverhead: 0.15, altitudeM, maxCandidates: 6000, powerModule },
       });
       setStudy(s);
       setRunning(false);

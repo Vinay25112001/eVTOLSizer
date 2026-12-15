@@ -11949,3 +11949,361 @@ None. No source, gate or snapshot changes; this record is the only file.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-080 — N-196 and N-197 fixed: the drone sizer books the power module and holds it to its ratings, and runs the pack at its loaded voltage
+
+**Findings:** N-196 CLOSED (MEDIUM, VERIFIED) and N-197 CLOSED (HIGH, VERIFIED). Nothing else opened or closed. One
+observation, recorded below, is raised with the user and not opened as a finding: the flight model cuts every motor
+when the climb it is asked for needs more than the rotors' combined ceiling. That predates this change; this change
+lowers the climb at which it happens.
+N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail only on the two
+pilot-training scenes. This change adds no three.js.
+**Decision:** the user, 2026-12-14, answering the two questions asked with the CHG-079 commit.
+- N-197, "Ceiling and hover (Recommended)". The option read: "Both points run at the loaded voltage, and endurance
+  loses the heat in the cells, as the cited method does. Thrust-to-weight moves on 69 of 96 measured designs (default
+  2.901 -> 2.320); endurance drops 1.9-5.7 % on all of them (default about 34.6 -> 33.6 min, estimated)."
+- N-196, "You pick, sizer checks (Recommended)". The option read: "A power-module choice in the design, like the ESC
+  (default PM02 V3, 20 g). Its mass is booked, and a sixth mission check holds it to its cell range, the hover current
+  to its continuous rating, and the ceiling current to its burst rating. The default quad gains 20 g and passes."
+- The estimates in those options were made without the module's 20 g. With it, the default reads 2.308 and 33.49 min
+  (MOVED NUMBERS).
+**Files:**
+- `src/classes/drone/power-module.js` (new, 71 lines):
+  - the default module (Holybro PM02 V3) and a lookup in the catalogue's `POWER_DISTRIBUTION`;
+  - `powerModuleMass` refuses a module whose vendor publishes no mass;
+  - `powerModuleStatus` holds three limits: the pack's cell count against each printed variant's range, the hover
+    current against the continuous rating, and the ceiling current against the burst rating (the continuous one
+    where no burst is published). A limit the vendor does not publish is unknown and, as with the other mission
+    checks, does not fail.
+- `src/classes/drone/battery.js`: `assemblePack` carries the cell's published DC resistance. Four functions are added
+  at the end: `publishedCellDcResistance`, `packDcResistance`, `batteryResistanceOhm` and `loadedPackVoltage`.
+- `src/classes/drone/sizing.js`: the fix.
+  - Hover and the thrust ceiling both run at the loaded voltage.
+  - The pack count and the endurance are drawn on the cells' power.
+  - The module's mass is booked, and the sixth check is added.
+  - The result carries `powerModule`, `massBreakdown.powerModuleKg`, and the pack's voltage, sag and current at the
+    ceiling.
+- `src/classes/drone/design-state.js`: `powerModuleId` in the design (default `holybro-pm02-v3`), passed to the sizer.
+- `src/classes/drone/SizingPanel.jsx`: a power-module select and a mass bar.
+- `src/classes/drone/build-fly/build-steps.js` and `BuildTab.jsx`:
+  - the speed-controller step becomes "Speed controllers & power module", with the eight modules as part cards;
+  - a "Pack in hover" figure;
+  - the module's mass bar and check on the spec sheet.
+- `src/classes/drone/trade.js`, `TradePanel.jsx` and `DroneStudio.jsx`: the study holds the design's own module.
+- `src/classes/drone/flight-energy.js`: the flight's pack point at the loaded voltage, with the cells' power.
+- `src/classes/drone/dynamics.js` l.867 and `live-flight.js` l.128: the flight's energy integrates the cells' power,
+  one line each.
+- `src/classes/drone/internals/power-path-plan.js` and `PowerPathView.jsx` (CHG-078's view):
+  - the module is now the design's, so the view's own module select is removed;
+  - the caveat is reworded.
+- `AUDIT/FORMULA-REGISTER.md`: two rows' expressions, on the same lines ("Register rows" below).
+- Gates:
+  - `validation/drone-sizing.mjs`: 38 → 51 checks;
+  - `validation/drone-battery.mjs`: 27 → 34;
+  - `validation/drone-flight-energy.mjs`: 29 → 30;
+  - `validation/drone-power-path.mjs`: 38 → 39.
+  - `drone-autopilot`, `drone-dynamics`, `drone-flight-worker`, `drone-live-flight`, `drone-playback` and
+    `drone-risk` each gain the module in their selection. Their check counts are unchanged.
+- Not touched: `docs/THEORY.md`, the paper, every snapshot, `VALIDATION.md` (not regenerated).
+
+### BEFORE
+
+- **N-196 (CHG-079):**
+  - the drone's fixed mass had no term for a power module;
+  - the five mission checks held nothing between the pack and the ESCs.
+  - On the default quad the PM02 V3 carried 87.2 A at the ceiling, against its 60 A continuous rating.
+- **N-197 (CHG-079):**
+  - the pack sat at its printed voltage under any load;
+  - the thrust ceiling and the hover point ignored the cells' resistance, and the endurance ignored the heat lost in
+    them.
+  - 10 designs read the thrust-to-weight check as met and are not met under the sag.
+
+### AFTER
+
+- **The pack under load** (Dai et al. 2019, Eq. 36):
+  - The pack's resistance is S × the cell's published DC resistance ÷ P. With packs in parallel it is shared among
+    them.
+  - The loaded voltage is the high root of Ub − Ue = Ib Rb for the load at that voltage:
+    Ue = (V0 + √(V0² − 4 Rb P)) / 2, iterated because the ESCs' bus power depends on the voltage.
+  - A load past V0² / 4Rb is refused: "the cells cannot deliver the hover power".
+  - Hover and the ceiling both run there. At hover the load is every rotor's bus power plus the declared avionics.
+    At the ceiling it is every rotor at full plus the avionics. The ESC point at that voltage gives the duty and the
+    ceiling speed.
+  - The cells give Ib × V0, that is bus power × printed ÷ loaded voltage: the bus power plus the I²R heat. Eq. 42's
+    first factor is Ue / V0.
+  - The pack count and the endurance are drawn on that power. The P10/P90 band is the ESC layer's, taken at the
+    median's loaded voltage.
+  - The flight model's energy (Fly tab, Flight sim) integrates the same cells' power, and its pack point is the
+    sizer's to the bit.
+- **Cells with no published DC resistance** (seven of ten batteries) run at the printed voltage, as before. The
+  result carries the warning: "the cells publish no DC resistance, so the pack is taken at its printed voltage under
+  load: its sag, and the heat it loses in the cells, are not modelled (N-197)".
+- **The power module:**
+  - it is the design's pick, like the ESC (Sizing and Build tabs; default PM02 V3, 20 g);
+  - its published mass is booked, and a module with no published mass is refused, as a motor or ESC with none is;
+  - the sixth check, `powerModuleWithinLimits`, holds the three limits above;
+  - the trade study holds the design's module and reports a design it does not fit under "mission not met".
+
+### MOVED NUMBERS
+
+**The app's default drone on every frame.** Parts: 6S3P P42A (32.0 mΩ), KDE4213XF-360, APC 14×7, the 40 A ESC,
+PM02 V3. Script `p80/frames80.mjs`, run on bf9cfd5 and on this tree.
+
+| Frames | Rotors | Mass kg | Thrust/weight | Ceiling per rotor | Ceiling speed | Hover throttle | PX4 `MPC_THR_HOVER` | Endurance min |
+|---|---|---|---|---|---|---|---|---|
+| QUAD, 8 frames | 4 | 3.979 → 3.999 | 2.901 → 2.308 | 28.30 → 22.63 N | 7,218 → 6,520 rpm | 34.47 → 43.32 % | 0.34 → 0.43 | 34.62 → 33.49 |
+| HEXA, 4 frames | 6 | 4.619 → 4.639 | 3.749 → 2.732 | 28.30 → 20.72 N | 7,218 → 6,257 rpm | 26.68 → 36.60 % | 0.27 → 0.37 | 32.97 → 32.04 |
+| OCTA + OCTAQUAD, 9 frames | 8 | 5.259 → 5.279 | 4.390 → 2.958 | 28.30 → 19.14 N | 7,218 → 6,030 rpm | 22.78 → 33.81 % | 0.23 → 0.34 | 30.37 → 29.46 |
+| DECA, 2 frames | 10 | 5.899 → 5.919 | 4.892 → 3.065 | 28.30 → 17.79 N | 7,218 → 5,832 rpm | 20.44 → 32.63 % | 0.20 → 0.33 | 27.92 → 27.03 |
+| DODECAHEXA, 2 frames | 12 | 6.539 → 6.559 | 5.296 → 3.103 | 28.30 → 16.63 N | 7,218 → 5,656 rpm | 18.88 → 32.23 % | 0.19 → 0.32 | 25.47 → 24.83 |
+
+- Every frame still meets the 2.0 required and the mission. More rotors on the one pack draw more current at the
+  ceiling, so the pack sags further and each rotor's ceiling is lower.
+- On all 25 frames, single-rotor-loss controllability (ACAI, the Risk tab) is unchanged: 0 of 4, 0 of 6, 8 of 8,
+  10 of 10 and 12 of 12.
+- The default quad in detail (`p80/moved.mjs`):
+  - hover: the pack at 20.971 V (printed 21.6 V, sag 0.629 V), 19.67 A. The bus takes 411.00 → 412.44 W at
+    4,371 → 4,382 rpm. The cells give 424.82 W.
+  - ceiling: 19.36 V at 70.1 A (was 21.6 V at 87.2 A).
+  - endurance P10 31.70 → 30.38 min, P90 36.30 → 35.14 min. The rotors' current the discharge check holds is 18.66 → 19.29 A.
+  - the module's 20 g alone (control, no resistance): T/W 2.886, endurance 34.37 min. The rest is the sag.
+  - the module check: 6S within 2S-12S, 19.7 A hover within 60 A continuous, 70.1 A ceiling within 100 A burst.
+
+**The default quad with other series counts:**
+
+| Series | Thrust/weight | Check | Mission met | Hover throttle |
+|---|---|---|---|---|
+| 3S | infeasible before and after (the pack cannot drive hover) | — | — | — |
+| 4S | 1.457 → 1.300 | not met | no | 68.63 → 76.95 % |
+| 5S | 2.135 → 1.802 | met → NOT met | yes → no | 46.84 → 55.50 % |
+| 6S | 2.901 → 2.308 | met | yes | 34.47 → 43.32 % |
+| 7S | 2.952 → 2.789 | met | no, before and after (the 40 A ESC is rated to 6S) | 33.88 → 35.86 % |
+| 8S | 2.792 → 2.780 | met | no, before and after (the same) | 35.82 → 35.98 % |
+
+**Across the catalogue** (`p80/moved.mjs`). Method: the default design with every modellable motor, series 3 to 8,
+parallel 2 to 4, and every battery, as the studio sizes it.
+- The three cells with a published DC resistance: 162 designs tried, 90 converged before and after.
+  - Every one gains the 20 g. T/W falls 0.39 to 28.36 %, and endurance falls 1.88 to 5.03 %. No pack count changes.
+  - 10 designs no longer meet the mission, all on thrust-to-weight. They are the 10 that N-197 named: KDE4014XF-380
+    at 5S3P (P42A) and 5S4P (all three cells), and KDE4213XF-360 at 5S2P and 5S3P (all three cells).
+  - 6 converged designs become infeasible: KDE4014XF-380 at 3S2P and 3S3P, on each of the three cells. Once the pack
+    sags, it cannot drive the motor at hover: the motor needs 10.23 to 10.62 V, and the pack gives 10.19 to 10.45 V.
+  - The module check passes on all 90.
+- The seven batteries with none: 378 tried, 171 converged before and after.
+  - The 20 g alone moves them: T/W −0.17 to −0.68 %, endurance −0.22 to −0.93 %. No mission flips.
+  - One check flips: `packWithinLimits` on the LG M50LT with KDE4014XF-380 at 7S2P.
+  - 4 converged designs become infeasible: the Tattu R-Line 1400 6S with KDE10218XF-105 at 4S2P, 4S3P, 6S2P and
+    6S4P. With the 20 g they need 30.55 to 30.57 N a rotor, and the propeller data ends at 30.54 N.
+
+**The trade study.**
+- The `drone-trade` gate's study, 4,000 combinations (`p77/trade.mjs`, `p80/pmwhy80.mjs`):
+  - Designs meeting the mission: 636 → 324.
+  - Rejection reasons, 5 → 10 distinct:
+    - "propeller cannot make the required thrust" 2,170 → 2,181;
+    - "mission not met: thrustToWeightMet" 525 → 629;
+    - "pack cannot drive the motor at this operating point" 373 → 407;
+    - thrust-to-weight and pack 162 → 153;
+    - pack alone 134 → 86;
+    - new: "the cells cannot deliver the hover power" 15;
+    - new: 205 that fail on the module (alone 134; with thrust-to-weight 17; with the pack 48; with both 6).
+  - All 205 module failures are 6S packs within the PM02 V3's 2S-12S. 197 have a ceiling current above its 100 A
+    burst rating (100.4 to 198.9 A). 17 have a hover current above its 60 A continuous rating (up to 94.9 A).
+  - All 324 survivors have a lower thrust margin, by 0.52 to 57.67 %. The lowest margin in the set is 2.004 → 2.002,
+    the highest 7.54 → 3.82. 282 of the 324 margins are set by the pack's voltage (180 of 636 before).
+  - The Pareto front on the gate's five axes goes from 18 designs to 33: 3 kept, 15 left, 30 new. It spans
+    2.81-3.85 kg and 19.5-43.2 min (was 2.79-3.83 kg and 18.9-46.9 min).
+- The Trade tab's own study (default pools, 6,000 combinations): 621 → 321 kept.
+  - "mission not met: thrustToWeightMet" 455 → 585, "pack cannot drive the motor" 453 → 486, "propeller cannot
+    make the required thrust" 4,332 → 4,302.
+  - 131 rejected on the module alone (new).
+
+**The flight model** (`p80/fe80.mjs`, the `drone-flight-energy` gate's design: KDE4213XF-360, ALPHA 60A, P42A 6S3P,
+PM02 V3, 15 min):
+
+| Quantity | QUAD/X | HEXA/X |
+|---|---|---|
+| Mass, kg | 4.091 → 4.111 | 4.787 → 4.807 |
+| Thrust/weight | 2.822 → 2.246 | 3.617 → 2.637 |
+| Endurance, min | 33.28 → 32.17 | 31.51 → 30.59 |
+| Hover bus power, W | 427.61 → 428.94 | 451.62 → 450.31 |
+| Cells' power, W | — → 442.36 | — → 465.15 |
+| Pack voltage in hover, V | 21.6 → 20.945 | 21.6 → 20.911 |
+| Pack current in hover, A | 19.80 → 20.48 | 20.91 → 21.53 |
+| Energy in 60 s of hover, Wh | 7.127 → 7.373 | 7.527 → 7.753 |
+| Pack empty in the simulated hover, min | 33.28 → 32.17 | 29.05 → 28.48 |
+
+**Gates whose printed figures move** (each passes, with the same checks):
+- `drone-autopilot`: 3.98 → 4.00 kg; hover 34 → 43 % of the ceiling; 34.6 → 33.5 min. The loiter is 1,558 → 1,507 s,
+  leaving 8.7 → 8.4 min. The acceleration-limit sweep finds 47 → 46 convergent designs, from 10.0 → 11.0 in to 18 in.
+- `drone-flight-worker`: the 40 min endurance flight's pack empties at 29.05 → 28.15 min, in 8,716 → 8,447 samples.
+  The aircraft's endurance is 31.5 → 30.6 min (P10 28.8 → 28.3, P90 33.3 → 32.1). The rotor-out run is in the
+  observation below.
+- `drone-live-flight`: quad 3.979 → 3.999 kg and hexa 4.619 → 4.639 kg. The hexa's energy run is 1.2174 → 1.2536 Wh,
+  and the pack ends it at 7.92 → 7.70 s.
+- `drone-risk`: the usable-fraction finding's endurance is 31.3 → 30.3 min at 0.80 and 35.2 → 34.1 min at 0.90.
+- `drone-dynamics`:
+  - the QUAD/X rotor-out row: peak tilt 180° → 183°, yaw drift 175° → 150°;
+  - the attainable-moment table: QUAD/X ACAI −0.691 → −0.695; HEXA/X best 13.19 → 11.85 Nm; OCTA/PLUS worst
+    0.4435 → 0.4451 Nm, best 19.53 → 19.60 Nm, ACAI 0.922 → 0.613;
+  - the inertia, the RK4 step ratio (16.1 → 15.5) and the LOITER drift figures move in their last digits.
+- `drone-playback`: noise-level residuals and the last digits of two interpolation figures.
+- `studio-units`: its trade page reads 621 → 321 feasible designs. The pages carry 36,271 → 36,315 pieces of text,
+  946 → 948 tooltips and 249 → 250 axes that change unit (the new module bar, select and figure).
+
+**Observation, raised with the user, not opened as a finding: a climb past the rotors' combined ceiling cuts every
+motor.**
+- What the code does:
+  - `dynamics.js` l.819-821: the collective asked for is m g × tilt compensation + 6 m × altitude error − 4 m ×
+    climb rate.
+  - `allocateDegraded` l.306: when even zero moment does not fit, it hands the demand to `reduceAxes`.
+  - `reduceAxes` l.312-328 drops axes down to thrust alone. If thrust alone still asks a rotor for more than its
+    ceiling, l.327 returns zero for every rotor.
+- Measured (`p80/qstep80.mjs`, `p80/climb80.mjs`), a healthy aircraft hovering at 2 m and given an altitude step with
+  the climb rate left blank, as the Flight sim's segment editor offers ("step"):
+  - the default quad cuts all four motors at the first step and falls when the step exceeds
+    (N × ceiling − m g) / 6m: 3.11 m on bf9cfd5, 2.14 m on this tree. Measured: 3 m flies and 3.2 m falls
+    before; 2 m flies and 2.2 m falls now.
+  - the flight-worker gate's hexa with rotor 2 dead, climbing 2 m: 104.9 N is asked of five rotors with 103.6 N
+    between them, so every motor is cut at t = 0.1 s. It hits the ground at 0.94 s, where it ran to 8.24 s before.
+    The gate checks only that the worker and inline runs agree, so it still passes.
+- Not affected (`p80/cut80.mjs`): every frame's default design in every built-in scenario, healthy and with each
+  single rotor dead (1,164 runs). The runs that cut every motor are the same 20 before and after, all rotor-out
+  runs on QUAD/X and HEXA/X.
+
+### FORMULA / SOURCE
+
+- Dai, Quan, Zhou, Zhang, Wang and Cai, IEEE/ASME T-Mech 24(1) 2019 (arXiv:1809.02472), Sec. III-D.1, the paper
+  the sizer already cites for its usable fraction, avionics power and thrust ratio:
+  - Eq. (36), Ub = Ue + Ib Rb: the loaded voltage;
+  - Eq. (42): the battery efficiency, whose first factor is 1 − Ib Rb / Ub;
+  - Table I takes Rb from the product description, as this change does.
+- The cells' DC resistances are the catalogue's own `internal_impedance` text, the DC figure only:
+  - P42A 16 mΩ (10 A / 1 s);
+  - P45B 15 mΩ (50 % SOC);
+  - P50B 12.8 mΩ (50 % SOC).
+  - The AC (1 kHz) figures beside them are not used.
+- The modules' masses, cell ranges and current ratings are the catalogue's own entries (CHG-078), from the vendors'
+  pages.
+
+### Register rows
+
+`AUDIT/FORMULA-REGISTER.md` entries are the holder's. This change edits two rows' expressions, on their same lines.
+The precedent is CHG-072, which changed FORMULA-SIZING-208 in a user-OK'd change. Both rows are named in the commit
+question.
+- FORMULA-WEIGHT-106, `sizing.js` l.286: `... + N * um.totalKg;` → `... + N * um.totalKg + pm.kg;`, with
+  `kg=kg` added to its variables.
+- FORMULA-WEIGHT-108, `sizing.js` l.320: `ev.busPowerW * ...` → `ev.cellPowerW * ...`. Its variable is now
+  `cellPowerW=AMBIGUOUS`, as `busPowerW` was.
+- No other registered line moved: `formula-register` reports 2,429 matched, 0 differing.
+
+### LIMITS
+
+- Only three of the ten batteries publish a DC resistance. The others run at the printed voltage, with the warning
+  above.
+- The resistance is the datasheet's, at its stated conditions. It does not vary with temperature, state of charge or
+  age.
+- No resistance is booked for the leads, the connectors, the bus or the module itself. The module's own voltage drop
+  and its 5 V supply are not modelled.
+- The P10/P90 endurance band is taken at the median's loaded voltage.
+- The module's burst rating is compared with the ceiling current, not with how long a manoeuvre holds it.
+- The trade study holds the design's one module. It does not pick a module per design, as it does the ESC.
+- The rare message for a pack that cannot drive even the lowest measured speed names the printed voltage, though the
+  test behind it uses the loaded voltage. No converged design reaches it.
+
+### VALIDATION
+
+- **New and edited checks:**
+  - `drone-sizing`, 13 added:
+    - Eq. (36) at hover and at the ceiling;
+    - the ESC duty at the loaded voltage, against the gate's own solve;
+    - the cells' power and the endurance drawn on it;
+    - every iterate's pack count drawn on the cells' power;
+    - the resistance shared over packs in parallel;
+    - a control with no published resistance, which reproduces the printed-voltage result;
+    - the sag lowering both the ceiling and the endurance;
+    - the module's mass and its three limits;
+    - a weak burst rating failing the sixth check alone;
+    - a module with no burst rating held to its continuous rating;
+    - a module with no mass refused;
+    - a two-variant module passing on the variant that covers the pack.
+  - `drone-battery`, 7 added (section 8, "the pack under load"):
+    - the DC figure, not the AC, and none invented;
+    - S × r ÷ P, and two packs halving it;
+    - the high root, and the drop equal to Ib Rb;
+    - the cells giving the load plus I²R;
+    - a load past V0² / 4R refused;
+    - a voltage-dependent load converging;
+    - no resistance giving the printed voltage.
+  - `drone-flight-energy`, 1 added and 2 tightened: the flight's hover pack sits at the sizer's loaded voltage to
+    the bit; the whole aircraft's pack power equals the rotor-by-rotor sum exactly; the energy identity is on the
+    cells' power.
+  - `drone-power-path`, 1 added and 5 edited: a module with no published mass is refused; the view's resistances,
+    module ranges, current, sag and module checks are held to the sizer's own.
+- **Plants:** 19, each applied alone to the scratch tree (`p80/plants80.py`, output `p80/plants80-final.out`). All 19
+  turned a gate RED on a named check:
+  1. the module's mass not booked;
+  2. the pack count drawn on bus power;
+  3. hover at the printed voltage;
+  4. the ceiling at the printed voltage;
+  5. the ceiling without the avionics;
+  6. the resistance not divided over parallel packs;
+  7. the pack resistance S × r × P;
+  8. the AC impedance taken for the DC;
+  9. the low root of Eq. (36);
+  10. the cells' power without their heat;
+  11. the endurance on bus power;
+  12. the sixth check always passing;
+  13. the ceiling held to the continuous rating;
+  14. the ceiling unlimited where no burst is published;
+  15. a two-variant module read on its first variant only;
+  16. the flight's pack at the printed voltage;
+  17. the flight's energy integrated on bus power;
+  18. the flight without the cells' resistance;
+  19. the power-path view's module taken from the default, not the design.
+  - In the first run, plants 2, 10 and 14 left the gates green. The checks above were added for them and the run
+    repeated.
+- **Edge:** a production build of the scratch tree (`p80/dist80`) in Edge, dark SI and light IMP.
+  - The Build tab, the Sizing tab, and the Trade, Endurance, Flight sim, Risk, Avionics and Fly tabs: 0 page errors.
+  - Build reads "Pack in hover" 20.97 V, printed 21.6 V. Its speed-controller step shows the eight module cards,
+    with PM02 V3 pressed.
+  - Picking the Matek PDB (3S-4S) fails "Power module within limits" on the spec sheet and the Sizing tab. The power
+    path marks the 6S pack above its range.
+  - Picking the CUAV HV PM (no published mass) makes the design infeasible: "a component mass is not published".
+  - Back on PM02 V3, the design passes again.
+  - The power path's headline: 4 rotors draw 19.7 A from the pack at 21.0 V in hover.
+- **import-resolution** passes (1,117 imports across 361 files) on a copy of the index with
+  `src/classes/drone/power-module.js` staged. On the index without it, it fails on the three files that import it.
+- **Not regenerated:** `VALIDATION.md`.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

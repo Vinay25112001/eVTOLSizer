@@ -44,7 +44,7 @@ import { sizeDrone } from "../src/classes/drone/sizing.js";
 import { assemblePack, usableEnergyWh, enduranceMin } from "../src/classes/drone/battery.js";
 import { FRAMES } from "../src/data/drone-frames.js";
 import { findPropeller } from "../src/data/drone-propellers.js";
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => {
@@ -64,7 +64,7 @@ const selection = {
   rotors: frame.motors.length, propeller: prop, propellerMassG: 45,
   motor: MODELLABLE_MOTORS.find((m) => m.model === "KDE4213XF-360"),
   esc: ESCS.find((e) => e.model.includes("ALPHA 60A")),
-  battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
+  powerModule: POWER_DISTRIBUTION.find((m) => m.id === "holybro-pm02-v3"), battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
 };
 const declared = { structureMassKg: 0.6, usableFraction: 0.85, avionicsMassKg: 0.15,
                    avionicsPowerW: 8, thrustToWeightRequired: 2.0 };
@@ -84,7 +84,11 @@ const steady = { startAltitudeM: 4, initialAttitude: {},
 
 /* ── 1. IDENTITY: THE CHAIN IS THE SIZING CHAIN ────────────────────── */
 console.log("-".repeat(78));
-const rp = rotorPoint(em, hoverT);
+const pp = packPoint(em, new Array(N).fill(hoverT));
+check("the pack under the whole hover load sits at the sizer's loaded voltage, to the bit (N-197)",
+  pp.packVoltageV === sizing.hover.pack.voltageV && sizing.hover.pack.modelled === true && pp.packVoltageV < em.packVoltageV,
+  `${pp.packVoltageV} V of ${em.packVoltageV} V printed, both`);
+const rp = rotorPoint(em, hoverT, pp.packVoltageV);
 check("one rotor at the hover thrust reproduces the sizing hover's rpm",
   rp.rpm === sizing.hover.rpm, `${rp.rpm} rpm, both`);
 check("and its shaft power, to the bit",
@@ -92,10 +96,18 @@ check("and its shaft power, to the bit",
 check("and its per-rotor bus power, to the bit",
   rp.busPowerW === sizing.hover.esc.busPowerW, `${rp.busPowerW} W, both`);
 
-const pp = packPoint(em, new Array(N).fill(hoverT));
-check("the whole aircraft at hover reproduces sizing.hover.busPowerW EXACTLY",
-  pp.packPowerW === sizing.hover.busPowerW,
-  `${pp.packPowerW} W — N x bus + declared avionics, the sizing.js:222 convention`);
+/* The aircraft sums its rotors one by one, avionics first; sizing.js:222
+   multiplies one rotor by N. The same numbers, summed in two orders, agree
+   to the rounding of N + 1 additions, not always to the bit: before CHG-080
+   this design happened to round alike, at its loaded voltage it does not.
+   So the rotor-by-rotor sum is held EXACTLY, and its distance from line 222
+   to N + 1 units in the last place (a chain that forgot the sag is 4e-3 off). */
+let byRotor = em.avionicsPowerW;
+for (let i = 0; i < N; i++) byRotor += sizing.hover.esc.busPowerW;
+const ulps = Math.abs(pp.packPowerW - sizing.hover.busPowerW) / (Number.EPSILON * sizing.hover.busPowerW);
+check("the whole aircraft at hover is the sizer's rotor summed N times plus the avionics, EXACTLY, and sizing.hover.busPowerW to within N + 1 ulp",
+  pp.packPowerW === byRotor && ulps <= N + 1,
+  `${pp.packPowerW} W vs ${sizing.hover.busPowerW} W (sizing.js:222), ${ulps.toFixed(1)} ulp apart`);
 check("no rotor sample was out of range or clamped at the hover point",
   pp.subFloor === 0 && pp.refused === 0 && pp.infeasible === 0);
 
@@ -113,9 +125,9 @@ for (const r of shortRun.trace)
   for (const x of r.thrusts) worst = Math.max(worst, Math.abs(x - hoverT) / hoverT);
 check("the aircraft held the hover thrust steady for this window",
   worst < 1e-9, `${hoverT} N on every rotor, worst deviation ${worst.toExponential(2)} relative`);
-const exactWh = sizing.hover.busPowerW * tEnd / 3600;
+const exactWh = sizing.hover.cellPowerW * tEnd / 3600;
 const relErr = Math.abs((shortRun.energy.energyWh - exactWh) / exactWh);
-check("energy accumulated over a steady window equals P*t to floating point",
+check("energy accumulated over a steady window equals the cells' power x t to floating point (bus power + the cells' heat)",
   relErr < 1e-11,
   `${shortRun.energy.energyWh.toFixed(9)} Wh vs ${exactWh.toFixed(9)} Wh, rel err ${relErr.toExponential(2)}`);
 

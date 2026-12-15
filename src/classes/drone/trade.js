@@ -33,11 +33,10 @@
    The full space is propellers x motors x ESCs x cells x series x
    parallel x rotor counts, which is millions of points. This module does
    NOT pretend to search it. It enumerates the axes that change the
-   PHYSICS — propeller, motor, rotor count, pack configuration — and for
-   each, picks the lightest ESC that is within its published limits,
-   because the ESC affects mass and feasibility but not the loss model
-   (the measured table is ESC-independent, which is itself a limitation
-   the ESC layer records).
+   PHYSICS — propeller, motor, rotor count, pack configuration — and for each picks the lightest
+   ESC within its published limits (it moves mass and feasibility, not the loss model: the measured
+   table is ESC-independent, a limitation the ESC layer records). The power module is the design's
+   own pick (options.powerModule, CHG-080), held to the sizer's sixth check.
 
    Every candidate that fails is KEPT with its reason. A trade study that
    silently drops two thirds of its candidates is a trade study whose
@@ -46,6 +45,7 @@
 import { sizeDrone } from "./sizing.js";
 import { escLimitStatus } from "./esc.js";
 import { assemblePack } from "./battery.js";
+import { DEFAULT_POWER_MODULE_ID, findPowerModule } from "./power-module.js";
 
 /* Objectives available to the front. `direction` is which way is better.
    Each names where its number comes from, so a front can be read without
@@ -202,7 +202,7 @@ function safeSize({ mission, declared, rotors, propeller, propellerMassG, motor,
     const r = sizeDrone({
       mission, declared,
       selection: {
-        rotors, propeller, propellerMassG, motor, esc, battery: pack,
+        rotors, propeller, propellerMassG, motor, esc, battery: pack, powerModule: options.powerModule ?? findPowerModule(DEFAULT_POWER_MODULE_ID),
         packVoltageV: pack.voltagePrintedV, packCells: pack.cellsSeries,
       },
       options: { altitudeM: options.altitudeM ?? 0 },

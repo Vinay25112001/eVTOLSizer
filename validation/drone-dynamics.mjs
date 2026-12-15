@@ -55,7 +55,7 @@ import { assemblePack } from "../src/classes/drone/battery.js";
 import { acai, torqueToThrustRatio } from "../src/engine/controlauthority.js";
 import { FRAMES } from "../src/data/drone-frames.js";
 import { findPropeller } from "../src/data/drone-propellers.js";
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => {
@@ -77,7 +77,7 @@ function modelFor(frameClass, frameType) {
     rotors: frame.motors.length, propeller: prop, propellerMassG: 45,
     motor: MODELLABLE_MOTORS.find((m) => m.model === "KDE4213XF-360"),
     esc: ESCS.find((e) => e.model.includes("ALPHA 60A")),
-    battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
+    powerModule: POWER_DISTRIBUTION.find((m) => m.id === "holybro-pm02-v3"), battery: pack, packVoltageV: pack.voltagePrintedV, packCells: 6,
   };
   const declared = { structureMassKg: 0.6, usableFraction: 0.85, avionicsMassKg: 0.15,
                      avionicsPowerW: 8, thrustToWeightRequired: 2.0 };

@@ -74,8 +74,8 @@ import { staticThrustN, staticShaftPowerW, rpmForThrust, figureOfMerit, discLoad
   from "./rotor.js";
 import { motorConstants, motorPointFromShaftPower, limitStatus } from "./motor.js";
 import { escPoint, escLimitStatus } from "./esc.js";
-import { packEnergyWh, usableEnergyWh, enduranceMin, dischargeLimitStatus, normalisePack }
-  from "./battery.js";
+import { packEnergyWh, usableEnergyWh, enduranceMin, dischargeLimitStatus, normalisePack, batteryResistanceOhm, loadedPackVoltage } from "./battery.js";
+import { powerModuleMass, powerModuleStatus } from "./power-module.js";
 
 export const G = 9.80665;
 
@@ -209,13 +209,13 @@ export function evaluateAtMass(massKg, sel, declared, opts = {}) {
     warnings.push(`${sel.motor.model}: ${mp.currentA.toFixed(1)} A exceeds the published `
       + `${ml.current.max} A continuous rating`);
 
-  const packV = sel.packVoltageV;
-  const e = escPoint(mp, { packVoltageV: packV, escEntry: sel.esc });
+  const sag = packLoad(sel, mp, N, declared.avionicsPowerW, batteryResistanceOhm(sel.battery, opts.packs ?? 1));
+  const packV = sag.feasible ? sag.voltageV : sel.packVoltageV, e = escPoint(mp, { packVoltageV: packV, escEntry: sel.esc });
   warnings.push(...e.warnings);
-  if (!e.feasible) {
+  if (!sag.feasible || !e.feasible) {
     return {
-      feasible: false, reason: "pack cannot drive the motor at this operating point",
-      detail: e.warnings[0], thrustPerRotorN, rpm: r.rpm, rho,
+      feasible: false, reason: sag.feasible ? "pack cannot drive the motor at this operating point" : "the cells cannot deliver the hover power",
+      detail: sag.feasible ? e.warnings[0] : sag.detail, thrustPerRotorN, rpm: r.rpm, rho,
     };
   }
 
@@ -231,29 +231,29 @@ export function evaluateAtMass(massKg, sel, declared, opts = {}) {
     discLoadingNM2: discLoading(sel.propeller, r.rpm, rho).discLoadingNM2,
     motor: mp, motorLimits: ml,
     esc: e, escLimits: escLimitStatus(sel.esc, e, { cells: sel.packCells }),
-    busPowerW, busPowerW_p10, busPowerW_p90,
+    busPowerW, busPowerW_p10, busPowerW_p90, ...cellPower(sag, packV, busPowerW, busPowerW_p10, busPowerW_p90),
     specificPowerWPerKg: busPowerW / massKg,
     warnings,
   };
 }
 
 /* Available static thrust — the ceiling the thrust-to-weight check is made
-   against — at the LOWER of two speeds: the propeller's last measured rpm,
-   and the rpm at which the motor needs the whole pack voltage (duty 1, see
-   `packVoltageRpm` at the end of this file; N-195). An ESC never boosts. */
-export function maxThrustPerRotorN(sel, rho) {
-  const pts = sel.propeller.static, edgeRpm = pts[pts.length - 1][0];
-  const v = packVoltageRpm(sel, rho, edgeRpm), maxRpm = v.rpm ?? edgeRpm;
+   against — at the LOWER of two speeds: the propeller's last measured rpm, and
+   the rpm at which the motor needs the whole of the pack's LOADED voltage, every
+   rotor at full and the avionics on (duty 1, `packVoltageRpm`; N-195, N-197). */
+export function maxThrustPerRotorN(sel, rho, load = {}) {
+  const pts = sel.propeller.static, edgeRpm = pts[pts.length - 1][0], L = ceilingLoad(sel, load);
+  const v = packVoltageRpm(sel, rho, edgeRpm, L), maxRpm = v.rpm ?? edgeRpm;
   const t = staticThrustN(sel.propeller, maxRpm, rho);
   const shaft = staticShaftPowerW(sel.propeller, maxRpm, rho);
   const mc = motorConstants(sel.motor);
   const mp = motorPointFromShaftPower(mc, { shaftPowerW: shaft.powerW, rpm: maxRpm });
-  const ml = limitStatus(mc, mp);
+  const ml = limitStatus(mc, mp), pk = L.at(mp);
   return {
     thrustN: t.thrustN, atRpm: maxRpm, edgeRpm, voltageLimited: v.rpm != null, dutyAtEdge: v.dutyAtEdge,
     limitedBy: v.rpm != null ? v.reason : ml.current.within === false ? "motor continuous current rating"
       : "the propeller's maximum MEASURED rpm — not a physical ceiling, the edge of the data",
-    motorCurrentA: mp.currentA, motorLimits: ml,
+    motorCurrentA: mp.currentA, motorLimits: ml, pack: pk, packCurrentA: pk.feasible ? pk.currentA : null,
   };
 }
 
@@ -279,11 +279,11 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
     return { status: "infeasible", reason: "pack energy is not established",
              detail: pe.warnings[0], massBreakdown: null };
   const packMassKg = (pack.massG ?? null) == null ? null : pack.massG / 1000;
-  if (packMassKg == null)
-    return { status: "infeasible", reason: "pack mass is not published",
+  if (packMassKg == null) return { status: "infeasible", reason: "pack mass is not published",
              detail: `${pack.model} publishes no mass`, massBreakdown: null };
+  const pm = powerModuleMass(selection.powerModule); if (pm.kg == null) return { status: "infeasible", reason: pm.reason, detail: pm.detail, massBreakdown: null };
 
-  const fixed = payloadKg + declared.structureMassKg + declared.avionicsMassKg + N * um.totalKg;
+  const fixed = payloadKg + declared.structureMassKg + declared.avionicsMassKg + N * um.totalKg + pm.kg;
 
   const tol = options.toleranceKg ?? 1e-4;
   const maxIter = options.maxIterations ?? 200;
@@ -308,7 +308,7 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
   let last = null, status = "diverged", packs = 1;
 
   for (let i = 0; i < maxIter; i++) {
-    const ev = evaluateAtMass(m, selection, declared, { rho });
+    const ev = evaluateAtMass(m, selection, declared, { rho, packs });
     if (!ev.feasible) {
       return { status: "infeasible", reason: ev.reason, detail: ev.detail,
                iterations: i, history, evaluation: ev, massBreakdown: null };
@@ -317,10 +317,10 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
        ceiling is what makes this a step function rather than a smooth
        map, so the iteration can cycle between two pack counts — handled
        below by detecting the cycle instead of pretending it converged. */
-    const needWh = ev.busPowerW * (hoverEnduranceMin / 60) / declared.usableFraction;
+    const needWh = ev.cellPowerW * (hoverEnduranceMin / 60) / declared.usableFraction;
     packs = Math.max(1, Math.ceil(needWh / pe.wh));
     const mNew = fixed + packs * packMassKg;
-    history.push({ iteration: i, massKg: m, busPowerW: ev.busPowerW, needWh, packs, massNextKg: mNew });
+    history.push({ iteration: i, massKg: m, busPowerW: ev.busPowerW, cellPowerW: ev.cellPowerW, needWh, packs, massNextKg: mNew });
 
     if (Math.abs(mNew - m) < tol) {
       /* Re-evaluate AT the converged mass. `ev` was computed at the
@@ -329,7 +329,7 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
          state that belongs to a slightly different aircraft than the
          mass beside it is exactly the kind of quiet inconsistency the
          identity checks exist to catch. */
-      m = mNew; last = evaluateAtMass(m, selection, declared, { rho });
+      m = mNew; last = evaluateAtMass(m, selection, declared, { rho, packs });
       if (!last.feasible)
         return { status: "infeasible", reason: last.reason, detail: last.detail,
                  iterations: history.length, history, evaluation: last, massBreakdown: null };
@@ -344,7 +344,7 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
       if (h[0] === h[2] && h[1] === h[3] && h[0] !== h[1]) {
         packs = Math.max(h[0], h[1]);
         m = fixed + packs * packMassKg;
-        last = evaluateAtMass(m, selection, declared, { rho });
+        last = evaluateAtMass(m, selection, declared, { rho, packs });
         status = "converged-on-pack-boundary";
         break;
       }
@@ -353,21 +353,23 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
   }
 
   if (!last) {
-    const ev = evaluateAtMass(m, selection, declared, { rho });
+    const ev = evaluateAtMass(m, selection, declared, { rho, packs });
     if (!ev.feasible)
       return { status: "infeasible", reason: ev.reason, detail: ev.detail, history, massBreakdown: null };
     last = ev;
   }
 
-  /* ── The mission is met only if all four of these hold ───────────── */
+  /* ── The mission is met only if all six of these hold ────────────── */
   const energy = usableEnergyWh(pack, { usableFraction: declared.usableFraction, packs });
-  const end = enduranceMin({ usableWh: energy.usableWh, powerW: last.busPowerW });
-  const endP10 = enduranceMin({ usableWh: energy.usableWh, powerW: last.busPowerW_p90 });
-  const endP90 = enduranceMin({ usableWh: energy.usableWh, powerW: last.busPowerW_p10 });
+  const end = enduranceMin({ usableWh: energy.usableWh, powerW: last.cellPowerW });
+  const endP10 = enduranceMin({ usableWh: energy.usableWh, powerW: last.cellPowerW_p90 });
+  const endP90 = enduranceMin({ usableWh: energy.usableWh, powerW: last.cellPowerW_p10 });
 
-  const maxT = maxThrustPerRotorN(selection, rho);
+  const maxT = maxThrustPerRotorN(selection, rho, { avionicsPowerW: declared.avionicsPowerW, packs });
   const twAvailable = (maxT.thrustN * N) / (m * G);
   const packDischarge = dischargeLimitStatus(pack, last.esc.busCurrentA * N / packs);
+  const powerModule = powerModuleStatus(selection.powerModule, { cells: selection.packCells,
+    hoverCurrentA: last.pack.currentA, ceilingCurrentA: maxT.packCurrentA });
 
   const checks = {
     enduranceMet: end.minutes >= hoverEnduranceMin,
@@ -375,6 +377,7 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
     motorWithinLimits: last.motorLimits.current.within !== false,
     escWithinLimits: last.escLimits.withinPublishedLimits !== false,
     packWithinLimits: packDischarge.within !== false,
+    powerModuleWithinLimits: powerModule.within !== false,
   };
   const meetsMission = Object.values(checks).every((v) => v === true);
 
@@ -383,7 +386,7 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
     massKg: m,
     massBreakdown: Object.freeze({
       payloadKg, structureKg: declared.structureMassKg, avionicsKg: declared.avionicsMassKg,
-      propulsionKg: N * um.totalKg, batteryKg: packs * packMassKg,
+      propulsionKg: N * um.totalKg, batteryKg: packs * packMassKg, powerModuleKg: pm.kg,
       perUnit: um, packs, packMassKg,
       payloadFraction: payloadKg / m, batteryFraction: (packs * packMassKg) / m,
       structureFraction: declared.structureMassKg / m,
@@ -402,10 +405,13 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
       maxThrustPerRotorN: maxT.thrustN, atRpm: maxT.atRpm, limitedBy: maxT.limitedBy,
       edgeRpm: maxT.edgeRpm, voltageLimited: maxT.voltageLimited, dutyAtEdge: maxT.dutyAtEdge,
       hoverThrottleFraction: last.thrustPerRotorN / maxT.thrustN,
+      packVoltageV: maxT.pack.voltageV, packSagV: maxT.pack.feasible ? maxT.pack.printedV - maxT.pack.voltageV : null,
+      packCurrentA: maxT.packCurrentA,
     }),
-    packDischarge,
+    packDischarge, powerModule,
     iterations: history.length, history,
-    warnings: Object.freeze([...new Set([...um.warnings, ...(pe.warnings ?? []), ...last.warnings])]),
+    warnings: Object.freeze([...new Set([...um.warnings, ...(pe.warnings ?? []), ...last.warnings,
+      ...(last.pack.modelled ? [] : [SAG_NOT_MODELLED])])]),
   };
 }
 
@@ -425,12 +431,16 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
    converged design never gets here, because its hover point is measured
    and drivable.
 
-   The pack is taken at its printed voltage, not under load: the cells' own
-   sag under the ceiling current lowers it further and is not modelled here. */
-function packVoltageRpm(sel, rho, edgeRpm) {
-  const mc = motorConstants(sel.motor), V = sel.packVoltageV;
-  const duty = (rpm) => escPoint(motorPointFromShaftPower(mc, {
-    shaftPowerW: staticShaftPowerW(sel.propeller, rpm, rho).powerW, rpm }), { packVoltageV: V }).duty;
+   Since CHG-080 (N-197) the voltage is the pack's LOADED voltage at that
+   speed: every rotor at it and the avionics on, through the cells' published
+   DC resistance (`packLoad`). A speed the cells cannot power at all counts
+   as undrivable. With no published resistance it is the printed voltage, as
+   before, and the reason says which it was. */
+function packVoltageRpm(sel, rho, edgeRpm, L) {
+  const mc = motorConstants(sel.motor), V = sel.packVoltageV, at = (rpm) => motorPointFromShaftPower(mc, {
+    shaftPowerW: staticShaftPowerW(sel.propeller, rpm, rho).powerW, rpm });
+  const duty = (rpm) => { const mp = at(rpm), pk = L.at(mp);
+    return pk.feasible ? escPoint(mp, { packVoltageV: pk.voltageV }).duty : Infinity; };
   const dutyAtEdge = duty(edgeRpm);
   if (dutyAtEdge <= 1) return { rpm: null, dutyAtEdge, reason: null };
   const rpms = sel.propeller.static.map((p) => p[0]);
@@ -440,6 +450,42 @@ function packVoltageRpm(sel, rho, edgeRpm) {
   let lo = rpms[0], hi = edgeRpm;
   for (let i = 1; i < rpms.length; i++) if (duty(rpms[i]) > 1) { lo = rpms[i - 1]; hi = rpms[i]; break; }
   for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (duty(m) > 1) hi = m; else lo = m; }
-  return { rpm: lo, dutyAtEdge, reason: `the pack's printed ${V.toFixed(1)} V — the motor needs the `
+  const pk = L.at(at(lo));
+  if (!pk.modelled) return { rpm: lo, dutyAtEdge, reason: `the pack's printed ${V.toFixed(1)} V — the motor needs the `
     + `whole of it (duty 1) at ${lo.toFixed(0)} rpm, below the ${edgeRpm} rpm edge of the propeller data` };
+  return { rpm: lo, dutyAtEdge, reason: `the pack's ${pk.voltageV.toFixed(1)} V under load (printed ${V.toFixed(1)} V, less `
+    + `${pk.sagV.toFixed(2)} V across its cells' published DC resistance) — the motor needs the whole of it (duty 1) `
+    + `at ${lo.toFixed(0)} rpm, below the ${edgeRpm} rpm edge of the propeller data` };
 }
+
+/* THE PACK UNDER LOAD (N-197, CHG-080): the battery layer's loaded voltage
+   (battery.js `loadedPackVoltage`, Dai et al. 2019 Eq. 36) for N rotors at
+   one motor point plus the declared avionics. The power is summed rotor by
+   rotor, avionics first, in the order flight-energy.js `packPoint` sums it,
+   so the hover the Fly tab draws is this one to the bit. */
+function packLoad(sel, mp, N, avionicsPowerW, resistanceOhm) {
+  return loadedPackVoltage({ printedV: sel.packVoltageV, resistanceOhm, powerAtV: (V) => {
+    const b = escPoint(mp, { packVoltageV: V, escEntry: sel.esc }).busPowerW;
+    let p = avionicsPowerW;
+    for (let i = 0; i < N; i++) p += b;
+    return p;
+  } });
+}
+function ceilingLoad(sel, load) {
+  const R = batteryResistanceOhm(sel.battery, load.packs ?? 1), av = load.avionicsPowerW ?? 0;
+  return { resistanceOhm: R, at: (mp) => packLoad(sel, mp, sel.rotors, av, R) };
+}
+
+/* The power the cells give, bus power x printed / loaded voltage: the bus
+   power plus the I^2 R heat in the cells (Dai Eq. 42's first factor). It is
+   the power the endurance and the pack count are drawn at. The P10/P90 band
+   is the ESC layer's, taken at the median's loaded voltage. */
+function cellPower(sag, V, bus, p10, p90) {
+  const k = sag.printedV / V;
+  return { cellPowerW: bus * k, cellPowerW_p10: p10 * k, cellPowerW_p90: p90 * k,
+    pack: Object.freeze({ printedV: sag.printedV, voltageV: V, sagV: sag.printedV - V, resistanceOhm: sag.resistanceOhm,
+      modelled: sag.modelled, currentA: bus / V, cellLossW: bus * k - bus, efficiency: V / sag.printedV }) };
+}
+
+export const SAG_NOT_MODELLED = "the cells publish no DC resistance, so the pack is taken at its printed voltage "
+  + "under load: its sag, and the heat it loses in the cells, are not modelled (N-197)";

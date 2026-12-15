@@ -48,7 +48,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DESIGN_DEFAULTS } from "../src/classes/drone/design-state.js";
 import { findPropeller } from "../src/data/drone-propellers.js";
 import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
-import { assemblePack } from "../src/classes/drone/battery.js";
+import { assemblePack, publishedCellDcResistance } from "../src/classes/drone/battery.js";
+import { cellRangesOf } from "../src/classes/drone/power-module.js";
 import { sizeDrone } from "../src/classes/drone/sizing.js";
 import * as P from "../src/classes/drone/internals/power-path-plan.js";
 
@@ -69,14 +70,15 @@ function makeDesign(over = {}) {
   const esc = (v.escId ? ESCS.find((e) => e.id === v.escId) : null) ?? ESCS.find((e) => e.continuous_current_a >= 40) ?? ESCS[0];
   const cell = BATTERIES.find((b) => b.id === v.cellId) ?? BATTERIES[0];
   const pack = assemblePack(cell, { series: Math.round(v.series), parallel: Math.round(v.parallel), overheadFraction: v.packOverhead });
-  const selection = { rotors: Math.round(v.rotors), propeller, propellerMassG: v.propellerMassG, motor, esc, battery: pack,
+  const powerModule = POWER_DISTRIBUTION.find((m) => m.id === v.powerModuleId);
+  const selection = { rotors: Math.round(v.rotors), propeller, propellerMassG: v.propellerMassG, motor, esc, powerModule, battery: pack,
     packVoltageV: pack.voltagePrintedV, packCells: pack.cellsSeries };
   const declared = { structureMassKg: v.structureMassKg, usableFraction: v.usableFraction, avionicsMassKg: v.avionicsMassKg,
     avionicsPowerW: v.avionicsPowerW, thrustToWeightRequired: v.thrustToWeightRequired };
   let result;
   try { result = sizeDrone({ mission: { payloadKg: v.payloadKg, hoverEnduranceMin: v.hoverEnduranceMin }, selection, declared, options: { altitudeM: v.altitudeM } }); }
   catch (e) { result = { status: "infeasible", reason: e.message }; }
-  return { v, built: { propeller, motor, esc, cell, pack }, selection, declared, result, ok: !!result.status?.startsWith("converged") };
+  return { v, built: { propeller, motor, esc, powerModule, cell, pack }, selection, declared, result, ok: !!result.status?.startsWith("converged") };
 }
 
 /* ── 1. The sources ── */
@@ -108,17 +110,19 @@ const leadRows = Object.entries(P.PUBLISHED_LEADS).map(([id, L]) => {
 });
 check("every lead the plan computes is the vendor's own gauge and length, word for word from the catalogue",
   leadRows.length >= 2 && leadRows.every(([, ok]) => ok), leadRows.map(([k, ok]) => `${k} ${ok}`).join(" · "));
-const dcrRows = Object.entries(P.PUBLISHED_CELL_DCR).map(([id, c]) => {
-  const b = BATTERIES.find((x) => x.id === id);
-  return [id, !!b && (b.internal_impedance ?? "").includes(c.quote) && c.quote.includes(`${c.mOhm} mOhm`) && /^DC/.test(c.quote)];
-});
-check("every cell resistance the plan uses is the datasheet's DC figure, word for word from the catalogue",
-  dcrRows.length === 3 && dcrRows.every(([, ok]) => ok), dcrRows.map(([k, ok]) => `${k} ${ok}`).join(" · "));
-const RANGES = { "holybro-pm02-v3": [2, 12], "holybro-pm06-v2": [2, 14], "holybro-pm07": [2, 14], "holybro-pm02d": [2, 6],
-  "cuav-can-pmu": [2, 15], "cuav-hv-pm": [3, 14], "mauch-hs-200-hv": [4, 14], "matek-pdb-xt60": [3, 4] };
-check("every power module's cell range, read from its printed range",
-  POWER_DISTRIBUTION.length === Object.keys(RANGES).length && POWER_DISTRIBUTION.every((m) => JSON.stringify(P.cellRangeOf(m)) === JSON.stringify(RANGES[m.id])),
-  POWER_DISTRIBUTION.map((m) => `${m.id} ${JSON.stringify(P.cellRangeOf(m))}`).join(" · "));
+const DCR = { "molicel-inr21700-p42a": [16, "DC (10A/1s) 16 mOhm"], "molicel-inr21700-p45b": [15, "DC (50% SOC) 15 mOhm"],
+  "molicel-inr21700-p50b": [12.8, "DC (50% SOC) 12.8 mOhm"] };
+const dcrRows = BATTERIES.map((b) => { const c = publishedCellDcResistance(b), want = DCR[b.id];
+  return [b.id, want ? !!c && near(c.ohm, want[0] / 1000, 1e-15) && c.quote === want[1] && (b.internal_impedance ?? "").includes(c.quote) : c === null]; });
+check("every cell resistance the sizer uses is the datasheet's DC figure, word for word from the catalogue, never its AC one; none for the rest",
+  dcrRows.length === BATTERIES.length && dcrRows.every(([, ok]) => ok), dcrRows.map(([k, ok]) => `${k} ${ok}`).join(" · "));
+const RANGES = { "holybro-pm02-v3": [[2, 12, null]], "holybro-pm06-v2": [[2, 14, null]], "holybro-pm07": [[2, 14, null]],
+  "holybro-pm02d": [[2, 6, "LV"], [2, 12, "HV"]], "cuav-can-pmu": [[2, 15, null]], "cuav-hv-pm": [[3, 14, null]],
+  "mauch-hs-200-hv": [[4, 14, null], [2, 6, null]], "matek-pdb-xt60": [[3, 4, null]] };
+const rangesOf = (m) => JSON.stringify(cellRangesOf(m).map((r) => [r.min, r.max, r.variant]));
+check("every power module's cell ranges, read from its printed range, every variant it prints",
+  POWER_DISTRIBUTION.length === Object.keys(RANGES).length && POWER_DISTRIBUTION.every((m) => rangesOf(m) === JSON.stringify(RANGES[m.id])),
+  POWER_DISTRIBUTION.map((m) => `${m.id} ${rangesOf(m)}`).join(" · "));
 
 /* ── 2. The plan ── */
 console.log("\n2. The plan, on the app's default design and on designs the Build tab makes");
@@ -132,10 +136,11 @@ check("hover is the sizer's own point: duty, bus current, motor current and term
   fact(H, "duty") === R.hover.esc.duty.toFixed(3) && H.esc.busA === `${R.hover.esc.busCurrentA.toFixed(2)} A`
   && H.motor.amps === `${R.hover.motor.currentA.toFixed(2)} A` && H.motor.volts === `${R.hover.motor.voltageV.toFixed(2)} V`,
   `${fact(H, "duty")} · ${H.esc.busA} · ${H.motor.amps} · ${H.motor.volts}`);
-const packA = N * R.hover.esc.busCurrentA + av / V;
-check("the pack's rotor current is the sizer's discharge-check current, and the avionics come on top",
-  near(N * R.hover.esc.busCurrentA, R.packDischarge.currentA, 1e-12) && H.pack.amps === `${packA.toFixed(1)} A`,
-  `${R.packDischarge.currentA.toFixed(3)} A + ${(av / V).toFixed(3)} A = ${H.pack.amps}`);
+const Vh = R.hover.pack.voltageV, packA = N * R.hover.esc.busCurrentA + av / Vh;
+check("the pack's rotor current is the sizer's discharge-check current, and the avionics come on top, at the pack's loaded voltage",
+  near(N * R.hover.esc.busCurrentA, R.packDischarge.currentA, 1e-12) && H.pack.amps === `${packA.toFixed(1)} A`
+  && near(packA, R.hover.pack.currentA, 1e-12) && Vh < V,
+  `${R.packDischarge.currentA.toFixed(3)} A + ${(av / Vh).toFixed(3)} A = ${H.pack.amps} at ${Vh.toFixed(3)} V of ${V.toFixed(1)} V printed`);
 check("the ceiling is the sizer's: its speed and its thrust, at duty 1 where the pack voltage binds",
   R.thrustToWeight.voltageLimited === true && C.motor.rpm === `${R.thrustToWeight.atRpm.toLocaleString("en-US", { maximumFractionDigits: 0 })} rpm`
   && C.prop.thrust === `${R.thrustToWeight.maxThrustPerRotorN.toFixed(2)} N` && fact(C, "duty") === "1.000",
@@ -156,22 +161,32 @@ check("a hotter conductor loses more, by HB100's coefficient",
   H100.leadLoss?.text === `${leadW(R.hover.esc.busCurrentA, R.hover.motor.currentA, 100).toFixed(2)} W` && H100.leadLoss?.share > H.leadLoss?.share,
   `${H.leadLoss?.text} → ${H100.leadLoss?.text}`);
 const sag = (A) => A * 6 * 0.016 / 3;
-check("the cells' sag: the pack current through 6 × 16 mΩ ÷ 3, and none where no resistance is published",
-  fact(H, "sag").startsWith(`${sag(packA).toFixed(2)} V`)
+check("the cells' sag is the sizer's: the pack current through 6 × 16 mΩ ÷ 3, and none where no resistance is published",
+  fact(H, "sag").startsWith(`${sag(packA).toFixed(2)} V`) && near(sag(packA), R.hover.pack.sagV, 1e-9)
+  && near(sag(R.thrustToWeight.packCurrentA), R.thrustToWeight.packSagV, 1e-9) && fact(C, "sag").startsWith(`${R.thrustToWeight.packSagV.toFixed(2)} V`)
   && fact(P.powerPathPlan(makeDesign({ cellId: "samsung-sdi-inr21700-50e" }), {}, "SI"), "sag") === "not published",
   fact(H, "sag"));
 const fe = (rpm) => rpm / 60 * 14;
 check("electrical frequency and step time from the 28 poles, and AN885's carrier from the ceiling's frequency",
   fact(H, "fe") === `${Math.round(fe(R.hover.rpm)).toLocaleString("en-US")} Hz · a step every ${Math.round(1e6 / (6 * fe(R.hover.rpm)))} µs`
   && fact(H, "pwmMin") === `≥ ${(10 * fe(R.thrustToWeight.atRpm) / 1000).toFixed(1)} kHz`, `${fact(H, "fe")} · ${fact(H, "pwmMin")}`);
-check("the default power module: within its ratings in hover; above its 60 A continuous at the ceiling, within its 100 A burst",
+check("the default power module: within its ratings in hover; above its 60 A continuous at the ceiling, within its 100 A burst; the sizer's check agrees",
   ["modCont", "modBurst", "modCells"].every((k) => chk(H, k).ok === true) && chk(C, "modCont").ok === false && chk(C, "modBurst").ok === true
-  && chk(H, "modVolts").ok === null, `${chk(C, "modCont").value} · ${chk(C, "modBurst").value}`);
-const shorts = POWER_DISTRIBUTION.map((m) => P.powerPathPlan(D, { module: m.id }, "SI").module.short);
-check("the drawing's module box gets a name of at most 14 characters, the start of the module's own name, for every module",
-  shorts.every((x, i) => x.length <= 14 && POWER_DISTRIBUTION[i].model.startsWith(x.replace(/…$/, ""))), shorts.join(" · "));
-const M = P.powerPathPlan(D, { module: "matek-pdb-xt60" }, "SI");
-check("a 3S-4S, 18 V board under a 6S pack is flagged on both counts", chk(M, "modCells").ok === false && chk(M, "modVolts").ok === false && M.module?.ok === false,
+  && chk(H, "modVolts").ok === null && R.powerModule.id === DESIGN_DEFAULTS.powerModuleId && R.powerModule.within === true
+  && R.checks.powerModuleWithinLimits === true && near(R.powerModule.ceilingCurrentA, R.thrustToWeight.packCurrentA, 0)
+  && C.module.amps === `${R.thrustToWeight.packCurrentA.toFixed(1)} A`, `${chk(C, "modCont").value} · ${chk(C, "modBurst").value}`);
+const byMod = POWER_DISTRIBUTION.map((m) => [m, makeDesign({ powerModuleId: m.id })]);
+const shorts = byMod.filter(([, d]) => d.ok).map(([m, d]) => [m, P.powerPathPlan(d, {}, "SI").module?.short ?? ""]);
+check("the drawing's module box gets a name of at most 14 characters, the start of the module's own name, for every module the sizer sizes",
+  shorts.length === 6 && shorts.every(([m, x]) => x.length > 0 && x.length <= 14 && m.model.startsWith(x.replace(/…$/, ""))), shorts.map(([, x]) => x).join(" · "));
+const unmassed = byMod.filter(([m]) => m.mass_g == null);
+check("a module that publishes no mass is refused, as any component whose mass is not published is",
+  unmassed.length === 2 && unmassed.every(([, d]) => d.result.status === "infeasible" && d.result.reason === "a component mass is not published"),
+  unmassed.map(([m, d]) => `${m.id}: ${d.result.detail}`).join(" · "));
+const DM = makeDesign({ powerModuleId: "matek-pdb-xt60" }), M = P.powerPathPlan(DM, {}, "SI");
+check("a 3S-4S, 18 V board under a 6S pack is flagged on both counts, and the sizer fails the mission on its cell range",
+  chk(M, "modCells").ok === false && chk(M, "modVolts").ok === false && M.module?.ok === false
+  && DM.result.powerModule.cellsWithin === false && DM.result.checks.powerModuleWithinLimits === false && DM.result.meetsMission === false,
   `${chk(M, "modCells").value} · ${chk(M, "modVolts").value}`);
 const D4 = makeDesign({ escId: "HW-XROTOR-MICRO-40A-4IN1", rotors: 6 }), Q4 = P.powerPathPlan(D4, {}, "SI");
 const I4 = D4.result.hover?.esc?.busCurrentA;
@@ -184,7 +199,7 @@ check("an ESC that publishes no leads says so and computes none", fact(QT, "inLe
 const bad = P.powerPathPlan(makeDesign({ payloadKg: 50 }), {}, "SI");
 check("an unsized design gets a notice, not a drawing", bad.ready === false && /converged design/.test(bad.text), bad.kind);
 check("analysis only: planning every point, module and temperature leaves the sizing result as it was",
-  (() => { for (const point of ["hover", "ceiling"]) for (const m of POWER_DISTRIBUTION) P.powerPathPlan(D, { point, module: m.id, tempC: 100 }, "IMP"); return JSON.stringify(D.result) === before; })());
+  (() => { for (const point of ["hover", "ceiling"]) for (const tempC of [20, 60, 100]) P.powerPathPlan(D, { point, tempC }, "IMP"); return JSON.stringify(D.result) === before; })());
 
 /* ── 3. The panel, rendered ── */
 console.log("\n3. The panel, rendered (the real PowerPathView.jsx), SI and imperial");

@@ -2,8 +2,8 @@
    DRONE POWER PATH — the plan (pure: no React, no DOM)
    =====================================================================
    The sized drone's electrical path as the Build tab draws it, from the
-   cells to the propeller: the pack, a power module chosen from the
-   catalogue, the bus, one speed controller per motor (its six switches
+   cells to the propeller: the pack, the power module the design picked
+   (Build, the ESC step), the bus, one speed controller per motor (its six switches
    and the leads it ships with), the motor, and the propeller it turns.
    Every number, sentence and colour the panel shows is made here.
 
@@ -44,26 +44,31 @@
    two thirds of every cycle (+120°, −120°) and none for the rest: its RMS
    is the motor current × √(2/3).
 
+   THE PACK UNDER LOAD AND THE POWER MODULE (CHG-080, N-196, N-197). Since
+   CHG-080 the sizer itself runs both points at the pack's loaded voltage
+   (the cells' published DC resistance, battery.js) and books the power
+   module the design picked, holding it to its published limits. The view
+   reads those as sized: the voltage, the pack current, the sag and the
+   module's verdicts are the sizer's, not the view's.
+
    ANALYSIS ONLY. Nothing in the sizing reads this. The sizer books no lead
-   resistance, no power module and no voltage sag (it uses the pack's
-   printed voltage); the plan shows what the published leads and cells
-   would add beside the sized figures and changes neither.
+   resistance; the plan shows what the published leads would add beside the
+   sized figures and changes none of them.
    ===================================================================== */
-import { POWER_DISTRIBUTION } from "../../../data/drone-components.js";
 import { staticShaftPowerW, staticThrustN } from "../rotor.js";
 import { motorConstants, motorPointFromShaftPower, limitStatus } from "../motor.js";
 import { escPoint, escLimitStatus } from "../esc.js";
 import { convertDisplay, convertText } from "../../../lib/units.js";
 
 export const POWER_PATH_TITLE = "Power path — from the cells to the propeller, at the sized hover and at the thrust ceiling";
-export const POWER_PATH_CAVEAT = "Analysis only. The sizer books no lead resistance, no power module and no voltage sag: it "
-  + "runs every rotor at the pack's printed voltage. This view adds what the published leads and cells would lose beside "
-  + "the sized figures, and changes none of them.";
+export const POWER_PATH_CAVEAT = "Analysis only. The sizer runs every rotor at the pack's loaded voltage and books the "
+  + "power module the design picked, but it books no lead resistance. This view adds what the published leads would lose "
+  + "beside the sized figures, and changes none of them.";
 
 /* The only fields of the sized design this view reads. */
 export const POWER_PATH_FIELDS = Object.freeze({
-  result: ["status", "rotors", "hover", "thrustToWeight", "packDischarge", "rho"],
-  selection: ["propeller", "motor", "esc", "battery", "packVoltageV", "packCells"],
+  result: ["status", "rotors", "hover", "thrustToWeight", "packDischarge", "powerModule", "rho"],
+  selection: ["propeller", "motor", "esc", "powerModule", "battery", "packVoltageV", "packCells"],
   declared: ["avionicsPowerW"],
   built: ["cell"],
 });
@@ -99,19 +104,12 @@ export const PUBLISHED_LEADS = Object.freeze({
   "HW-XROTOR-MICRO-40A-4IN1": Object.freeze({ quote: "Input Red/Black 14AWG 100mm; XT60 plug enclosed with package; motor outputs are solder tabs (no wires)",
     input: { awg: 14, lengthMm: 100 }, phase: null }),
 });
-/* A cell's published DC resistance, where its datasheet gives one. */
-export const PUBLISHED_CELL_DCR = Object.freeze({
-  "molicel-inr21700-p42a": Object.freeze({ mOhm: 16, quote: "DC (10A/1s) 16 mOhm" }),
-  "molicel-inr21700-p45b": Object.freeze({ mOhm: 15, quote: "DC (50% SOC) 15 mOhm" }),
-  "molicel-inr21700-p50b": Object.freeze({ mOhm: 12.8, quote: "DC (50% SOC) 12.8 mOhm" }),
-});
 
 export const POWER_PATH_CHOICES = Object.freeze({
   point: Object.freeze([["hover", "Hover (sized)"], ["ceiling", "Thrust ceiling"]]),
   tempC: Object.freeze([20, 60, 100]),
-  module: Object.freeze(POWER_DISTRIBUTION.map((m) => [m.id, `${m.manufacturer} ${m.model}`])),
 });
-export const POWER_PATH_DEFAULTS = Object.freeze({ point: "hover", tempC: 20, module: POWER_DISTRIBUTION[0].id });
+export const POWER_PATH_DEFAULTS = Object.freeze({ point: "hover", tempC: 20 });
 
 export const fixed = (v, dp) => Number(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 function shown(v, dp, unit, system) {
@@ -129,11 +127,6 @@ export function polesOf(motor) {
   const m = /(\d+)\s*[SN]\s*(\d+)\s*P/i.exec(motor?.pole_configuration ?? "");
   return m ? { slots: +m[1], poles: +m[2], pairs: +m[2] / 2 } : null;
 }
-/* "2S-12S", "3S~14S (10 V - 60 V)", "4-14S, ..." → [min, max] cells. */
-export function cellRangeOf(module) {
-  const m = /(\d+)\s*S?\s*[-~]\s*(\d+)\s*S/i.exec(module?.lipo_cell_range ?? "");
-  return m ? [+m[1], +m[2]] : null;
-}
 /* The motor channels each ESC board carries, board by board. */
 export function boardsOf(esc, rotors) {
   const ch = Math.max(1, esc?.channels ?? 1), out = [];
@@ -146,18 +139,19 @@ export function boardsOf(esc, rotors) {
 function rotorPoint(design, which) {
   const H = droneSized(design, "result", "hover"), TW = droneSized(design, "result", "thrustToWeight");
   const prop = droneSized(design, "selection", "propeller"), motor = droneSized(design, "selection", "motor");
-  const escEntry = droneSized(design, "selection", "esc"), V = droneSized(design, "selection", "packVoltageV");
+  const escEntry = droneSized(design, "selection", "esc"), V = TW.packVoltageV;
   const rho = droneSized(design, "result", "rho"), cells = droneSized(design, "selection", "packCells");
   if (which === "hover") {
     return { rpm: H.rpm, thrustN: H.thrustPerRotorN, shaftW: H.shaftPowerW, fm: H.figureOfMerit, m: H.motor, e: H.esc,
-      escLim: H.escLimits, motorLim: H.motorLimits, basis: "sized" };
+      escLim: H.escLimits, motorLim: H.motorLimits, basis: "sized", V: H.pack.voltageV, sagV: H.pack.sagV, packA: H.pack.currentA };
   }
   const rpm = TW.atRpm, mc = motorConstants(motor);
   const shaftW = staticShaftPowerW(prop, rpm, rho).powerW;
   const m = motorPointFromShaftPower(mc, { shaftPowerW: shaftW, rpm });
   const e = escPoint(m, { packVoltageV: V, escEntry });
   const thrustN = staticThrustN(prop, rpm, rho).thrustN;
-  return { rpm, thrustN, shaftW, fm: null, m, e, escLim: escLimitStatus(escEntry, e, { cells }), motorLim: limitStatus(mc, m), basis: "derived" };
+  return { rpm, thrustN, shaftW, fm: null, m, e, escLim: escLimitStatus(escEntry, e, { cells }), motorLim: limitStatus(mc, m), basis: "derived",
+    V, sagV: TW.packSagV, packA: TW.packCurrentA };
 }
 
 /* The model's name up to its first descriptive word, for the drawing's small box: "PM02 V3 Power Module (12S)" is
@@ -174,28 +168,27 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
     return { ready: false, kind: "unsized", text: "The power path is drawn for a converged design. Close the sizing (Review & fly shows why it has not) and the path appears here." };
 
   const f = (v, dp, unit) => shown(v, dp, unit, system), T = (s) => convertText(s, system);
-  const N = droneSized(design, "result", "rotors"), V = droneSized(design, "selection", "packVoltageV");
+  const N = droneSized(design, "result", "rotors"), V0 = droneSized(design, "selection", "packVoltageV");
   const pack = droneSized(design, "selection", "battery"), escEntry = droneSized(design, "selection", "esc");
   const motor = droneSized(design, "selection", "motor"), prop = droneSized(design, "selection", "propeller");
   const avW = droneSized(design, "declared", "avionicsPowerW"), TW = droneSized(design, "result", "thrustToWeight");
-  const cellId = droneSized(design, "built", "cell")?.id ?? null;
-  const p = rotorPoint(design, st.point), m = p.m, e = p.e;
+  const p = rotorPoint(design, st.point), m = p.m, e = p.e, V = p.V;
   const ceiling = st.point === "ceiling";
 
   /* ── the pack ── */
   const S = pack.cellsSeries ?? 1, P = pack.cellsParallel ?? 1;
   const rotorsA = N * e.busCurrentA, avA = avW / V, packA = rotorsA + avA;
-  const dcr = pack.origin === "assembled" ? PUBLISHED_CELL_DCR[cellId] ?? null : null;
-  const packOhm = dcr ? (S * dcr.mOhm) / 1000 / P : null;
-  const sagV = packOhm != null ? packA * packOhm : null;
+  const dcr = pack.dcResistance ?? null, packOhm = H0(design).pack.resistanceOhm;
+  const sagV = packOhm != null ? p.sagV : null;
   const contA = pack.maxContinuousDischargeA;
 
   /* ── the power module ── */
-  const mod = POWER_DISTRIBUTION.find((x) => x.id === st.module) ?? POWER_DISTRIBUTION[0];
-  const range = cellRangeOf(mod), cellOk = range ? S >= range[0] && S <= range[1] : null;
+  const mod = droneSized(design, "selection", "powerModule"), PM = droneSized(design, "result", "powerModule");
+  const cellOk = PM.cellsWithin;
   const vMax = pack.maxChargeVoltageV, voltOk = mod.max_voltage_v != null && vMax != null ? vMax <= mod.max_voltage_v : null;
   const modCont = mod.max_continuous_current_a, modBurst = mod.max_burst_current_a;
   const contOk = modCont != null ? packA <= modCont : null, burstOk = modBurst != null ? packA <= modBurst : null;
+  const sizedOn = ceiling ? "modBurst" : "modCont"; /* the limit the sizer's sixth check holds this point to */
   const bec = mod.bec_rails?.[0] ?? null, becA = bec ? avW / bec.voltage_v : null;
 
   /* ── the speed controllers and their leads ── */
@@ -232,10 +225,10 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
   const checks = [
     { key: "pack", label: "Pack continuous discharge", value: `${fixed(packA, 1)} A of ${contA != null ? `${fixed(contA, 0)} A` : "—"}`,
       ok: contA != null ? packA <= contA : null, basis: "source" },
-    { key: "modCont", label: `${mod.model}: continuous`, value: `${fixed(packA, 1)} A of ${modCont != null ? `${fixed(modCont, 0)} A` : "—"}`, ok: contOk, basis: "source" },
+    { key: "modCont", label: `${mod.model}: continuous`, value: `${fixed(packA, 1)} A of ${modCont != null ? `${fixed(modCont, 0)} A` : "—"}`, ok: contOk, basis: sizedOn === "modCont" ? "sized" : "source" },
     { key: "modBurst", label: `${mod.model}: burst${mod.max_burst_current_duration ? ` (${mod.max_burst_current_duration})` : ""}`,
-      value: `${fixed(packA, 1)} A of ${modBurst != null ? `${fixed(modBurst, 0)} A` : "—"}`, ok: burstOk, basis: "source" },
-    { key: "modCells", label: `${mod.model}: cells in series`, value: `${S}S of ${mod.lipo_cell_range ?? "—"}`, ok: cellOk, basis: "source" },
+      value: `${fixed(packA, 1)} A of ${modBurst != null ? `${fixed(modBurst, 0)} A` : "—"}`, ok: burstOk, basis: sizedOn === "modBurst" ? "sized" : "source" },
+    { key: "modCells", label: `${mod.model}: cells in series`, value: `${S}S of ${mod.lipo_cell_range ?? "—"}`, ok: cellOk, basis: "sized" },
     { key: "modVolts", label: `${mod.model}: voltage`, value: `${vMax != null ? fixed(vMax, 1) : "—"} V charged of ${mod.max_voltage_v != null ? `${fixed(mod.max_voltage_v, 0)} V` : "—"}`, ok: voltOk, basis: "source" },
     { key: "bec", label: `${mod.model}: regulated output to the flight controller`, value: bec ? `${fixed(becA, 2)} A of ${fixed(bec.max_current_a, 1)} A at ${fixed(bec.voltage_v, 1)} V` : "—",
       ok: bec ? becA <= bec.max_current_a : null, basis: "derived" },
@@ -252,17 +245,18 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
   fact("point", "Operating point", `${fixed(p.rpm, 0)} rpm, duty ${fixed(e.duty, 3)}`,
     ceiling ? `the sizer's thrust ceiling, ${TW.limitedBy}; its shaft power, motor and ESC points through the sizer's own models`
       : "the sizer's hover point", p.basis);
-  fact("pack", "Pack", `${S}S${P}P · ${fixed(V, 1)} V printed · ${fixed(pack.capacityMah / 1000, 1)} Ah`,
-    `${pack.model}; the sizer runs every rotor at the printed ${fixed(V, 1)} V`, "sized");
+  fact("pack", "Pack", `${S}S${P}P · ${fixed(V0, 1)} V printed · ${fixed(V, 2)} V under load · ${fixed(pack.capacityMah / 1000, 1)} Ah`,
+    `${pack.model}; the sizer runs every rotor at the pack's voltage under this load${sagV != null ? "" : " (no resistance published: the printed voltage)"}`, "sized");
   fact("packA", "Pack current: rotors + avionics", `${fixed(rotorsA, 2)} + ${fixed(avA, 2)} = ${fixed(packA, 2)} A`,
-    `${N} × the ESC's bus current ${fixed(e.busCurrentA, 3)} A (the sizer's discharge check counts these), + the declared avionics, ${f(avW, 1, "W")} at ${fixed(V, 1)} V`, "derived");
-  fact("sag", "Voltage sag in the cells", sagV != null ? `${fixed(sagV, 2)} V (${pct(sagV / V)})` : "not published",
-    dcr ? `${S} × ${fixed(dcr.mOhm, 1)} mΩ ÷ ${P} = ${fixed(packOhm * 1000, 1)} mΩ (cell datasheet "${dcr.quote}", cells only: no interconnect) × ${fixed(packA, 2)} A; the sizer uses no sag`
-      : "no DC resistance is published for this cell or pack, so no sag is computed", dcr ? "derived" : "source");
-  fact("module", "Power module", `${mod.manufacturer} ${mod.model}`, "the reader's pick from the catalogue's power modules; the sizer counts none (its mass is in the declared avionics, or nowhere)", "assumed");
+    `${N} × the ESC's bus current ${fixed(e.busCurrentA, 3)} A (the sizer's discharge check counts these), + the declared avionics, ${f(avW, 1, "W")} at ${fixed(V, 2)} V`, "derived");
+  fact("sag", "Voltage sag in the cells", sagV != null ? `${fixed(sagV, 2)} V (${pct(sagV / V0)})` : "not published",
+    dcr ? `${S} × ${fixed(dcr.cellOhm * 1000, 1)} mΩ ÷ ${P} = ${fixed(dcr.ohm * 1000, 1)} mΩ (cell datasheet "${dcr.quote}", cells only: no interconnect)${packOhm !== dcr.ohm ? `, ÷ ${fixed(dcr.ohm / packOhm, 0)} packs in parallel` : ""} × ${fixed(packA, 2)} A; the sizer runs at the loaded voltage (Dai et al. 2019, Eq. 36)`
+      : "no DC resistance is published for this cell or pack, so no sag is computed and the sizer uses the printed voltage", dcr ? "sized" : "source");
+  fact("module", "Power module", `${mod.manufacturer} ${mod.model} · ${f(PM.massKg * 1000, 1, "g")}`,
+    `the design's pick (Build, the ESC step); the sizer books its mass and holds it to its cell range, its continuous rating in hover and its ${PM.ceilingBasis ?? "—"} rating at the ceiling: ${PM.within === true ? "within" : PM.within === false ? "ABOVE" : "not stated"}`, "sized");
   fact("boards", "Speed controllers", boards.length === N ? `${N} × ${escEntry.model}` : `${boards.length} × ${escEntry.model} (${boards.join(" + ")} motors)`,
     `the sizer's ESC, one channel per motor${(escEntry.channels ?? 1) > 1 ? `, ${escEntry.channels} channels a board` : ""}`, "sized");
-  fact("duty", "PWM duty", fixed(e.duty, 3), `motor terminal ${fixed(m.voltageV, 2)} V ÷ pack ${fixed(V, 1)} V (esc.js escPoint)`, p.basis);
+  fact("duty", "PWM duty", fixed(e.duty, 3), `motor terminal ${fixed(m.voltageV, 2)} V ÷ pack ${fixed(V, 2)} V under load (esc.js escPoint)`, p.basis);
   fact("residual", "Bus power − motor power", f(e.lossW, 1, "W"),
     `${f(e.busPowerW, 1, "W")} at the bus − ${f(m.elecPowerW, 1, "W")} into the motor model: the ESC's loss AND the motor model's error, which no published data separates (esc.js); not an ESC efficiency`, p.basis);
   fact("inLead", "ESC input leads, red + black", inR != null ? `${leads.input.awg} AWG × ${f(leads.input.lengthMm, 0, "mm")}: ${fixed(inR * 1000, 2)} mΩ each` : "not published",
@@ -282,13 +276,14 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
   fact("prop", "Propeller", `${fixed(p.thrustN, 2)} N at ${fixed(p.rpm, 0)} rpm · ${f(p.shaftW, 1, "W")}`,
     `${propName}, measured static data (UIUC)${p.fm != null ? `; figure of merit ${fixed(p.fm, 3)}` : ""}`, p.basis);
 
-  const headline = `${N} rotors draw ${fixed(packA, 1)} A from the ${fixed(V, 1)} V pack ${ceiling ? "at the thrust ceiling" : "in hover"}: `
+  const headline = `${N} rotors draw ${fixed(packA, 1)} A from the pack at ${fixed(V, 1)} V ${ceiling ? "at the thrust ceiling" : "in hover"}: `
     + `${f(e.busPowerW, 0, "W")} a rotor reaches the bus, ${f(p.shaftW, 0, "W")} reaches the propeller`
     + (inLossW != null || phLossW != null ? `, and the published leads would lose ${f(leadLossW, 1, "W")} more.` : ".");
   const notesRaw = [
     ...(ceiling && !TW.voltageLimited ? ["At this ceiling the pack can drive more than the measured data reaches, so the duty is below 1: the ceiling is the edge of the propeller data."] : []),
-    ...(ceiling && TW.voltageLimited ? [`At the ceiling the duty is 1: the motor takes the whole ${fixed(V, 1)} V printed (N-195, CHG-077).`] : []),
-    ...(sagV != null ? [`The cells' published DC resistance would drop the pack's terminal voltage by ${fixed(sagV, 2)} V at this current; the sizer runs at the printed voltage, so a sagging pack reaches the ceiling sooner than sized.`] : []),
+    ...(ceiling && TW.voltageLimited ? [`At the ceiling the duty is 1: the motor takes the whole of the pack's ${fixed(V, 2)} V under load (N-195, N-197).`] : []),
+    ...(sagV != null ? [`The cells' published DC resistance drops the pack's terminal voltage by ${fixed(sagV, 2)} V at this current, and the sizer runs at that voltage: it lowers the ceiling and the cells' heat shortens the endurance (N-197, CHG-080).`]
+      : ["This pack publishes no DC resistance, so the sizer takes it at its printed voltage under load: its sag is not modelled."]),
     ...(e.warnings ?? []).map((w) => `ESC model: ${w}.`),
     "Nothing here changes the sizing: it reads the sized design and draws it.",
   ];
@@ -298,7 +293,7 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
   return {
     ready: true, system, settings: st, tempChoices: POWER_PATH_CHOICES.tempC.map((t) => [t, tempLabel(t, system)]), title: POWER_PATH_TITLE, caveat: POWER_PATH_CAVEAT, headline: T(headline), ceiling,
     pack: { S, P, grid, cellsDrawn, cellsTotal: S * P, label: `${S}S${P}P`, volts: `${fixed(V, 1)} V`, amps: `${fixed(packA, 1)} A`, dur: speed(packA) },
-    module: { label: mod.model, short: shortModel(mod.model), amps: `${fixed(packA, 1)} A`, ok: contOk !== false && cellOk !== false && voltOk !== false },
+    module: { label: mod.model, short: shortModel(mod.model), amps: `${fixed(packA, 1)} A`, ok: PM.within !== false && voltOk !== false },
     esc: { label: escEntry.model, boards, busA: `${fixed(e.busCurrentA, 2)} A`, duty: e.duty, dutyText: fixed(e.duty, 3), dur: speed(e.busCurrentA),
       dutyCss: fixed(100 * Math.min(1, e.duty), 1) },
     motor: { label: motor.model, amps: `${fixed(m.currentA, 2)} A`, volts: `${fixed(m.voltageV, 2)} V`, dur: speed(m.currentA), poles: pl, rpm: `${fixed(p.rpm, 0)} rpm` },
@@ -309,3 +304,5 @@ export function powerPathPlan(design, settings = {}, system = "SI") {
     busW: e.busPowerW,
   };
 }
+
+const H0 = (design) => droneSized(design, "result", "hover");

@@ -125,7 +125,7 @@ export function stepFlight(f, target, collectiveFn = null) {
     if (energy) {
       const driven = f.thrusts.map((x, i) => (geom[i].eta === 0 ? 0 : x));
       const pp = packPoint(energy, driven);
-      if (s > 0) f.energyWh += pp.packPowerW * f.traceIntervalS / 3600;
+      if (s > 0) f.energyWh += pp.cellPowerW * f.traceIntervalS / 3600;
       row.packPowerW = pp.packPowerW;
       row.packCurrentA = pp.packCurrentA;
       row.energyWh = f.energyWh;

@@ -40,7 +40,7 @@ import { assemblePack } from "../src/classes/drone/battery.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
 import { acai, torqueToThrustRatio } from "../src/engine/controlauthority.js";
 import { PROPELLERS, findPropeller } from "../src/data/drone-propellers.js";
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
 import { FRAMES } from "../src/data/drone-frames.js";
 import { VEHICLE_BATTERIES } from "../src/data/drone-vehicles.js";
 
@@ -69,7 +69,7 @@ function designFor(propId, frameClass, frameType, overrides = {}) {
   const selection = {
     rotors: frame.motors.length, propeller, propellerMassG: 45, motor, esc,
     battery: built.pack, packVoltageV: built.pack.voltagePrintedV,
-    packCells: built.pack.cellsSeries,
+    powerModule: POWER_DISTRIBUTION.find((m) => m.id === "holybro-pm02-v3"), packCells: built.pack.cellsSeries,
   };
   const result = sizeDrone({
     mission: { payloadKg: 0.5, hoverEnduranceMin: 15 }, selection, declared: v,

@@ -202,7 +202,7 @@ export function assemblePack(cellIn, { series, parallel = 1, overheadFraction = 
         + "no cell vendor publishes them, and they are real mass. Declare overheadFraction."
       : `cells ${cellsMassG.toFixed(0)} g plus a declared ${(100 * overheadFraction).toFixed(0)} % `
         + `for interconnect, BMS, case and wiring`,
-    sourceUrl: cell.sourceUrl,
+    sourceUrl: cell.sourceUrl, dcResistance: packDcResistance(cellIn, series, parallel),
     origin: "assembled",
   });
 }
@@ -340,4 +340,78 @@ export function dischargeLimitStatus(packIn, busCurrentA) {
     marginPct: 100 * (maxA - busCurrentA) / maxA,
     cRateDemanded: ah ? busCurrentA / ah : null,
   };
+}
+
+/* THE CELLS' PUBLISHED DC RESISTANCE (N-197, CHG-080).
+
+   Dai et al., IEEE/ASME T-Mech 24(1), 2019 (arXiv:1809.02472), Sec. III-D.1,
+   model the battery as a voltage behind a series resistance, Eq. (36):
+   Ub = Ue + Ib Rb, with Rb taken from the product description (Table I).
+   The sizer used to run the pack at its printed voltage under any load, so
+   its thrust ceiling and its hover point ignored the drop.
+
+   Only a figure the datasheet labels DC is taken (a 10 A / 1 s pulse, or
+   50 % state of charge). An AC (1 kHz) impedance is not a DC resistance and
+   is never used. A series string adds its cells' resistances and parallel
+   strings divide them, so a pack's is S x r / P. Interconnect, wiring and
+   contact resistance are not published and are not added; temperature and
+   state of charge are not modelled. A finished pack in the catalogue
+   publishes no resistance, so it gets none and runs at its printed voltage. */
+export function publishedCellDcResistance(cellIn) {
+  const text = cellIn?.internal_impedance ?? cellIn?.internalImpedance ?? null;
+  const m = typeof text === "string" ? /\bDC\b[^;]*?(\d+(?:\.\d+)?)\s*mOhm/.exec(text) : null;
+  return m ? Object.freeze({ ohm: Number(m[1]) / 1000, quote: m[0].trim() }) : null;
+}
+
+export function packDcResistance(cellIn, series, parallel) {
+  const c = publishedCellDcResistance(cellIn);
+  return c ? Object.freeze({ ohm: (series * c.ohm) / parallel, cellOhm: c.ohm, quote: c.quote,
+    basis: `${series} in series x the cell's "${c.quote}" / ${parallel} in parallel` }) : null;
+}
+
+/* The resistance the whole battery presents: the pack's, divided among the
+   packs wired in parallel. Null where none is published. */
+export function batteryResistanceOhm(packIn, packs = 1) {
+  const r = normalisePack(packIn)?.dcResistance?.ohm ?? null;
+  return r != null && packs >= 1 ? r / packs : null;
+}
+
+/* THE LOADED PACK VOLTAGE (N-197, CHG-080). Dai et al. 2019, Eq. (36):
+   Ub = Ue + Ib Rb. The load is a power at the pack's terminals, P = Ue Ib,
+   so Ue^2 - Ub Ue + Rb P = 0, and the operating point is the higher root,
+   Ue = (Ub + sqrt(Ub^2 - 4 Rb P)) / 2. The power itself moves with the
+   voltage (the ESC's measured point depends on the duty), so the root is
+   iterated to a fixed point. No real root means the cells cannot deliver
+   that power at any current: behind a resistance R the most a pack of
+   voltage Ub can give is Ub^2 / 4R.
+
+   The cells then give Ib Ub: the terminal power plus Ib^2 Rb, heat in the
+   cells. That is the power the energy is drawn at, so endurance falls by
+   the factor Ue / Ub (Dai Eq. 42's first factor). With no published
+   resistance the pack sits at its printed voltage, exactly as before, and
+   the result says the sag is not modelled. */
+export function loadedPackVoltage({ printedV, resistanceOhm, powerAtV }) {
+  const V0 = printedV;
+  if (!(V0 > 0)) throw new Error(`battery: printed voltage must be positive, got ${V0}`);
+  if (!(resistanceOhm > 0)) {
+    const P = powerAtV(V0);
+    return Object.freeze({ feasible: true, modelled: false, printedV: V0, voltageV: V0, sagV: 0, resistanceOhm: null,
+      powerW: P, currentA: P / V0, cellPowerW: P, cellLossW: 0, efficiency: 1 });
+  }
+  let V = V0, P = powerAtV(V), converged = false;
+  for (let i = 0; i < 100; i++) {
+    const d = V0 * V0 - 4 * resistanceOhm * P;
+    if (!(d >= 0)) return Object.freeze({ feasible: false, modelled: true, printedV: V0, voltageV: null, resistanceOhm,
+      powerW: P, maxPowerW: (V0 * V0) / (4 * resistanceOhm),
+      detail: `the cells cannot deliver ${P.toFixed(0)} W: behind ${(resistanceOhm * 1000).toFixed(1)} mOhm a ${V0.toFixed(1)} V `
+        + `pack gives at most ${((V0 * V0) / (4 * resistanceOhm)).toFixed(0)} W` });
+    const Vn = 0.5 * (V0 + Math.sqrt(d)), done = Math.abs(Vn - V) <= 1e-12 * V0;
+    V = Vn; P = powerAtV(V);
+    if (done) { converged = true; break; }
+  }
+  if (!converged) return Object.freeze({ feasible: false, modelled: true, printedV: V0, voltageV: null, resistanceOhm,
+    powerW: P, detail: "the loaded pack voltage did not settle in 100 steps" });
+  const I = P / V;
+  return Object.freeze({ feasible: true, modelled: true, printedV: V0, voltageV: V, sagV: V0 - V, resistanceOhm,
+    powerW: P, currentA: I, cellPowerW: I * V0, cellLossW: I * I * resistanceOhm, efficiency: V / V0 });
 }

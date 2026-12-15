@@ -419,7 +419,7 @@ export default function DroneStudio() {
         )}
 
         {tab === "trade" && (
-          <TradePanel mission={design.mission} declared={design.declared}
+          <TradePanel mission={design.mission} declared={design.declared} powerModule={design.built.powerModule}
                       altitudeM={design.v.altitudeM} />
         )}
 

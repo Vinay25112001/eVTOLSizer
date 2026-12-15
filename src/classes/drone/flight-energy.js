@@ -77,7 +77,7 @@
 import { rpmForThrust } from "./rotor.js";
 import { motorConstants, motorPointFromShaftPower } from "./motor.js";
 import { escPoint } from "./esc.js";
-import { usableEnergyWh } from "./battery.js";
+import { usableEnergyWh, loadedPackVoltage } from "./battery.js";
 
 /* The same four the endurance figure carries, because this is the same
    pack model integrated over time rather than divided into a constant. */
@@ -120,8 +120,11 @@ function measuredEnvelope(propeller, motor, escEntry, packVoltageV, rho) {
 /* ── ONE ROTOR, ONE INSTANT ──────────────────────────────────────────
    Returns what the chain can say and, when it cannot, which side of the
    measured data the request fell on. `busPowerW` is PER ROTOR and
-   excludes avionics, exactly as `escPoint` returns it. */
-export function rotorPoint(em, thrustN) {
+   excludes avionics, exactly as `escPoint` returns it. `packVoltageV` is
+   the pack's terminal voltage at that instant, which depends on what every
+   rotor draws (packPoint solves it); alone, a rotor is taken at the printed
+   voltage. */
+export function rotorPoint(em, thrustN, packVoltageV = em.packVoltageV) {
   if (!(thrustN > 0)) {
     /* Not a data gap. A rotor making no thrust is a rotor that is not
        being driven, which is the same statement the allocator makes when
@@ -136,28 +139,45 @@ export function rotorPoint(em, thrustN) {
              measuredThrustRangeN: r.measuredThrustRangeN };
   }
   const mp = motorPointFromShaftPower(em.motor, { shaftPowerW: r.powerW, rpm: r.rpm });
-  const e = escPoint(mp, { packVoltageV: em.packVoltageV, escEntry: em.escEntry });
+  const e = escPoint(mp, { packVoltageV, escEntry: em.escEntry });
   return {
     computable: true,
     busPowerW: e.busPowerW,
     busPowerW_p10: e.busPowerW_p10, busPowerW_p90: e.busPowerW_p90,
     feasible: e.feasible,
     rotorMode: r.mode, lookupMode: e.lookupMode,
-    rpm: r.rpm, shaftPowerW: r.powerW,
+    rpm: r.rpm, shaftPowerW: r.powerW, motorPoint: mp,
   };
 }
 
 /* ── THE WHOLE AIRCRAFT, ONE INSTANT ─────────────────────────────────
    `thrusts` is the per-rotor thrust the integrator is carrying, in the
    same order as `model.rotors`. The aggregation is sizing.js:222's:
-   N rotors' bus power plus the declared avionics draw. */
+   N rotors' bus power plus the declared avionics draw.
+
+   THE PACK UNDER LOAD (N-197, CHG-080). The terminal voltage is solved
+   first, for what every rotor draws at that voltage plus the avionics
+   (battery.js `loadedPackVoltage`, Dai et al. 2019 Eq. 36), summed in the
+   order the sizer sums its hover (sizing.js `packLoad`), so a held hover
+   is the sized hover to the bit. `packPowerW` is the bus power as before;
+   `cellPowerW` adds the heat in the cells and is what the energy is drawn
+   at. An instant the cells cannot power at all is counted in
+   `undeliverable` and taken at the printed voltage. */
 export function packPoint(em, thrusts) {
+  const motorPoints = thrusts.map((T) => (T > 0 ? rotorPoint(em, T).motorPoint ?? null : null));
+  const lv = loadedPackVoltage({ printedV: em.packVoltageV, resistanceOhm: em.packResistanceOhm ?? null,
+    powerAtV: (V) => {
+      let p = em.avionicsPowerW;
+      for (const mp of motorPoints) if (mp) p += escPoint(mp, { packVoltageV: V, escEntry: em.escEntry }).busPowerW;
+      return p;
+    } });
+  const V = lv.feasible ? lv.voltageV : em.packVoltageV;
   let packPowerW = em.avionicsPowerW;
   let p10 = em.avionicsPowerW, p90 = em.avionicsPowerW;
   let unaccountedMaxW = 0, subFloor = 0, refused = 0, clamped = 0, infeasible = 0;
 
   for (const T of thrusts) {
-    const p = rotorPoint(em, T);
+    const p = rotorPoint(em, T, V);
     if (!p.computable) {
       if (p.aboveCeiling) { refused++; continue; }
       /* Below the measured floor: bounded, not guessed. */
@@ -173,7 +193,8 @@ export function packPoint(em, thrusts) {
   }
   return { packPowerW, packPowerW_p10: p10, packPowerW_p90: p90,
            unaccountedMaxW, subFloor, refused, clamped, infeasible,
-           packCurrentA: packPowerW / em.packVoltageV };
+           packVoltageV: V, packSagV: em.packVoltageV - V, undeliverable: lv.feasible ? 0 : 1,
+           packCurrentA: packPowerW / V, cellPowerW: (packPowerW / V) * em.packVoltageV };
 }
 
 /* ── THE MODEL THE SIMULATION CARRIES ────────────────────────────────
@@ -205,6 +226,8 @@ export function buildEnergyModel({ selection, declared, sizing }) {
     motor,
     escEntry: selection.esc,
     packVoltageV: selection.packVoltageV,
+    /* The whole battery's published DC resistance, as the sizer used it (null: none published). */
+    packResistanceOhm: sizing.hover?.pack?.resistanceOhm ?? null,
     avionicsPowerW: declared.avionicsPowerW,
     rho, packs,
     usableWh: energy.usableWh,

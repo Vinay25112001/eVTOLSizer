@@ -38,7 +38,7 @@ import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
 import { chartAxis } from "../../lib/units.js";
 
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../../data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../../data/drone-components.js";
 import { VEHICLES } from "../../data/drone-vehicles.js";
 import { DECLARED_INPUTS } from "./sizing.js";
 import { PROP_CHOICES } from "./design-state.js";
@@ -163,8 +163,10 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
     Avionics: result.massBreakdown.avionicsKg,
     Propulsion: result.massBreakdown.propulsionKg,
     Battery: result.massBreakdown.batteryKg,
+    "Power module": result.massBreakdown.powerModuleKg,
   }] : [];
-  const MASS_COLOURS = { Payload: "#4ea1ff", Structure: "#9b8cff", Avionics: "#54c7a8", Propulsion: "#f2a33c", Battery: "#e0574a" };
+  const MASS_COLOURS = { Payload: "#4ea1ff", Structure: "#9b8cff", Avionics: "#54c7a8", Propulsion: "#f2a33c", Battery: "#e0574a",
+    "Power module": "#a3a9b5" };
 
   /* A design that converges on its first evaluation plots a single dot, which
      reads as a broken chart rather than as the (true) statement that the first
@@ -205,6 +207,8 @@ export default function SizingPanel({ v, set, built, result, ok, rho }) {
             hint={`only ${MODELLABLE_MOTORS.length} of 24 catalogue motors state the resistance convention AND a no-load current`} />
           <Select label="ESC" value={built.esc.id} onChange={set("escId")}
             options={ESCS.map((e) => ({ value: e.id, label: `${e.manufacturer} ${e.model}` }))} />
+          <Select label="Power module (its mass is booked; its limits are the sixth check)" value={built.powerModule.id} onChange={set("powerModuleId")}
+            options={POWER_DISTRIBUTION.map((m) => ({ value: m.id, label: `${m.manufacturer} ${m.model}${m.mass_g == null ? " (no published mass)" : ""}` }))} />
           <Select label="Cell" value={built.cell.id} onChange={set("cellId")}
             options={BATTERIES.map((b) => ({ value: b.id, label: `${b.manufacturer} ${b.model}` }))} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: S.sm }}>

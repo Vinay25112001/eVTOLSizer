@@ -40,7 +40,7 @@ import {
   hoverTestMission, packEndpoints, fromKnots, formatValue, toInches, isLipo,
 } from "../src/classes/drone/autopilot.js";
 import { FRAMES } from "../src/data/drone-frames.js";
-import { MODELLABLE_MOTORS, ESCS, BATTERIES } from "../src/data/drone-components.js";
+import { MODELLABLE_MOTORS, ESCS, BATTERIES, POWER_DISTRIBUTION } from "../src/data/drone-components.js";
 import { findPropeller, PROPELLERS } from "../src/data/drone-propellers.js";
 import { assemblePack } from "../src/classes/drone/battery.js";
 import { sizeDrone } from "../src/classes/drone/sizing.js";
@@ -65,7 +65,7 @@ function build({ propellerId = "apce_14x7_static_1006od", cellId = "molicel-inr2
   const pack = assemblePack(cell, { series, parallel, overheadFraction: 0.15 });
   const selection = {
     rotors, propeller, propellerMassG: 45, motor, esc, battery: pack,
-    packVoltageV: pack.voltagePrintedV, packCells: pack.cellsSeries,
+    powerModule: POWER_DISTRIBUTION.find((m) => m.id === "holybro-pm02-v3"), packVoltageV: pack.voltagePrintedV, packCells: pack.cellsSeries,
   };
   const result = sizeDrone({
     mission: { payloadKg: 0.5, hoverEnduranceMin: 15 },

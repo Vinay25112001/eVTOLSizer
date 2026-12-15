@@ -304,7 +304,7 @@ export function allocateDegraded(mixer, wrench, fMaxN = Infinity) {
     }
     /* Even zero moment does not fit: the collective alone is unattainable. */
     const reduced = reduceAxes(mixer, wrench, fMaxN);
-    return { ...reduced, saturated: true, fullRankButUnattainable: true, momentScale: 0 };
+    return { saturated: true, fullRankButUnattainable: true, momentScale: 0, ...reduced };
   }
   return { ...reduceAxes(mixer, wrench, fMaxN), saturated: false };
 }
@@ -324,7 +324,7 @@ function reduceAxes(mixer, wrench, fMaxN) {
     if (th.some((x, i) => mixer.B[i][0] > 0 && (x < -1e-9 || x > fMaxN + 1e-9))) continue;
     return { thrusts: th, axesDropped: AXIS.slice(keep), degraded: true };
   }
-  return { thrusts: mixer.B.map(() => 0), axesDropped: AXIS, degraded: true };
+  return saturateCollective(mixer, wrench, fMaxN) ?? { thrusts: mixer.B.map(() => 0), axesDropped: AXIS, degraded: true };
 }
 
 function solveN(A, b) {
@@ -755,7 +755,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
   const MAX_TRACE_SAMPLES = 12000;
   const every = Math.max(1, Math.round(
     Math.max(0.02, durationS / MAX_TRACE_SAMPLES) / dt));
-  let allocationFailed = 0, axesDropped = [], hitGround = false, fullRankButUnattainable = false;
+  let allocationFailed = 0, axesDropped = [], hitGround = false, fullRankButUnattainable = false, ceilingSteps = 0;
   const impacts = [], broken = [];
   const loiter = { ax: 0, ay: 0, idleS: 0 };
   let brakingS = 0;
@@ -825,7 +825,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     if (demand.degraded) {
       allocationFailed++;
       if (demand.axesDropped.length > axesDropped.length) axesDropped = demand.axesDropped;
-      if (demand.fullRankButUnattainable) fullRankButUnattainable = true;
+      if (demand.fullRankButUnattainable) fullRankButUnattainable = true;  if (demand.collectiveSaturated) ceilingSteps++;
     }
     const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
       : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));
@@ -968,7 +968,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     allocationFailed,
     allocationRankDeficient: allocationFailed > 0,
     axesDropped,
-    fullRankButUnattainable,
+    fullRankButUnattainable, collectiveSaturatedS: ceilingSteps * dt,
     yawUncontrolled: axesDropped.includes("yaw"),
     finalAltitudeM: last.altitudeM,
     /* Ground contact is detected by the integrator crossing zero, not by
@@ -1252,3 +1252,55 @@ export const SCENARIO_PRESETS = Object.freeze({
     segments: [{ durationS: SCENARIO_LIMITS.maxTotalDurationS,
                  rollDeg: 0, pitchDeg: 0, yawDeg: 0, altitudeM: 4 }] },
 });
+
+/* THE COLLECTIVE SATURATES; IT IS NOT CUT (N-198, CHG-081).
+   `reduceAxes` ends here when even the collective alone, at the demanded
+   thrust, asks a live rotor for more than its ceiling: a climb that wants
+   more than the rotors give together, or a rotor-out aircraft asking more
+   of the survivors. It used to hand back zero for every rotor, so the
+   aircraft fell. A flight controller does not do that: ArduPilot's
+   AP_MotorsMatrix::output_armed_stabilizing clamps the throttle demand
+   to what the motors can give, and with no attitude demand every motor
+   runs at full.
+   So the collective is held at the most the rotors can give, and the
+   rest of this allocator's order is kept: the axis set (all four, then
+   without yaw, then without pitch, then thrust alone) is the one that
+   gives the most collective, which at the boundary is the set
+   `reduceAxes` was using just below it; then the moment demand is scaled
+   by the largest k in [0, 1] that still fits, the collective held, as
+   `allocateDegraded` does below the ceiling. The least-norm thrusts are
+   linear in the wrench, so the collective is the smallest of each live
+   rotor's ceiling over its share.
+   NOT ArduPilot's order: it keeps the roll, pitch and yaw demand first
+   and lowers the throttle to make room. This allocator holds the
+   collective everywhere (recorded with N-198). `simulate` reports the
+   time the collective spent held here as `collectiveSaturatedS`. */
+function saturateCollective(mixer, wrench, fMaxN) {
+  const AXIS = ["thrust", "roll", "pitch", "yaw"];
+  let best = null;
+  for (let keep = 4; keep >= 1; keep--) {
+    const idx = [...Array(keep).keys()], A = idx.map((i) => idx.map((j) => mixer.BtB[i][j]));
+    const thrustsFor = (w) => {
+      const y = solveN(A, w);
+      return y && mixer.B.map((row) => idx.reduce((s, j, k) => s + row[j] * y[k], 0));
+    };
+    const a = thrustsFor(idx.map((i) => (i === 0 ? 1 : 0)));    // per newton of collective
+    if (!a) continue;
+    let c = wrench[0];
+    a.forEach((x, i) => {
+      if (!(mixer.B[i][0] > 0)) return;
+      if (x > 1e-12) c = Math.min(c, fMaxN / x); else if (x < -1e-12) c = 0;   // a rotor would pull
+    });
+    if (c > 0 && (!best || c > best.c * (1 + 1e-9)))
+      best = { keep, c, a, m: thrustsFor(idx.map((i) => (i === 0 ? 0 : wrench[i]))) };
+  }
+  if (!best) return null;
+  const { keep, c, a, m } = best;
+  const fits = (k) => a.every((x, i) => !(mixer.B[i][0] > 0)
+    || (c * x + k * m[i] >= -1e-9 && c * x + k * m[i] <= fMaxN + 1e-9));
+  let lo = 0, hi = 1;
+  if (fits(1)) lo = 1;
+  else for (let i = 0; i < 40; i++) { const mid = 0.5 * (lo + hi); (fits(mid) ? (lo = mid) : (hi = mid)); }
+  return { thrusts: a.map((x, i) => c * x + lo * m[i]), axesDropped: AXIS.slice(keep), degraded: true,
+           collectiveSaturated: true, collectiveN: c, momentScale: keep > 1 ? lo : 0 };
+}

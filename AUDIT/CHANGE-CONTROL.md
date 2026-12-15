@@ -12307,3 +12307,212 @@ question.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-081 — N-198 found and fixed: the drone flight model met a climb past the rotors' combined ceiling by cutting every motor; it now holds the collective at the most the rotors give
+
+**Findings:** N-198 found here and CLOSED (HIGH, VERIFIED). Nothing else opened or closed. One observation, recorded
+below, is raised with the user and not opened as a finding: below the ceiling the allocator holds the collective and
+scales the attitude demand, where ArduPilot lowers the throttle to keep it. This change does not alter that order.
+N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail only on the two
+pilot-training scenes. This change adds no three.js.
+**Decision:** the user, 2026-12-15, answering the second question asked with the CHG-080 commit, "Open and fix next
+(Recommended)". The option read: "Open it as N-198 and fix it before the motor-internals view: hold every motor at
+its ceiling, as flight controllers do. I'd read ArduPilot's motor mixer first. Every moved number would be reported."
+
+### N-198 — The drone flight model cut every motor when the collective alone asked a rotor for more than its ceiling, so a healthy aircraft told to climb was reported as crashed — HIGH — VERIFIED, CLOSED here
+
+- **Where (584b92e):** `src/classes/drone/dynamics.js`.
+  - l.819-821: the collective asked for is m g × tilt compensation + 6 m × altitude error − 4 m × climb rate.
+  - `allocateDegraded` l.306: when even zero moment does not fit, the demand goes to `reduceAxes`.
+  - `reduceAxes` l.312-328 drops axes down to thrust alone. If thrust alone still asks a live rotor for more than its
+    ceiling, l.327 returned zero for every rotor. The motors were cut and the aircraft fell.
+- **How a user reaches it:** the Flight sim's segment editor leaves the climb rate blank ("step"), so a typed altitude
+  is a step. On a healthy aircraft hovering at 2 m the collective passes the rotors' combined ceiling for any step
+  above (N × ceiling − m g) / 6m.
+- **Measured (`p80/qstep80.mjs`, `p80/climb80.mjs`, `p80/fw80.mjs`, `p80/cut80.mjs`):**
+  - the app's default quad: (4 × 22.63 − 3.999 × 9.80665) / (6 × 3.999) = 2.14 m. A 2 m step flew; 2.2, 2.5, 3,
+    3.2 and 3.5 m steps cut all four motors and crashed. On bf9cfd5, before CHG-080 lowered the ceiling, the
+    threshold was 3.11 m.
+  - the flight-worker gate's design as a healthy hexa (KDE4213XF-360, ALPHA 60A, P42A 6S3P): 4 m and 10 m steps
+    cut every motor at t = 0.10 s and hit the ground at 0.94 s.
+  - every frame's default design in every built-in scenario, healthy and with each single rotor dead (1,164 runs):
+    20 runs cut every motor, all rotor-out runs on QUAD/X and HEXA/X. No healthy run in a built-in scenario reaches
+    it; a typed step does.
+- **Why HIGH:** a valid input, on a healthy aircraft that can make the climb at a lower rate, is reported as a crash.
+  A flight controller does not cut the motors when the throttle demand exceeds them.
+- **When:** it predates this programme's drone work. CHG-080 lowered the step at which it happens (3.11 m → 2.14 m
+  on the default quad) and raised it with the user in its record.
+
+**Files:**
+- `src/classes/drone/dynamics.js`: the fix. No registered line moves (the edits are on their own lines or appended
+  at the end; 1,254 → 1,306 lines).
+  - l.327: `reduceAxes`'s last return is now `saturateCollective(...)`, and zeros only if no axis set can give any
+    collective at all.
+  - `saturateCollective`, new, appended after `SCENARIO_PRESETS` (l.1256-1306), with its comment.
+  - l.307: the spread order in `allocateDegraded`'s saturated branch, so that the new function's `momentScale` is
+    not overwritten. `reduceAxes`'s other returns carry no `momentScale`, so they read 0 as before.
+  - l.758, l.828, l.971: `simulate` counts the steps spent at the ceiling and returns `collectiveSaturatedS`.
+- `src/classes/drone/FlightPanel.jsx` l.1609-1611: a row "thrust at its limit" under "moment saturated" in the
+  Flight sim's run table: the seconds held there, or "never".
+- `validation/drone-dynamics.mjs`: section 6b, 6 checks (38 → 44).
+
+### BEFORE
+
+- When the collective alone asked a live rotor for more than its ceiling, every rotor was commanded to zero. The
+  run reported the axes lost as "thrust, roll, pitch, yaw" and the aircraft fell.
+
+### AFTER
+
+- **The collective is held at the most the rotors give** (`saturateCollective`):
+  - For each axis set the allocator uses (all four, then without yaw, then without pitch, then thrust alone), the
+    least-norm thrust per newton of collective, a, is solved. The largest collective that keeps every live rotor at
+    or under its ceiling is c = min(ceiling / a_i) over the live rotors. A set that asks any live rotor to pull
+    (a_i < 0) is refused.
+  - The set that gives the most collective is taken. At the boundary that is the set `reduceAxes` used just below
+    it, so the thrust is continuous across the ceiling and never falls as the demand rises.
+  - With the collective held at c, the moment demand is scaled by the largest k in [0, 1] that still fits, as
+    `allocateDegraded` already does below the ceiling.
+  - On every shipped frame, healthy, this puts every motor at its ceiling. A rotor-out frame runs its live motors at
+    their ceiling on thrust alone, as `reduceAxes` already did just below the ceiling.
+- **The run says so:** `collectiveSaturatedS`, shown in the Flight sim as "thrust at its limit".
+
+### MOVED NUMBERS
+
+**Every frame's default design in every built-in scenario** (`p80/all81.mjs`, 1,164 runs: healthy and each single
+rotor dead; outputs `p80/all81.head` and `p80/all81.tree`): 1,144 runs are identical in every field compared
+(crash, ground time, final altitude, maximum tilt, axes lost, degraded-step count, moment saturation). 20 move,
+exactly the 20 that cut every motor before. All 20 crashed before and still crash: each has a rotor dead and is past
+what the survivors can give. Tilt here is the largest √(roll² + pitch²) of the Euler angles in the trace. Axes lost go from "thrust, roll, pitch, yaw" to "roll, pitch, yaw" in all 20.
+- QUAD/X, rotor 1 or 3 dead, pitch step, pitch pulse and pitch hold (6 runs): ground 1.86 → 1.98 s, maximum tilt
+  110.9° → 162.8°.
+- QUAD/X disturbance (the scenario list holds it twice), rotor 1 dead: ground 0.98 → 0.90 s, tilt 177.2° → 179.4°;
+  rotor 2 or 3 dead: 1.22 → 1.14 s, tilt 181.6° → 194.8° (6 runs).
+- HEXA/X, rotor 4 dead, pitch step, pulse and hold (3 runs): ground 3.06 → 2.96 s, tilt 193.0° → 193.2°.
+- HEXA/X disturbance (twice): rotor 2 dead 2.28 → 2.14 s, tilt 178.7° → 173.8°; rotor 3 dead 2.30 → 2.24 s, tilt
+  177.4° → 146.5° (4 runs).
+- HEXA/X pitch hold, rotor 2 dead: ground 8.82 → 8.80 s, tilt 186.8° → 185.2°.
+
+**Typed steps on healthy aircraft:**
+- The app's default quad hovering at 2 m (`p80/qstep80.mjs`): steps of 2.2, 2.5, 3, 3.2 and 3.5 m crashed and now
+  fly. 1.5 and 2 m flew before and after.
+- The flight-worker gate's design as a healthy hexa (`p80/climb80.mjs`): steps of 4 m and 10 m hit the ground at
+  0.94 s and now fly, with no axis lost.
+- In Edge, the app's default quad, Hover, segment altitude typed as 6 m: "ground at 0.96 s", axes lost "thrust,
+  roll, pitch, yaw" → "flew the scenario", axes lost "none", thrust at its limit 0.24 s.
+
+**The flight-worker gate's scenario** (hexa, rotor 2 dead, a 2 m climb; `p80/fw80.mjs`): 104.9 N is asked of five
+rotors with 103.6 N between them.
+- Before: every motor cut at t = 0.10 s, ground at 0.94 s, maximum tilt 7.5°, yaw drift 0.0°.
+- After: ground at 4.10 s, maximum tilt 190.1°, yaw drift 44.4°; degraded steps 472 → 2,058.
+- Why it still crashes, and now inverted: between 82.9 N and 103.6 N this rotor-out hexa can hold its collective
+  only on thrust alone, so `reduceAxes` gives up attitude to keep it. That predates this change; it is the
+  observation below. Above 103.6 N the new function holds all five live motors at 20.72 N on the same axis set.
+- The gate checks that the worker and the inline run agree, and still passes. Its printed figures move: 48 → 206
+  trace samples, 28 kB → 115 kB of run.
+
+**In Edge, a rotor-out run:** the default quad, motor 1 dead, the 20° roll upset: ground 1.38 → 1.48 s, axes lost
+"thrust, roll, pitch, yaw" → "roll, pitch, yaw", thrust at its limit 1.29 s.
+
+**Gates whose printed figures move:** `drone-flight-worker` (above) and `drone-dynamics` (6 checks added). Compared
+line by line against 584b92e (`p81/gd`), `drone-autopilot`, `drone-flight-energy`, `drone-live-flight`,
+`drone-playback`, `drone-risk`, `studio-units` and `vtol-autopilot` print the same.
+
+**Observation, raised with the user, not opened as a finding: the allocator's order below the ceiling is not
+ArduPilot's.**
+- `allocateDegraded` (l.286-303), when the moment demand does not fit, holds the collective and scales roll, pitch
+  and yaw by one factor. Its comment says "ArduPilot does exactly this", and the `drone-dynamics` check above section
+  6b says ArduPilot "prioritises attitude over yaw".
+- ArduPilot's `AP_MotorsMatrix::output_armed_stabilizing` does otherwise. It limits yaw first, to the headroom that
+  roll and pitch leave. It scales roll, pitch and yaw together only when they still do not fit. And it lowers the
+  throttle so that the highest motor sits at full and the attitude demand is kept.
+- `reduceAxes` likewise gives up attitude axes at the demanded collective, where ArduPilot would lower the throttle.
+  On the rotor-out hexa above, that is what inverts it.
+- This change keeps the allocator's own order above the ceiling, so the thrust stays continuous. An attitude-first
+  rule only above the ceiling was built and measured: on the rotor-out hexa a 105 N demand then gave 82.9 N while a
+  100 N demand gave 100 N. It was rejected, and plant 3 below pins the continuity.
+
+### FORMULA / SOURCE
+
+- ArduPilot, `libraries/AP_Motors/AP_MotorsMatrix.cpp`, `output_armed_stabilizing` (master, read 2026-12-15): the
+  throttle demand is clamped to `throttle_thrust_max` (`limit.throttle_upper`). With no attitude demand every motor
+  is at full; none is cut. Thrust boost for a lost motor exists only for six motors or more and is not modelled.
+- The least-norm allocation and its axis order are the existing `allocate` and `reduceAxes`. The collective bound
+  is linear: each live rotor's thrust is c × a_i + k × m_i, so c ≤ ceiling / a_i wherever a_i > 0.
+
+### Register rows
+
+None edited. `AUDIT/FORMULA-REGISTER.md` pins `dynamics.js` lines up to l.1229. The edits are on unregistered lines
+(l.307, 327, 758, 828, 971) and the new function is appended after the last pinned line. `formula-register` is in
+the gates below.
+
+### LIMITS
+
+- Above the ceiling the collective is held and the attitude demand gets what is left. On a healthy symmetric frame
+  that is nothing, because every motor is at its ceiling. An aircraft tilted when it saturates stays tilted until
+  the climb demand falls back under the ceiling. In the measured step climbs that lasted 0.24-0.26 s.
+- Not ArduPilot's order (the observation above).
+- `live-flight.js` uses the same allocator, so Fly · yourself no longer cuts the motors either. Its display shows no
+  time at the limit; only the Flight sim's run table does.
+- Thrust boost for a lost motor (ArduPilot, six motors or more) is not modelled.
+- `collectiveSaturatedS` counts integration steps (2 ms) in which the allocator was in this branch. It is not the
+  time the lagged motor thrust spent at the ceiling.
+
+### VALIDATION
+
+- **New checks:** `drone-dynamics`, 6 added (section 6b):
+  - a collective past the ceiling holds every motor at the ceiling, not at zero;
+  - with an attitude demand too, the total stays at N × ceiling and every motor in [0, ceiling];
+  - the total thrust never falls as the demand rises from 0.5 to 1.5 times the ceiling (QUAD/X, and HEXA/X with a
+    rotor dead), and tops out at the ceiling;
+  - a synthetic six-rotor mixer where an axis set that asks a rotor to pull would give more collective: no rotor
+    pulls;
+  - a healthy step climb past the ceiling (4 m on the gate's quad, which saturates past 2.04 m) ends at its target,
+    every motor rising from hover to within 1 % of the ceiling, with the time at the limit reported;
+  - QUAD/X with rotor 1 dead in the roll upset is never cut. It still crashes, as ACAI says it must.
+- **Plants:** 7, each applied alone to a copy of the scratch tree (`p81/plants81.py`, output `p81/plants81.out`).
+  All 7 turned `drone-dynamics` RED on named checks:
+  1. the committed engine (584b92e), with N-198 (6 checks);
+  2. the zero return restored alone (6);
+  3. attitude first: the first axis set that fits, not the one giving the most collective (1, the continuity
+     check);
+  4. the collective held at 90 % of the ceiling (4);
+  5. the moment demand not scaled (1);
+  6. the time at the ceiling not counted (1);
+  7. a pulling rotor accepted (1).
+- **Edge:** production builds of 584b92e (`p81/dist80b`) and of the scratch tree (`p81/dist81`), dark SI and light
+  IMP, Flight sim tab, the app's default quad. 0 page errors on both. The step climb and the rotor-out run read as
+  in MOVED NUMBERS, and the new row sits under "moment saturated".
+- **Not regenerated:** `VALIDATION.md`.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

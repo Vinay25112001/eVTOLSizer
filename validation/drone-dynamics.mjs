@@ -230,6 +230,84 @@ check("an axis unattainable at any scale IS dropped",
   })(),
   "a quadrotor with a dead rotor cannot produce yaw at any magnitude — that is rank, not saturation");
 
+/* ── 6b. THE COLLECTIVE SATURATES; IT IS NOT CUT (N-198) ───────────
+   When even the collective alone asks a live rotor for more than its
+   ceiling, the allocator used to hand back ZERO for every rotor and the
+   aircraft fell: a healthy drone told to climb 3 m at once was reported
+   as crashed. ArduPilot's AP_MotorsMatrix clamps the throttle to what
+   the motors give instead. These checks pin that the collective is HELD
+   at the most the rotors give, that the result is continuous and never
+   falls as the demand rises across the ceiling, and that the run says
+   how long it was held there. */
+console.log("-".repeat(78));
+{
+  const F = quad.model.maxThrustPerRotorN, N = quad.model.geom.length;
+  const flat = allocateDegraded(mixQ, [1.5 * N * F, 0, 0, 0], F);
+  check("a collective past the ceiling holds every motor AT the ceiling, not at zero",
+    flat.collectiveSaturated === true && flat.axesDropped.length === 0 &&
+    flat.thrusts.every((x) => Math.abs(x - F) < 1e-9),
+    `asked ${(1.5 * N * F).toFixed(1)} N of ${N} x ${F.toFixed(2)} N: every motor at ${F.toFixed(2)} N`);
+
+  const tilt = allocateDegraded(mixQ, [1.5 * N * F, 0.2, -0.1, 0.05], F);
+  const sumT = tilt.thrusts.reduce((a, x) => a + x, 0);
+  check("with an attitude demand too, the collective is held and every motor stays in [0, ceiling]",
+    tilt.collectiveSaturated === true &&
+    tilt.thrusts.every((x) => x >= -1e-9 && x <= F + 1e-9) && Math.abs(sumT - N * F) < 1e-6,
+    `total ${sumT.toFixed(3)} N of ${(N * F).toFixed(3)} N; moment scale ${tilt.momentScale.toFixed(3)}, `
+    + "since every motor is already at its ceiling. ArduPilot would lower the throttle instead (recorded with N-198)");
+
+  const hexa = modelFor("HEXA", "X");
+  const Fh = hexa.model.maxThrustPerRotorN;
+  const mixH = buildMixer(hexa.model.geom.map((g, i) => ({ ...g, eta: i === 1 ? 0 : 1 })), hexa.model.kMu);
+  const sweep = (mx, nLive, Fm) => [...Array(201).keys()].map((j) => {
+    const T = (0.5 + j / 200) * nLive * Fm;
+    return allocateDegraded(mx, [T, 0, 0, 0], Fm).thrusts.reduce((a, x) => a + x, 0);
+  });
+  const sq = sweep(mixQ, N, F), sh = sweep(mixH, 5, Fh);
+  const rising = (v) => v.every((x, j) => x > 0 && (j === 0 || x >= v[j - 1] - 1e-6));
+  check("the total thrust never falls as the demand rises across the ceiling",
+    rising(sq) && rising(sh) && Math.abs(sh[200] - 5 * Fh) < 1e-6 && Math.abs(sq[200] - N * F) < 1e-6,
+    `0.5x to 1.5x the ceiling, 201 steps each: QUAD/X tops out at ${sq[200].toFixed(2)} N, `
+    + `HEXA/X with a dead rotor at ${sh[200].toFixed(2)} N = 5 x ${Fh.toFixed(2)} N`);
+
+  /* No shipped frame reaches this, because equal thrust columns make the
+     thrust-only set give the most collective; the guard is for the mixer
+     that does not. Six rotors with unequal thrust columns, found by a
+     random search: an axis set that asks a rotor to PULL gives more
+     collective, and must be refused, not taken. */
+  const odd = [[1.09, 0.82, 0.52, -0.04], [0.21, -0.5, -0.85, -0.1], [0.82, -0.54, 0.48, 0],
+               [0.89, -0.52, 0.76, -0.05], [0.57, 0.79, -0.76, 0], [0.2, 0.83, 0.27, 0.08]];
+  const oddMix = { B: odd, BtB: [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => odd.reduce((a, r) => a + r[i] * r[j], 0))) };
+  const oddR = allocateDegraded(oddMix, [1000, 0, 0, 0], 10);
+  check("a rotor is never asked to pull, even where pulling would give more collective",
+    oddR.collectiveSaturated === true && oddR.thrusts.every((x) => x >= -1e-9 && x <= 10 + 1e-9),
+    `synthetic six-rotor mixer, ceiling 10 N: lowest rotor ${Math.min(...oddR.thrusts).toFixed(3)} N, `
+    + `axes lost ${oddR.axesDropped.join(", ") || "none"}`);
+
+  /* The step climb a user types: no climb rate, so the target steps. The
+     altitude loop asks 6 m/s^2 per metre of error, so past
+     (N * ceiling - weight) / (6 m) metres the collective saturates. */
+  const m = quad.model.m, thr = (N * F - m * 9.80665) / (6 * m), stepM = Math.ceil(1.5 * thr);
+  const climb = simulate({ model: quad.model, declared: DD, durationS: 6, scenario: makeScenario({
+    startAltitudeM: 2, segments: [{ durationS: 6, altitudeM: 2 + stepM }] }) });
+  const satRows = climb.trace.filter((r) => r.collective > N * F);
+  check("a healthy step climb past the ceiling flies, with the motors held at their limit",
+    !climb.crashed && Math.abs(climb.finalAltitudeM - (2 + stepM)) < 0.1 && satRows.length > 0 &&
+    satRows.every((r) => Math.min(...r.thrusts) >= quad.model.hoverThrustPerRotorN - 1e-6) &&
+    F - Math.min(...satRows[satRows.length - 1].thrusts) < 0.01 * F && climb.collectiveSaturatedS > 0,
+    `a ${stepM} m step (the collective saturates past ${thr.toFixed(2)} m): ended at `
+    + `${climb.finalAltitudeM.toFixed(2)} m, held at the ceiling for ${Number(climb.collectiveSaturatedS).toFixed(2)} s; `
+    + `every motor rose from hover to ${Math.min(...satRows[satRows.length - 1].thrusts).toFixed(2)} N, none was cut`);
+
+  const deadQ = simulate({ model: quad.model, scenario: SCENARIOS.disturbance, declared: DD, durationS: 8,
+    failed: new Set([1]) });
+  check("a rotor-out run past the ceiling is never cut: it saturates and loses attitude, as ACAI says",
+    !deadQ.axesDropped.includes("thrust") &&
+    !deadQ.trace.some((r) => r.collective > 1 && r.thrusts.filter((_, i) => i !== 1).every((x) => x < 1e-3)),
+    `QUAD/X, rotor 1 dead, the roll upset: ${deadQ.crashed ? `ground at ${deadQ.hitGroundAtS.toFixed(2)} s` : "flew"}, `
+    + `axes lost ${deadQ.axesDropped.join(", ") || "none"}, at the ceiling for ${Number(deadQ.collectiveSaturatedS).toFixed(2)} s`);
+}
+
 /* ── 7. THE AGREEMENT WITH ACAI ────────────────────────────────────── */
 console.log("-".repeat(78));
 console.log("  ROTOR LOSS: two independent methods, no shared arithmetic.");

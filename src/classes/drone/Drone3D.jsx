@@ -98,7 +98,7 @@ const VIEW = Object.freeze({
   pod: "#8595A5",
 });
 
-export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipGapFraction = 0.10 }) {
+export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipGapFraction = 0.10, unsizedReason = null }) {
   const [view, setView] = useState({ yaw: 38, pitch: 64 });
   const [failed, setFailed] = useState(() => new Set());
   const [spin, setSpin] = useState(0);
@@ -386,7 +386,7 @@ export default function Drone3D({ frame, propellerDiameterM, sizing, parts, tipG
             </div>
             {control == null ? (
               <div style={{ fontSize: T.label, color: SC.muted, lineHeight: 1.5 }}>
-                Not computed — ACAI needs at least four rotors and a converged design.
+                Not computed — {unsizedReason ?? "ACAI needs at least four rotors and a converged design."}
               </div>
             ) : (
               <>

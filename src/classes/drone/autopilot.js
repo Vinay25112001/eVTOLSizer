@@ -254,7 +254,7 @@ export function exportContext({ frame, selection, result, cell, altitudeM = 0 })
   if (!selection) throw new Error("no selection");
   if (!result || !String(result.status ?? "").startsWith("converged"))
     throw new Error("the sizing run has not converged; there is nothing to export");
-
+  if (Math.round(selection.rotors) !== frame.motorCount) throw new Error(`the sizing has ${Math.round(selection.rotors)} rotors but the ${frame.frameClass} ${frame.frameType} frame has ${frame.motorCount}; size it with ${frame.motorCount} rotors first (N-203)`);
   const propDiameterIn = toInches(selection.propeller.diameterM);
   return Object.freeze({
     frame, selection, result, cell, altitudeM,

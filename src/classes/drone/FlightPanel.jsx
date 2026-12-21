@@ -56,6 +56,8 @@ import { numberAxis } from "../../ui/axis-ticks.js";
 import { useDarkMode } from "../../lib/display.js";
 import { T, S, MONO, SANS } from "../../ui/tokens.js";
 import { Card, Kpi, Q, th, td } from "../ui-kit.jsx";
+import RotorMismatch from "./RotorMismatch.jsx";
+import { rotorMismatch } from "./build-fly/build-steps.js";
 import { useUnitSystem } from "../../lib/unit-system.jsx";
 import { chartAxis, convertDisplay, ruledText } from "../../lib/units.js";
 import { buildAirframe, DEG } from "./geometry3d.js";
@@ -216,7 +218,9 @@ export function makeView({ yaw, pitch, scale, cx, cy, follow }) {
 }
 
 export default function FlightPanel({ design, frame }) {
-  const { built, result, ok, v, selection, declared: sizingDeclared } = design;
+  const { built, result, ok, v, selection, declared: sizingDeclared, set } = design;
+  /* The header's frame against the sized rotor count (N-203): a mismatch builds no airframe, so nothing is flown. */
+  const mismatch = rotorMismatch(v, frame), mismatched = !!mismatch;
   const { system } = useUnitSystem();   // the live view's labels convert where they are written (CHG-061)
   const [preset, setPreset] = useState("disturbance");
   const [scen, setScen] = useState(() => presetToState(SCENARIO_PRESETS.disturbance));
@@ -427,13 +431,13 @@ export default function FlightPanel({ design, frame }) {
   const rootRef = useRef(null);
 
   const airframe = useMemo(() => {
-    if (!ok) return null;
+    if (!ok || mismatched) return null;
     try {
       return buildAirframe({
         frame, propellerDiameterM: built.propeller.diameterM, tipGapFraction: 0.10,
       });
     } catch { return null; }
-  }, [ok, frame, built.propeller]);
+  }, [ok, mismatched, frame, built.propeller]);
 
   /* The scenario the user is describing. A half-typed number is not an
      error worth blanking the view for, so an invalid edit keeps flying
@@ -710,6 +714,10 @@ export default function FlightPanel({ design, frame }) {
     return <Card title="Flight"><div style={{ fontSize: T.label, color: SC.muted }}>
       The design has not converged, so there is nothing to fly. Fix the Sizing tab first.
     </div></Card>;
+  }
+  if (mismatch) {
+    return <RotorMismatch title="Flight" mismatch={mismatch} frame={frame} set={set}
+      what="Flying it would put one aircraft's sizing on another's layout, so no flight is run." />;
   }
   const failure = modelBuild?.error ?? energyBuild?.error ?? flight.error;
   if (failure) {

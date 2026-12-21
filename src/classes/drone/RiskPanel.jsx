@@ -18,18 +18,22 @@ import { Card, Kpi, UnitText, th, td } from "../ui-kit.jsx";
 import { exceedance, riskRegister } from "./risk.js";
 import { buildAirframe } from "./geometry3d.js";
 import { acai, torqueToThrustRatio } from "../../engine/controlauthority.js";
+import RotorMismatch from "./RotorMismatch.jsx";
+import { rotorMismatch } from "./build-fly/build-steps.js";
 
 const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 const axis = { get stroke() { return SC.muted; }, fontSize: 11, fontFamily: MONO }; // a getter: read at render, so it follows Day/Night
 const SEV = { high: "#e0574a", medium: "#f2a33c", low: "#54c7a8" };
 
 export default function RiskPanel({ design, frame }) {
-  const { built, result, ok } = design;
+  const { built, result, ok, v, set } = design;
+  /* The header's frame against the sized rotor count (N-203): a mismatch scores no airframe. */
+  const mismatch = rotorMismatch(v, frame), mismatched = !!mismatch;
 
   const ex = useMemo(() => exceedance(built.propeller?.id), [built.propeller]);
 
   const { airframe, acaiPerRotor } = useMemo(() => {
-    if (!ok || !frame) return { airframe: null, acaiPerRotor: null };
+    if (!ok || !frame || mismatched) return { airframe: null, acaiPerRotor: null };
     try {
       const a = buildAirframe({
         frame, propellerDiameterM: built.propeller.diameterM, tipGapFraction: 0.10,
@@ -51,7 +55,7 @@ export default function RiskPanel({ design, frame }) {
       });
       return { airframe: a, acaiPerRotor: per };
     } catch { return { airframe: null, acaiPerRotor: null }; }
-  }, [ok, frame, built.propeller, result]);
+  }, [ok, mismatched, frame, built.propeller, result]);
 
   const register = useMemo(
     () => riskRegister({ design, airframe, acaiPerRotor }), [design, airframe, acaiPerRotor]);
@@ -80,6 +84,11 @@ export default function RiskPanel({ design, frame }) {
           kind.
         </div>
       </Card>
+
+      {mismatch && (
+        <RotorMismatch title="The frame and the sizing disagree" mismatch={mismatch} frame={frame} set={set}
+          what="The airframe findings (rotor-loss controllability, coaxial layout) are left out of the register until they match. The rotor-layer curve does not depend on the frame." />
+      )}
 
       <Card title="Exceedance — the rotor layer, cross-validated">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: S.sm, marginBottom: S.sm }}>

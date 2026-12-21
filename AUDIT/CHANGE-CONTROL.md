@@ -13546,3 +13546,169 @@ web-fetch agent. Their content is untrusted, but they agreed on every constant u
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-086 — N-203 fixed: one aircraft across the drone studio. A frame picked in the header sizes the design for its rotor count, as Build step 2 does; the Flight sim, Risk, Autopilot and 3D airframe tabs refuse a sizing for another rotor count, with a one-click match
+
+**Findings:** N-203 CLOSED here (HIGH, VERIFIED; opened in CHG-085's record). Nothing else opened or closed. N-202 is
+unchanged and OPEN. N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail
+only on the two pilot-training scenes. This change adds no three.js.
+**Decision:** the user, 2026-12-21, answering the question asked before this change: "Frame sets rotors + guards
+(Recommended)". The option read: "Picking a frame in the header sets the sizing rotor count, as Build step 2 already
+does. Flight sim, Risk and Autopilot also refuse a mismatch and offer a 'Size it with N rotors' button, as the Fly
+tab does."
+- Numbering, as decided on 2026-12-15 ("Before Loiter"): this is N-203's fix; Loiter's return is CHG-087.
+- The 3D airframe tab is guarded too. It mixes the two the same way (below), so it is the same finding, not a new
+  one.
+
+### N-203 — CLOSED here
+
+- As recorded (CHG-085): the Flight sim and the Risk tab built the airframe from the header's `frame` and the model
+  from the sizing, which `useDroneDesign` sized for the Sizing tab's Rotors (4 at opening, not tied to the frame).
+  Opened on HEXA/X, the Flight sim flew a design sized for four rotors on six, and its rotor-out verdict flipped.
+- Two more places, read while fixing:
+  - `AutopilotPanel.jsx` l.71-80 (HEAD) passed the frame and the sizing to `exportContext` (`autopilot.js`), which
+    set `rotors: frame.motorCount` beside the sizing's mass, hover throttle and pack. A HEXA/X parameter file was
+    written from a four-rotor sizing.
+  - The 3D airframe tab (`DroneStudio.jsx` l.438-441 at HEAD, `Drone3D.jsx` l.166-192) computed the per-rotor ACAI
+    on the frame's airframe with the sizing's mass, thrust ceiling and hover rpm.
+- **Now:**
+  - The studio opens sized for the frame it opens on, and a frame picked in the header (class or layout) sizes the
+    design for that frame's rotor count, as Build step 2 already did.
+  - Rotors edited afterwards on the Sizing tab can still differ from the frame. The Flight sim, Risk, Autopilot and
+    3D airframe tabs then say both counts and offer "Size it with N rotors, as the frame has", as Build and Fly do.
+    - Flight sim: no airframe is built, so no flight runs.
+    - Risk: the rotor-layer curve stays (it does not read the frame); the airframe findings leave the register.
+    - Autopilot: no file is written. `exportContext` itself refuses too, so a caller without the tab cannot build
+      one.
+    - 3D airframe: the frame is drawn; rotor speed and controllability are not computed, and it says why.
+
+**Files:**
+- `src/classes/drone/DroneStudio.jsx` (670 → 688 lines): l.141 `frameRecord`; l.157-160 the design is seeded with
+  the opening frame's rotor count; l.169 `mismatch`; l.171-176 `selectFrame` sets class, layout and Rotors, and
+  `pickClass` goes through it; l.254 the layout chips and l.282 Build's `pickFrame` use it; l.449-460 the 3D airframe
+  tab gets no sizing on a mismatch, with the refusal card above the drawing.
+- `src/classes/drone/design-state.js` (82 → 83): `useDroneDesign(initial)` merges `initial` into the defaults at
+  mount only.
+- `src/classes/drone/build-fly/build-steps.js` (236 → 241): `rotorMismatchText`, the words the new refusals share.
+- `src/classes/drone/RotorMismatch.jsx` (new, 30 lines): the refusal card with the one-click match.
+- `src/classes/drone/FlightPanel.jsx` (1,704 → 1,712): l.222-223 the mismatch; l.434 no airframe on a mismatch;
+  l.718-721 the refusal.
+- `src/classes/drone/RiskPanel.jsx` (166 → 175): l.30-31 the mismatch; l.36 no airframe scored; l.88-91 the card.
+- `src/classes/drone/AutopilotPanel.jsx` (263 → 271): l.73-76 nothing exported; l.98-101 the refusal.
+- `src/classes/drone/autopilot.js` (605 → 605): l.257, on the blank line after the convergence check, `exportContext`
+  throws when the selection's rotors differ from the frame's motors. Every registered line keeps its number.
+- `src/classes/drone/Drone3D.jsx` (437 → 437): l.101 and l.389 an optional `unsizedReason` for the "Not computed"
+  line.
+- `validation/drone-build-fly.mjs` (332 → 387): section 3b, 10 checks; the harness renders the three panels and the
+  airframe drawing.
+- `validation/drone-autopilot.mjs` (415 → 421): 52 → 53 checks.
+
+### BEFORE
+
+- The header's frame and the Sizing tab's Rotors were separate inputs; only Build step 2's frame pick set both.
+- Build and Fly refused a mismatch. The Flight sim, Risk, Autopilot and 3D airframe tabs used it silently.
+
+### AFTER
+
+- One aircraft: the header's pick and the opening frame set Rotors; the six tabs that read the frame refuse a
+  sizing for any other count.
+
+### MOVED NUMBERS
+
+- **No sized number moved.** No formula, default or input changed, and a frame with its own rotor count is sized as
+  before; the default QUAD/X opens on 4 rotors, as it did.
+- **What the app opens on, for a frame other than a quadrotor:** the design sized for that frame's rotor count. CHG-085's
+  N-203 table, HEXA/X with the 20° roll upset (`p85/app-repro.mjs`, rerun on this tree, `p86/app-repro86.out`):
+
+  | what the Flight sim flies | model mass | T/W on six rotors | motor 1 dead | motor 3 dead |
+  |---|---|---|---|---|
+  | at HEAD, opened on HEXA/X (Rotors 4) | 3.999 kg | 3.463 | "flew the scenario" | "flew the scenario" |
+  | now, opened on HEXA/X (Rotors 6) | 4.639 kg | 2.732 | ground at 1.96 s | ground at 5.34 s |
+
+  The second row is CHG-085's own "Rotors 6" row, unchanged; what changed is that the app now opens on it. Edge read
+  "All-up mass 4.64 kg, Rotors 6" on the Autopilot tab after the match.
+- **Gates' evidence** (lanes, CHG-085's `p85r` against `p86r`, `p83/gatediff.py`; every check that passed still passes):
+  - `drone-build-fly`: section 3b added, 44 → 54 passing. `drone-autopilot`: 52 → 53.
+  - One more source file (`RotorMismatch.jsx`): `constants` 536 → 537 files walked; `import-resolution` 361 → 362
+    files and 1,117 → 1,129 imports; `load-factor-source` and `scope-check` 361 → 362 files.
+  - Not moved: `api` (the commit hash only); `chart-markers` and `rotor-out-view` (temporary directory names and bundle
+    line numbers in React's warning stacks only; identical once those are masked). The other 158 gates' logs are
+    identical.
+
+### FORMULA / SOURCE
+
+- None. No formula, default or sizing input changed: a design is the same aircraft for the same frame and Rotors.
+  What changed is which design the header gives a non-quad frame.
+
+### Register rows
+
+- `AUDIT/FORMULA-REGISTER.md` and `AUDIT/PHASE-2-LEDGER.md`: no row edited. `autopilot.js` keeps every registered
+  line where it was (FORMULA-MISC-005 to -010, FORMULA-MISSION-001); `formula-register` and `phase2-ledger` are in
+  the gates below.
+
+### LIMITS
+
+- **Rotors stays editable** on the Sizing tab: a different count is refused where the frame is read, not prevented.
+- **The opening frame** comes from the address once, at load, as before (`INITIAL_SEARCH`).
+- **Not frame-dependent, so unguarded:** Trade study, Battery & endurance, Propulsion and ESC & radio read the
+  sizing only. Class & rules pairs the frame's rotor count with a mass the user types, not the sizing (unchanged).
+- **Fly · 3D and Build keep their own wording**; the four new refusals share `rotorMismatchText`.
+- **The header's class buttons keep the current layout when the new class has it**, else the class's first: QUAD X,
+  then OCTA (no X: PLUS), then HEXA gives HEXA PLUS, as at HEAD. Rotors follow the frame either way.
+
+### VALIDATION
+
+- **New and changed checks:**
+  - `drone-build-fly` section 3b, 10 checks (44 → 54 passing; it still fails as at HEAD on N-31's three.js
+    allowlist only):
+    - for each of the Flight sim, Risk and Autopilot: a 4-rotor sizing on HEXA X is refused, saying both counts,
+      with the one-click match; a sizing for the frame's own count (HEXA X 6, QUAD X 4) is not, and shows the tab;
+    - Risk scores the rotor-loss finding for the sized aircraft only;
+    - the 3D airframe says why it computes nothing;
+    - source: the header's class and layout picks and Build's pick set Rotors; the studio opens sized for its frame,
+      and the 3D airframe tab gets no sizing for another count.
+  - `drone-autopilot`, 52 → 53: `exportContext` refuses a 4-rotor sizing on HEXA X, naming both, and accepts 6.
+- **Mutations** (`p86/mut86.py`, output `p86/mut86.out`), each caught by its own check(s): Flight sim guard off;
+  Risk airframe guard off; Autopilot panel guard off (caught though `exportContext` still refuses); `exportContext`
+  guard off; the header pick not setting Rotors; the airframe's reason dropped; the design not seeded (4 checks).
+- **Edge** (production build `p86/dist86`, `p86/p86-probe.mjs`, output `p86/probe86.out`, screenshots in
+  `p86/shots86`), at 1,440 and 390 px, 32 passed, 0 failed, no page errors:
+  - opened on HEXA/X, the Sizing tab's Rotors read 6, and the Flight sim flies it, unrefused;
+  - header QUAD, OCTA, HEXA: Rotors 4, 8, 6;
+  - Rotors set to 4 on HEXA: the Flight sim, Risk, Autopilot, 3D airframe and Fly · 3D each refuse, with the match;
+    Risk keeps its curve and drops the rotor-loss finding; the 3D airframe says why;
+  - the match, from Autopilot: parameters written, Rotors 6, and Risk's rotor-loss finding back.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

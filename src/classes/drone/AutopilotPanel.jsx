@@ -23,6 +23,8 @@ import {
   formatArduPilotParam, formatQgcParams, formatWaypoints, formatPlan,
   hoverTestMission, DEFAULT_TEST_FRACTION, PX4_AIRFRAME,
 } from "./autopilot.js";
+import RotorMismatch from "./RotorMismatch.jsx";
+import { rotorMismatch } from "./build-fly/build-steps.js";
 
 const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 
@@ -68,8 +70,10 @@ export default function AutopilotPanel({ design, frame }) {
   const [homeLon, setHomeLon] = useState("");
   const [testFraction, setTestFraction] = useState(DEFAULT_TEST_FRACTION);
 
+  /* The header's frame against the sized rotor count (N-203): a mismatch exports nothing. */
+  const mismatch = rotorMismatch(design?.v, frame), mismatched = !!mismatch;
   const built = useMemo(() => {
-    if (!frame || !design?.ok) return null;
+    if (!frame || !design?.ok || mismatched) return null;
     try {
       const ctx = exportContext({
         frame, selection: design.selection, result: design.result,
@@ -77,7 +81,7 @@ export default function AutopilotPanel({ design, frame }) {
       });
       return { ctx, ap: arduPilotParameters(ctx), px: px4Parameters(ctx) };
     } catch (e) { return { error: e.message }; }
-  }, [frame, design]);
+  }, [frame, design, mismatched]);
 
   /* Every hook runs before any early return — the mission depends on the
      export context, so it guards internally rather than being skipped. */
@@ -91,6 +95,10 @@ export default function AutopilotPanel({ design, frame }) {
   }, [built, latN, lonN, homeOk, testFraction]);
 
   if (!frame) return <Card title="Autopilot">No frame is selected.</Card>;
+  if (mismatch) {
+    return <RotorMismatch title="Nothing to export yet" mismatch={mismatch} frame={frame} set={design.set}
+      what="A parameter file is loaded into an aircraft that then flies on it, and this one would set one aircraft's frame with another's hover throttle, so none is written." />;
+  }
   if (!built || built.error) {
     return (
       <Card title="Nothing to export yet">

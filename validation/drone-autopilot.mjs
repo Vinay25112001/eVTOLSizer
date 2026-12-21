@@ -405,6 +405,12 @@ check("an unconverged sizing run cannot be exported",
   })(),
   "there is nothing to say about an aircraft that does not close");
 
+check("a sizing for another rotor count is refused, naming both (N-203)",
+  (() => { try { build({ frameClass: "HEXA", frameType: "X" }); return false; }
+           catch (e) { return /the sizing has 4 rotors but the HEXA X frame has 6/.test(e.message); } })()
+  && build({ frameClass: "HEXA", frameType: "X", rotors: 6 }).ctx.rotors === 6,
+  "one aircraft's hover throttle on another's frame would be a file that flies");
+
 check("a missing frame is refused",
   (() => { try { exportContext({ frame: null, selection: {}, result, cell }); return false; }
            catch (e) { return /no frame/.test(e.message); } })());

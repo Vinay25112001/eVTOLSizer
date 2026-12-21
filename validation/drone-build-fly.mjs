@@ -22,6 +22,13 @@
         not modelled and the audit findings on the flight sim (F-101 open,
         F-102 fixed in CHG-083), with F-101's figures as AUDIT/FINDINGS.md
         states them.
+     3b. ONE AIRCRAFT (N-203). The Flight sim, Risk and Autopilot tabs,
+        rendered, refuse a sizing whose rotor count differs from the
+        header's frame, saying both counts, with the one-click match; the
+        same tabs on a sizing for the frame's own count are not refused;
+        the airframe drawing says why it computes nothing; the header's
+        frame pick sizes the design for its rotor count, as Build step 2
+        does, and the studio opens sized for the frame it opens on.
      4. SOURCE. three.js is imported by drone-scene.js and the parts it
         draws with (drone-parts.js) alone, and neither imports any physics;
         the two tabs fetch the scene by ONE dynamic import each, so the
@@ -99,6 +106,19 @@ import { useDroneDesign } from ${abs("src/classes/drone/design-state.js")};
 import { sizeDrone } from ${abs("src/classes/drone/sizing.js")};
 import BuildTab from ${abs("src/classes/drone/build-fly/BuildTab.jsx")};
 import FlyTab from ${abs("src/classes/drone/build-fly/FlyTab.jsx")};
+import FlightPanel from ${abs("src/classes/drone/FlightPanel.jsx")};
+import RiskPanel from ${abs("src/classes/drone/RiskPanel.jsx")};
+import AutopilotPanel from ${abs("src/classes/drone/AutopilotPanel.jsx")};
+import Drone3D from ${abs("src/classes/drone/Drone3D.jsx")};
+export function TabHarness({ tab, frame, rotors, sink }) {
+  const d = useDroneDesign(rotors ? { rotors } : null); sink.design = d;
+  const C = { flight: FlightPanel, risk: RiskPanel, autopilot: AutopilotPanel }[tab];
+  return <C design={d} frame={frame} />;
+}
+export function AirframeHarness({ frame, reason }) {
+  const d = useDroneDesign();
+  return <Drone3D frame={frame} propellerDiameterM={d.built.propeller.diameterM} sizing={null} parts={d.built} unsizedReason={reason} />;
+}
 export function BuildHarness({ frame, step, sink }) {
   const d = useDroneDesign(); sink.design = d;
   return <BuildTab design={d} frame={frame} pickFrame={() => {}} onFly={() => {}} dark={false} initialStep={step} />;
@@ -214,6 +234,41 @@ console.log("\n3. The Fly tab, rendered");
   check("a design that does not converge is refused, saying so",
     !x.err && x.d && !x.d.ok && /The design does not converge/.test(x.txt) && !/Loading the 3D arena/.test(x.txt),
     x.d ? `status ${x.d.result.status}` : x.err);
+}
+
+console.log("\n3b. One aircraft: the tabs that fly, score or export the header's frame (N-203)");
+{
+  const said = /The sizing has 4 rotors but the HEXA X frame has 6: its thrust, mass and rotor speed belong to a different aircraft/;
+  const own = { flight: /Integrating the flight/, risk: /Exceedance — the rotor layer/, autopilot: /FRAME_CLASS/ };
+  for (const tab of ["flight", "risk", "autopilot"]) {
+    const mm = render(MOD.TabHarness, { tab, frame: HEXA_X });
+    const six = render(MOD.TabHarness, { tab, frame: HEXA_X, rotors: 6 });
+    const four = render(MOD.TabHarness, { tab, frame: QUAD_X });
+    check(`${tab}: a 4-rotor sizing on the HEXA X frame is refused, saying both counts, with a one-click match`,
+      !mm.err && mm.d.v.rotors === 4 && said.test(mm.txt) && /Size it with 6 rotors, as the frame has/.test(mm.txt)
+      && (tab === "risk" ? own.risk.test(mm.txt) : !own[tab].test(mm.txt)), mm.err ?? "");
+    check(`${tab}: a sizing for the frame's own rotor count (HEXA X 6, QUAD X 4) is not refused and shows the tab`,
+      !six.err && !four.err && six.d.v.rotors === 6 && six.d.ok && four.d.ok
+      && [six, four].every((r) => !/The sizing has \d+ rotors/.test(r.txt) && own[tab].test(r.txt)),
+      six.err ?? four.err ?? "");
+  }
+  /* The risk register scores the airframe only for the aircraft that was sized: the 6-rotor sizing on HEXA X gets its
+     rotor-loss finding; the 4-rotor sizing on it gets none, rather than a finding about an aircraft that does not exist. */
+  const rm = render(MOD.TabHarness, { tab: "risk", frame: HEXA_X }), r6 = render(MOD.TabHarness, { tab: "risk", frame: HEXA_X, rotors: 6 });
+  const lossRow = /single rotor loss(es)? (is|are) survivable/;
+  check("risk: the rotor-loss finding is scored for the sized aircraft only", lossRow.test(r6.txt) && !lossRow.test(rm.txt),
+    `HEXA X sized 6: ${r6.txt.match(lossRow)?.[0] ?? "none"} · sized 4: ${rm.txt.match(lossRow)?.[0] ?? "none"}`);
+  const af = render(MOD.AirframeHarness, { frame: HEXA_X, reason: "the sizing is for a different rotor count (above)." });
+  check("the airframe drawing says why it computes no controllability", !af.err && /Not computed — the sizing is for a different rotor count/.test(af.txt), af.err ?? "");
+  const st = read("src/classes/drone/DroneStudio.jsx");
+  check("the header's frame pick sizes the design for its rotor count, and so do the layout chips and Build's pick",
+    /const selectFrame = \(c, t\) => \{[^}]*if \(f\) design\.set\("rotors"\)\(f\.motorCount\);/.test(st)
+    && /onClick=\{\(\) => pickClass\(c\)\}/.test(st) && /const pickClass = \(c\) => selectFrame\(/.test(st)
+    && /onClick=\{\(\) => selectFrame\(frameClass, t\.frameType\)\}/.test(st) && /pickFrame=\{selectFrame\}/.test(st)
+    && !/setFrameType\(t\.frameType\)/.test(st));
+  check("the studio opens sized for the frame it opens on, and the airframe tab gets no sizing for another rotor count",
+    /useDroneDesign\(\{ rotors: frameRecord\(frameClass, frameType\)\?\.motorCount/.test(st)
+    && /sizing=\{design\.ok && !mismatch \? design\.result : null\}/.test(st));
 }
 rmSync(dir, { recursive: true, force: true });
 

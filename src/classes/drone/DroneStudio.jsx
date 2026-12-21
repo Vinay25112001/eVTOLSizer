@@ -56,7 +56,9 @@ import FlightPanel from "./FlightPanel.jsx";
 import RiskPanel from "./RiskPanel.jsx";
 import AvionicsPanel from "./AvionicsPanel.jsx";
 import AutopilotPanel from "./AutopilotPanel.jsx";
-import { useDroneDesign } from "./design-state.js";
+import { useDroneDesign, DESIGN_DEFAULTS } from "./design-state.js";
+import { rotorMismatch } from "./build-fly/build-steps.js";
+import RotorMismatch from "./RotorMismatch.jsx";
 import BuildTab from "./build-fly/BuildTab.jsx";
 import FlyTab from "./build-fly/FlyTab.jsx";
 
@@ -135,8 +137,10 @@ function NotBuilt({ title, needs, children }) {
   );
 }
 
+/* The frame a header pick lands on: the named layout, or the class's first when the class has no such layout. */
+const frameRecord = (c, t) => FRAMES.find((f) => f.frameClass === c && f.frameType === t) ?? framesOfClass(c)[0] ?? null;
+
 export default function DroneStudio() {
-  const design = useDroneDesign();
   const qs = new URLSearchParams(INITIAL_SEARCH);
   /* The theme is the tool's, not this studio's (lib/display.js): one value
      for the three engines, saved in this browser. */
@@ -150,6 +154,10 @@ export default function DroneStudio() {
     const [c, t] = (qs.get("frame") || "").split("/");
     return FRAMES.some((x) => x.frameClass === c && x.frameType === t) ? t : "X";
   });
+  /* ONE AIRCRAFT (N-203). The design opens sized for the frame the header opens on, and a frame picked in the header
+     re-sizes it for that frame's rotor count, as Build step 2 does. Rotors edited afterwards on the Sizing tab can still
+     disagree with the frame: the tabs that fly, score or export the frame then refuse, with a one-click match. */
+  const design = useDroneDesign({ rotors: frameRecord(frameClass, frameType)?.motorCount ?? DESIGN_DEFAULTS.rotors });
   const [tab, setTab] = useState(() => (TABS.some(([k]) => k === qs.get("dtab")) ? qs.get("dtab") : "frame"));
 
   const types = useMemo(() => framesOfClass(frameClass), [frameClass]);
@@ -158,11 +166,14 @@ export default function DroneStudio() {
     [frameClass, frameType, types]);
 
 
-  const pickClass = (c) => {
-    setFrameClass(c);
-    const ts = framesOfClass(c);
-    if (!ts.some((t) => t.frameType === frameType)) setFrameType(ts[0]?.frameType);
+  const mismatch = rotorMismatch(design.v, frame);
+
+  const selectFrame = (c, t) => {
+    const f = frameRecord(c, t);
+    setFrameClass(c); setFrameType(f?.frameType ?? t);
+    if (f) design.set("rotors")(f.motorCount);
   };
+  const pickClass = (c) => selectFrame(c, framesOfClass(c).some((t) => t.frameType === frameType) ? frameType : null);
 
   const chip = (on) => ({ padding: "5px 11px", fontSize: T.label, borderRadius: 3, cursor: "pointer", fontFamily: SANS,
     background: on ? SC.inset : "transparent", color: on ? SC.text : SC.muted,
@@ -240,7 +251,7 @@ export default function DroneStudio() {
           <span style={{ fontSize: T.micro, color: SC.muted, fontFamily: MONO, marginRight: 4 }}>LAYOUT</span>
           {types.map((t) => (
             <button key={t.frameType} type="button" aria-pressed={t.frameType === frame?.frameType}
-              onClick={() => setFrameType(t.frameType)} style={chip(t.frameType === frame?.frameType)}>
+              onClick={() => selectFrame(frameClass, t.frameType)} style={chip(t.frameType === frame?.frameType)}>
               {t.frameType} <span style={{ color: SC.subtle, fontFamily: MONO }}>{t.motorCount}</span>
             </button>
           ))}
@@ -268,7 +279,7 @@ export default function DroneStudio() {
       <main style={{ padding: `${S.lg}px ${S.xl}px`, maxWidth: 1680, boxSizing: "border-box" }}>
         {tab === "build" && (
           <BuildTab design={design} frame={frame} dark={dark} onFly={() => setTab("fly")}
-            pickFrame={(c, t) => { setFrameClass(c); setFrameType(t); }} />
+            pickFrame={selectFrame} />
         )}
 
         {tab === "fly" && (
@@ -436,8 +447,15 @@ export default function DroneStudio() {
         )}
 
         {tab === "airframe" && frame && (
-          <Drone3D frame={frame} propellerDiameterM={design.built.propeller.diameterM}
-                   sizing={design.ok ? design.result : null} parts={design.built} />
+          <div style={{ display: "flex", flexDirection: "column", gap: S.md }}>
+            {mismatch && (
+              <RotorMismatch title="Airframe" mismatch={mismatch} frame={frame} set={design.set}
+                what="The drawing below is the frame alone: rotor speed and rotor-loss controllability need a sizing for this frame, so they wait until the two match." />
+            )}
+            <Drone3D frame={frame} propellerDiameterM={design.built.propeller.diameterM}
+                     sizing={design.ok && !mismatch ? design.result : null} parts={design.built}
+                     unsizedReason={mismatch ? "the sizing is for a different rotor count (above)." : null} />
+          </div>
         )}
 
         {tab === "endurance" && (

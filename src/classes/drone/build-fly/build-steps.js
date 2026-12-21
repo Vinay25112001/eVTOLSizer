@@ -40,6 +40,11 @@ export function rotorMismatch(v, frame) {
   const sized = Math.round(v?.rotors ?? 0);
   return sized === frame.motorCount ? null : { sized, frame: frame.motorCount };
 }
+/* What every tab that flies, scores or exports the frame says when it refuses a mismatch (N-203). */
+export function rotorMismatchText(m, frame) {
+  return `The sizing has ${m.sized} rotors but the ${frame.frameClass} ${frame.frameType} frame has ${m.frame}: `
+    + "its thrust, mass and rotor speed belong to a different aircraft from the one this layout draws.";
+}
 
 /* A mass as the catalogue publishes it: a number, versions, or null.
    Where a vendor publishes more than one, the sizing uses the lightest

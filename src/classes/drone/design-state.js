@@ -31,8 +31,9 @@ export const DESIGN_DEFAULTS = Object.freeze({
   avionicsPowerW: 8, thrustToWeightRequired: 2.0,
 });
 
-export function useDroneDesign() {
-  const [v, setV] = useState(DESIGN_DEFAULTS);
+/* `initial` overrides defaults at mount only: the studio opens sized for the frame its header opens on (N-203). */
+export function useDroneDesign(initial = null) {
+  const [v, setV] = useState(() => (initial ? { ...DESIGN_DEFAULTS, ...initial } : DESIGN_DEFAULTS));
   const set = (k) => (x) => setV((s) => ({ ...s, [k]: x }));
   const reset = () => setV(DESIGN_DEFAULTS);
 

@@ -14127,3 +14127,213 @@ key held.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-089 — The Wing & Aero tab's pasted section polar: CM read from the polar (no longer invented), t/c typed, k by least squares, and the box says whether the section was chosen; designs saved with an old pasted polar open without it
+
+**Findings:** N-205, N-206, N-207 and N-208 found and fixed here (below); all four were in the first commit, d8a7acf
+(2026-09-22). N-202 is unchanged and OPEN. N-31 is unchanged: the three gates outside `npm test` that keep a
+three.js allowlist still fail only on the two pilot-training scenes. This change adds no three.js.
+**Decisions:** the user, 2026-12-21, answering questions asked before and during this change:
+- the three defects first seen (N-205..N-207): "Record and fix now". The option read: "One change before WT-1: k by
+  the correct least squares; CM read from a CM column when the paste has one, otherwise the custom airfoil is not
+  used for trim; t/c typed in by you. Sized numbers move for pasted polars only."
+- a polar with no CM column: "Refuse it (Recommended)". The option read: "A polar whose header names no CM column is
+  not applied, with a message saying XFOIL's saved polar has one. Small change, confined to the paste box: no engine
+  edit, no NaN path, and no guessed or missing moment reaches the sizing."
+- designs saved before this change: "Don't apply its polar (Recommended)". The option read: "The design loads, but
+  the old pasted polar is not applied; a message asks you to paste the polar again. Polars pasted from now on carry
+  a marker, so this happens only to files made before CHG-089."
+- N-208, found while measuring what moves: "Say what happens (Recommended)". The option read: "Record it as N-208
+  LOW and fix the text in the paste box only. The box will say the pasted section is scored against the library
+  with a +0.10 bonus, and whether it was chosen (it names the section that won). No engine edit, so no number
+  moves."
+
+### N-205 — The pasted polar's pitching moment was invented: CM = mean of -0.01 CL over the rows — MEDIUM — VERIFIED, CLOSED here
+
+- **Where (435f436):** `src/tabs/WingAeroTab.jsx` l.131, `CM_est = sum(-0.01 CL) / n`, under the comment "Estimate
+  CM from moment of polar distribution (approximate)". The paste read three columns (alpha, CL, CD) and no moment.
+- **What it fed:** the custom section enters `selectAirfoil` (`src/engine/airfoils.js`) with that CM. If chosen,
+  `engine.js` l.2139 (`CM_ac = selAF.CM`) trims the tail on it: the ruddervator deflection `delta_rv_deg`, shown in
+  the V-tail tab and drawn by `vtail-plots.js`. It is also 0.15 of the section's score (`1 - |CM|/0.12`).
+- **Measured:** default design, a section with CDmin 0.004, CLd 0.5 and CLmax 1.6. Pasted at HEAD, its rows give an
+  invented CM of -0.006 and a trim deflection of 0.600 deg. With the section's own CM of -0.10 the deflection is
+  10.030 deg; with no pasted polar (NACA 65-415, CM -0.055) it is 5.510 deg. A small invented |CM| also scores
+  higher.
+- **Why MEDIUM:** a number with no source set a sized tail quantity and a selection, on every design with a pasted
+  polar. It was shown in the metadata table as "CM", like a read value.
+- **When:** present since d8a7acf (2026-09-22), the first commit.
+
+### N-206 — Every pasted polar had t/c 0.12 — LOW — VERIFIED, CLOSED here
+
+- **Where (435f436):** `src/tabs/WingAeroTab.jsx` l.133, `const tcEst=0.12`, under "Estimate t/c from name input or
+  default"; there was no name input. A polar holds no thickness.
+- **What it fed:** 0.20 of the section's score (t/c against the structural thickness wanted) and the OpenVSP
+  export's section (`vspSection`, ThickChord). Measured: t/c 0.15 against 0.12 moves the section scores (`selAF`,
+  `afScored`) and no other output of the 452 the golden master compares; there the same section won both times.
+- **When:** present since d8a7acf.
+
+### N-207 — k was fitted as sum(x y) / sum(x), not by least squares — LOW — VERIFIED, CLOSED here
+
+- **Where (435f436):** `src/tabs/WingAeroTab.jsx` l.129. For CD - CDmin = k (CL - CLd)^2, with x = (CL - CLd)^2,
+  the least-squares k through the origin is sum(x y) / sum(x^2); the code divided by sum(x). With no spread it fell
+  back to an unsourced 0.012.
+- **What it fed:** the metadata table and the banner only. The sizing never reads it: the section score uses one
+  drag-rise factor for every section (`K_SECTION_POLAR = 0.010`, `airfoils.js` l.56), and `engine.js` l.2407 reads
+  `kPolar` only in the retired `sectionPolarRetired`, which nothing calls. Measured: k 0.006 against 0.012 changes
+  only the k the chosen section's record carries along (`selAF.kPolar`, and in `afScored`); its score and every
+  computed output are the same.
+- **When:** present since d8a7acf.
+
+### N-208 — The paste box said the pasted section "overrides library selection"; the engine scores it against the library, and it can lose — LOW — VERIFIED, CLOSED here
+
+- **Where (435f436):** `src/tabs/WingAeroTab.jsx` l.155, "Custom airfoil active — overrides library selection",
+  and l.71, "overrides the library selection". `selectAirfoil` adds the pasted section to the library list and gives
+  it +0.10 on its score; the highest score wins.
+- **Measured:** default design, a pasted section with CDmin 0.0055, CLd 0.43 and CLmax 1.05. NACA 65-415 is chosen;
+  the box said the pasted section was active and overriding.
+- **When:** present since d8a7acf.
+
+### Files
+
+- `src/lib/custom-polar.js` (new, 96 lines): `parsePastedPolar(text, tcInput)`. It finds the header line naming
+  alpha, CL, CD and CM (any letter case; other columns ignored, as are lines above the header and the dashed line
+  under it) and reads the columns by name. It refuses, saying why: no header; no CM column; a name given twice;
+  fewer than 5 rows of numbers; a t/c that is not a number between 0 and 1; a CL that does not vary. CLd, CDmin and
+  CM are the minimum-drag row's, CLmax the largest CL, k = sum(x y) / sum(x^2). The result carries `cmFromPolar:
+  true`. `isOldPastedPolar(af)` is true for the paste box's name, "Custom (User)", without that marker.
+- `src/lib/designfile.js` (377 → 388 lines): `readDesignRecord`, which every opening path goes through (a file,
+  a shared link, a stored row, a version from the history, a gallery design, `api.reopen`), opens a record with an
+  old pasted polar with
+  `customAirfoil: null` and `polarNotApplied: true`; the checksum is checked on the file as saved (l.256).
+  `checkContinuity` then reports "unchecked", since the stored results were sized with the polar (l.320); the run
+  itself is returned, so the design opens. `describeContinuity` asks for the polar again (l.375).
+- `src/tabs/WingAeroTab.jsx` (322 → 319 lines): parses through `parsePastedPolar` with the typed t/c (l.131); a t/c
+  box (l.121-126), filled from the section on screen (l.28-29); the intro, format line and placeholder describe the
+  header and the CM column; the banner says whether the section was chosen and, if not, which section won (l.150).
+- `validation/custom-polar.mjs` (new, 203 lines); `package.json`'s `test` runs it after `aircraft-polar`; and
+  `validation/harness-manifest.mjs` (153 → 154 lines) describes it, so the next regenerated VALIDATION.md lists it.
+
+### BEFORE
+
+- A polar of alpha, CL and CD was applied with an invented CM, t/c 0.12 and a k from the wrong divisor; a CM
+  column, if pasted, was never read. The box said the section overrode the library whether or not it was chosen.
+
+### AFTER
+
+- The polar's own CM, at its minimum-drag point, and the typed t/c reach the sizing; a polar without a CM column is
+  not applied. k is the least-squares fit (shown, not used by the sizing). The box says "Chosen: it is the wing
+  section." or "Not chosen: <section> scored higher." A design saved with an old pasted polar opens without it and
+  says so.
+
+### MOVED NUMBERS
+
+- Designs with no pasted polar: none. Every gate's numbers are as at HEAD (gates, below).
+- Designs with a pasted polar: the section's CM is now the polar's, so the trim deflection `delta_rv_deg` and the
+  section score move, and with the score possibly the chosen section (`selAF`, `afScored`, and through the section
+  `Vstall` and `polarData`). t/c moves the score and the OpenVSP section. k moves nothing computed; the chosen
+  section's record carries the new value. MTOW did not move in any case measured.
+- Designs saved with an old pasted polar: they open as the same design with no pasted polar (the library section).
+
+### FORMULA / SOURCE
+
+- **k:** least squares through the origin for y = k x, the minimiser of sum (y - k x)^2, is k = sum(x y) / sum(x^2).
+- **CM reference:** the XFOIL 6.9 User Primer (xfoil_doc.txt) defines CM "about the cartesian point (xref,yref) =
+  (0.25,0.0)", "not necessarily the airfoil's 1/4 chord point". The library's CM values are about the aerodynamic
+  centre; the two agree where that centre is at the quarter chord.
+- **XFOIL's saved polar columns:** FAST-OAD's XFOIL reader (`xfoil_polar.py`, v1.0.1) names seven columns in this
+  order, "alpha", "CL", "CD", "CDp", "CM", "Top_Xtr", "Bot_Xtr", after 12 lines it skips; a second reader (a public
+  gist) also starts at line 12 and takes CM fifth. The header's exact text was not checked against a file XFOIL
+  wrote, which is why the parser reads the names and not the positions.
+- No Formula Register or Phase-2 ledger row is in the changed lines (the register has no row in `WingAeroTab.jsx`,
+  `designfile.js` or the new file); no row edited.
+
+### LIMITS
+
+- **A paste must have a header line.** Rows pasted without one are refused, with a message naming the four columns.
+- **An old pasted polar is known by the name "Custom (User)" without the marker.** A record whose custom airfoil
+  was given another way (`api.designRecord`, with the caller's own CM) opens with it applied, unless it carries
+  that name. `api.size` does not open a record and applies whatever it is given.
+- **An old design's polar cannot be refitted:** the file keeps the fitted numbers, not the rows.
+- **The CM stored is the polar's at its minimum-drag row,** not at the cruise CL; the section score and the trim read
+  one CM per section, as for the library sections.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari.
+
+### VALIDATION
+
+- **New gate `custom-polar`** (32 checks; in `npm test`, after `aircraft-polar`):
+  - parser (18): an XFOIL-layout polar (title, Mach/Re line, header, dashed line) parses to its own minimum-drag row;
+    CM is that row's; CLmax the largest CL; t/c the typed value; k from a polar built on k = 0.006 is 0.006, and on
+    a scattered polar equals sum(x y) / sum(x^2) computed in the gate, which there differs from the old sum(x y) /
+    sum(x) (6.214e-3 against 4.675e-3); the same polar in another column order and letter case, and comma-separated,
+    gives the same section; the result carries the marker; nine refusals each give their reason;
+  - old files (9): the old polar, applied, does change the result (the chosen section, and the trim deflection 0.600
+    deg against 5.510 deg), so dropping it is visible; on a design file and on an account or shared-link row it
+    opens without the polar, the checksum still good, sized exactly as the design with no polar (all 452 outputs
+    the golden master compares, through `checkContinuity` and `runRecord`), "unchecked", with the paste-again
+    notice; a polar pasted now is applied and reproduces; a custom airfoil given another way is applied;
+  - rendered (5): the tab bundled and rendered with a winning and a losing pasted section: "Chosen: it is the wing
+    section." and "Not chosen: NACA 65-415 scored higher."; no state says "overrid"; the t/c box is empty until
+    typed and the table shows the typed t/c and the polar's CM; the tab parses through `parsePastedPolar` with the
+    typed t/c and keeps no invented CM, fixed t/c or fit of its own.
+- **The gate's first version passed for the wrong reason.** Its `check` took the condition first and every call
+  gave the label first, so each check "passed" on its label; the output showed it ("PASS true"). Fixed before any
+  result was used; every number here is from the fixed gate, and the mutations were run on it.
+- **Mutations** (`p89/mut89.py`, output `p89/mut89.out`), each caught by the gate, the tree restored after each: k
+  divided by sum(x); CM invented from CL; CM read at the first row; an empty t/c taken as 0.12; columns by position;
+  no refusal of a polar with no CM column; no refusal of a paste with no header; no marker on a new polar; the
+  old-polar rule dropping every custom airfoil; the old polar applied on opening; an old file's results compared
+  anyway; no paste-again notice; the banner claiming an override; the banner always saying chosen; the tab ignoring
+  the typed t/c. 15 of 15.
+- **Edge** (`p89/polar-probe.mjs`, production build `p89/dist89`, vite exit 0; output `p89/probe89.out`; 10 of 10):
+  on the Wing & Aero tab, a polar without a CM column is refused with the message; an XFOIL-layout polar with no
+  t/c is refused asking for it; with t/c 0.15 it applies with CM -0.100, t/c 0.150, k 0.00600, CLd 0.500 and CDmin
+  0.00400, the banner says "Chosen", and the library line names the same section; a design file holding an old
+  pasted polar (written by `makeDesignRecord`, whose record shape this change does not alter) opens with the
+  notice and without the polar; a design saved with a polar pasted now reopens "Reproduced: all 452 stored
+  outputs match", polar applied, the t/c box showing 0.15; no page errors.
+- **Gates' evidence** (lanes, CHG-088's `p88r` against `p89r2`, `p83/gatediff.py`, output `p89/gatediff.out`; the
+  lanes read an index holding HEAD and this change's six files, so the new files are tracked; every check that passed
+  still passes): 158 gates' logs identical; the new gate `custom-polar`, 32 of 32; `constants` counts the two new
+  files (538 → 540); `scope-check` and `load-factor-source` 363 → 364 files, `import-resolution` 363 → 364 files
+  with 1,130 → 1,132 relative imports, all resolving; `report-manifest` counts the new gate on both sides (runner
+  161 → 162, report 116 → 117, runner-only 45, as pinned); `unverified-triage` counts one more file naming
+  `delta_rv_deg` (the new gate; 6 → 7), which moves it up the ranked list; `api` differs only in the commit hash;
+  `chart-markers` and `rotor-out-view` are identical once temporary folder names and line:column are masked.
+- **The first lane run (`p89r`) failed `report-manifest`:** the new gate was in `npm test` and not described in the
+  harness manifest (46 runner-only against the pin of 45). Its entry was added to `validation/harness-manifest.mjs`
+  (the pin is unchanged) and all four lanes were run again on the final tree (`p89r2`). The results above and the
+  list below are the second run's.
+- Gates run on this tree, all exit 0 (165): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`,
+  `trainer`, `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`,
+  `turboprop`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

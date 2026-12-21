@@ -38,6 +38,7 @@ import { DEFAULT_PARAMS } from "./defaults.js";
 import { fingerprint, sameValue } from "./fingerprint.js";
 import { runSizing, applyMissionBasis } from "../engine.js";
 import { CONFIGURATIONS, resolveConfiguration } from "../engine/configuration.js";
+import { isOldPastedPolar } from "./custom-polar.js";
 export const DESIGN_FORMAT = "evtol-sizer-design";
 export const DESIGN_FORMAT_VERSION = 1;
 
@@ -250,6 +251,9 @@ export function readDesignRecord(raw) {
     if (!obj.inputs || typeof obj.inputs !== "object") throw new Error("This design file has no inputs.");
     const inputs = resolveInputs(obj.inputs);
     const hashOK = obj.inputHash === inputHashOf(obj.inputs, obj.customAirfoil);
+    /* A polar pasted before CHG-089 carries a CM the paste box guessed (N-205): it is
+       not applied, on every path that opens a design (custom-polar.js). */
+    if (isOldPastedPolar(obj.customAirfoil)) return { ...obj, inputs, legacy: false, hashOK, customAirfoil: null, polarNotApplied: true };
     return { ...obj, inputs, legacy: false, hashOK };
   }
   /* Legacy: a bare params object. It must at least look like one. */
@@ -308,10 +312,14 @@ export function checkContinuity(record, run = runSizing) {
   const engineNow = buildStamp();
   const base = { engineThen: record.engine || null, engineNow, legacy: !!record.legacy,
                  partial: !!record.partialOutputs, hashOK: record.hashOK ?? null,
-                 missingInputs: record.missingInputs || [], stoppedNote: stoppedNoteOf(record.inputs) };
+                 missingInputs: record.missingInputs || [], stoppedNote: stoppedNoteOf(record.inputs),
+                 polarNotApplied: !!record.polarNotApplied };
   let R;
   try { R = run(engineInputs(record.inputs, record.customAirfoil)); }
   catch (e) { return { ...base, status: "unchecked", reason: `the engine could not run this design: ${e.message}`, moved: [], compared: 0 }; }
+  if (record.polarNotApplied) {
+    return { ...base, status: "unchecked", reason: "its stored results were sized with a pasted polar that is no longer applied, so they are not compared", moved: [], compared: 0, R };
+  }
   if (!record.outputs) {
     return { ...base, status: "unchecked", reason: "the design was saved without results, so there is nothing to compare against", moved: [], compared: 0, R };
   }
@@ -364,6 +372,9 @@ export function describeContinuity(c) {
     lines.push(`Saved before design files recorded every input. ${c.missingInputs.length} input(s) it lacks were set to today's defaults, not to what was on screen.`);
   }
   if (c.stoppedNote) lines.push(c.stoppedNote);
+  if (c.polarNotApplied) {
+    lines.push("This design was saved with a section polar pasted before CHG-089, whose CM the app guessed. That polar is not applied: the airfoil is chosen from the library. To use the section, paste its polar again, with its CM column, in the Wing & Aero tab.");
+  }
   if (c.status === "identical") {
     lines.unshift(c.partial
       ? `Reproduced: the ${c.compared} numbers this older save kept match today's engine (${now}). It kept too few to prove more.`

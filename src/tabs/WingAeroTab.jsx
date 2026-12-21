@@ -15,6 +15,8 @@ import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { DragPie } from "../panels/charts.jsx";
 import { zeroLiftAngleRad } from "../engine/naca.js";
+import { parsePastedPolar } from "../lib/custom-polar.js";
+import { useEffect, useState } from "react";
 
 /* Tab 2 — WingAero.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -22,6 +24,9 @@ import { zeroLiftAngleRad } from "../engine/naca.js";
    dependency on App state is visible in one place. */
 export function WingAeroTab(ctx) {
   const { SR, TTP, U, customAFData, customAFError, customAirfoilInput, params, setCustomAFData, setCustomAFError, setCustomAirfoilInput, tab } = ctx;
+  /* The section's t/c, typed: a polar holds no thickness (CHG-089, N-206). */
+  const [tcText, setTcText] = useState(() => (customAFData?.tc != null ? String(customAFData.tc) : ""));
+  useEffect(() => { if (customAFData?.tc != null) setTcText(String(customAFData.tc)); }, [customAFData?.tc]);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -67,19 +72,23 @@ export function WingAeroTab(ctx) {
                 {/* ── Custom Airfoil Input ── */}
                 <Panel title="Custom Airfoil — Paste XFoil / UIUC Polar Data">
                   <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10,lineHeight:1.7}}>
-                    Paste XFoil polar output or UIUC ADB data (alpha, CL, CD columns). The app fits a parabolic drag polar
-                    <strong style={{color:SC.text}}> CD = CDmin + k·(CL − CLd)²</strong> and overrides the library selection.
-                    Clear the box to revert to automatic selection.
+                    Paste a section polar under a header line naming its columns: alpha, CL, CD and CM (other columns,
+                    and lines above the header, are ignored), and type the section's t/c. The app fits a parabolic drag polar
+                    <strong style={{color:SC.text}}> CD = CDmin + k·(CL − CLd)²</strong> by least squares, takes CM at the
+                    minimum-drag point, and enters the section in the airfoil selection: it is scored against the library
+                    sections with a +0.10 bonus and can still lose. The score reads its CDmin, CLd, CLmax, t/c and CM; k is
+                    shown, not scored (every section is scored with the same drag-rise factor). A polar with no CM column is
+                    not applied: the tail is trimmed on that moment. Clear the box to take the section out of the selection.
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"1fr auto",gap:12,alignItems:"start"}}>
                     <div>
                       <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:4}}>
-                        Format: one row per alpha — <code>alpha  CL  CD</code> (whitespace or comma separated)
+                        Format: a header line, then one row per alpha — <code>alpha  CL  CD  CM</code> (whitespace or comma separated)
                       </div>
                       <textarea
                         value={customAirfoilInput}
                         onChange={e=>setCustomAirfoilInput(e.target.value)}
-                        placeholder={"Example (XFoil NACA 63-415 at Re=7M):\n alpha    CL       CD\n-4.00   0.0320   0.00740\n-2.00   0.2480   0.00440\n 0.00   0.4640   0.00420\n 2.00   0.6800   0.00440\n 4.00   0.8960   0.00480\n 6.00   1.1120   0.00580\n 8.00   1.3280   0.00750"}
+                        placeholder={"alpha    CL      CD       CM\n(one row of numbers per angle of attack)"}
                         style={{width:"100%",boxSizing:"border-box",height:140,background:SC.bg,
                           border:`1px solid ${SC.border}`,borderRadius:6,color:SC.text,
                           fontSize:10,padding:"8px 10px",fontFamily:"'IBM Plex Mono',monospace",
@@ -109,31 +118,17 @@ export function WingAeroTab(ctx) {
                           </div>
                         ))}
                       </div>
+                      <label style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",display:"flex",flexDirection:"column",gap:3}}>
+                        t/c (thickness ÷ chord)
+                        <input type="number" min="0" max="1" step="0.001" value={tcText} onChange={e=>setTcText(e.target.value)}
+                          style={{background:SC.bg,border:`1px solid ${SC.border}`,borderRadius:6,color:SC.text,fontSize:11,
+                            padding:"6px 8px",fontFamily:"'IBM Plex Mono',monospace"}}/>
+                      </label>
                       <button type="button" onClick={()=>{
                         const txt=customAirfoilInput.trim();
                         if(!txt){setCustomAFData(null);setCustomAFError("");return;}
                         try{
-                          const rows=txt.split('\n').map(l=>l.trim()).filter(l=>l&&!/^[a-zA-Z#]/.test(l));
-                          const pts=rows.map(l=>{
-                            const cols=l.split(/[\s,]+/);
-                            if(cols.length<3)throw new Error("Need at least 3 columns: alpha CL CD");
-                            return{alpha:parseFloat(cols[0]),CL:parseFloat(cols[1]),CD:parseFloat(cols[2])};
-                          }).filter(r=>!isNaN(r.alpha)&&!isNaN(r.CL)&&!isNaN(r.CD));
-                          if(pts.length<5)throw new Error("Need at least 5 data points");
-                          const CLmax=Math.max(...pts.map(p=>p.CL));
-                          const minCD_pt=pts.reduce((a,b)=>b.CD<a.CD?b:a);
-                          const CDmin=minCD_pt.CD, CLd=minCD_pt.CL;
-                          // Fit parabolic polar: CD = CDmin + k*(CL-CLd)^2  by least squares
-                          let sumX2=0,sumX4=0,sumX2Y=0,n=0;
-                          pts.forEach(pt=>{const x=(pt.CL-CLd)**2,y=pt.CD-CDmin;sumX2+=x;sumX4+=x*x;sumX2Y+=x*y;n++;});
-                          const kPolar=sumX2>0?sumX2Y/sumX2:0.012;
-                          // Estimate CM from moment of polar distribution (approximate)
-                          const CM_est=pts.length>0?pts.reduce((s,p)=>s+(-0.01*p.CL),0)/pts.length:-0.05;
-                          // Estimate t/c from name input or default
-                          const tcEst=0.12;
-                          setCustomAFData({
-                            name:"Custom (User)",tc:tcEst,CLmax,CLd,CDmin,kPolar,CM:CM_est,
-                          });
+                          setCustomAFData(parsePastedPolar(txt, tcText));
                           setCustomAFError("");
                         }catch(e){setCustomAFError(e.message);setCustomAFData(null);}
                       }} style={{padding:"8px 0",background:`${SC.teal}22`,border:`1px solid ${SC.teal}55`,
@@ -152,9 +147,11 @@ export function WingAeroTab(ctx) {
                   {customAFData&&(
                     <div style={{marginTop:10,padding:"8px 12px",background:`${SC.teal}11`,border:`1px solid ${SC.teal}33`,
                       borderRadius:6,fontSize:10,color:SC.teal,fontFamily:"'IBM Plex Mono',monospace"}}>
-                      ✓ Custom airfoil active — overrides library selection. CDmin={customAFData.CDmin.toFixed(5)},
+                      ✓ Pasted section entered in the airfoil selection (+0.10 bonus). {SR?.selAF?.category==="Custom"
+                        ?"Chosen: it is the wing section."
+                        :`Not chosen: ${SR?.selAF?.name??"a library section"} scored higher.`} CDmin={customAFData.CDmin.toFixed(5)},
                       CLmax={customAFData.CLmax.toFixed(3)}, k={customAFData.kPolar.toFixed(5)}.
-                      Polar fitted from {customAirfoilInput.trim().split('\n').filter(l=>l&&!/^[a-zA-Z#]/.test(l.trim())).length} data points.
+                      Polar fitted from {customAFData.points} rows; CM {customAFData.CM.toFixed(3)} at the minimum-drag point; t/c {customAFData.tc} as typed.
                     </div>
                   )}
                 </Panel>

@@ -46,11 +46,12 @@ import {
   eulerToQ, qToEuler, qRotate, buildMixer, allocate, allocateDegraded,
   ARDUPILOT_GAINS, DECLARED_DYNAMICS_INPUTS, G_NED,
   makeScenario, SCENARIO_PRESETS, SCENARIO_LIMITS, tiltAccelerationMps2, ARDUPILOT_LOITER,
-  LOITER_WITHDRAWN, makeController, controllerStep, sqrtController, angleLoopAccelRadS2,
+  LOITER_HISTORY, loiterStickForSpeed, loiterAngleMaxRad, makeLoiter, loiterStep, invSqrtController, makeController, controllerStep, sqrtController, angleLoopAccelRadS2,
   rateIntegrator, commandAuthorityNm, noteMixerLimits, ARDUPILOT_RATE_LOOP,
   ARDUPILOT_MOTOR_LOSS, ATTITUDE_RECOVERY, makeMotorLoss, spoolBoost, checkForFailedMotor,
   thrustLossCheck, motorLossOutcome,
 } from "../src/classes/drone/dynamics.js";
+import { createFlight, stepFlight } from "../src/classes/drone/live-flight.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
 import { sizeDrone } from "../src/classes/drone/sizing.js";
 import { assemblePack } from "../src/classes/drone/battery.js";
@@ -905,85 +906,149 @@ console.log("\n-- Stabilize coasts; Loiter stops. The trajectory must show it --
     `still ${spd(last(stab)).toFixed(2)} m/s six seconds after levelling, `
     + `${Math.abs(last(stab).x).toFixed(1)} m downrange`);
 
-  /* ── LOITER IS WITHDRAWN, AND THESE CHECKS PIN WHY ────────────────
-     What stood here asserted that releasing the stick braked the
-     aircraft to a stop and held the spot. Those checks PASSED, and the
-     behaviour they described was not real: they flew QUAD/X, the most
-     forgiving frame in the set, for 14 seconds, and examined the last
-     four. The instability needs about 27 seconds to rise out of
-     floating-point noise, so a 14-second window on one airframe could
-     not see it. That is the more useful lesson than the bug — a check
-     whose horizon is shorter than the phenomenon will pass for ever.
+  /* ── LOITER, ARDUPILOT'S OWN LAW (CHG-087) ────────────────────────
+     Withdrawn by 7844f03 when the old cascade diverged after 27 s (its
+     cause was F-102, fixed by CHG-083), Loiter is restored as ArduPilot's
+     law rather than the old cascade: the stick asks for an acceleration
+     with a drag on it (AC_Loiter calc_desired_velocity), the position
+     target always moves, the P stage caps its error at 2 m by moving the
+     target, a brake waits LOIT_BRK_DELAY and is jerk-limited, and the
+     velocity PID is AC_PID_2D's. These checks are on what only that law
+     moves: the drag's time constant, the brake's delay, the 2 m cap, the
+     stop, and a hold through a motor loss. */
+  const L0 = ARDUPILOT_LOITER;
+  check("the Loiter constants are ArduPilot's Copter defaults, transcribed",
+    L0.speedMps === 12.5 && L0.accelMaxMps2 === 5.0 && L0.brakeAccelMps2 === 2.5 && L0.brakeJerkMps3 === 5.0
+      && L0.brakeDelayS === 1.0 && L0.angleMaxDeg === 0 && L0.posErrorMaxM === 2.0 && L0.correctionSpeedMps === 2.0
+      && L0.posP === 1.0 && L0.velP === 2.0 && L0.velI === 1.0 && L0.velD === 0.25 && L0.velIMax === 10
+      && L0.velFiltEHz === 5 && L0.velFiltDHz === 5 && L0.atcAngleMaxDeg === 30 && L0.inputTcS === 0.10
+      && Math.abs(loiterAngleMaxRad() * 180 / Math.PI - 20) < 1e-12,
+    "LOIT_SPEED 12.5 m/s, ACC_MAX 5, BRK_ACC 2.5, BRK_JRK 5, BRK_DELAY 1 s, ANG_MAX 0 = 2/3 of ANGLE_MAX 30° = 20°; "
+    + "PSC_NE_POS_P 1, VEL P/I/D 2/1/0.25, IMAX 10; error cap 2 m");
+  check("LOITER_HISTORY keeps what the withdrawal measured",
+    LOITER_HISTORY.withdrawnBy === "7844f03" && LOITER_HISTORY.divergesAfterS === 27
+      && LOITER_HISTORY.causedBy === "F-102" && LOITER_HISTORY.restoredBy === "CHG-087");
 
-     The checks that replaced them required the divergence to still be
-     there over 150 s. CHG-083 found its cause: the rate loop under the
-     cascade read ArduPilot's normalised command as newton-metres (F-102)
-     and capped its I term at ki (N-201). With that fixed the divergence
-     is gone, so these now require that it STAYS gone over the same
-     horizon, and that the cascade tracks and stops on the frames the
-     old measurements were taken on. Loiter stays withdrawn until
-     restoring it is its own change. LOITER_WITHDRAWN carries both sets
-     of measurements. */
-  let refusedLoiter = false;
-  try { makeScenario({ segments: [{ durationS: 4, mode: "loiter", vxMps: 5, altitudeM: 5 }] }); }
-  catch (e) { refusedLoiter = /loiter is withdrawn/.test(e.message); }
-  check("a user-built scenario cannot ask for LOITER at all",
-    refusedLoiter, "makeScenario refuses it rather than downgrading it to a coast");
+  /* A scenario row in Loiter: its speeds are the sticks' steady state,
+     its roll and pitch are not read, and LOIT_SPEED is the cap. */
+  {
+    const sc = makeScenario({ segments: [{ durationS: 4, mode: "loiter", vxMps: 3, vyMps: -2, rollDeg: 40, pitchDeg: 40, altitudeM: 5 }] });
+    const tg = sc.target(1), st = loiterStickForSpeed(3, -2);
+    let refused = false;
+    try { makeScenario({ segments: [{ durationS: 4, mode: "loiter", vxMps: 12, vyMps: 4, altitudeM: 5 }] }); }
+    catch (e) { refused = /12\.5 m\/s/.test(e.message); }
+    check("a Loiter row commands the sticks for its speed, ignores roll and pitch, and is capped at LOIT_SPEED",
+      tg.mode === "loiter" && tg.stickFwd === st.fwd && tg.stickRight === st.right
+        && Math.abs(st.fwd - Math.atan(3 / 12.5 * Math.tan(20 * Math.PI / 180)) / (20 * Math.PI / 180)) < 1e-12
+        && !sc.driftingSegments.length && refused,
+      `3 m/s forward = stick ${st.fwd.toFixed(4)}, 2 m/s left = ${st.right.toFixed(4)}; 12.6 m/s refused`);
+  }
 
-  check("and the withdrawal records what was measured, not just that it failed",
-    LOITER_WITHDRAWN.divergesAfterS > 0 && LOITER_WITHDRAWN.stableScale < 1
-      && LOITER_WITHDRAWN.divergentScale > LOITER_WITHDRAWN.stableScale
-      && /0f43be3/.test(LOITER_WITHDRAWN.claimRetracted)
-      && /sqrt_controller/.test(LOITER_WITHDRAWN.missing)
-      && LOITER_WITHDRAWN.causedBy === "F-102" && LOITER_WITHDRAWN.holdsSince === "CHG-083",
-    `before CHG-083 it held ${LOITER_WITHDRAWN.divergesAfterS} s then diverged, stable only at `
-    + `k <= ${LOITER_WITHDRAWN.stableScale} of ArduPilot's gain; the cause was ${LOITER_WITHDRAWN.causedBy}`);
-
-  /* The defect itself, reachable only the way a harness reaches it: a
-     raw target function, bypassing makeScenario's refusal. */
+  /* HOLD. Before CHG-083 the old cascade reached 28.5° and 1.3 m/s here
+     on QUAD/X after 27 s of quiet; a 150 s horizon is what saw it. */
   const rawLoiter = {
     startAltitudeM: 5, initialAttitude: {},
-    target: () => ({ rollRad: 0, pitchRad: 0, yawRad: 0, altitudeM: 5,
-                     mode: "loiter", vxMps: 0, vyMps: 0 }),
+    target: () => ({ rollRad: 0, pitchRad: 0, yawRad: 0, altitudeM: 5, mode: "loiter", stickFwd: 0, stickRight: 0 }),
   };
-  const div = simulate({ model: quad.model, scenario: rawLoiter, declared: DD,
-                         durationS: 150, failed: new Set() });
+  const div = simulate({ model: quad.model, scenario: rawLoiter, declared: DD, durationS: 150, failed: new Set() });
   const worstTilt = Math.max(...div.trace.map((r) => Math.hypot(r.rollDeg, r.pitchDeg)));
   const worstSpeed = Math.max(...div.trace.map(spd));
-  /* Before CHG-083 QUAD/X reached 28.5 degrees and 1.3 m/s here, and the
-     hexacopter 69 degrees and 10 m/s. A bound of 1 degree and 0.05 m/s
-     fails that by a factor of twenty and passes the fixed loop, which
-     stays at rounding level, with the same room. */
-  check("since CHG-083 a released stick in LOITER holds over 150 s: the divergence was F-102's",
-    worstTilt < 1 && worstSpeed < 0.05,
-    `worst ${worstTilt.toExponential(1)}° of tilt and ${worstSpeed.toExponential(1)} m/s from a standing `
-    + `hover on QUAD/X over 150 s`);
-  check("and the first 10 s were always quiet, which is why a short test could never tell",
-    div.trace.filter((r) => r.t < 10).every((r) => Math.hypot(r.vx, r.vy) < 0.01),
-    "under 0.01 m/s for the first 10 s, which is why the 14 s checks the 150 s ones replaced had passed");
-  /* The frames LOITER_WITHDRAWN's table was measured on, at k = 1: before
-     CHG-083 a commanded 3 m/s gave 1.9, 9.1 and 20.7 m/s at 10 s and the
-     octocopter crashed. Within 0.05 m/s of the command and under 0.01 m/s
-     five seconds after a release fails all three. */
+  const worstDrift = Math.max(...div.trace.map((r) => Math.hypot(r.x, r.y)));
+  check("centred sticks in LOITER hold the spot over 150 s",
+    worstTilt < 1 && worstSpeed < 0.05 && worstDrift < 0.01,
+    `worst ${worstTilt.toExponential(1)}° of tilt, ${worstSpeed.toExponential(1)} m/s, ${worstDrift.toExponential(1)} m on QUAD/X`);
+
+  /* TRACK AND STOP, through makeScenario, on the frames the old table
+     was measured on. The stick's steady state is 3 m/s, approached on
+     the drag's time constant tau = LOIT_SPEED / (g tan 20°) = 3.50 s:
+     3(1 - e^(-15/tau)) = 2.959 m/s at 15 s. The aircraft trails the
+     law's own velocity by the attitude and velocity loops' lag, so it is
+     held within 0.02 m/s; with no drag the stick's 0.86 m/s^2 runs to
+     LOIT_SPEED instead. Released, the brake waits LOIT_BRK_DELAY: the
+     first second slows on the drag alone (about 0.7 m/s^2), then the
+     brake ramps in. With no brake the drag alone would take
+     tau ln(3/0.05) = 14.3 s to get under 0.05 m/s. */
+  const tau = L0.speedMps / (9.80665 * Math.tan(loiterAngleMaxRad()));
+  const at = (r, t) => r.trace.reduce((b, x) => (Math.abs(x.t - t) < Math.abs(b.t - t) ? x : b));
   const track = ["QUAD/X", "HEXA/X", "OCTA/PLUS"].map((name) => {
     const [fc, ft] = name.split("/");
-    const r = simulate({ model: modelFor(fc, ft).model, declared: DD, durationS: 30, failed: new Set(),
-      scenario: { startAltitudeM: 5, initialAttitude: {}, target: (t) => ({ rollRad: 0, pitchRad: 0, yawRad: 0,
-        altitudeM: 5, mode: "loiter", vxMps: t < 10 ? 3 : 0, vyMps: 0 }) } });
-    const at10 = r.trace.reduce((b, x) => (Math.abs(x.t - 10) < Math.abs(b.t - 10) ? x : b));
-    return { name, v10: spd(at10), late: Math.max(...r.trace.filter((x) => x.t >= 25).map(spd)), crashed: r.crashed };
+    const sc = makeScenario({ label: "t", startAltitudeM: 5, segments: [
+      { mode: "loiter", durationS: 15, vxMps: 3, altitudeM: 5 }, { mode: "loiter", durationS: 12, altitudeM: 5 }] });
+    const r = simulate({ model: modelFor(fc, ft).model, scenario: sc, declared: DD, durationS: sc.totalDurationS, failed: new Set() });
+    const decel = (a, b) => (spd(at(r, 15 + a)) - spd(at(r, 15 + b))) / (b - a);
+    return { name, v15: spd(at(r, 15)), early: decel(0.3, 0.9), braked: decel(1.1, 2.0),
+             stopS: (r.trace.find((x) => x.t > 15 && spd(x) < 0.05)?.t ?? Infinity) - 15,
+             late: spd(at(r, 27)), crashed: r.crashed };
   });
-  check("and the cascade tracks a commanded 3 m/s and stops when released, on the frames of the old table",
-    track.every((x) => Math.abs(x.v10 - 3) < 0.05 && x.late < 0.01 && !x.crashed),
-    track.map((x) => `${x.name} ${x.v10.toFixed(3)} m/s at 10 s, ${x.late.toFixed(4)} m/s after 25 s`).join("; "));
+  const v15law = 3 * (1 - Math.exp(-15 / tau));
+  check("a held Loiter stick approaches its speed on the drag's time constant",
+    Math.abs(tau - 3.502) < 0.001 && track.every((x) => Math.abs(x.v15 - v15law) < 0.02 && !x.crashed),
+    `tau ${tau.toFixed(3)} s; law ${v15law.toFixed(3)} m/s at 15 s; `
+    + track.map((x) => `${x.name} ${x.v15.toFixed(3)}`).join(", "));
+  check("released, the brake waits LOIT_BRK_DELAY, then ramps in",
+    track.every((x) => x.early < 1.0 && x.braked > 1.5),
+    track.map((x) => `${x.name} ${x.early.toFixed(2)} m/s² in 0.3–0.9 s, ${x.braked.toFixed(2)} in 1.1–2.0 s`).join("; "));
+  check("and it stops: under 0.05 m/s well inside the 14.3 s the drag alone would need",
+    track.every((x) => x.stopS < 8 && x.late < 0.005),
+    track.map((x) => `${x.name} ${x.stopS.toFixed(2)} s, ${x.late.toExponential(1)} m/s 12 s after`).join("; "));
+  {
+    const sc = makeScenario({ label: "full", startAltitudeM: 5, segments: [{ mode: "loiter", durationS: 30, vxMps: 12.5, altitudeM: 5 }] });
+    const r = simulate({ model: quad.model, scenario: sc, declared: DD, durationS: 30, failed: new Set() });
+    const top = Math.max(...r.trace.map(spd));
+    check("full stick settles at LOIT_SPEED and never passes it",
+      top <= L0.speedMps + 1e-6 && spd(at(r, 25)) > 12.4,
+      `${spd(at(r, 25)).toFixed(3)} m/s at 25 s, top ${top.toFixed(3)} m/s`);
+  }
 
-  check("the braking numbers are ArduPilot's, not chosen here",
-    ARDUPILOT_LOITER.brakeDelayS === 1.0 && ARDUPILOT_LOITER.brakeAccelMps2 === 2.5,
-    `AC_Loiter.cpp non-Heli: brake ${ARDUPILOT_LOITER.brakeAccelMps2} m/s^2 after `
-    + `${ARDUPILOT_LOITER.brakeDelayS} s, jerk ${ARDUPILOT_LOITER.brakeJerkMps3} m/s^3`);
-  check("and so are the velocity PID gains",
-    ARDUPILOT_LOITER.velP === 2.0 && ARDUPILOT_LOITER.velI === 1.0 && ARDUPILOT_LOITER.velD === 0.25,
-    "AC_PosControl.cpp Copter defaults: PSC_VELXY_P 2.0, I 1.0, D 0.25, PSC_POSXY_P 1.0");
+  /* THE 2 m CAP (AC_P_2D): an aircraft 10.8 m from its target finds the
+     target dragged to 2 m from it, so the correction asks for no more
+     than sqrt_controller gives at 2 m, not at 10.8. */
+  {
+    const L = makeLoiter(quad.model, ARDUPILOT_GAINS, L0);
+    const s0 = new Array(13).fill(0); s0[6] = 1; s0[2] = -5;
+    loiterStep(L, { state: s0, stick: { fwd: 0, right: 0 }, t: 0, dt: 0.002 });
+    const s1 = s0.slice(); s1[0] = 10; s1[1] = -4;
+    const o = loiterStep(L, { state: s1, stick: { fwd: 0, right: 0 }, t: 0.002, dt: 0.002 });
+    const err = Math.hypot(o.posDesNE[0] - 10, o.posDesNE[1] + 4);
+    check("the position error is capped at 2 m by moving the target toward the aircraft",
+      Math.abs(err - 2) < 1e-9 && Math.abs(L.errorMax - invSqrtController(L0.correctionSpeedMps, L0.posP, L0.accelMaxMps2)) < 1e-12,
+      `target moved to ${err.toFixed(6)} m from an aircraft 10.77 m away`);
+  }
+
+  /* THE VELOCITY INTEGRATOR (AC_PID_2D's I). The feed-forward is the
+     law's own acceleration, drag included, so holding a speed leaves the
+     aircraft's body drag to the integrator: with it the aircraft sits on
+     its moving target, with no I it trails by the P stage's share (0.407
+     m here, measured by mutation). Flown through live-flight.js, which
+     drone-live-flight.mjs proves is simulate() bit for bit, because the
+     loop's own state can be read there. */
+  {
+    const sc = makeScenario({ label: "t", startAltitudeM: 5, segments: [{ mode: "loiter", durationS: 20, vxMps: 3, altitudeM: 5 }] });
+    const f = createFlight({ model: quad.model, startAltitudeM: 5 });
+    for (let s = 0; s < Math.round(15 / f.dt); s++) stepFlight(f, sc.target(f.s * f.dt, f.state));
+    const lag = Math.hypot(f.loiter.posDes[0] - f.state[0], f.loiter.posDes[1] - f.state[1]);
+    check("holding a speed, the velocity integrator takes up the body drag: the aircraft sits on its moving target",
+      lag < 0.1, `${lag.toFixed(3)} m behind it at 3 m/s after 15 s, integrator ${Math.hypot(...f.loiter.pid.i).toFixed(3)} m/s²`);
+  }
+
+  /* ROTOR-OUT. Motor 1 stopped from t = 0 at 30 m. The old cascade held
+     OCTA/PLUS 2.39 m and DECA/PLUS 0.94 m from the spot at 120 s: it
+     latched its hold point once braking had slowed it, wherever that
+     was. ArduPilot's target is the spot Loiter began on and moves only
+     with the sticks, so the aircraft comes back to it (the integrator is
+     not what does this: with no I this check still passes). */
+  {
+    const out = ["OCTA/PLUS", "DECA/PLUS"].map((name) => {
+      const [fc, ft] = name.split("/");
+      const r = simulate({ model: modelFor(fc, ft).model, declared: DD, durationS: 120, failed: new Set([1]),
+        scenario: { startAltitudeM: 30, initialAttitude: {}, target: () => ({ ...rawLoiter.target(), altitudeM: 30 }) } });
+      const last = r.trace[r.trace.length - 1];
+      return { name, max: Math.max(...r.trace.map((x) => Math.hypot(x.x, x.y))), fin: Math.hypot(last.x, last.y), crashed: r.crashed };
+    });
+    check("with a motor stopped, Loiter holds the frames that can fly on and brings them back to the spot",
+      out.every((x) => !x.crashed && x.max < 1 && x.fin < 0.05),
+      out.map((x) => `${x.name} within ${x.max.toFixed(2)} m, ${x.fin.toExponential(1)} m off at 120 s`).join("; "));
+  }
 }
 
 console.log("=".repeat(78));

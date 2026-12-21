@@ -64,7 +64,7 @@ import { buildAirframe, DEG } from "./geometry3d.js";
 import {
   buildModel, DECLARED_DYNAMICS_INPUTS, ARDUPILOT_GAINS,
   makeScenario, SCENARIO_PRESETS, SCENARIO_LIMITS, tiltAccelerationMps2,
-  qRotate, eulerToQ,
+  qRotate, eulerToQ, ARDUPILOT_LOITER,
 } from "./dynamics.js";
 import { DEFAULT_SCENE, firstContact, DECLARED_IMPACT_INPUTS } from "./obstacles.js";
 import { buildEnergyModel } from "./flight-energy.js";
@@ -156,6 +156,7 @@ function presetToState(p) {
     segments: p.segments.map((s) => ({
       durationS: s.durationS, rollDeg: s.rollDeg ?? 0, pitchDeg: s.pitchDeg ?? 0,
       yawDeg: s.yawDeg ?? 0, altitudeM: s.altitudeM, altitudeRateMps: s.altitudeRateMps ?? "",
+      ...(s.mode === "loiter" ? { mode: "loiter", vxMps: s.vxMps ?? 0, vyMps: s.vyMps ?? 0 } : {}),
     })),
   };
 }
@@ -260,35 +261,38 @@ export default function FlightPanel({ design, frame }) {
      "forward" button ends up flying backwards.
 
      Commands are RELATIVE to the last segment, which is what a pilot
-     expects: pressing forward twice doubles the tilt rather than
-     re-issuing it. maxSegments (12) is a validated scenario limit, so
-     the pad disables itself at the cap instead of building a scenario
+     expects. maxSegments (12) is a validated scenario limit, so the pad
+     disables itself at the cap instead of building a scenario
      makeScenario would reject. */
-  /* ── FLYING IT, IN LOITER ─────────────────────────────────────────
-     A press commands a VELOCITY and appends two segments: the move, for
-     as long as the button is held, and then a release. In Loiter the
-     release commands zero velocity, so the aircraft BRAKES and HOLDS
-     rather than coasting away — which is the whole reason the pad used
-     to feel broken. Pressing forward twice now flies further, instead
-     of doubling a tilt that never stops.
+  /* ── FLYING IT, IN LOITER (CHG-087) ────────────────────────────────
+     The pad flies in Loiter, ArduPilot's own law (dynamics.js
+     loiterStep). A press appends two segments: the move, for as long as
+     the button is held, and then a release with the sticks centred, in
+     which Loiter brakes the aircraft to a stop and holds the spot. A
+     move button holds the sticks where Loiter settles at STEP_MPS
+     (loiterStickForSpeed); a short press never gets there, because
+     Loiter turns the stick into an acceleration, not a speed.
+
+     RELEASE_S IS MEASURED. Held for 15 s (2.952 m/s) and released, the
+     speed stays under 0.05 m/s from 5.60 to 5.90 s after the sticks are
+     centred, on all 25 frames, healthy (Loiter's brake waits 1 s, then
+     ramps in), so a 6 s release lets the move finish before the next
+     one starts.
 
      Still not keyframed: each press rewrites the scenario and the whole
      flight is integrated again. */
-  /* STEP_MPS and RELEASE_S went with the translation buttons: one was a
-     commanded SPEED, which only Loiter could hold, and the other was the
-     release segment that let it brake. See LOITER_WITHDRAWN. */
-  const STEP_YAW_DEG = 45, STEP_ALT_M = 1;
+  const STEP_MPS = 3, STEP_YAW_DEG = 45, STEP_ALT_M = 1;
+  const RELEASE_S = 6;
   const MIN_HOLD_S = 0.4;                   // a tap is still a move
-  /* THE RESERVED SLOT IS GONE BECAUSE THE SEGMENT IT HELD IS GONE. A
-     press used to append TWO segments, the move and a trailing release,
-     so the pad had to stop one short of the cap or the last press would
-     build a scenario makeScenario rejects. appendMove now appends ONE.
-     Reserving the slot therefore only stopped the pad at 11 while the
-     caption beside it named the cap as the reason, and the table's own
-     "add segment" button — which compares against the cap itself — could
-     still add the twelfth the pad had refused. Both comparisons now read
-     the same, and both match the > cap that dynamics.js throws on. */
-  const padFull = scen.segments.length >= SCENARIO_LIMITS.maxSegments;
+  /* HOW MANY SLOTS A PRESS TAKES. Two (the move and its release), or one
+     when the scenario already ends in a release, which the press
+     replaces: holding forward, releasing, then holding again reads as
+     two moves, not move-stop-move-stop. The pad and appendMove use this
+     one count, so the pad disables itself exactly when a press would
+     build a scenario makeScenario rejects (> cap). */
+  const endsInRelease = (segs) => !!segs[segs.length - 1]?.isRelease;
+  const pressNeeds = (segs) => (endsInRelease(segs) ? 1 : 2);
+  const padFull = scen.segments.length + pressNeeds(scen.segments) > SCENARIO_LIMITS.maxSegments;
 
   /* THE DURATION BUDGET, PRE-ANNOUNCED. The segment limit has always
      been visible before it bites — "3 left" beside the pad — while the
@@ -355,40 +359,40 @@ export default function FlightPanel({ design, frame }) {
   const held = useRef(null);
 
   const appendMove = (mut, holdS) => setScen((st) => {
-    if (st.segments.length >= SCENARIO_LIMITS.maxSegments) return st;
+    if (st.segments.length + pressNeeds(st.segments) > SCENARIO_LIMITS.maxSegments) return st;
     const last = st.segments[st.segments.length - 1] ?? {};
     const alt = Number(last.altitudeM) || Number(st.startAltitudeM) || 2;
     const yaw = Number(last.yawDeg) || 0;
-    /* STABILIZE, BECAUSE LOITER IS WITHDRAWN. The pad used to emit
-       loiter segments with a commanded velocity, and a trailing release
-       segment so the aircraft would brake and hold. Neither survives:
-       dynamics.js LOITER_WITHDRAWN records why it was withdrawn (since
-       CHG-083: the cause was F-102), and makeScenario refuses the mode. What
-       is left commands a yaw and an altitude, which Stabilize holds
-       honestly — and the four translation buttons are gone with it,
-       because a translation this simulation can command is a HELD TILT
-       with no equilibrium, not a speed. */
-    const base = { durationS: Math.max(MIN_HOLD_S, holdS),
+    const base = { mode: "loiter", durationS: Math.max(MIN_HOLD_S, holdS),
                    rollDeg: 0, pitchDeg: 0, yawDeg: yaw, altitudeM: alt,
-                   altitudeRateMps: "" };
+                   vxMps: 0, vyMps: 0, altitudeRateMps: "" };
     const move = mut(base);
-    return { ...st, label: "Flown by hand", segments: [...st.segments, move] };
+    const segs = endsInRelease(st.segments) ? st.segments.slice(0, -1) : st.segments;
+    return { ...st, label: "Flown by hand", segments: [...segs, move,
+      { ...base, durationS: RELEASE_S, vxMps: 0, vyMps: 0, isRelease: true,
+        yawDeg: move.yawDeg, altitudeM: move.altitudeM }] };
   });
 
   const startHold = (mut) => { held.current = { mut, at: performance.now() }; };
   const endHold = () => {
     const h = held.current; held.current = null;
     if (!h) return;
-    appendMove(h.mut, (performance.now() - h.at) / 1000);
+    /* A press is timed by hand, so it is written to the tenth of a
+       second, as a typed duration would be. */
+    appendMove(h.mut, Math.round((performance.now() - h.at) / 100) / 10);
   };
 
-  /* NO TRANSLATION BUTTONS. They commanded a VELOCITY, which only
-     Loiter can hold, and Loiter is withdrawn — see LOITER_WITHDRAWN in
-     dynamics.js. Offering them as a tilt instead would be worse than
-     offering nothing: a held tilt accelerates for as long as it is held
-     and the aircraft flies away, which is the one thing the scenario
-     editor's own header says has to be reported rather than hidden. */
+  /* THE SIGNS. A Loiter speed is in body axes, forward and right
+     (makeScenario), so "forward" is +vxMps whatever the heading. */
   const CONTROLS = [
+    { k: "fwd",  glyph: "▲", title: `forward, settling at ${ruledText(STEP_MPS, "m/s", system)} while held — release and Loiter brakes to a stop and holds`,
+      mut: (b) => ({ ...b, vxMps: STEP_MPS }) },
+    { k: "back", glyph: "▼", title: `backward, settling at ${ruledText(STEP_MPS, "m/s", system)} while held`,
+      mut: (b) => ({ ...b, vxMps: -STEP_MPS }) },
+    { k: "left", glyph: "◀", title: `left, settling at ${ruledText(STEP_MPS, "m/s", system)} while held`,
+      mut: (b) => ({ ...b, vyMps: -STEP_MPS }) },
+    { k: "right",glyph: "▶", title: `right, settling at ${ruledText(STEP_MPS, "m/s", system)} while held`,
+      mut: (b) => ({ ...b, vyMps: STEP_MPS }) },
     { k: "yawL", glyph: "↺", title: `yaw left ${STEP_YAW_DEG}°`,
       mut: (b) => ({ ...b, yawDeg: b.yawDeg - STEP_YAW_DEG }) },
     { k: "yawR", glyph: "↻", title: `yaw right ${STEP_YAW_DEG}°`,
@@ -780,8 +784,8 @@ export default function FlightPanel({ design, frame }) {
 
   /* FITTING THE FLIGHT STOPS WORKING WHEN THE FLIGHT RUNS AWAY.
      Fit framing is right for a manoeuvre that stays put: a hover, a yaw,
-     a roll upset. It is wrong for anything that translates, because this
-     simulation closes no position loop — a held 15 deg tilt accelerates
+     a roll upset. It is wrong for anything that translates, because in
+     Stabilize no position loop is closed — a held 15 deg tilt accelerates
      at g*tan(theta) and covers 91.6 m in ten seconds, so the fit box
      becomes 91.6 m wide and the aircraft renders at 1 % of the frame.
      That is the "zooming out and acting weird": the view was faithfully
@@ -1184,12 +1188,15 @@ export default function FlightPanel({ design, frame }) {
         {editing ? (
           <div style={{ border: `1px solid ${SC.border}`, borderRadius: 6, padding: S.sm, marginBottom: S.sm }}>
             <div style={{ fontSize: T.label, color: SC.muted, marginBottom: S.sm, lineHeight: 1.5 }}>
-              A scenario is a commanded attitude and altitude over time, so there is no fixed menu:
+              A scenario is a commanded flight over time, so there is no fixed menu:
               describe the flight you want. Segments run in order and the last one holds to the end.
               Leave a rate empty to step the altitude, or give one to approach it at that speed.
-              <b> This simulation closes an attitude loop and an altitude loop and no position loop</b>,
-              which is what Stabilize mode does — so a held tilt has no equilibrium and the aircraft
-              will accelerate for as long as you command it.
+              Each segment flies in one of two modes, both with the altitude loop closed.
+              <b> Stabilize (S)</b> commands an attitude and closes no position loop, so a held tilt has
+              no equilibrium and the aircraft accelerates for as long as you command it.
+              <b> Loiter (L)</b> is ArduPilot's own Loiter: the roll and pitch columns hold the speed its
+              sticks are set for (right and forward, m/s, body axes, at most {ARDUPILOT_LOITER.speedMps}),
+              the position loop picks the lean, and zero means brake to a stop and hold the spot.
             </div>
 
             <div style={{ display: "flex", gap: S.sm, flexWrap: "wrap", alignItems: "flex-end", marginBottom: S.sm }}>
@@ -1207,7 +1214,7 @@ export default function FlightPanel({ design, frame }) {
             <table style={{ borderCollapse: "collapse", width: "100%" }}>
               <thead>
                 <tr>
-                  {["#", "duration s", "roll °", "pitch °", "yaw °", "altitude m", "alt rate m/s", ""].map((h) => (
+                  {["#", "mode", "duration s", "roll ° · L right m/s", "pitch ° · L fwd m/s", "yaw °", "altitude m", "alt rate m/s", ""].map((h) => (
                     <th key={h} style={{ ...th(), fontSize: 10 }}>{h}</th>
                   ))}
                 </tr>
@@ -1216,17 +1223,34 @@ export default function FlightPanel({ design, frame }) {
                 {scen.segments.map((sg, idx) => (
                   <tr key={idx}>
                     <td style={{ ...td(true), fontSize: 10 }}>{idx + 1}</td>
-                    {["durationS", "rollDeg", "pitchDeg", "yawDeg", "altitudeM", "altitudeRateMps"].map((k) => (
-                      <td key={k} style={{ padding: "2px 4px" }}>
+                    <td style={{ padding: "2px 4px" }}>
+                      <select value={sg.mode === "loiter" ? "loiter" : "stabilize"} aria-label={`segment ${idx + 1} mode`}
+                        onChange={(e) => setScen((s) => ({ ...s, segments: s.segments.map((x, j) => j !== idx ? x
+                          : e.target.value === "loiter" ? { ...x, mode: "loiter", vxMps: x.vxMps ?? 0, vyMps: x.vyMps ?? 0 }
+                          : { ...x, mode: "stabilize", isRelease: undefined }) }))}
+                        style={{ fontFamily: MONO, fontSize: T.label, padding: 2, background: SC.bg, color: SC.text,
+                                 border: `1px solid ${SC.border}`, borderRadius: 3 }}>
+                        <option value="stabilize">S</option>
+                        <option value="loiter">L</option>
+                      </select>
+                    </td>
+                    {["durationS", "rollDeg", "pitchDeg", "yawDeg", "altitudeM", "altitudeRateMps"].map((k0) => {
+                      /* In a Loiter row the roll and pitch cells hold its speeds. */
+                      const k = sg.mode === "loiter" ? ({ rollDeg: "vyMps", pitchDeg: "vxMps" }[k0] ?? k0) : k0;
+                      return (
+                      <td key={k0} style={{ padding: "2px 4px" }}>
                         <input value={sg[k] ?? ""} placeholder={k === "altitudeRateMps" ? "step" : ""}
+                          title={k === "vxMps" ? "Loiter: forward speed its sticks are set for, m/s" : k === "vyMps" ? "Loiter: right speed its sticks are set for, m/s" : undefined}
                           onChange={(e) => setScen((s) => {
-                            const segs = s.segments.map((x, j) => j === idx ? { ...x, [k]: e.target.value } : x);
+                            /* An edited row is the user's own, no longer the pad's release. */
+                            const segs = s.segments.map((x, j) => j === idx ? { ...x, [k]: e.target.value, isRelease: undefined } : x);
                             return { ...s, segments: segs };
                           })}
                           style={{ width: 66, fontFamily: MONO, fontSize: T.label, padding: 3,
                                    background: SC.bg, color: SC.text, border: `1px solid ${SC.border}`, borderRadius: 3 }} />
                       </td>
-                    ))}
+                      );
+                    })}
                     <td style={{ padding: "2px 4px" }}>
                       {scen.segments.length > 1 ? (
                         <button onClick={() => setScen((s) => ({ ...s, segments: s.segments.filter((_, j) => j !== idx) }))}
@@ -1245,7 +1269,9 @@ export default function FlightPanel({ design, frame }) {
                 onClick={() => setScen((s) => ({ ...s, segments: [...s.segments, {
                   durationS: 2, rollDeg: 0, pitchDeg: 0, yawDeg: 0,
                   altitudeM: s.segments[s.segments.length - 1]?.altitudeM ?? s.startAltitudeM,
-                  altitudeRateMps: "" }] }))}
+                  altitudeRateMps: "",
+                  /* the new row keeps the last row's mode, centred */
+                  ...(s.segments[s.segments.length - 1]?.mode === "loiter" ? { mode: "loiter", vxMps: 0, vyMps: 0 } : {}) }] }))}
                 style={{ background: SC.inset, color: SC.text, border: `1px solid ${SC.border}`,
                          borderRadius: 3, padding: "4px 10px", fontSize: T.label,
                          cursor: scen.segments.length >= SCENARIO_LIMITS.maxSegments ? "not-allowed" : "pointer",
@@ -1262,7 +1288,7 @@ export default function FlightPanel({ design, frame }) {
                 {scenario.driftingSegments.map((s) => (
                   <div key={s.index}>
                     segment {s.index} holds {num(Math.abs(s.rollDeg) > 0 ? s.rollDeg : s.pitchDeg, 0)}° of tilt
-                    for {num(s.durationS, 1)} s — with no position loop that is an unopposed{" "}
+                    for {num(s.durationS, 1)} s in Stabilize — with no position loop that is an unopposed{" "}
                     <b>{num(s.driftAccelMps2, 2)} m/s²</b>, so the aircraft accelerates away rather than
                     holding station. The camera follows it; the distance is on the readout.
                   </div>
@@ -1523,13 +1549,13 @@ export default function FlightPanel({ design, frame }) {
               <Kpi label="Altitude" value={num(now.altitudeM, 2)} unit="m"
                    sub={cmdNow ? <>commanded <Q v={num(cmdNow.altitudeM, 2)} u="m" /></> : undefined} />
               <Kpi label="Roll" value={num(now.rollDeg, 1)} unit="°"
-                   sub={cmdNow ? `commanded ${num(cmdNow.rollDeg, 1)}°` : undefined} />
+                   sub={!cmdNow ? undefined : cmdNow.mode === "loiter" ? <>Loiter, sticks for <Q v={num(cmdNow.vyMps, 1)} u="m/s" /> right</> : `commanded ${num(cmdNow.rollDeg, 1)}°`} />
               <Kpi label="Pitch" value={num(now.pitchDeg, 1)} unit="°"
-                   sub={cmdNow ? `commanded ${num(cmdNow.pitchDeg, 1)}°` : undefined} />
+                   sub={!cmdNow ? undefined : cmdNow.mode === "loiter" ? <>Loiter, sticks for <Q v={num(cmdNow.vxMps, 1)} u="m/s" /> forward</> : `commanded ${num(cmdNow.pitchDeg, 1)}°`} />
               <Kpi label="Yaw" value={num(now.yawDeg, 1)} unit="°"
                    sub={cmdNow ? `commanded ${num(cmdNow.yawDeg, 1)}°` : undefined} />
               <Kpi label="Travelled" value={num(travelledM, 1)} unit="m"
-                   sub="from the start point — no position loop holds station" />
+                   sub={cmdNow?.mode === "loiter" ? "from the start point — Loiter holds the spot with the sticks centred" : "from the start point — Stabilize holds no position"} />
               {/* THE PACK, WHILE IT LASTS. `now.soc` is a fraction of the
                   DECLARED usable energy, not of the pack's published
                   energy — at usableFraction 0.85 an exhausted flight

@@ -31,10 +31,11 @@
    about 300 s, then leaned and spread its thrusts, at up to 537 W, and
    emptied at 28.15 min. That drift was F-102's (the rate loop too soft,
    so the hover diverged from rounding, as Loiter did), not the missing
-   position loop's, and it is gone. The simulation still closes an
-   attitude loop and an altitude loop and NO position loop, as
-   ArduPilot's Stabilize mode does, so a DISTURBED hover would still
-   drift; this one is not disturbed. Section 5 pins all three facts.
+   position loop's, and it is gone. This hover is flown in Stabilize,
+   which closes an attitude loop and an altitude loop and NO position
+   loop, as ArduPilot's Stabilize mode does (Loiter, restored by CHG-087,
+   closes one), so a DISTURBED hover would still drift; this one is not
+   disturbed. Section 5 pins all three facts.
    ===================================================================== */
 import { buildModel, simulate } from "../src/classes/drone/dynamics.js";
 import { buildEnergyModel, packPoint, rotorPoint, ASSUMES, SOC_MEANING }

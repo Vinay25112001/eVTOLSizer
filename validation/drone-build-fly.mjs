@@ -51,7 +51,7 @@ import { BUILD_STEPS, rotorMismatch, massLabelG, isFourInOne } from "../src/clas
 import { DESIGN_DEFAULTS } from "../src/classes/drone/design-state.js";
 import { FRAMES } from "../src/data/drone-frames.js";
 import { ESCS } from "../src/data/drone-components.js";
-import { LOITER_WITHDRAWN } from "../src/classes/drone/dynamics.js";
+import { ARDUPILOT_LOITER } from "../src/classes/drone/dynamics.js";
 import { BENCH_STEPS } from "../src/classes/drone/build-fly/drone-scene.js";
 import { buildDrone } from "../src/classes/drone/build-fly/drone-parts.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
@@ -217,9 +217,16 @@ console.log("\n3. The Fly tab, rendered");
     !q.err && /Loading the 3D arena/.test(q.txt) && /Click to fly/.test(q.txt) && /W\/S pitch/.test(q.txt), q.err ?? "");
   check("the arena shows no null, undefined or NaN", !BAD.test(q.txt));
   check("the notices: what is computed, the mode, what is not modelled, what is drawn",
-    /Computed\./.test(q.txt) && /Stabilize with altitude hold/.test(q.txt) && /no position hold/.test(q.txt)
+    /Computed\./.test(q.txt) && /Mode: Loiter \(the default\) or Stabilize, both with altitude hold/.test(q.txt)
+    && /letting go levels the drone but does not stop it/.test(q.txt)
     && /Not modelled\..*Wind.*voltage sag.*ground effect.*take-off/.test(q.txt) && /Drawn, not computed\./.test(q.txt));
-  check("Loiter is named as withdrawn, with dynamics.js's own reason", q.txt.includes(LOITER_WITHDRAWN.reason));
+  /* CHG-087: the arena opens in Loiter, ArduPilot's own law, and says so with dynamics.js's own numbers. */
+  check("the arena opens in Loiter, with a Stabilize switch, and names Loiter's law with dynamics.js's numbers",
+    /<button[^>]*data-mode="loiter"[^>]*aria-pressed="true"/.test(q.html) && /<button[^>]*data-mode="stabilize"[^>]*aria-pressed="false"/.test(q.html)
+    && /M Loiter → Stabilize/.test(q.txt)
+    && q.txt.includes(`full stick = 20° of lean`) && q.txt.includes(`full stick ${ARDUPILOT_LOITER.speedMps} m/s`)
+    && q.txt.includes(`stop after ${ARDUPILOT_LOITER.brakeDelayS} s and holds the spot`)
+    && /does not shape its target through ATC_INPUT_TC/.test(q.txt) && /no EKF/.test(q.txt));
   const F = read("AUDIT/FINDINGS.md");
   check("F-101 is on screen, F-102 is named as fixed with what is still not modelled, and F-101's figures are AUDIT/FINDINGS.md's",
     /F-101: drag is applied per body axis/.test(q.txt) && /F-102 is fixed \(CHG-083\)/.test(q.txt)

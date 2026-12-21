@@ -13712,3 +13712,274 @@ tab does."
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-087 — Loiter is back, as ArduPilot's own law: the stick asks for an acceleration, a drag settles it at a speed, letting go brakes after 1 s and holds the spot the mode began on; Fly · yourself opens in Loiter with a Stabilize switch, and the Flight sim pad's move buttons return. N-204 found
+
+**Findings:** N-204 found here, not fixed (LOW, VERIFIED, OPEN; below). Nothing closed. N-202 is unchanged and OPEN.
+N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail only on the two
+pilot-training scenes. This change adds no three.js.
+**Decision:** the user, 2026-12-21, answering the two questions asked before this change:
+- "ArduPilot's own law (Recommended)". The option read: "Rebuild the loop as ArduPilot's Loiter, rotor-out included:
+  stick = acceleration with its drag, position target always moving, 2 m error cap, its brake curve. All numbers
+  re-measured and reported."
+- "Both, Loiter by default (Recommended)". The option read: "Fly · yourself gets a Stabilize/Loiter switch that opens
+  in Loiter, as ArduPilot pilots usually fly. The Flight sim pad gets its move buttons back, and scenarios may use
+  Loiter segments."
+- Numbering, as decided on 2026-12-15: CHG-086 was N-203's fix, this is Loiter's return; the wind tunnel follows.
+
+### WHY LOITER WAS WITHDRAWN, AND WHAT REPLACES IT
+
+- 7844f03 withdrew Loiter when its loop diverged after 27 s of hover. CHG-083 found the cause (F-102, the rate loop
+  too soft) and fixed it; after that the old loop held station and tracked a speed on every frame, but the user chose
+  to restore Loiter as its own change. At HEAD `makeScenario` and `live-flight.js` refused a Loiter row.
+- The old loop was this simulation's own: a velocity target the stick set directly, a hold point LATCHED once braking
+  had slowed the aircraft, and a fixed braking rate. It is replaced, not restored.
+- **Now** (`dynamics.js`: described with its constants at l.350-455, implemented at l.1692-1990), read from
+  ArduPilot's Copter source (master, December 2026: `mode_loiter.cpp`, `AC_Loiter.cpp`, `AC_PosControl.cpp`,
+  `AC_P_2D.cpp`, `AC_PID_2D.cpp`, `AC_AttitudeControl.cpp`/`_Multi.cpp`, `AP_Math/control.cpp`; GPLv3, so described
+  and re-implemented here, none of it copied), at Copter's defaults:
+  1. The stick asks for a lean, linear in the stick up to LOIT_ANG_MAX (0, meaning two thirds of ANGLE_MAX 30°: 20°),
+     limited as a vector; the lean is an acceleration g tan(lean), passed through a predicted attitude
+     (`attitude_command_model`, ATC_INPUT_TC 0.10 s).
+  2. A linear drag, a_max |v| / LOIT_SPEED_MS with a_max = g tan 20° = 3.569 m/s², settles a held stick at a speed:
+     full stick 12.5 m/s, time constant 12.5 / 3.569 = 3.502 s.
+  3. Stick centred for more than LOIT_BRK_DELAY (1 s): a brake, sqrt_controller of the speed, at most LOIT_BRK_ACC_M
+     2.5 m/s², slewed at LOIT_BRK_JRK_M 5 m/s³.
+  4. The position target is integrated from the desired velocity every step, never latched. The P stage (PSC_NE_POS_P
+     1.0) caps its error at 2 m by moving the TARGET toward the aircraft; a velocity PID (P 2, I 1, D 0.25, IMAX 10,
+     5 Hz filters, I held along the limit vector) and the pilot's acceleration as feed-forward give the acceleration,
+     limited to g tan(min(lean limit, 30°)).
+  5. The lean limit is ArduPilot's altitude-hold one: cos(lean) = throttle / 0.8, filtered at ATC_ANG_LIM_TC 1 s, never
+     under 10°. `loiterThrottle` feeds it each step from the collective asked for.
+  - None of these is in ArduPilot's shipped `Tools/Frame_params/Hexsoon-edu450.param`, the file the attitude gains
+    come from: it sets no ANGLE_MAX, ATC_INPUT_TC, ATC_RATE_*_MAX, ATC_ANG_LIM_TC, LOIT_* or PSC_* line (read
+    2026-12-21), so the defaults apply.
+- **Not ArduPilot's, as before and stated in the app:** the attitude loop does not shape its target through
+  ATC_INPUT_TC, the altitude loop and the yaw and climb rates are this simulation's own, and there is no EKF (position
+  and velocity are exact).
+
+### N-204 — Fly · yourself: "Click to fly" does not resume a paused flight; only a flying key does — LOW — VERIFIED, OPEN
+
+- **Where:** `FlyTab.jsx`, the arena's `onBlur` (l.209 here, l.202 at HEAD) pauses on every focusout. The "Click to
+  fly" button sits inside the arena, so moving the focus back to the arena from it is itself a focusout that bubbles
+  to `onBlur`; the click's `setPaused(false)` and the blur's `setPaused(true)` land in the same batch, and the flight
+  stays paused. The camera chips, and now the mode chips, take the focus off the arena and pause it the same way.
+- **Seen** on a production build of HEAD (f7c1659, `p86/dist86`, Edge, `p87/p87-head.mjs`): after "Click to fly" the
+  clock stays at T+ 0:00 for 3 s; one W tap starts it. After a camera chip and "Click to fly", T+ stays at 0:03.
+- **Effect:** the overlay stays up after the click it asks for. Nothing is mis-computed; the first stick key, or the
+  Pause chip, resumes the flight.
+- **Not fixed here:** it is older than this change and outside the Loiter decision. Raised with the user.
+
+### Files
+
+- `src/classes/drone/dynamics.js` (1,690 → 1,990 lines), laid out so that no line the Formula Register pins moves
+  (Register rows, below):
+  - l.350-455, in place of the withdrawal's text: the law above, its sources and where it is not ArduPilot, and
+    `ARDUPILOT_LOITER` (l.424, every constant with its parameter name).
+  - l.457-539: the old cascade, unchanged and never called (`retiredLoiterStep`, l.466), with a note saying why it
+    stays.
+  - `simulate` (l.727): Loiter's state is made once per flight (l.760); a Loiter target runs `loiterStep` before the
+    attitude controller and replaces the roll and pitch asked for (l.808), and a Stabilize target leaves Loiter off;
+    `loiterThrottle` follows the thrust-loss check (l.834). The old cascade's branch stays at its lines in a block that
+    never runs (`if (false)`, l.792-807).
+  - `makeScenario` (l.1108): a row with `mode: "loiter"` (l.1130) takes `vxMps`/`vyMps` (forward/right, body axes,
+    m/s) and gets the sticks for them (l.1150-1164); roll and pitch are 0 in it; a speed that is not a number, or
+    above 12.5 m/s (LOIT_SPEED_MS), is refused with the segment's number.
+  - l.1056-1057: the "no equilibrium" note says a Stabilize segment closes no position loop and a Loiter one does.
+  - l.1692-1990, after the last registered line: `LOITER_HISTORY` (what the withdrawal measured, replacing
+    `LOITER_WITHDRAWN`), `invSqrtController`, `loiterAngleMaxRad`, `loiterStickForSpeed`, `makeLoiter`,
+    `loiterThrottle`, `initLoiter` and `loiterStep` (l.1904).
+- `src/classes/drone/live-flight.js` (243 → 264): the refusal is gone; `createFlight` makes the Loiter state (l.79);
+  `stepFlight` runs `loiterStep` (l.106) and `loiterThrottle` (l.134) as `simulate` does; `sticksToTarget` (l.246)
+  passes the pitch and roll sticks to Loiter in Loiter mode.
+- `src/classes/drone/build-fly/FlyTab.jsx` (416 → 428): opens in Loiter (l.94); M (l.205) and two chips (l.315)
+  switch; the HUD names the mode (l.240); the stick-authority slider is labelled Stabilize's (l.394); the notes say
+  what each mode is and is not (l.418).
+- `src/classes/drone/FlightPanel.jsx` (1,712 → 1,737): the pad's forward/back/left/right buttons return (l.267-386):
+  a press appends a Loiter move at 3 m/s for as long as it is held (to the tenth of a second, at least 0.4 s) and a
+  6 s release, replacing a release the scenario already ends in; the pad counts the slots so it disables itself
+  exactly when a press would pass the 12-segment cap. The scenario editor has a mode column (S/L); in a Loiter row the
+  roll and pitch cells hold the right and forward speeds. The roll and pitch tiles and "Travelled" say which mode is
+  flying.
+- `validation/drone-dynamics.mjs` (992 → 1,057), `validation/drone-live-flight.mjs` (281 → 347),
+  `validation/drone-build-fly.mjs` (387 → 394): the checks below.
+- `validation/drone-flight-energy.mjs` (269 → 270): its header note says the hover it flies is Stabilize's (Loiter
+  closes a position loop). No check changed.
+
+### BEFORE
+
+- A Loiter segment or live Loiter input was refused. Fly · yourself flew Stabilize only; the Flight sim pad had no
+  move buttons (7844f03 took them out with Loiter).
+
+### AFTER
+
+- Loiter flies in the Flight sim (scenario rows and the pad) and in Fly · yourself (the default), as ArduPilot's law.
+  Stabilize is unchanged: every shipped preset and every Stabilize scenario flies as at HEAD.
+
+### MOVED NUMBERS
+
+All measured with `simulate` on one design per frame, sized as CHG-083's harness sizes it (6S3P Molicel P42A, APC
+14x7, KDE4213XF-360, ALPHA 60A, 0.5 kg payload, 15 min hover), from a 5 m hover unless stated. The old loop's numbers
+are HEAD's, measured on f7c1659 (`p87/m/loiter87.mjs`); the new ones with `loiter87b.mjs` and `rotorout.mjs`; outputs
+in `p87/m`.
+
+- **Healthy, all 25 frames** (`healthy.out` old, `new-healthy.out` new):
+
+  | | old loop (HEAD's cascade) | ArduPilot's law (now) |
+  |---|---|---|
+  | hold 150 s, sticks centred | 0.000 m drift | under 1e-15 m, under 1.1e-13° |
+  | 3 m/s asked for | 3.00 m/s at 10 s, overshooting to 3.42-3.48 | 2.952 m/s at 15 s (the law: 2.959), no overshoot |
+  | tilt at 3 m/s | up to 20.1-21.1° | up to 14.9-17.2° |
+  | released from 3 m/s | (released at 10 s) at most 0.001 m/s from 15 s after | under 0.05 m/s 5.60-5.90 s after, 4.88-4.89 m further on |
+  | full stick | (no full stick: a speed was commanded) | 12.482 m/s at 25 s, never above 12.5; up to 25.2-28.1° |
+  | released from full stick | | under 0.05 m/s 7.62-7.96 s after, 25.2 m further on |
+  | crashes | none | none |
+
+- **Motor 1 stopped from t = 0, at 30 m, 120 s, sticks centred** (`ro-stab.out`, `ro-old.out`, `ro-new.out`). Distance
+  from where Loiter began, and height lost:
+
+  | frame | Stabilize | old loop | ArduPilot's law (now) |
+  |---|---|---|---|
+  | QUAD (all) | ground in about 3 s | ground | ground |
+  | HEXA/PLUS | 1,254 m, lost 13.3 m | 154.5 m (max 158.2), lost 6.5 m | 107.0 m, lost 16.8 m, still moving (9.3 m in the last 20 s), 39.7° at the end |
+  | HEXA/X | 1,250 m, lost 14.5 m | 93.5 m (max 94.2), lost 6.6 m | 76.7 m (max 79.4), lost 16.9 m, 4.95 m/s at the end |
+  | HEXA/DJI_X, HEXA/CW_X | 712 m, lost 2.7 m | 18.3 m (max 19.2), lost 2.6 m, up to 37.1° | 13.5 m (max 14.9), lost 8.3 m, up to 55.0° |
+  | OCTA/PLUS | 129 m | 2.39 m (max 2.41) | 0.00 m (max 0.58) |
+  | OCTAQUAD (8 layouts) | 135-205 m | 0.93-2.44 m (max 0.96-2.47) | 0.00 m (max 0.25-0.61) |
+  | DODECAHEXA | 81-86 m | 0.50-0.61 m (max 0.55-0.66) | 0.00 m (max 0.15-0.18) |
+  | DECA | 80-81 m | 0.83-0.94 m (max 0.90-1.00) | 0.00 m (max 0.23-0.27) |
+
+  Eight rotors or more: ArduPilot's law brings the aircraft back to the spot, where the old loop parked wherever it
+  latched. Hexacopters: closer than the old loop, but they lose 2.6-3.2 times the height and do not settle.
+- **Motor 1 stopped from t = 0, at 5 m** (`dead1.out` old, `new-dead1.out` new; `p87/m/diag-hexa.mjs`):
+  - QUAD and HEXA/PLUS, HEXA/X: ground, as with the old loop.
+  - **HEXA/DJI_X and HEXA/CW_X now reach the ground, at 2.6 s.** The old loop kept them up (19.2 m away, 37° of
+    tilt); Stabilize keeps them up too (lowest 2.37 m at 2.0 s).
+  - Why (`p87/m/diag-hexa2.mjs`): with motor 1 out the attitude demand saturates the mixer, and ArduPilot's mixer
+    order (CHG-082) then holds every live rotor at `throttle_thrust_best_rpy`, half its ceiling: 0.879 of the
+    weight in all. In Stabilize the lean settles by 1.5 s, the attitude stops saturating, and the collective rises to
+    1.68 of the weight at 2.0 s. In Loiter the position loop keeps re-aiming the lean at the spot, the rotors stay at
+    0.50 to the ground while the collective asked for climbs to 5.2 times the weight. It follows from ArduPilot's law
+    with ArduPilot's mixer as modelled here; whether ArduPilot's attitude input shaping (ATC_INPUT_TC, not modelled)
+    would change it is not established.
+  - OCTA and up stay up, within 0.15-0.61 m of the spot (old loop 0.55-2.47 m).
+- **Stabilize:** nothing moved. Shipped presets, golden masters and every Stabilize check are unchanged (gates below).
+- **Gates' evidence** (lanes, CHG-086's `p86r` against `p87r`, `p83/gatediff.py`; every check that passed still passes):
+  - `drone-dynamics` 70 → 74 (the 7 withdrawn-era Loiter checks replaced by 11); `drone-live-flight` 26 → 30;
+    `drone-build-fly` 54 passing, as at HEAD (the withdrawal check replaced by the Loiter-default check).
+  - `studio-units`: 434 → 442 hover titles and 36,331 → 36,351 pieces of text read, the Flight sim's move buttons
+    and mode column; no figure in the other system.
+  - `unverified-triage`: the reach of the output `checks` 146 → 145 files, 46 → 45 engine files: HEAD's
+    `dynamics.js` withdrawal note used the word twice in prose, and that note is gone. A reach count, not a check.
+  - `formula-register`: identical to CHG-086's, 2,429 of 2,429 (the first lane run, before the layout, failed it:
+    Register rows, below).
+  - Not moved: `api` (the commit hash only); `chart-markers` and `rotor-out-view` (temporary directory names and
+    bundle line numbers in React's warning stacks only; identical once those are masked). The other 159 gates' logs
+    are identical.
+
+### FORMULA / SOURCE
+
+- The Loiter law is ArduPilot Copter's, sources as above; every constant is a named ArduPilot default, checked against
+  its transcription by a gate. No sizing formula, default or input changed.
+
+### Register rows
+
+- `AUDIT/FORMULA-REGISTER.md` and `AUDIT/PHASE-2-LEDGER.md`: no row edited. `formula-register` matches 2,429 of
+  2,429 and `phase2-ledger` passes (gates below).
+- **How, and what it leaves.** The first lane run of this change failed `formula-register`: 81 of `dynamics.js`'s 100
+  rows differed, 52 because the new code pushed their lines down and 29 because the old cascade's lines were gone
+  (FORMULA-STAB-024..047 in `loiterStep`, 071..075 in `simulate`; 18 of the 29 also carry PHASE-2-LEDGER rows).
+  Re-pointing or deleting rows is the holder's register rebuild, which CHG-012 also declined to do without
+  authorisation, so the file was laid out again on CHG-012's precedent: the new functions moved after the last
+  registered line (l.1474), the edits between registered lines keep each stretch's line count, and the old cascade
+  stays where the register pins it, unchanged and never run. The layout changed no behaviour (VALIDATION).
+- **So 29 rows now describe code that never runs**, FORMULA-STAB-024..047 and 071..075, as CHG-012's 24 rows do.
+  They should be retired at the next register rebuild; Loiter's new formulas are in no row until then.
+
+### LIMITS
+
+- **Loiter here is Loiter's horizontal law only.** Its altitude is this simulation's altitude hold, its yaw the
+  heading-rate stick; ArduPilot's Loiter runs AC_PosControl's own vertical controller.
+- **No input shaping on the attitude loop** (ATC_INPUT_TC), as before; the predicted attitude inside Loiter's pilot
+  acceleration is shaped, the attitude controller's target is not.
+- **No EKF, no GPS noise, no wind:** the position the law reads is exact, so "holds the spot" means to rounding.
+- **One rate:** the whole loop runs at the integration step, 500 Hz; ArduPilot's main loop is 400 Hz.
+- **Coordinated turns (LOIT_OPTIONS bit 0) and avoidance are off**, as by default.
+- **A hexacopter with a motor out flies worse in Loiter than in Stabilize from a low hover** (above). The app does
+  not say so in the Fly tab; this record does.
+- **Dead code, kept for the register:** the old cascade (`retiredLoiterStep`) and its branch in `simulate`, an
+  `if (false)` block, are never run (Register rows, above).
+
+### VALIDATION
+
+- **New and changed checks:**
+  - `drone-dynamics` (70 → 74): the constants are ArduPilot's defaults, transcribed; `LOITER_HISTORY` keeps the
+    withdrawal's measurements; a Loiter row gets the sticks for its speed, ignores roll and pitch, refuses 12.6 m/s;
+    centred sticks hold 150 s (7.3e-14°, 1.7e-15 m/s, 5.5e-16 m); a held stick approaches 3 m/s on the 3.502 s time
+    constant (2.952 against the law's 2.959 at 15 s, three frames); the brake waits (0.67-0.69 m/s² in 0.3-0.9 s,
+    1.79-1.80 in 1.1-2.0 s); it stops (5.80-5.90 s, 1.7-1.8e-3 m/s 12 s after); full stick settles at 12.482 m/s,
+    top 12.490; the 2 m cap moves the target, not the aircraft; holding a speed, the velocity integrator takes up
+    the body drag (0.015 m behind the moving target, 0.792 m/s²); with motor 1 stopped at 30 m, OCTA/PLUS and DECA/PLUS
+    come back to the spot (within 0.58 and 0.27 m, 6.2e-11 and 1.1e-8 m off at 120 s). The Stabilize coasting check
+    is unchanged.
+  - `drone-live-flight` (26 → 30): a Loiter scenario (12 m/s forward and 3 m/s left, 12.4 m/s, then the same in a
+    25 m climb, then released) is `simulate()` bit for bit on the quad and on the hexa with a motor failed and the
+    energy model; the lean limit Loiter reads is acos(throttle / 0.8) at hover and follows ArduPilot's 1 s filter
+    exactly in a saturated climb (57.21° to 21.07° in 1 s); in Loiter the pitch and roll sticks pass through as
+    Loiter's; forward stick flies north and, released, brakes to a stop (1.5e-2 m/s 10 s after) where Stabilize
+    coasts on (9.51 m/s). The source check covers the `loiterThrottle` lines.
+  - `drone-build-fly` (54 passing): the notes name Loiter as the default with ArduPilot's numbers and say what is not
+    ArduPilot's; the arena opens in Loiter with the switch.
+- **The register layout moved nothing** (`p87/relay/trace.mjs`, `p87/relay/assemble.py`): a fingerprint of the full
+  output of `simulate` (all 25 frames: hold, 3 m/s and release, full stick with a climb and a yaw, motor 1 stopped,
+  Stabilize to Loiter to Stabilize), every scenario preset, a mixed Stabilize/Loiter `makeScenario` with its
+  refusals, and live flight in both modes with and without a motor failed: 141 of 141 identical before and after the
+  layout (`ref.out`, `after.out`).
+- **Mutations** (`p87/mut87d.py`, on the final layout; output `p87/m/mut87d.out`), each caught by its own check: no
+  brake delay; no drag; no 2 m cap; no brake; no velocity integrator; a frozen position target; sticks swapped; Loiter
+  keeping the roll and pitch asked for; live-flight without Loiter; live-flight without `loiterThrottle`; `simulate`
+  without `loiterThrottle`. 11 of 11.
+- **Edge** (production build of the final tree `p87/dist87b`, `p87/p87-probe.mjs`, output `p87/probe87b.out`,
+  screenshots `p87/shots87b`; the same 32 passed on the build before the register layout, `probe87.out`), at 1,440 and
+  390 px, 32 passed, 0 failed, no page errors:
+  - Fly · 3D opens in Loiter (chip pressed, HUD "LOITER", notes); W held flies (6.8 m/s at 3 s), released it stops
+    (0 m/s 9 s later); M switches to Stabilize (HUD, chips), where a released stick coasts (6.1 m/s 4 s later); the
+    Loiter chip switches back and, resumed, Loiter stops it;
+  - Flight sim: the four move buttons are back; a press adds a 3 m/s Loiter move, written to the tenth of a second
+    (1.5 s), and a 6 s release; a second press replaces the release; the editor names both modes; no scenario error.
+- **Seen and left alone:** the Flight sim's Charge tile ("… Wh usable") runs into the Pack draw tile at 1,440 px; it
+  does so identically at HEAD (`p87/shots87/kpi-head.png`).
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

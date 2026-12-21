@@ -17,7 +17,7 @@ import { SC } from "../../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../../ui/tokens.js";
 import { Card } from "../../ui-kit.jsx";
 import { buildAirframe } from "../geometry3d.js";
-import { buildModel, DECLARED_DYNAMICS_INPUTS, LOITER_WITHDRAWN, qToEuler } from "../dynamics.js";
+import { buildModel, DECLARED_DYNAMICS_INPUTS, ARDUPILOT_LOITER, loiterAngleMaxRad, qToEuler } from "../dynamics.js";
 import { buildEnergyModel } from "../flight-energy.js";
 import { DEFAULT_SCENE, DECLARED_IMPACT_INPUTS } from "../obstacles.js";
 import { createFlight, stepFlight, failMotor, sticksToTarget, initialSetpoint, STICK_DEFAULTS } from "../live-flight.js";
@@ -88,6 +88,12 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
   const canvasRef = useRef(null), mapRef = useRef(null), stageRef = useRef(null), apiRef = useRef(null);
   const flightRef = useRef(null), spRef = useRef(null), keysRef = useRef(new Set()), padsRef = useRef({});
   const trailRef = useRef([]), pausedRef = useRef(true), tiltRef = useRef(maxTiltDeg);
+  /* Loiter by default, as ArduPilot pilots usually fly; M or the chips
+     switch. The switch takes effect on the next step, as a mode change
+     does in ArduPilot (Loiter re-enters from where the drone is). */
+  const [mode, setMode] = useState("loiter");
+  const modeRef = useRef("loiter");
+  modeRef.current = mode;
   const [sceneState, setSceneState] = useState("loading");
   const [hud, setHud] = useState(null);
   const [paused, setPaused] = useState(true);
@@ -157,7 +163,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
         const n = Math.floor(acc / f.dt + 1e-9); acc -= n * f.dt;
         const sticks = sticksFrom(keysRef.current, padsRef.current);
         for (let i = 0; i < n && !f.ended; i++) {
-          spRef.current = sticksToTarget(spRef.current, sticks, f.dt, { maxTiltDeg: tiltRef.current });
+          spRef.current = sticksToTarget(spRef.current, sticks, f.dt, { maxTiltDeg: tiltRef.current, mode: modeRef.current });
           stepFlight(f, spRef.current);
         }
       }
@@ -196,6 +202,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
     if (KEYMAP[ev.code]) { ev.preventDefault(); keysRef.current.add(ev.code); if (paused) setPaused(false); return; }
     if (ev.code === "KeyR" || ev.code === "Enter") { ev.preventDefault(); restart(); setPaused(false); }
     else if (ev.code === "KeyP") { ev.preventDefault(); setPaused((p) => !p); }
+    else if (ev.code === "KeyM") { ev.preventDefault(); setMode((m) => (m === "loiter" ? "stabilize" : "loiter")); }
     else if (ev.code === "KeyC") { ev.preventDefault(); setCamera((c) => CAMERA_ORDER[(CAMERA_ORDER.indexOf(c) + 1) % CAMERA_ORDER.length]); }
   };
   const onKeyUp = (ev) => { keysRef.current.delete(ev.code); };
@@ -219,7 +226,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
 
   return (
     <div>
-      <div ref={stageRef} tabIndex={0} role="application" aria-label="Flight arena. Keys: W S pitch, A D roll, Q E yaw, Space and Shift climb and descend, C camera, P pause, R restart."
+      <div ref={stageRef} tabIndex={0} role="application" aria-label="Flight arena. Keys: W S pitch, A D roll, Q E yaw, Space and Shift climb and descend, M mode, C camera, P pause, R restart."
         onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={onBlur}
         style={{ position: "relative", height: "min(68vh, 620px)", minHeight: 380, borderRadius: 8, overflow: "hidden", border: `1px solid ${SC.border}`, outline: "none", background: SC.inset }}>
         <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
@@ -230,7 +237,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
         )}
         {hud && (
           <div data-hud="flight" style={{ position: "absolute", left: 8, top: 8, ...box, minWidth: narrow ? 0 : 170 }}>
-            <div style={{ color: "#ff8a4c", fontSize: 11 }}>STABILIZE · ALT HOLD</div>
+            <div data-hud="mode" style={{ color: "#ff8a4c", fontSize: 11 }}>{mode === "loiter" ? "LOITER" : "STABILIZE · ALT HOLD"}</div>
             <div>ALT {num(hud.alt, 1)} m <span style={{ opacity: 0.6 }}>hold {num(hud.holdAlt, 1)}</span></div>
             <div>V/S {num(hud.vs, 1)} m/s</div>
             <div>G/S {num(hud.gs, 1)} m/s</div>
@@ -292,7 +299,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
               </>
             ) : (
               <button type="button" onClick={() => { setPaused(false); stageRef.current?.focus(); }} style={{ background: "transparent", border: "none", color: "#dfe9f3", cursor: "pointer", fontFamily: SANS, fontSize: narrow ? 13 : 14, lineHeight: 1.6 }}>
-                <b>Click to fly.</b> W/S pitch · A/D roll · Q/E yaw · Space/Shift climb and descend<br />C camera · P pause · R restart
+                <b>Click to fly.</b> W/S pitch · A/D roll · Q/E yaw · Space/Shift climb and descend<br />M {mode === "loiter" ? "Loiter → Stabilize" : "Stabilize → Loiter"} · C camera · P pause · R restart
               </button>
             )}
           </div>
@@ -302,6 +309,11 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
       <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, alignItems: "center", marginTop: S.sm }}>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }} role="group" aria-label="Camera">
           {CAMERA_ORDER.map((c) => <button key={c} type="button" aria-pressed={camera === c} onClick={() => { setCamera(c); stageRef.current?.focus(); }} style={chip(camera === c)}>{CAMERA_LABEL[c]}</button>)}
+        </div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }} role="group" aria-label="Flight mode">
+          {[["loiter", "Loiter"], ["stabilize", "Stabilize"]].map(([k, label]) => (
+            <button key={k} type="button" data-mode={k} aria-pressed={mode === k} onClick={() => { setMode(k); stageRef.current?.focus(); }} style={chip(mode === k)}>{label}</button>
+          ))}
         </div>
         <button type="button" onClick={() => { restart(); stageRef.current?.focus(); setPaused(false); }} style={chip(false)}>Restart</button>
         <button type="button" onClick={() => setPaused((p) => !p)} style={chip(paused)}>{paused ? "Paused" : "Pause"}</button>
@@ -379,7 +391,7 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, marginTop: S.md, alignItems: "flex-start" }}>
         <Card title="Flight settings">
           <label style={{ display: "block", fontSize: T.label, color: SC.muted, marginBottom: S.sm }}>
-            Stick authority: full stick = {maxTilt}° of tilt
+            Stabilize stick authority: full stick = {maxTilt}° of tilt (Loiter uses ArduPilot's own limit)
             <input type="range" min={5} max={45} step={1} value={maxTilt} onChange={(e) => setMaxTilt(Number(e.target.value))} style={{ display: "block", width: 240 }} />
           </label>
           <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: T.label, color: SC.text, marginBottom: S.sm }}>
@@ -403,7 +415,7 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: T.label, color: SC.text, lineHeight: 1.6 }}>
               <li><b>Computed.</b> The Flight sim tab's 6-DOF (Bauersfeld &amp; Scaramuzza's equations, RK4 at 2 ms), its ArduPilot-gain attitude controller, its altitude loop, the motor lag and the pack chain, stepped live as you fly. validation/drone-live-flight.mjs proves the steps equal the Flight sim's, bit for bit.</li>
               <li><b>A motor you stop.</b> It gives no thrust from then on, and the mixer is not told, as ArduPilot's is not: a quad loses control, and a frame of six motors or more gets ArduPilot's thrust boost once its thrust-loss check has seen a second of descent at full throttle with attitude control.</li>
-              <li><b>Mode: Stabilize with altitude hold.</b> The sticks command an attitude; letting go levels the drone but does not stop it, because there is no position hold. Loiter is withdrawn: {LOITER_WITHDRAWN.reason}.</li>
+              <li><b>Mode: Loiter (the default) or Stabilize, both with altitude hold; M or the buttons switch.</b> Loiter is ArduPilot's own law at its Copter defaults: the stick asks for an acceleration (full stick = {num(loiterAngleMaxRad() * 180 / Math.PI, 0)}° of lean), a drag settles a held stick at a steady speed (full stick {ARDUPILOT_LOITER.speedMps} m/s), and letting go brakes the drone to a stop after {ARDUPILOT_LOITER.brakeDelayS} s and holds the spot. Stabilize: the sticks command an attitude; letting go levels the drone but does not stop it. Not ArduPilot's in either mode: the attitude loop does not shape its target through ATC_INPUT_TC, the altitude loop and the yaw and climb rates are this simulation's own, and there is no EKF (position and velocity are exact).</li>
               <li><b>Not modelled.</b> Wind and gusts; voltage sag (the pack holds its nominal voltage); ground effect; take-off and ground contact (touching down ends the flight); impacts (touching an obstacle ends the flight).</li>
               <li><b>Audit findings that bear on this flight.</b> F-101: drag is applied per body axis, not along the velocity, which makes forward-flight thrust and energy optimistic (thrust 0.89× and ideal power about 16 % low at <span data-units="as-printed">20 m/s</span> on the audited airframe). F-102 is fixed (CHG-083): the rate loop's output is ArduPilot's normalised command, turned into newton-metres by ArduPilot's own mixer factors, behind ArduPilot's sqrt limiter and with its integrator; the loop's rate filters, input shaping and quaternion attitude error are still not modelled.</li>
               <li><b>Drawn, not computed.</b> The drone is drawn from its parts: the propellers, the motors' stators, the ESC cases and the cells are at their published sizes, and the arms at the airframe builder's length; the frame plates, landing gear, wiring, flight controller and payload box are drawn. Also drawn: the propeller spin rate, the light, the shadows and the trail.</li>

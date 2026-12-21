@@ -23,10 +23,12 @@
    byte-for-byte as audited is worth the two repeated lines.
 
    WHAT THIS ADDS, AND SAYS SO
-   - Live input: `sticksToTarget` turns held keys into the same attitude
-     and altitude setpoints a scenario segment holds (Stabilize, with the
-     altitude loop the simulation always closes). Pilot-input shaping
-     only: the keys ramp the setpoint rather than step it.
+   - Live input: `sticksToTarget` turns held keys into the setpoints a
+     scenario segment holds, in either mode, with the altitude loop the
+     simulation always closes. In Stabilize the keys ramp an attitude
+     setpoint (pilot-input shaping, stated as such); in Loiter they are
+     the sticks ArduPilot's Loiter reads (dynamics.js loiterStep), and
+     the shaping is ArduPilot's own.
    - Contact with the scene: `simulate` with no impact model ends the run
      when the centre of gravity reaches the ground; this does the same,
      and also ends it when the rotor envelope touches an obstacle (the
@@ -37,15 +39,15 @@
      ArduPilot's mixer is not: ArduPilot's lost-motor handling (thrust
      boost, six motors or more) is the only thing that reacts (N-200).
 
-   WHAT IT DOES NOT ADD: no wind, no voltage sag, no ground effect, no
-   take-off from the ground and no position hold (loiter is withdrawn in
-   dynamics.js). The Fly tab prints these beside the flight.
+   WHAT IT DOES NOT ADD: no wind, no voltage sag, no ground effect and no
+   take-off from the ground. The Fly tab prints these beside the flight.
    ===================================================================== */
 import {
   makeController, controllerStep, buildMixer, allocateDegraded, rk4,
   qToEuler, eulerToQ, G_NED, SCENARIO_LIMITS,
   ARDUPILOT_GAINS, commandAuthorityNm, noteMixerLimits,
   makeMotorLoss, spoolBoost, checkForFailedMotor, thrustLossCheck,
+  ARDUPILOT_LOITER, makeLoiter, loiterStep, loiterThrottle,
 } from "./dynamics.js";
 import { packPoint } from "./flight-energy.js";
 import { signedDistance } from "./obstacles.js";
@@ -73,6 +75,8 @@ export function createFlight({
     geom,
     mixer,
     loss: makeMotorLoss(model, mixer),
+    /* simulate(): Loiter's state, for the whole flight. */
+    loiter: makeLoiter(model, ARDUPILOT_GAINS, model.__loiterCfg ?? ARDUPILOT_LOITER),
     state: [
       0, 0, -startAltitudeM, 0, 0, 0,
       ...eulerToQ(initialAttitude), 0, 0, 0,
@@ -92,12 +96,17 @@ export function createFlight({
    null otherwise. `collectiveFn` mirrors scenario.collective. */
 export function stepFlight(f, target, collectiveFn = null) {
   if (f.ended) return null;
-  if (target?.mode === "loiter")
-    throw new Error("live-flight: loiter is withdrawn in dynamics.js; only stabilize is flown");
   const { model, dt, geom, energy } = f;
   const s = f.s, t = s * dt, state = f.state;
   const q = [state[6], state[7], state[8], state[9]];
   const rates = [state[10], state[11], state[12]];
+  /* simulate(): in Loiter, ArduPilot's law picks the lean angles. The
+     caller's setpoint is copied, not written to, because the sticks ramp
+     from it on the next step. */
+  if (target?.mode === "loiter") {
+    const a = loiterStep(f.loiter, { state, stick: { fwd: target.stickFwd, right: target.stickRight }, t, dt });
+    target = { ...target, pitchRad: a.pitchRad, rollRad: a.rollRad };
+  } else f.loiter.active = false;
 
   const { moment, angErr } = controllerStep(f.ctl, { attitude: q, rates, target, dt });
   /* simulate(): altitude hold, tilted-thrust compensated. Same order of
@@ -121,6 +130,9 @@ export function stepFlight(f, target, collectiveFn = null) {
   /* simulate(): ArduPilot's thrust-loss check, after the mix. */
   thrustLossCheck(f.loss, { t, dt, target, q, velDownMps: state[5], limited: demand.collectiveSaturated,
     throttleInN: collectiveFn ? collective : collective - model.m * G_NED[2] * (tiltComp - 1) });
+  /* simulate(): the altitude-hold lean limit Loiter reads next step. */
+  loiterThrottle(f.loiter, (collectiveFn ? collective : collective - model.m * G_NED[2] * (tiltComp - 1))
+    / (geom.length * model.maxThrustPerRotorN), dt);
   /* simulate(): first-order lag on thrust. */
   f.thrusts = f.thrusts.map((x, i) => x + (cmd[i] - x) * Math.min(1, dt / model.motorTauS));
 
@@ -204,12 +216,18 @@ export function failMotor(f, motor) {
 }
 
 /* ── THE STICKS ────────────────────────────────────────────────────────
-   Held keys -> the setpoints a scenario segment holds. Stabilize: pitch
-   and roll sticks command an ATTITUDE, so releasing them levels the
-   aircraft but does not stop it (there is no position loop; see
-   LOITER_WITHDRAWN). The yaw stick commands a heading RATE, integrated
-   into the absolute heading controllerStep expects. The throttle stick
-   moves the altitude the altitude loop holds.
+   Held keys -> the setpoints a scenario segment holds, in one of two
+   modes (opts.mode):
+   - "stabilize": pitch and roll sticks command an ATTITUDE, so releasing
+     them levels the aircraft but does not stop it.
+   - "loiter": pitch and roll are handed through as the sticks
+     ArduPilot's Loiter reads (stickFwd, stickRight); it turns them into
+     an acceleration, and releasing them brakes the aircraft to a stop
+     and holds the spot (dynamics.js loiterStep).
+   In both, the yaw stick commands a heading RATE, integrated into the
+   absolute heading controllerStep expects, and the throttle stick moves
+   the altitude the altitude loop holds: those two are this simulation's
+   own, not ArduPilot's PILOT_Y_RATE and PILOT_SPD_UP.
 
    sticks: { pitch, roll, yaw, climb } each in [-1, 1]; pitch +1 = nose
    down (forward), roll +1 = right, yaw +1 = clockwise from above,
@@ -233,11 +251,14 @@ export function sticksToTarget(prev, sticks, dt, opts = {}) {
   const ramp = o.tiltRampDegS * RAD * dt;
   const stick = (k) => clamp(Number(sticks?.[k]) || 0, -1, 1);
   /* Forward is a NEGATIVE pitch: nose down tilts the thrust ahead. */
-  const pitchRad = toward(prev.pitchRad, -stick("pitch") * maxTilt, ramp);
-  const rollRad = toward(prev.rollRad, stick("roll") * maxTilt, ramp);
+  const pitchRad = toward(prev.pitchRad ?? 0, -stick("pitch") * maxTilt, ramp);
+  const rollRad = toward(prev.rollRad ?? 0, stick("roll") * maxTilt, ramp);
   let yawRad = prev.yawRad + stick("yaw") * o.yawRateDegS * RAD * dt;
   yawRad = Math.atan2(Math.sin(yawRad), Math.cos(yawRad));
   const altitudeM = clamp(prev.altitudeM + stick("climb") * o.climbRateMps * dt,
     0, SCENARIO_LIMITS.maxAltitudeM);
+  if (o.mode === "loiter")
+    return { rollRad: 0, pitchRad: 0, yawRad, altitudeM, mode: "loiter",
+             stickFwd: stick("pitch"), stickRight: stick("roll") };
   return { rollRad, pitchRad, yawRad, altitudeM };
 }

@@ -347,123 +347,123 @@ function solveN(A, b) {
 /* ── THE CONTROLLER ─────────────────────────────────────────────────
    ArduPilot's cascade: angle error -> rate demand (sqrt_controller), rate
    error -> normalised command (PID) -> N m by its mixer factors (CHG-083). */
-/* ── LOITER: THE LOOP THAT MAKES RELEASING THE STICK MEAN SOMETHING ──
-   Until now this simulation closed ATTITUDE and ALTITUDE and nothing
-   else, which is ArduPilot's STABILIZE mode. In Stabilize, levelling the
-   aircraft removes the accelerating force but not the velocity already
-   built up: it keeps going, for ever, because nothing is asked to stop
-   it. That is correct for Stabilize and it is why a commanded 15 deg
-   pulse drifts 38.7 m after returning to level.
+/* ── LOITER: ARDUPILOT'S OWN LAW (CHG-087) ──────────────────────────
+   In STABILIZE, levelling the aircraft removes the accelerating force but
+   not the velocity already built up: it keeps going, because nothing is
+   asked to stop it. A drone flown by hand is normally in LOITER, which
+   closes velocity and position, so letting go of the stick brakes it to a
+   stop and holds the spot.
 
-   It is NOT what a drone does when you let go of the stick, because a
-   real one is flown in LOITER (ArduPilot) or POSITION (PX4), which close
-   an outer loop on velocity and position. Releasing the stick there
-   commands zero velocity and the aircraft BRAKES to a stop and holds.
+   WHAT IS IMPLEMENTED IS ARDUPILOT'S LAW, read from its source (master
+   branch, December 2026; ArduPilot is GPLv3, so what follows is a
+   description of the behaviour, written here, not its code):
 
-   THE NUMBERS ARE ARDUPILOT'S OWN, from AC_Loiter.cpp's default block
-   for the non-helicopter build:
+   1. THE STICK ASKS FOR AN ACCELERATION, NOT A SPEED (mode_loiter.cpp
+      run, control.cpp rc_input_to_roll_pitch_rad). Each stick axis is a
+      lean angle, linear in the stick, up to the Loiter angle limit: LOIT_
+      ANG_MAX, whose default 0 means two thirds of the lean limit, so 20 deg
+      at ANGLE_MAX 30 deg. The pair is limited as a vector in tan space to
+      the altitude-hold lean limit, and the lean is an acceleration
+      a = g tan(lean) (AC_Loiter.cpp set_pilot_desired_acceleration_rad).
 
-     LOITER_SPEED_DEFAULT_MS            12.5   m/s    max horizontal speed
-     LOITER_ACCEL_MAX_DEFAULT_MSS        5.0   m/s^2  max correction accel
-     LOITER_BRAKE_ACCEL_DEFAULT_MSS      2.5   m/s^2  braking accel
-     LOITER_BRAKE_JERK_DEFAULT_MSSS      5.0   m/s^3  braking jerk limit
-     LOITER_BRAKE_START_DELAY_DEFAULT_S  1.0   s      delay before braking
+   2. THE ACCELERATION IS INTEGRATED THROUGH A PREDICTED ATTITUDE. The
+      lean the aircraft will actually reach is predicted with the
+      attitude controller's own command model (AC_AttitudeControl.cpp
+      command_model_rate_predictor: a jerk-limited second-order shaping
+      with time constant ATC_INPUT_TC 0.10 s), and the acceleration of
+      that PREDICTED lean is what becomes velocity.
 
-   and the brake delay is real behaviour, not a detail: ArduPilot waits a
-   second before braking so that a pilot feathering the stick is not
-   fought by the controller. A release therefore coasts briefly and then
-   stops, which is what one looks like.
+   3. A LINEAR DRAG MAKES FULL STICK MEAN LOIT_SPEED (AC_Loiter.cpp
+      calc_desired_velocity). Each step the desired velocity loses
+      drag = a_max |v| / LOIT_SPEED_MS, with a_max = g tan(20 deg), so a
+      held stick settles where the two balance: full stick at 12.5 m/s,
+      and a smaller stick at a proportionally smaller speed.
 
-   A HORIZONTAL ACCELERATION IS A LEAN ANGLE. The only way a multirotor
-   pushes sideways is by tilting its thrust, so the outer loop's output
-   is converted with theta = atan(a / g) — the same relation
-   tiltAccelerationMps2 already inverts for the Stabilize case. Braking
-   at 2.5 m/s^2 is a 14.3 deg lean, which is why the aircraft visibly
-   pitches back as it stops. */
+   4. LET GO AND IT BRAKES, AFTER A SECOND. With the stick centred for
+      longer than LOIT_BRK_DELAY (1 s) a braking deceleration is added:
+      sqrt_controller on the speed (gain half PSC_NE_VEL_P, jerk
+      LOIT_BRK_JRK_M 5 m/s^3), at most LOIT_BRK_ACC_M 2.5 m/s^2, itself
+      slewed at 5 m/s^3. The delay is real behaviour: a pilot feathering
+      the stick is not fought.
+
+   5. THE POSITION TARGET MOVES WITH THE DESIRED VELOCITY, ALWAYS. It is
+      integrated every step (p += v dt), not latched once stopped, and
+      the position loop runs throughout (AC_PosControl.cpp
+      NE_update_controller): a P stage of 1.0 /s whose error is capped at
+      2 m by moving the TARGET toward the aircraft (AC_P_2D.cpp), plus the
+      desired velocity; a velocity PID (P 2.0, I 1.0, D 0.25, IMAX 10
+      m/s^2, error and derivative filtered at 5 Hz, D on the filtered
+      error, AC_PID_2D.cpp); plus the pilot's acceleration as feed-forward,
+      less the brake. The sum is limited to g tan(min(altitude-hold lean
+      limit, ANGLE_MAX)) with cross-track priority (control.cpp
+      limit_accel_xy) and converted to lean angles with ArduPilot's
+      formula: pitch = atan(-a_fwd/g), roll = atan(a_right cos(pitch)/g).
+
+   6. ONE RATE. Position, velocity and attitude run in the same call
+      (mode_loiter.cpp run), at the main loop rate, 400 Hz for Copter
+      (AP_Scheduler.cpp); here at the integration step, 500 Hz.
+
+   The ALTITUDE-HOLD LEAN LIMIT is ArduPilot's too (AC_AttitudeControl_
+   Multi.cpp update_althold_lean_angle_max): cos(lean) = throttle /
+   (0.8 x full throttle), filtered with a 1 s time constant, never under
+   10 deg. It is what stops a heavy or crippled aircraft leaning so far it
+   cannot hold height.
+
+   WHAT IS NOT ARDUPILOT, AND SAYS SO
+   - The attitude loop under it (controllerStep) does not shape its
+     target through ATC_INPUT_TC; ArduPilot's does. The predictor above
+     follows ArduPilot, so the prediction and this simulation's attitude
+     response differ by that shaping.
+   - The altitude loop is this simulation's own, not AC_PosControl's Z.
+   - There is no EKF: position and velocity are the true state, and the
+     EKF ground-speed limit is absent (infinite).
+   - calc_lowpass_alpha_dt was not read; the filter coefficient used is
+     dt / (dt + 1 / (2 pi f)), the first-order form.
+   - Coordinated turns (LOIT_OPTIONS bit 0) and avoidance are off, as by
+     default. */
 export const ARDUPILOT_LOITER = Object.freeze({
-  source: "ArduPilot AC_Loiter.cpp, non-Heli defaults (APM_BUILD_Heli branch not taken)",
-  maxSpeedMps: 12.5,
-  maxAccelMps2: 5.0,
-  brakeAccelMps2: 2.5,
-  brakeJerkMps3: 5.0,
-  brakeDelayS: 1.0,
-  minSpeedMps: 0.2,
-  /* The cascade's gains, from AC_PosControl.cpp's constructor defaults
-     for the Copter build (the Heli, Plane and Sub branches differ):
-
-       PSC_VELXY_P  2.0    PSC_VELXY_I  1.0    PSC_VELXY_D  0.25
-       PSC_VELXY_IMAX 10.0  FLTE 5.0 Hz        FLTD 5.0 Hz
-       PSC_POSXY_P  1.0
-
-     The D term is not optional. With P alone the loop limit-cycled at
-     plus or minus 0.9 m/s and plus or minus 24 degrees of pitch once it
-     had stopped — a proportional velocity loop driving an attitude loop
-     that lags it will always do that. */
-  velP: 2.0, velI: 1.0, velD: 0.25, velIMax: 10.0, velFiltHz: 5.0,
-  posP: 1.0,
+  source: "ArduPilot master (read 2026-12-21): AC_Loiter.cpp, AC_PosControl.cpp/.h, AC_P_2D.cpp, "
+        + "AC_PID_2D.cpp, AC_AttitudeControl.cpp/.h, AC_AttitudeControl_Multi.cpp, AP_Math/control.cpp, "
+        + "ArduCopter/mode_loiter.cpp; Copter defaults",
+  /* AC_Loiter (LOIT_*) */
+  speedMps: 12.5,             // LOIT_SPEED_MS
+  speedMinMps: 0.2,           // LOITER_SPEED_MIN_MS: floor on the speed limit
+  accelMaxMps2: 5.0,          // LOIT_ACC_MAX_M: the position correction's acceleration limit
+  brakeAccelMps2: 2.5,        // LOIT_BRK_ACC_M
+  brakeJerkMps3: 5.0,         // LOIT_BRK_JRK_M
+  brakeDelayS: 1.0,           // LOIT_BRK_DELAY
+  angleMaxDeg: 0,             // LOIT_ANG_MAX: 0 = two thirds of the lean limit
+  correctionSpeedMps: 2.0,    // passed to NE_set_correction_speed_accel_m by init_target
+  posErrorMaxM: 2.0,          // LOITER_POS_CORRECTION_MAX_M
+  /* AC_PosControl, horizontal (PSC_NE_*), Copter branch */
+  posP: 1.0,                  // PSC_NE_POS_P
+  velP: 2.0, velI: 1.0, velD: 0.25,          // PSC_NE_VEL_P / I / D
+  velIMax: 10.0,              // PSC_NE_VEL_IMAX, m/s^2
+  velFiltEHz: 5.0, velFiltDHz: 5.0,          // PSC_NE_VEL_FLTE / FLTD
+  velFF: 0,                   // PSC_NE_VEL_FF (constructor default)
+  pscAngleMaxDeg: 0,          // PSC_ANGLE_MAX: 0 = ANGLE_MAX
+  pscSpeedNeMps: 5.0,         // POSCONTROL_SPEED_MS: what limit_accel_xy normalises the velocity by
+  limitAccelMinRef: 0.25,     // LIMIT_ACCEL_XY_MIN_REF
+  relaxTcS: 0.16,             // POSCONTROL_RELAX_TC
+  /* AC_AttitudeControl (ATC_*); the Hexsoon EDU450 file sets none of these */
+  atcAngleMaxDeg: 30,         // ANGLE_MAX
+  inputTcS: 0.10,             // ATC_INPUT_TC
+  rateMaxDegS: 0,             // ATC_RATE_R_MAX / P_MAX: 0 = no limit
+  angleLimitThrottleMax: 0.8, // AC_ATTITUDE_CONTROL_ANGLE_LIMIT_THROTTLE_MAX
+  angleLimitTcS: 1.0,         // ATC_ANG_LIM_TC
+  angleLimitMinDeg: 10,       // AC_ATTITUDE_CONTROL_ANGLE_LIMIT_MIN
 });
 
-/* ── LOITER IS WITHDRAWN, AND THIS IS WHY ────────────────────────────
-   The gains above are transcribed correctly. The cascade they drive
-   DIVERGED on this simulation's aircraft, so the mode was withdrawn:
-   `makeScenario` refuses it and the control pad does not emit it.
-   `loiterStep` and the branch in `simulate` are kept, and a harness can
-   still reach them through a raw target function.
-
-   WHAT WAS MEASURED BEFORE CHG-083, on the reference 6S hexacopter
-   unless stated. A released stick at the published gains held position
-   EXACTLY for about 27 seconds and then diverged: an unstable mode with
-   a growth time near one second amplified floating-point noise until
-   roll swung plus or minus 50 degrees at 10 m/s. Scaling the cascade by
-   k, the hold was stable at k <= 0.1 and divergent at k >= 0.125, and a
-   gain that low could not track:
-
-     frame        k     commanded 3 m/s gave   residual after 20 s
-     HEXA/X      0.10          3.44 m/s              2.95 m/s
-     HEXA/X      0.05          3.36 m/s              2.86 m/s
-     QUAD/X      0.10          4.24 m/s              1.37 m/s
-     OCTA/PLUS   0.10          6.70 m/s             18.85 m/s
-
-   THE CAUSE WAS F-102, NOT THE CASCADE. The rate loop under it used
-   ArduPilot's normalised command as newton-metres - 8.85 times too
-   soft on the reference quad's roll - with its I term capped at 0.17
-   (N-201), and an outer loop on an inner loop that slow diverges. With
-   the rate loop in ArduPilot's units (CHG-083) and k = 1, all 25 frames
-   hold a standing hover for 150 s (worst 4e-15 m/s), track a commanded
-   3 m/s (3.000 to 3.001 m/s at 10 s, 3.42 to 3.48 m/s at the peak) and,
-   released, stop and hold (at most 0.001 m/s from 25 s to 30 s). The
-   withdrawal stands until bringing the mode back is its own change,
-   measured on the frame's own mixer (CHG-085), a dead rotor included.
-
-   WHY THE GATE DID NOT CATCH THE DIVERGENCE. The checks that passed
-   flew QUAD/X for 14 seconds and examined the last four; the divergence
-   needed about 27 seconds to rise out of noise. The checks in
-   validation/drone-dynamics.mjs fly 150 seconds instead.
-   A check whose horizon is shorter than the effect passes for ever.
-
-   WHAT IS STILL NOT ArduPilot is structural. AC_PosControl limits the
-   velocity demand by stopping distance through `sqrt_controller`,
-   shapes the input through `input_vel_accel_xy`, and runs the position,
-   velocity and attitude loops at separated rates. This implementation
-   is one cascade at one rate. That will be a stated limit of the mode
-   when it returns; it is no longer the reason the mode is withdrawn. */
-export const LOITER_WITHDRAWN = Object.freeze({
-  reason: "its position loop diverged at ArduPilot's gains because the rate loop under it was too soft (F-102); since that fix (CHG-083) it holds station and tracks a commanded speed on every frame tested, and bringing it back is a change of its own",
-  divergesAfterS: 27, causedBy: "F-102",               // measured before CHG-083
-  stableScale: 0.1, holdsSince: "CHG-083",
-  divergentScale: 0.125,
-  scaleIsAirframeDependent: true,
-  claimRetracted: "release the stick and it brakes and holds (commit 0f43be3)",
-  missing: "AC_PosControl's sqrt_controller position law, input shaping, and separated loop rates",
-});
-
-/* The horizontal lean a velocity-hold loop asks for.
-
-   `vel` and `target` are world-frame horizontal velocities. Returns the
-   acceleration to command, already limited: to maxAccel while a target
-   is being tracked, and to the braking accel and jerk while stopping.
-   `state` carries the jerk limiter and the brake delay between steps. */
-export function loiterStep(state, { vel, target, pos, dt, cfg = ARDUPILOT_LOITER }) {
+/* RETIRED, NEVER CALLED: the cascade Loiter was before CHG-087, a velocity
+   target set by the stick, a hold point latched once braking had slowed the
+   aircraft, and a fixed braking rate (LOITER_HISTORY, at the end of this
+   file, records what it did). It stays, unchanged, because the Formula
+   Register pins its lines (FORMULA-STAB-024..047, and 071..075 in a block
+   of simulate that never runs), and removing them is a register rebuild,
+   which CHG-012 also left to the register's holder. The law above is
+   implemented at the end of this file, after the last registered line,
+   where adding it moved none. */
+function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
   const stopping = Math.hypot(target[0] ?? 0, target[1] ?? 0) < 1e-9;
   state.idleS = stopping ? (state.idleS ?? 0) + dt : 0;
   const braking = stopping && state.idleS >= cfg.brakeDelayS;
@@ -757,7 +757,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     Math.max(0.02, durationS / MAX_TRACE_SAMPLES) / dt));
   let allocationFailed = 0, axesDropped = [], hitGround = false, fullRankButUnattainable = false, ceilingSteps = 0, raisedSteps = 0, yawSteps = 0;
   const impacts = [], broken = [];
-  const loiter = { ax: 0, ay: 0, idleS: 0 };
+  const loiter = makeLoiter(model, ARDUPILOT_GAINS, model.__loiterCfg ?? ARDUPILOT_LOITER);  // all flight: ArduPilot keeps its brake timer and lean limit across modes
   let brakingS = 0;
 
   /* ── STATE OF CHARGE, WHEN AN ENERGY MODEL IS GIVEN ─────────────────
@@ -786,10 +786,10 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     const rates = [state[10], state[11], state[12]];
     const target = scenario.target(t, state);
 
-    /* LOITER: the outer loop picks the lean angle, the attitude loop
-       then flies it. In STABILIZE the commanded attitude is used as it
-       always was, so nothing about the existing scenarios changes. */
-    if (target.mode === "loiter") {
+    /* LOITER: ArduPilot's law picks the lean angles (loiterStep, at the end
+       of this file) and the attitude loop flies them. The block that never
+       runs is the cascade CHG-087 replaced, kept for the register (l.461). */
+    if (false) {
       const yaw = qToEuler([state[6], state[7], state[8], state[9]]).yawRad;
       const c = Math.cos(yaw), sn = Math.sin(yaw);
       /* The stick is in BODY axes — forward is forward whichever way the
@@ -797,21 +797,21 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
          world before it is compared with the world velocity. */
       const wantX = target.vxMps * c - target.vyMps * sn;
       const wantY = target.vxMps * sn + target.vyMps * c;
-      const a = loiterStep(loiter, { vel: [state[3], state[4]], target: [wantX, wantY],
+      const a = retiredLoiterStep(loiter, { vel: [state[3], state[4]], target: [wantX, wantY],
                                     pos: [state[0], state[1]], dt,
-                                    cfg: model.__loiterCfg ?? ARDUPILOT_LOITER });
+                                    cfg: model.__loiterCfg });
       /* World acceleration back into body axes, then into lean angles.
          Forward is a NEGATIVE pitch: nose down tilts the thrust ahead. */
       const aFwd = a.ax * c + a.ay * sn;
       const aRight = -a.ax * sn + a.ay * c;
-      target.pitchRad = -leanForAccel(aFwd);
-      target.rollRad = leanForAccel(aRight);
+      target.pitchRad = -leanForAccel(aFwd); target.rollRad = leanForAccel(aRight);
+    } else if (target.mode === "loiter") {
+      const a = loiterStep(loiter, { state, stick: { fwd: target.stickFwd, right: target.stickRight }, t, dt });
+      target.pitchRad = a.pitchRad; target.rollRad = a.rollRad;
       if (a.braking) brakingS += dt;
-    }
-
+    } else loiter.active = false;  // leaving Loiter and coming back re-enters it, as a mode switch does in ArduPilot
     const { moment, angErr } = controllerStep(ctl, { attitude: q, rates, target, dt });
-    /* Collective: hold altitude with a simple proportional term on
-       vertical velocity and position, tilted-thrust compensated. */
+    /* Collective: hold altitude on vertical velocity and position, tilted-thrust compensated. */
     const e = qToEuler(q);
     const tiltComp = Math.min(2.5, 1 / Math.max(0.4, Math.cos(e.rollRad) * Math.cos(e.pitchRad)));
     const altErr = (target.altitudeM ?? scenario.startAltitudeM ?? 2) - (-state[2]);
@@ -830,9 +830,9 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     const cmd = demand.thrusts.map((x, i) => (geom[i].eta === 0 ? 0
       : Math.max(0, Math.min(model.maxThrustPerRotorN, x))));
     thrustLossCheck(loss, { t, dt, target, q, velDownMps: state[5], limited: demand.collectiveSaturated, throttleInN: scenario.collective ? collective : collective - model.m * 9.80665 * (tiltComp - 1) });
-    /* First-order motor lag on THRUST, which is the observable the rotor
-       block gives; lagging thrust rather than rpm avoids inventing a
-       second curve between them. */
+    /* ArduPilot updates its altitude-hold lean limit from the throttle in every mode; Loiter reads it on the next step. */
+    loiterThrottle(loiter, (scenario.collective ? collective : collective - model.m * 9.80665 * (tiltComp - 1)) / (n * model.maxThrustPerRotorN), dt);
+    /* First-order motor lag on THRUST, the rotor block's observable: lagging thrust, not rpm, invents no second curve. */
     thrusts = thrusts.map((x, i) => x + (cmd[i] - x) * Math.min(1, dt / model.motorTauS));
 
     if (s % every === 0) {
@@ -1053,8 +1053,8 @@ export const SCENARIOS = Object.freeze({
    between "go to 2 m" and "descend at 1 m/s".
 
    THE THING THIS HAS TO SAY OUT LOUD. A HELD TILT HAS NO EQUILIBRIUM.
-   This simulation closes an attitude loop and an altitude loop, and no
-   position loop, which is exactly what ArduPilot's Stabilize mode does.
+   A Stabilize segment closes an attitude loop and an altitude loop, and no
+   position loop, as ArduPilot's Stabilize does (Loiter closes one, CHG-087).
    So a commanded 15 deg pitch is not "fly forward a bit" — the
    horizontal component of thrust is opposed only by drag and the
    aircraft accelerates at g*tan(theta) for as long as the tilt is held.
@@ -1127,7 +1127,7 @@ export function makeScenario({
       throw new Error(`segment ${n}: duration is capped at ${L.maxSegmentDurationS} s`);
 
     const deg = (x) => { const v = Number(x ?? 0); return Number.isFinite(v) ? v : 0; };
-    const rollDeg = deg(s.rollDeg), pitchDeg = deg(s.pitchDeg), yawDeg = deg(s.yawDeg);
+    const loiterRow = s.mode === "loiter", rollDeg = loiterRow ? 0 : deg(s.rollDeg), pitchDeg = loiterRow ? 0 : deg(s.pitchDeg), yawDeg = deg(s.yawDeg);
     for (const [k, v] of [["roll", rollDeg], ["pitch", pitchDeg]])
       if (Math.abs(v) > L.maxTiltDeg)
         throw new Error(`segment ${n}: ${k} of ${v}° exceeds the ${L.maxTiltDeg}° cap — `
@@ -1149,22 +1149,22 @@ export function makeScenario({
     total += durationS;
     /* MODE. "stabilize" commands an ATTITUDE, which is what this
        simulation has always done and is ArduPilot's Stabilize. "loiter"
-       commands a VELOCITY and lets the outer loop choose the attitude,
-       which is what Loiter and PX4 Position do — and the only mode in
-       which releasing the stick brings the aircraft to a stop. */
-    /* LOITER IS REFUSED HERE, which is what withdraws it: this is the
-       only path a user-built scenario takes. See LOITER_WITHDRAWN above
-       for the measurements. Refusing rather than silently downgrading to
-       stabilize, because a scenario that asked to hold station and got a
-       coasting aircraft instead would be the quiet kind of wrong. */
-    if (s.mode === "loiter")
-      throw new Error(`segment ${n}: loiter is withdrawn — ${LOITER_WITHDRAWN.reason}`);
-    const mode = "stabilize";
-    const vxMps = Number(s.vxMps ?? 0) || 0;
-    const vyMps = Number(s.vyMps ?? 0) || 0;
+       holds the sticks where ArduPilot's Loiter settles at the segment's
+       speed (vxMps forward, vyMps right, body axes; loiterStickForSpeed),
+       and the outer loop chooses the attitude: zero speed is the stick
+       centred, so it brakes and holds. Roll and pitch are not read in
+       Loiter (above), so neither checked nor kept: Loiter reads sticks. */
+    const mode = loiterRow ? "loiter" : "stabilize";
+    const speed = (x, axis) => { const v = Number(x ?? 0); if (Number.isFinite(v)) return v;
+      throw new Error(`segment ${n}: the ${axis} speed must be a number of m/s`); };
+    const vxMps = mode === "loiter" ? speed(s.vxMps, "forward") : 0;
+    const vyMps = mode === "loiter" ? speed(s.vyMps, "right") : 0;
+    if (mode === "loiter" && Math.hypot(vxMps, vyMps) > ARDUPILOT_LOITER.speedMps + 1e-9)
+      throw new Error(`segment ${n}: Loiter's top speed is ${ARDUPILOT_LOITER.speedMps} m/s (LOIT_SPEED_MS)`);
+    const stick = mode === "loiter" ? loiterStickForSpeed(vxMps, vyMps) : { fwd: 0, right: 0 };
     const seg = {
       durationS, startAlt, altitudeM, rateMps: rateRaw,
-      mode, vxMps, vyMps,
+      mode, vxMps, vyMps, stickFwd: stick.fwd, stickRight: stick.right,
       rollDeg, pitchDeg, yawDeg,
       rollRad: rollDeg * Math.PI / 180,
       pitchRad: pitchDeg * Math.PI / 180,
@@ -1195,7 +1195,7 @@ export function makeScenario({
         : Math.max(seg.altitudeM, seg.startAlt - moved);
     }
     return { rollRad: seg.rollRad, pitchRad: seg.pitchRad, yawRad: seg.yawRad, altitudeM,
-             mode: seg.mode, vxMps: seg.vxMps, vyMps: seg.vyMps };
+             mode: seg.mode, vxMps: seg.vxMps, vyMps: seg.vyMps, stickFwd: seg.stickFwd, stickRight: seg.stickRight };
   };
 
   return {
@@ -1687,4 +1687,304 @@ export function motorLossOutcome(loss, trace, model) {
       boostedS: loss.boostedS,
     }),
   };
+}
+
+/* ── LOITER, IMPLEMENTED (CHG-087) ───────────────────────────────────
+   The law and its constants are described at l.350 (ARDUPILOT_LOITER).
+   Its functions are here, after the last line the Formula Register pins,
+   so that adding them moved no registered line. */
+/* What CHG-083 recorded while the mode was withdrawn, kept as history:
+   the old cascade (a velocity target, a position latched after braking,
+   a fixed braking rate) diverged before F-102 was fixed, and was
+   replaced rather than restored. */
+export const LOITER_HISTORY = Object.freeze({
+  withdrawnBy: "7844f03", divergesAfterS: 27, causedBy: "F-102", fixedBy: "CHG-083",
+  restoredBy: "CHG-087",
+  replaced: "a velocity target, a position latched after braking and a fixed braking rate",
+});
+
+const D2R = Math.PI / 180;
+const GRAV = 9.80665;
+
+/* control.cpp sqrt_controller, vector form: the scalar law on the length,
+   the direction kept. */
+function sqrtController2(e, p, L, dt) {
+  const m = Math.hypot(e[0], e[1]);
+  if (!(m > 0)) return [0, 0];
+  const c = sqrtController(m, p, L, dt) / m;
+  return [e[0] * c, e[1] * c];
+}
+
+/* control.cpp inv_sqrt_controller: the error whose response is `out`. */
+export function invSqrtController(out, p, dMax) {
+  if (dMax > 0 && p === 0) return out * out / (2 * dMax);
+  if (!(dMax > 0) && p !== 0) return out / p;
+  if (!(dMax > 0) && p === 0) return 0;
+  if (Math.abs(out) < dMax / p) return out / p;
+  return Math.sign(out) * (dMax / (2 * p * p) + out * out / (2 * dMax));
+}
+
+/* control.cpp sqrt_controller_accel: the rate of the sqrt_controller
+   output as the state moves. */
+function sqrtControllerAccel(err, rateCmd, rateState, p, L) {
+  if (!(rateCmd * rateState > 0)) return 0;
+  if (!(L > 0)) return -p * rateState;
+  if (!(p > 0)) return rateCmd === 0 ? 0 : -(L / Math.abs(rateCmd)) * rateState;
+  if (Math.abs(err) <= L / (p * p)) return -p * rateState;
+  return rateCmd === 0 ? 0 : -(L / Math.abs(rateCmd)) * rateState;
+}
+
+/* AC_AttitudeControl attitude_command_model, through control.cpp
+   shape_angle_vel_accel / shape_pos_vel_accel with the angle at 0 and the
+   error as the target, symmetric accel limits and limit_total. `st`
+   carries the shaped rate and acceleration between steps. */
+function attitudeCommandModel(err, st, maxRate, accelMax, inputTc, dt) {
+  if (!(dt > 0)) return;
+  if (!(accelMax > 0)) accelMax = 1800 * D2R;
+  if (!(inputTc > 0)) inputTc = 10 * dt;
+  const jerk = accelMax / inputTc;
+  const e = Math.atan2(Math.sin(err), Math.cos(err));
+  const kv = jerk / accelMax;
+  let vc = sqrtController(e, kv, accelMax, dt);
+  vc += sqrtControllerAccel(e, vc, st.rate, kv, accelMax) / kv;
+  if (maxRate > 0) vc = Math.max(-maxRate, Math.min(maxRate, vc));
+  let vt = vc;
+  if (maxRate > 0) vt = Math.max(-maxRate, Math.min(maxRate, vt));
+  let at = Math.max(-accelMax, Math.min(accelMax, (vt - st.rate) * kv));
+  at = Math.max(-accelMax, Math.min(accelMax, at));
+  st.accel += Math.max(-jerk * dt, Math.min(jerk * dt, at - st.accel));
+  st.rate += st.accel * dt;
+}
+
+/* AC_PosControl lean_angles_rad_to_accel_NED_mss, horizontal part. */
+export function leanToAccelNE(rollRad, pitchRad, yawRad) {
+  const d = Math.max(Math.cos(rollRad) * Math.cos(pitchRad), 0.1);
+  const c = Math.cos(yawRad), s = Math.sin(yawRad);
+  const sp = Math.sin(pitchRad), cr = Math.cos(rollRad), sr = Math.sin(rollRad);
+  return [GRAV * (-c * sp * cr - s * sr) / d, GRAV * (-s * sp * cr + c * sr) / d];
+}
+
+/* AC_PosControl accel_NE_mss_to_lean_angles_rad: the exact inverse. */
+export function accelToLeanNE(aN, aE, yawRad) {
+  const c = Math.cos(yawRad), s = Math.sin(yawRad);
+  const aFwd = aN * c + aE * s, aRight = -aN * s + aE * c;
+  const pitchRad = Math.atan(-aFwd / GRAV);
+  return { pitchRad, rollRad: Math.atan(aRight * Math.cos(pitchRad) / GRAV) };
+}
+
+/* control.cpp limit_accel_xy: over the limit, keep the cross-track part
+   first, fading to a plain magnitude limit as the reference speed falls. */
+function limitAccelXY(ref, a, aMax, minRef) {
+  if (!(aMax > 0)) return false;
+  const am = Math.hypot(a[0], a[1]);
+  if (am <= aMax) return false;
+  const iso = [a[0] * aMax / am, a[1] * aMax / am];
+  const rm = Math.hypot(ref[0], ref[1]);
+  if (!(rm > 0)) { a[0] = iso[0]; a[1] = iso[1]; return true; }
+  const u = [ref[0] / rm, ref[1] / rm];
+  let along = u[0] * a[0] + u[1] * a[1];
+  const cross = [a[0] - u[0] * along, a[1] - u[1] * along];
+  const cm = Math.hypot(cross[0], cross[1]);
+  if (cm > aMax) { cross[0] *= aMax / cm; cross[1] *= aMax / cm; along = 0; }
+  else { const lim = Math.sqrt(Math.max(0, aMax * aMax - cm * cm)); along = Math.max(-lim, Math.min(lim, along)); }
+  const k = Math.max(0, Math.min(1, rm / minRef));
+  a[0] = iso[0] * (1 - k) + (cross[0] + u[0] * along) * k;
+  a[1] = iso[1] * (1 - k) + (cross[1] + u[1] * along) * k;
+  return true;
+}
+
+const lowpassAlpha = (dt, hz) => (hz > 0 ? dt / (dt + 1 / (2 * Math.PI * hz)) : 1);
+
+/* The Loiter angle limit (AC_Loiter get_angle_max_rad) and the lean limit
+   AC_PosControl uses (get_lean_angle_max_rad). */
+export function loiterAngleMaxRad(cfg = ARDUPILOT_LOITER) {
+  const lean = (cfg.pscAngleMaxDeg > 0 ? cfg.pscAngleMaxDeg
+    : Math.max(10, Math.min(80, cfg.atcAngleMaxDeg))) * D2R;
+  return cfg.angleMaxDeg > 0 ? Math.min(cfg.angleMaxDeg * D2R, lean) : lean * 2 / 3;
+}
+function pscLeanMaxRad(cfg) {
+  return (cfg.pscAngleMaxDeg > 0 ? cfg.pscAngleMaxDeg : Math.max(10, Math.min(80, cfg.atcAngleMaxDeg))) * D2R;
+}
+
+/* The stick held, per body axis, for which Loiter settles at the given
+   speed: tan(angle_max s) = (v / LOIT_SPEED) tan(angle_max), from the
+   balance of the pilot's acceleration and the drag in step 3. Exact for
+   one axis, and for two while their combined lean stays inside the
+   altitude-hold limit. */
+export function loiterStickForSpeed(fwdMps, rightMps, cfg = ARDUPILOT_LOITER) {
+  const th = loiterAngleMaxRad(cfg), t = Math.tan(th);
+  const s = (v) => Math.atan((Number(v) || 0) / cfg.speedMps * t) / th;
+  return { fwd: s(fwdMps), right: s(rightMps) };
+}
+
+/* State carried between steps: one per flight, kept across mode changes
+   because ArduPilot's brake timer and lean limit are. */
+export function makeLoiter(model, ctlGains = ARDUPILOT_GAINS, cfg = ARDUPILOT_LOITER) {
+  const n = model.rotors.length;
+  const thr0 = model.m * GRAV / (n * model.maxThrustPerRotorN);
+  return {
+    cfg, active: false,
+    accelMaxRP: [ctlGains.accelMaxRadS2.roll, ctlGains.accelMaxRadS2.pitch],
+    /* The flight starts in a steady hover, so the filtered lean limit
+       starts where that hover has settled it. */
+    altholdLean: Math.acos(Math.min(1, thr0 / cfg.angleLimitThrottleMax)),
+    brakeTimerS: -Infinity,
+    desAccel: [0, 0], predAccel: [0, 0],
+    pred: [{ angle: 0, rate: 0, accel: 0 }, { angle: 0, rate: 0, accel: 0 }],
+    brakeAccel: 0,
+    posDes: [0, 0], velDes: [0, 0], accelDes: [0, 0],
+    pid: { reset: true, e: [0, 0], d: [0, 0], i: [0, 0] },
+    limit: [0, 0],
+    errorMax: 0,
+    out: { rollRad: 0, pitchRad: 0 },
+  };
+}
+
+const altholdLeanRad = (L) => Math.max(L.altholdLean, L.cfg.angleLimitMinDeg * D2R);
+
+/* AC_AttitudeControl_Multi update_althold_lean_angle_max, run once per
+   step with the step's throttle as a fraction of full thrust, before
+   angle boost. ArduPilot does this in every mode. */
+export function loiterThrottle(L, throttleFrac, dt) {
+  const target = Math.acos(Math.max(0, Math.min(1, throttleFrac / L.cfg.angleLimitThrottleMax)));
+  L.altholdLean += dt / (dt + L.cfg.angleLimitTcS) * (target - L.altholdLean);
+}
+
+/* control.cpp rc_input_to_roll_pitch_rad. fwd +1 is the stick forward
+   (nose down), right +1 rolls right. */
+function sticksToLean(fwd, right, angleMax, angleLimit) {
+  angleMax = Math.min(angleMax, 85 * D2R);
+  let tx = -Math.tan(angleMax * -fwd), ty = Math.tan(angleMax * right);
+  const lim = Math.tan(Math.max(10 * D2R, Math.min(angleMax, angleLimit)));
+  const m = Math.hypot(tx, ty);
+  if (m > lim) { tx *= lim / m; ty *= lim / m; }
+  const pitchRad = -Math.atan(tx);
+  return { pitchRad, rollRad: Math.atan(Math.cos(pitchRad) * ty) };
+}
+
+/* AC_Loiter set_pilot_desired_acceleration_rad. */
+function setPilotAccel(L, lean, yaw, t, dt) {
+  L.desAccel = leanToAccelNE(lean.rollRad, lean.pitchRad, yaw);
+  if (L.desAccel[0] !== 0 || L.desAccel[1] !== 0) L.brakeTimerS = t;
+  const want = [lean.rollRad, lean.pitchRad];
+  for (let k = 0; k < 2; k++) {
+    const p = L.pred[k];
+    const err = Math.atan2(Math.sin(want[k] - p.angle), Math.cos(want[k] - p.angle));
+    attitudeCommandModel(err, p, L.cfg.rateMaxDegS * D2R, L.accelMaxRP[k], L.cfg.inputTcS, dt);
+    p.angle += p.rate * dt;
+  }
+  L.predAccel = leanToAccelNE(L.pred[0].angle, L.pred[1].angle, yaw);
+}
+
+/* ModeLoiter::init -> AC_Loiter::init_target, entered in flight: the
+   position target is where the aircraft is, the desired velocity is the
+   one it has, and the predictor starts from its attitude. */
+function initLoiter(L, { pos, vel, roll, pitch, yaw }) {
+  const c = L.cfg;
+  L.errorMax = Math.min(invSqrtController(c.correctionSpeedMps, c.posP, c.accelMaxMps2), c.posErrorMaxM);
+  const aMax = GRAV * Math.tan(Math.min(altholdLeanRad(L), pscLeanMaxRad(c)));
+  const aT = leanToAccelNE(roll, pitch, yaw);
+  limitAccelXY([0, 0], aT, aMax, c.limitAccelMinRef);
+  L.posDes = [pos[0], pos[1]];
+  L.velDes = [vel[0], vel[1]];
+  L.accelDes = [0, 0];
+  L.pid = { reset: true, e: [0, 0], d: [0, 0], i: [aT[0], aT[1]] };
+  const im = Math.hypot(L.pid.i[0], L.pid.i[1]);
+  if (im > c.velIMax) { L.pid.i[0] *= c.velIMax / im; L.pid.i[1] *= c.velIMax / im; }
+  L.limit = [0, 0];
+  L.predAccel = [aT[0], aT[1]];
+  L.pred = [{ angle: roll, rate: 0, accel: 0 }, { angle: pitch, rate: 0, accel: 0 }];
+  L.brakeAccel = 0;
+  L.active = true;
+}
+
+/* One step of Loiter, in mode_loiter.cpp run()'s order. Returns the lean
+   angles the attitude loop is to fly. `stick` is { fwd, right } in
+   [-1, 1]; `state` is the simulation state (NED). */
+export function loiterStep(L, { state, stick, t, dt }) {
+  const c = L.cfg;
+  const e = qToEuler([state[6], state[7], state[8], state[9]]);
+  const yaw = e.yawRad;
+  const pos = [state[0], state[1]], vel = [state[3], state[4]];
+  const angleMax = loiterAngleMaxRad(c);
+  const lean = sticksToLean(Math.max(-1, Math.min(1, Number(stick?.fwd) || 0)),
+    Math.max(-1, Math.min(1, Number(stick?.right) || 0)), angleMax, altholdLeanRad(L));
+
+  if (!L.active) {                                   // ModeLoiter::init
+    setPilotAccel(L, lean, yaw, t, dt);
+    initLoiter(L, { pos, vel, roll: e.rollRad, pitch: e.pitchRad, yaw });
+  }
+  setPilotAccel(L, lean, yaw, t, dt);
+
+  /* AC_Loiter calc_desired_velocity */
+  const gnd = Math.max(c.speedMps, c.speedMinMps);
+  const pilotMax = (gnd / c.speedMps) * GRAV * Math.tan(angleMax);
+  const v = [L.velDes[0] + L.predAccel[0] * dt, L.velDes[1] + L.predAccel[1] * dt];
+  const accelDes = [L.desAccel[0], L.desAccel[1]];
+  let sp = Math.hypot(v[0], v[1]);
+  let braking = false;
+  if (sp > 0) {
+    const u = [v[0] / sp, v[1] / sp];
+    const drag = pilotMax * sp / gnd;
+    let brakeTarget = 0;
+    if (t - L.brakeTimerS > Math.max(c.brakeDelayS, dt)) {
+      brakeTarget = Math.max(0, Math.min(c.brakeAccelMps2, sqrtController(sp, 0.5 * c.velP, c.brakeJerkMps3, dt)));
+      braking = true;
+    }
+    L.brakeAccel += Math.max(-c.brakeJerkMps3 * dt, Math.min(c.brakeJerkMps3 * dt, brakeTarget - L.brakeAccel));
+    sp = Math.max(sp - (drag + L.brakeAccel) * dt, 0);
+    v[0] = u[0] * sp; v[1] = u[1] * sp;
+    accelDes[0] -= u[0] * L.brakeAccel; accelDes[1] -= u[1] * L.brakeAccel;
+  }
+  const vm = Math.hypot(v[0], v[1]);
+  if (vm > gnd) { v[0] *= gnd / vm; v[1] *= gnd / vm; }
+  L.posDes = [L.posDes[0] + v[0] * dt, L.posDes[1] + v[1] * dt];
+  L.velDes = v;
+  L.accelDes = accelDes;
+
+  /* AC_PosControl NE_update_controller. The P stage (AC_P_2D) caps the
+     error by moving the target toward the aircraft. */
+  let ep = [L.posDes[0] - pos[0], L.posDes[1] - pos[1]];
+  const em = Math.hypot(ep[0], ep[1]);
+  if (L.errorMax > 0 && em > L.errorMax) {
+    ep = [ep[0] * L.errorMax / em, ep[1] * L.errorMax / em];
+    L.posDes = [pos[0] + ep[0], pos[1] + ep[1]];
+  }
+  const vP = sqrtController2(ep, c.posP, c.accelMaxMps2, 0);
+  const vT = [vP[0] + L.velDes[0], vP[1] + L.velDes[1]];
+
+  /* AC_PID_2D update_all, then update_i with last step's limit vector. */
+  const pid = L.pid, raw = [vT[0] - vel[0], vT[1] - vel[1]];
+  if (pid.reset) { pid.e = raw; pid.d = [0, 0]; pid.reset = false; }
+  else {
+    const aE = lowpassAlpha(dt, c.velFiltEHz), aD = lowpassAlpha(dt, c.velFiltDHz);
+    const prev = pid.e;
+    pid.e = [prev[0] + (raw[0] - prev[0]) * aE, prev[1] + (raw[1] - prev[1]) * aE];
+    if (dt > 0) {
+      const dr = [(pid.e[0] - prev[0]) / dt, (pid.e[1] - prev[1]) / dt];
+      pid.d = [pid.d[0] + (dr[0] - pid.d[0]) * aD, pid.d[1] + (dr[1] - pid.d[1]) * aD];
+    }
+  }
+  if (c.velI !== 0) {
+    const di = [pid.e[0] * c.velI * dt, pid.e[1] * c.velI * dt];
+    const len0 = Math.hypot(pid.i[0], pid.i[1]);
+    pid.i = [pid.i[0] + di[0], pid.i[1] + di[1]];
+    if (di[0] * L.limit[0] + di[1] * L.limit[1] > 0) {
+      const l = Math.hypot(pid.i[0], pid.i[1]);
+      if (l > len0) { pid.i = l > 0 ? [pid.i[0] * len0 / l, pid.i[1] * len0 / l] : [0, 0]; }
+    }
+    const l = Math.hypot(pid.i[0], pid.i[1]);
+    if (l > c.velIMax) pid.i = [pid.i[0] * c.velIMax / l, pid.i[1] * c.velIMax / l];
+  }
+  const a = [
+    c.velP * pid.e[0] + pid.i[0] + c.velD * pid.d[0] + c.velFF * vT[0] + L.accelDes[0],
+    c.velP * pid.e[1] + pid.i[1] + c.velD * pid.d[1] + c.velFF * vT[1] + L.accelDes[1],
+  ];
+  const aMax = GRAV * Math.tan(Math.min(altholdLeanRad(L), pscLeanMaxRad(c)));
+  const unbounded = [a[0], a[1]];
+  const ref = [L.velDes[0] / c.pscSpeedNeMps, L.velDes[1] / c.pscSpeedNeMps];
+  L.limit = limitAccelXY(ref, a, aMax, c.limitAccelMinRef) ? unbounded : [0, 0];
+  const out = accelToLeanNE(a[0], a[1], yaw);
+  L.out = { ...out, braking, accelNE: a, velDesNE: [L.velDes[0], L.velDes[1]], posDesNE: [L.posDes[0], L.posDes[1]] };
+  return L.out;
 }

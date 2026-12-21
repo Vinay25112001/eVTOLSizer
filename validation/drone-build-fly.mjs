@@ -29,6 +29,14 @@
         the airframe drawing says why it computes nothing; the header's
         frame pick sizes the design for its rotor count, as Build step 2
         does, and the studio opens sized for the frame it opens on.
+     3c. FOCUS IN THE ARENA (N-204, CHG-088). Focus moving between the
+        arena's own parts (the stage, its HUD buttons, "Click to fly",
+        the control bar) never pauses; focus leaving the arena, or going
+        to nothing, does; the flying keys are let go whenever the stage
+        loses focus. The rule runs on a stand-in DOM; the source shows
+        it wired to the arena with the element taking focus, and every
+        arena button that resumes or switches handing the stage its focus
+        back, the Pause chip included.
      4. SOURCE. three.js is imported by drone-scene.js and the parts it
         draws with (drone-parts.js) alone, and neither imports any physics;
         the two tabs fetch the scene by ONE dynamic import each, so the
@@ -54,6 +62,7 @@ import { ESCS } from "../src/data/drone-components.js";
 import { ARDUPILOT_LOITER } from "../src/classes/drone/dynamics.js";
 import { BENCH_STEPS } from "../src/classes/drone/build-fly/drone-scene.js";
 import { buildDrone } from "../src/classes/drone/build-fly/drone-parts.js";
+import { arenaFocusOut } from "../src/classes/drone/build-fly/arena-focus.js";
 import { buildAirframe } from "../src/classes/drone/geometry3d.js";
 import { findPropeller } from "../src/data/drone-propellers.js";
 import { MODELLABLE_MOTORS, BATTERIES } from "../src/data/drone-components.js";
@@ -278,6 +287,30 @@ console.log("\n3b. One aircraft: the tabs that fly, score or export the header's
     && /sizing=\{design\.ok && !mismatch \? design\.result : null\}/.test(st));
 }
 rmSync(dir, { recursive: true, force: true });
+
+console.log("\n3c. Focus in the arena (N-204)");
+{
+  /* A stand-in for the DOM: an element contains itself and everything under it, as Node.contains does. */
+  const el = (parent = null) => ({ parent, contains(o) { for (let n = o; n; n = n.parent) if (n === this) return true; return false; } });
+  const pageEl = el(), arena = el(pageEl), stage = el(arena), overlay = el(stage), rotorBtn = el(stage), chipEl = el(arena), outside = el(pageEl);
+  const go = (next) => JSON.stringify(arenaFocusOut(arena, stage, next));
+  const keep = JSON.stringify({ releaseKeys: false, pause: false }), letGo = JSON.stringify({ releaseKeys: true, pause: false });
+  const stop = JSON.stringify({ releaseKeys: true, pause: true });
+  check("focus moving inside the stage ('Click to fly' to the stage, the stage to a rotor button) neither pauses nor lets go of the keys",
+    go(stage) === keep && go(overlay) === keep && go(rotorBtn) === keep, `${go(stage)} ${go(overlay)} ${go(rotorBtn)}`);
+  check("focus moving from the stage to the control bar lets go of the keys and does not pause", go(chipEl) === letGo, go(chipEl));
+  check("focus leaving the arena, or going to nothing (another window, a click on plain text), pauses and lets go",
+    go(outside) === stop && go(null) === stop && go(pageEl) === stop, `${go(outside)} ${go(null)} ${go(pageEl)}`);
+  const fly = read("src/classes/drone/build-fly/FlyTab.jsx");
+  check("the focus handler sits on the arena around the stage, reads the element taking focus, and the stage has none of its own",
+    /return \(\s*<div ref=\{arenaRef\} onBlur=\{onArenaBlur\}>\s*<div ref=\{stageRef\}/.test(fly)
+    && /arenaFocusOut\(arenaRef\.current, stageRef\.current, ev\.relatedTarget\)/.test(fly) && (fly.match(/onBlur=/g) || []).length === 1);
+  const from = fly.indexOf("<div ref={arenaRef}"), arenaJsx = fly.slice(from, fly.indexOf("\n}", from));
+  const clicks = arenaJsx.split(/\r?\n/).filter((l) => /onClick=\{/.test(l)), back = clicks.filter((l) => /stageRef\.current\?\.focus\(\)/.test(l));
+  check("every arena button that resumes or switches hands the stage its focus back, the Pause chip and the sticks included",
+    clicks.length === 7 && back.length === 7 && /setPaused\(\(p\) => !p\); stageRef\.current\?\.focus\(\);/.test(arenaJsx)
+    && /onPointerDown: \(e\) => \{[^\n]*stageRef\.current\?\.focus\(\)/.test(fly), `${back.length} of ${clicks.length} buttons`);
+}
 
 console.log("\n4. Source");
 {

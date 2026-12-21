@@ -22,6 +22,7 @@ import { buildEnergyModel } from "../flight-energy.js";
 import { DEFAULT_SCENE, DECLARED_IMPACT_INPUTS } from "../obstacles.js";
 import { createFlight, stepFlight, failMotor, sticksToTarget, initialSetpoint, STICK_DEFAULTS } from "../live-flight.js";
 import { rotorMismatch } from "./build-steps.js";
+import { arenaFocusOut } from "./arena-focus.js";
 
 const num = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -85,7 +86,7 @@ function drawMinimap(cv, { x, y, yawDeg }, trail, obstacles, failedCount) {
 }
 
 function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, payload, kit }) {
-  const canvasRef = useRef(null), mapRef = useRef(null), stageRef = useRef(null), apiRef = useRef(null);
+  const canvasRef = useRef(null), mapRef = useRef(null), stageRef = useRef(null), arenaRef = useRef(null), apiRef = useRef(null);
   const flightRef = useRef(null), spRef = useRef(null), keysRef = useRef(new Set()), padsRef = useRef({});
   const trailRef = useRef([]), pausedRef = useRef(true), tiltRef = useRef(maxTiltDeg);
   /* Loiter by default, as ArduPilot pilots usually fly; M or the chips
@@ -206,7 +207,12 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
     else if (ev.code === "KeyC") { ev.preventDefault(); setCamera((c) => CAMERA_ORDER[(CAMERA_ORDER.indexOf(c) + 1) % CAMERA_ORDER.length]); }
   };
   const onKeyUp = (ev) => { keysRef.current.delete(ev.code); };
-  const onBlur = () => { keysRef.current.clear(); padsRef.current = {}; setPaused(true); };
+  /* Focus leaving the arena pauses; moving between its own parts does not (arena-focus.js, N-204). */
+  const onArenaBlur = (ev) => {
+    const out = arenaFocusOut(arenaRef.current, stageRef.current, ev.relatedTarget);
+    if (out.releaseKeys) keysRef.current.clear();
+    if (out.pause) { padsRef.current = {}; setPaused(true); }
+  };
   const pad = (axis, val) => ({
     onPointerDown: (e) => { e.preventDefault(); padsRef.current = { ...padsRef.current, [axis]: val }; setPaused(false); stageRef.current?.focus(); },
     onPointerUp: () => { const p = { ...padsRef.current }; delete p[axis]; padsRef.current = p; },
@@ -225,9 +231,9 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
   const padBtn = { width: 44, height: 40, borderRadius: 6, border: `1px solid ${SC.border}`, background: SC.inset, color: SC.text, fontSize: 16, cursor: "pointer", touchAction: "none", userSelect: "none" };
 
   return (
-    <div>
+    <div ref={arenaRef} onBlur={onArenaBlur}>
       <div ref={stageRef} tabIndex={0} role="application" aria-label="Flight arena. Keys: W S pitch, A D roll, Q E yaw, Space and Shift climb and descend, M mode, C camera, P pause, R restart."
-        onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={onBlur}
+        onKeyDown={onKeyDown} onKeyUp={onKeyUp}
         style={{ position: "relative", height: "min(68vh, 620px)", minHeight: 380, borderRadius: 8, overflow: "hidden", border: `1px solid ${SC.border}`, outline: "none", background: SC.inset }}>
         <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
         {sceneState !== "ready" && (
@@ -316,7 +322,7 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
           ))}
         </div>
         <button type="button" onClick={() => { restart(); stageRef.current?.focus(); setPaused(false); }} style={chip(false)}>Restart</button>
-        <button type="button" onClick={() => setPaused((p) => !p)} style={chip(paused)}>{paused ? "Paused" : "Pause"}</button>
+        <button type="button" onClick={() => { setPaused((p) => !p); stageRef.current?.focus(); }} style={chip(paused)}>{paused ? "Paused" : "Pause"}</button>
         {/* On-screen sticks, for touch. */}
         <div style={{ display: "flex", gap: S.md, marginLeft: "auto", flexWrap: "wrap" }} aria-label="On-screen sticks">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 44px)", gap: 3 }}>

@@ -13983,3 +13983,147 @@ in `p87/m`.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-088 — N-204 fixed: in Fly · yourself, focus moving between the arena's own parts no longer pauses the flight; "Click to fly" and "Fly again" resume it, and the Pause chip pauses
+
+**Findings:** N-204 CLOSED (FIXED here). Measuring it before the fix showed it was wider than recorded in CHG-087
+(below); every part of it has the one cause and is fixed by the one change. Nothing new opened. N-202 is unchanged
+and OPEN. N-31 is unchanged: the three gates outside `npm test` that keep a three.js allowlist still fail only on the
+two pilot-training scenes. This change adds no three.js.
+**Decision:** the user, 2026-12-21, answering the question asked with CHG-087's commit: "Next, as CHG-088
+(Recommended)". The option read: "A small fix (the arena's focus handling) before the wind tunnel, since the new mode
+chips make the stuck pause easier to hit."
+
+### N-204, MEASURED BEFORE THE FIX
+
+The same probe (`p88/focus-probe.mjs`, Edge, 1,440 px) on a production build of HEAD (8125de1, `p87/dist87b`) and of
+this change (`p88/dist88`); output `p88/probe-both.out`. "Flies" means the flight clock advanced over 1.5 s with no
+key held.
+
+| Action                                                                | HEAD (8125de1)                                  | CHG-088                      |
+|-----------------------------------------------------------------------|-------------------------------------------------|------------------------------|
+| "Click to fly", from cold or after clicking away                      | stays paused                                    | flies                        |
+| "Fly again" after a touchdown                                         | stays paused                                    | flies                        |
+| Flying: a camera chip, the Stabilize chip, a rotor clicked to fail it | pauses                                          | flies on                     |
+| Flying: Tab once from the stage (to the next button)                  | pauses                                          | flies on                     |
+| Flying: the Pause chip                                                | flies on; focus on the chip, so no key flies it | pauses; a flying key resumes |
+| Then the chip again                                                   | pauses (it was still flying)                    | resumes; focus on the stage  |
+| Flying: a click on page text outside the arena; Tab out of it         | pauses                                          | pauses                       |
+| Flying: the on-screen sticks, pointer or mouse                        | flies on                                        | flies on                     |
+| Restart                                                               | flies                                           | flies                        |
+
+- **Cause.** React's `onBlur` is the DOM's `focusout`, which bubbles (react-dom 18.3.1,
+  `registerSimpleEvent('focusout', 'onBlur')`, l.8841 of `react-dom.development.js`; react.dev, "Handling focus
+  events": "In React, focus events bubble."). The stage paused on every focusout it heard, including its own buttons'
+  focus moving to the stage: "Click to fly" and "Fly again" set the flight going, focused the stage, and so paused it
+  again in the same batch. A chip or a rotor button taking focus from the stage paused it too, and the chip's own
+  handler then gave the stage its focus back, paused. The Pause chip took focus (pause), then toggled (resume), and
+  kept the focus, so no key reached the stage.
+- **Rule used.** A focusout's `relatedTarget` is the element taking focus, null when there is none (MDN,
+  FocusEvent.relatedTarget, for `blur` and `focusout`: "The EventTarget receiving focus (if any)"). react.dev's own
+  pattern for focus leaving a parent is `!e.currentTarget.contains(e.relatedTarget)`, "not triggered when swapping
+  focus between children".
+
+### Files
+
+- `src/classes/drone/build-fly/arena-focus.js` (new, 29 lines): `arenaFocusOut(arena, stage, next)` returns
+  `{ releaseKeys, pause }`. The arena is the stage (with its HUD buttons and the paused overlay) and its control bar.
+  Focus moving inside the arena does not pause; focus leaving it, or going to nothing, does. The flying keys are let
+  go whenever the stage itself loses focus, because their key-up would land on whatever took it. The header names the
+  sources above and the HEAD behaviour it replaces.
+- `src/classes/drone/build-fly/FlyTab.jsx` (428 → 434 lines): imports the rule (l.25); `arenaRef` (l.89);
+  `onArenaBlur` (l.210-215) in place of the stage's `onBlur`, reading `ev.relatedTarget`; the arena's root `<div>`
+  (l.234) carries it, around the stage and the control bar, and the stage has no `onBlur` of its own; the Pause chip
+  hands the stage its focus back (l.325), as every other arena button already did.
+- `validation/drone-build-fly.mjs` (394 → 427 lines): section 3c, five checks (VALIDATION, below), and its header.
+
+### BEFORE
+
+- The stage paused on every focusout: "Click to fly" and "Fly again" never resumed the flight (a flying key did); a
+  camera chip, a mode chip, a rotor click or a Tab paused a flight in progress; the Pause chip did not pause a flight
+  in progress and took the keys away from it.
+
+### AFTER
+
+- Only focus leaving the arena, or going to nothing (another window, a click on plain text), pauses; moving between
+  the arena's own parts flies on. "Click to fly" and "Fly again" resume; the Pause chip pauses and resumes and leaves
+  the keys on the stage, as the P key does.
+
+### MOVED NUMBERS
+
+- None. No computation changed: `dynamics.js`, `live-flight.js` and every other physics file are untouched, and
+  every gate's numbers are as at HEAD (gates, below). What changed is when the arena is paused (the table above).
+
+### FORMULA / SOURCE
+
+- No formula. The Formula Register has no row in `FlyTab.jsx` or `arena-focus.js`; no register or ledger row edited.
+
+### LIMITS
+
+- **Tested in Edge (Chromium) and on a stand-in DOM in Node,** not in Firefox or Safari. The rule uses only
+  `focusout`, `relatedTarget` and `Node.contains`.
+- **`relatedTarget` may be null for security reasons, "like when tabbing in or out of a page" (MDN).** The rule then
+  pauses, the safe side.
+- **A keyboard user who Tabs from the stage into the control bar now keeps flying, with the sticks centred,** until
+  focus leaves the arena (before: paused at the first Tab). Loiter then holds the spot; Stabilize levels and coasts,
+  as letting go of the keys does.
+- **The flying keys are let go when the stage loses focus inside the arena.** A key still held comes back with the
+  keyboard's auto-repeat once a button hands the stage its focus back.
+
+### VALIDATION
+
+- **New checks** (`drone-build-fly` 54 → 59 passing; the one failure is N-31's, as at HEAD), section "3c. Focus in
+  the arena (N-204)":
+  - on a stand-in DOM (an element contains itself and everything under it, as `Node.contains` does), focus moving
+    inside the stage ("Click to fly" to the stage, the stage to a rotor button) neither pauses nor lets go of the
+    keys; from the stage to the control bar it lets go of the keys and does not pause; leaving the arena, to a page
+    element, the page itself or nothing, pauses and lets go;
+  - the handler sits on the arena around the stage, reads `ev.relatedTarget`, and is the file's only `onBlur`;
+  - all 7 arena buttons with a click handler (a rotor, "Fly again", "Click to fly", camera, mode, Restart, Pause)
+    hand the stage its focus back, the Pause chip after its toggle, and so do the on-screen sticks.
+- **Mutations** (`p88/mut88.py`, output `p88/mut88.out`), each caught by the new checks, the tree restored after
+  each: pausing when the stage (not the arena) loses focus, i.e. the old rule; never letting go of the keys; the
+  handler back on the stage; the Pause chip keeping focus; the handler ignoring `relatedTarget`; the sticks keeping
+  focus. 6 of 6.
+- **Edge** (the table above; production builds of HEAD, `p87/dist87b`, and of this change, `p88/dist88`, vite exit
+  0): every row as stated, no page errors on either build.
+- **Gates' evidence** (lanes, CHG-087's `p87r` against `p88r`, `p83/gatediff.py`, output `p88/gatediff.out`; the
+  lanes read an index holding HEAD and this change's three files, so the new file is tracked; every check that passed
+  still passes): 159 gates' logs identical; `drone-build-fly` 54 → 59 passing (the five above); `constants`,
+  `scope-check`, `load-factor-source` and `import-resolution` count the new file (537 → 538, 362 → 363, 362 → 363,
+  and 362 → 363 files with 1,129 → 1,130 relative imports, all resolving); `api` differs only in the commit hash;
+  `chart-markers` and `rotor-out-view` are identical once temporary folder names and line:column are masked.
+- Gates run on this tree, all exit 0 (164): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`, `drive-failure`,
+  `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-components`,
+  `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`, `monte-carlo-text`,
+  `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`,
+  `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

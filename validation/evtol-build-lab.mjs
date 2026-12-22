@@ -614,7 +614,7 @@ console.log("\n4. Source");
     iLab >= 0 && iFly > iLab && (bt.match(/<EvtolBuildLab /g) || []).length === 1 && !/EvtolBuildLab/.test(vsp.replace(/\/\*[\s\S]*?\*\//g, "")));
   const tools = TAB_GROUPS.find((g) => g.label === "Tools")?.tabs || [];
   check("Build eVTOL is tab 29, appended so no ?tab= link moves, rendered by App and listed right after OpenVSP",
-    TABS.length === 30 && TABS[15] === "OpenVSP" && TABS[29] === "Build eVTOL" && tools.indexOf(29) === tools.indexOf(15) + 1
+    TABS.length >= 30 && TABS[15] === "OpenVSP" && TABS[29] === "Build eVTOL" && tools.indexOf(29) === tools.indexOf(15) + 1
     && /\{tab===29&&<BuildEvtolTab \{\.\.\.tabCtx\}\/>\}/.test(app), `${TABS.length} tabs; Tools ${tools.join(",")}`);
   check("every scene gets a fresh canvas, removed with it, and the WebGL context is released",
     /canvas = document\.createElement\("canvas"\);/.test(panel) && /apiRef\.current\?\.dispose\(\); apiRef\.current = null; canvas\?\.remove\(\);/.test(panel)

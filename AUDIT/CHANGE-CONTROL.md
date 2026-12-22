@@ -14748,3 +14748,493 @@ Edited (9):
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-091 — A Wind tunnel tab: the air past a wing section as moving smoke, computed in the browser by a two-dimensional lattice-Boltzmann solver and labelled as a picture at its own low Reynolds number; the DFG cylinder benchmark as its gate
+
+**Findings:** none in the code at HEAD; this change adds a feature. N-202 is unchanged and OPEN. N-31 is unchanged:
+the three gates outside `npm test` that keep a three.js allowlist still fail only on the two pilot-training scenes.
+This change adds no three.js. Two of those gates (`evtol-build-lab`, `mission-flight-3d`) have one check each
+edited here (Files, below); they fail as at HEAD, on N-31 only.
+**Decisions:** the user:
+- 2026-12-15, the direction for the wind tunnel (a summary, not the user's words): the format of the wind-tunnel
+  pages the user named, by their features only, in this project's own design and code; airflow lines like theirs
+  but more realistic; animated; a first-visit guide with pop-ups; and, for aircraft, eVTOLs and drones, how rotors
+  take air in and throw it out. Nothing of those pages is used here.
+- with the wind-tunnel programme: the flow pictures are lattice-Boltzmann views that carry a label saying what they
+  are (two-dimensional, their Reynolds number, not flight's: pictures, not forces), checked on the cylinder
+  benchmark.
+- 2026-12-22, four answers:
+  - the look, shown as a prototype page that day: "Yes, build it (Recommended)";
+  - where it lives: "Own Wind tunnel tab (Recommended)";
+  - the 3D view: "Both", that is the exact flow elements and a coarse 3D lattice as an extra labelled view. Neither
+    is in this change;
+  - the first commit: "2D smoke tunnel + benchmark (Recommended)". The guide pop-ups and the 3D views follow as
+    their own changes.
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- the solver's form: the equilibrium whose steady state is the incompressible equations (Zou and He's d2q9i), one
+  relaxation time, the section as whole cells with the surface half-way along each cut link (a stair), an eddy
+  viscosity nu_t = C |S| with C = 0.01;
+- the stream comes in through Ladd's moving-boundary node, not Zou and He's velocity condition, and leaves through
+  their pressure condition behind a stretch of raised viscosity: both alternatives were run and broke down
+  (FORMULA / SOURCE);
+- the tunnel's floor and ceiling are smooth walls (exact mirrors), so no boundary layer grows on them;
+- the stream is 0.05 cells per step where the prototype had 0.1: at 0.1 the stalled section on the coarsest lattice
+  broke down some 3,100 steps after the start;
+- the tab opens on the coarsest lattice (288 x 120), chosen from the rates measured in the browser;
+- the smoke is put on its pixels by hand as an amount of smoke (fainter where a line is pulled out long, stronger
+  where it bunches, to 1.5 times; a soft edge in place of the prototype's wide glow pass): drawn with the canvas
+  pen as the prototype draws it, the picture ran at 13 to 26 frames a second once smoke filled the tunnel, and
+  this way it runs at 60. The picture has one pixel to a CSS pixel and at most 900 across;
+- the pressure colours are counted from the pressure of the stream where it enters (the mean of the first column);
+- a note is shown with the pressure picture only: for about eight chords of travel after a start, pressure waves
+  cross it as patches (measured, LIMITS);
+- the worker's loop gets back to the event queue by a message to itself, not a timer (measured 23 per cent more
+  steps a second);
+- a new number of smoke nozzles clears the smoke; Reset flow starts the smoke again in step with the pulses;
+- the ramp's plate and the section's name plate stand inside the test section's upper corners, the picture's line
+  is a strip under the canvas, and the word that it is paused stands on the test section's floor;
+- on a layout with no wing the tunnel starts with NACA 2412, not with the section the sizing names there (NACA
+  23015): it is no wing of that aircraft;
+- Wind tunnel is tab 30, appended, and closes the Physics group;
+- two checks in other gates that pinned the registry at exactly 30 tabs now require at least 30; the exact count is
+  pinned in this change's gate;
+- everyday `npm test` runs the cylinder 10 cells across; the 20-cell cases are behind `--fine`;
+- left out of this first screen, each for a later change of its own: the prototype's panel-method forces, the
+  pressure arrows on the surface, the graphs, the flight badges beyond the flight Reynolds number, Copy data, the
+  units toggle, the guide and both 3D views.
+
+### Files
+
+New (12; line counts as committed):
+- `src/engine/flow-lbm/` — the solver and what is drawn from it, the project's own code written from the papers
+  named below: `d2q9.js` (223; the lattice, the equilibrium, the collision with its eddy viscosity, the walls, the
+  inlet, the outlet and its sponge, the force on a body, a new body in a running flow, and a test for a flow that
+  has broken down), `raster.js` (45; an outline turned into cells: a cell is solid when its centre is inside),
+  `smoke.js` (105; the particles: the rake, the move by the midpoint rule in the velocity blended between cell
+  centres, a line broken where it meets a body, pulses, the cap on a line's length), `smoke-picture.js` (107; the
+  smoke put on a pixel buffer as an amount of smoke, and strength to opacity), `picture.js` (68; the colour ramps
+  and scales for speed, pressure and vorticity), `session.js` (53; the run loop the worker drives: slices of 12 ms,
+  one field posted at a time and none until the page took the last, a broken flow begun again and reported).
+- `src/lib/wind-tunnel.js` (99): no physics. The three lattices, the Reynolds numbers, angles and nozzle counts
+  offered, the lattice for a choice, the section as cells, the line on the picture, and the cylinder figures the
+  page quotes (`CYLINDER_CHECK`).
+- `src/panels/wind-tunnel-draw.js` (129): the stage's geometry, the circuit drawn round the test section, the
+  turntable, the section's outline, the arrows, and the canvas the smoke's picture is kept on.
+- `src/panels/WindTunnelPanel.jsx` (395), `src/panels/flow-lbm-worker.js` (16) and `src/tabs/WindTunnelTab.jsx`
+  (24): the panel, the worker file (it only passes messages to the session) and the tab.
+- `validation/flow-lbm.mjs` (1,116): the gate.
+
+Edited (8):
+- `src/lib/tabs.js` (97 → 100): `TABS` gets "Wind tunnel" as its 31st entry (index 30); the Physics group is
+  `[8,5,6,23,18,25,20,30]`; the header says 31 tabs and a comment says why it is appended. No earlier tab's
+  number moves, so no `?tab=` link moves.
+- `src/App.jsx` (2,380 → 2,386): the import (l.106) and the branch `tab===30` (l.2371-2374).
+- `src/lib/tabvisibility.js` l.43, in place: `WIND_TUNNEL: 30` beside `BUILD_EVTOL: 29`.
+- `validation/evtol-build-lab.mjs` l.617 and `validation/mission-flight-3d.mjs` l.333, one check each, in place:
+  `TABS.length === 30` is now `TABS.length >= 30`; the rest of each condition (OpenVSP at 15, Build eVTOL at 29,
+  their places in Tools) is as it was. The second check's name changes from "one new tab only: Build eVTOL appended
+  at 29, beside OpenVSP in Tools" to "Build eVTOL is appended at 29, beside OpenVSP in Tools (a tab added since
+  comes after it)". The exact count (31) is held in the new gate. Both gates are outside `npm test` and fail as at
+  HEAD, on N-31 only.
+- `docs/USER-GUIDE.md` (191 → 199): the Physics row of the group table names the tab (l.33), and one paragraph says
+  what it is and what it is not (l.101-107).
+- `package.json`: `test` runs the new gate after `section-flow`. `validation/harness-manifest.mjs` (155 → 156)
+  describes it, so the next regenerated VALIDATION.md lists it.
+- `NOTICE` is not edited: no third-party code is used.
+
+Not edited, and stale before this change: `docs/AIRCRAFT-MODE.md` l.8 and `src/classes/aircraft/AircraftStudio.jsx`
+l.182 say the eVTOL app has "29 tabs" (it had 30 at HEAD and has 31 now).
+
+### BEFORE
+
+- No tab computed a flow field or drew one: the section's lift, drag and moment came as numbers and charts (the
+  section polar of CHG-090), and nothing showed the air itself.
+
+### AFTER
+
+- Physics → Wind tunnel. A test section drawn inside its circuit (contraction, test section, diffuser and fan),
+  with a wing section on a turntable and smoke let out of a rake of nozzles at the left. The air is computed while
+  the reader watches, in a worker, and the smoke is carried by it.
+- The controls: the picture painted under the smoke (none, speed, pressure or vorticity, each with its ramp and
+  the two ends named); smoke lines, pulsed smoke (a stretch of smoke every 0.7 chords of travel, which shows how
+  fast each part of the wake moves) and arrows; Pause and Run; Reset flow; "How is this made?".
+- The settings: the section by NACA 4 or 5 digits (five presets) or from a coordinate file; the angle from -10 to
+  25 degrees by half degrees, turned in the running flow; the picture's Reynolds number (500, 1,000 or 2,000);
+  the lattice (288 x 120, 384 x 160 or 512 x 208 cells); 12 to 48 nozzles.
+- The tunnel starts with the sized wing's section when the design has a wing and its section is a NACA 4- or
+  5-digit one, and with NACA 2412 otherwise. The default design's NACA 65-415 is not one the generator makes. On a
+  layout with no wing (the multicopter and the side-by-side) the sizing still names a section, NACA 23015, and
+  gives no wing Reynolds number: that section is not taken, and the line on the picture names no sized wing.
+- What the picture is, said on it: the line under the canvas reads, for the default design, "2D picture at
+  Reynolds number 1,000. The sized wing flies at 6.2 million, so this shows the shape of the flow, not its
+  forces." A plate names the section, its angle and the Reynolds number. A status line gives the lattice, the
+  section's cells, the chord in cells, the step and how many chords the stream has gone since the start. Three
+  cards say what to look for; the third sends the reader to the section polar in Wing & Aero for lift and drag.
+- No lift, drag or moment figure is computed for the page or printed on it.
+- "How is this made?" names the method, the lattice, the section's cells, the smooth walls and the added
+  viscosity, and gives the cylinder benchmark's differences as measured (below).
+- A reader whose browser asks for less motion gets the tab paused, with the word that it is paused on the test
+  section's floor. The computing stops while the page is hidden, and the worker is ended when the tab is left or
+  the lattice changes.
+
+### MOVED NUMBERS
+
+- Sized numbers: none. The tab reads the sized wing's section name and Reynolds number and writes nothing to the
+  design. Every earlier gate's numbers are as at HEAD (gates, below).
+- The registry: 31 tabs where there were 30; the Physics group has 8 tabs where it had 7. The `tab-registry` gate
+  prints "31 tabs across 5 groups" where VALIDATION.md, not regenerated here, still prints 30.
+- Shown text: the tab and its words are new; `docs/USER-GUIDE.md` as above.
+
+### FORMULA / SOURCE
+
+- **The lattice, the equilibrium and the outlet:** Q. Zou and X. He, "On pressure and velocity flow boundary
+  conditions and bounceback for the lattice Boltzmann BGK model", arXiv comp-gas/9611001 (Phys. Fluids 9, 1591,
+  1997), read for this work. Eq. 1-3: the nine velocities, nu = (2 tau - 1)/6 and cs^2 = 1/3 in lattice units.
+  Eq. 10, the model they call d2q9i: f_eq = t_i [rho + 3 e.v + 4.5 (e.v)^2 - 1.5 v.v], with the velocity
+  v = sum f e (Eq. 11) and the pressure cs^2 rho; its steady state is the incompressible equations (Eq. 12-13).
+  With the ordinary equilibrium (Eq. 3) a channel's density falls along its length and the speed rises with it,
+  which they describe and which was measured here before the choice. Eq. 22-23 with 29 are the pressure condition
+  on a straight boundary; the east form used here is those equations turned to face the other way.
+- **The walls, the body and the force on it:** A. J. C. Ladd, arXiv comp-gas/9306004 (J. Fluid Mech. 271, 285,
+  1994), read for this work: bounce-back on the link, the surface half-way between a flow node and a solid node
+  (Eq. 3.2), and the force a link hands to the body (Eq. 3.12), which for a body at rest with no fluid inside it
+  is 2 f c for each cut link. The force is computed for the gate only; the page never reads it.
+- **The inlet:** Ladd's moving-boundary node (Eq. 3.1 and 3.3): the population is turned back and 2 a1 rho (u_b . c)
+  is added, a1 being 3 t_i here; the inlet plane is half a cell west of the first column. Zou and He's velocity
+  condition (Eq. 17-18) was tried first: at tau 0.53 (the cylinder at Reynolds number 100, 20 cells across) it grew
+  without bound from the first column within 300 steps. Their pressure condition without the stretch of raised
+  viscosity before it failed too, when the first vortices reached it.
+- **Where a half-way wall stands:** between two walls the parabola's zeros stand off the half-way planes by
+  (16 (tau - 1/2)^2 - 3) / (12 M) cells for M rows. This was measured here (three cases, to 4.5e-5) and is held by
+  the gate; it is not taken from a paper.
+- **The eddy viscosity:** nu_t = C |S| with C = 0.01 cells squared (a length of 0.1 cells). The strain rate is read
+  from the stress the populations carry off equilibrium, a relation worked out for this lattice and checked in the
+  gate on a channel against the closed-form profile for nu + C |du/dy| (within 0.19 per cent, where plain
+  viscosity is 32 per cent off). No paper is cited for it.
+- **The smooth walls:** a population that leaves towards the floor or the ceiling comes back as its mirror image.
+  Checked against a tunnel twice as high holding the same bodies and their mirror images (3.3e-15).
+- **The benchmark:** the DFG "flow around a cylinder" cases 2D-1 (steady, Reynolds number 20) and 2D-2 (periodic,
+  Reynolds number 100) as defined and tabulated on the FeatFlow benchmark pages of TU Dortmund, read in the browser
+  for this work. Reference values as printed there: 2D-1 drag coefficient 5.57953523384, lift coefficient
+  0.010618948146, pressure difference 0.11752016697; 2D-2, the page's finest row: Strouhal number 0.30188, drag
+  coefficient 3.1569 to 3.22, lift coefficient -1.0206 to 0.9859.
+- **The smoke:** particles moved by the midpoint rule in the velocity blended in straight lines between the four
+  cell centres round a point, a move of more than 6 steps taken in equal parts of at most 6. They do not act on the
+  flow.
+- **The colours:** speed from rest to 1.8 times the stream; pressure as Cp = (p - p of the stream) over the
+  stream's dynamic pressure, from -2.5 to +1 with zero mid-ramp, the stream's pressure being the mean over the
+  first column; vorticity in stream speeds per chord, anticlockwise positive, on a square-root scale reaching its
+  ends at 30.
+- No Formula Register or Phase-2 ledger row is edited or moved. Neither document registers a line of
+  `src/App.jsx`, `src/lib/tabs.js` or `src/lib/tabvisibility.js`. (The ledger's one line reference into App.jsx, in
+  the prose of FORMULA-ATM-015, "App.jsx l.1888", was already off at HEAD, where that slider is at l.1731.)
+
+### LIMITS
+
+- **It is a picture, not a measurement of the wing.** The flow is two-dimensional at a Reynolds number of 500 to
+  2,000; the default design's wing flies at 6.2 million. The air lets go of the surface at a lower angle here
+  than on the wing in flight, and the page says so. No force is shown.
+- **How far the solver is from the benchmark**, the cylinder 10 cells across (the figures the page quotes): steady
+  drag +4.70 per cent, pressure difference -0.89 per cent, shedding frequency -3.28 per cent, drag peak +7.78 per
+  cent, lift swing -12.42 per cent. The steady lift, a hundredth of the drag, is 49 per cent high. With the
+  cylinder 20 cells across (the gate's `--fine` run): steady drag +1.48 per cent, steady lift +8.71 per cent,
+  pressure difference +0.62 per cent, shedding frequency -1.92 per cent, drag peak +4.47 per cent, and the lift
+  swing 6.91 per cent larger than the page's where at 10 cells it is smaller. The page quotes the 10-cell figures,
+  the ones the everyday gate measures and holds the page's words to.
+- **There is no reference here for a wing section** at these Reynolds numbers: the check is the cylinder. The
+  section in the tunnel has 41, 55 or 72 cells to its chord and is a stair of whole cells (NACA 2412 at 6 degrees
+  is 137 cells on the coarsest lattice); what is thinner than a cell is not there, so the sharp trailing edge
+  loses the last cells of the chord (3 of 40 at 40 cells to the chord).
+- **The walls are near.** The test section is 2.9 chords high, so its smooth floor and ceiling are 1.4 chords from
+  the section and squeeze the flow round it. At a stalled angle on the coarsest lattice the smoke lines also waver
+  ahead of the section; that is in the computed velocity (it shows whichever way the smoke is drawn), and its cause
+  was not separated from the walls' nearness.
+- **The lattice's fluid is slightly compressible.** The stream is 0.05 cells per step, a Mach number of 0.09 on
+  the lattice. In the hardest picture offered (coarsest lattice, Reynolds number 2,000, stalled at 25 degrees) the
+  fastest air over 8,200 steps was 2.84 times the stream and the density ran from 0.950 to 1.057.
+- **The pressure picture is unsettled after a start.** A start, or a large change of angle, sends pressure waves
+  along the tunnel; for about eight chords of travel they cross the pressure picture as patches (the spread of
+  pressure ahead of the section, in stream dynamic pressures, at 1 to 9 chords: 0.310, 0.232, 0.254, 0.140, 0.244,
+  0.144, 0.102, 0.074, 0.057). The page prints a note with that picture. The vorticity picture shows faint
+  upright streaks near the inlet in the first chords. A quieter start needs another collision rule, which
+  is research first and a change of its own.
+- **It stays whole by measurement, not by proof.** The relaxation time goes down to 0.503. Every case run (three
+  lattices, sections stalled at up to 25 degrees, the angle changed at once in a running flow) went 30 chords of
+  travel without breaking down; if a flow does break down the worker begins it again from the undisturbed stream
+  and the page says so.
+- **Speed was measured in one browser on one machine**: headless Edge on this laptop, with nothing else of the
+  project's running. 60 frames a second at 1 and at 2 device pixels to a CSS pixel; with smoke across the tunnel
+  200 to 223 steps a second on the coarsest lattice (a chord of travel in about 4 seconds), 100 to 117 on the
+  middle one and 56 to 59 on the finest (a chord in about 25 seconds). Other browsers and slower machines were not
+  measured.
+- **The smoke's picture** has one pixel to a CSS pixel and at most 900 across: on a screen of 2 device pixels it is
+  stretched, and looks slightly softer than a pen-drawn line would.
+- **The eVTOL app only.** The tab is in the eVTOL app's registry; the Aircraft and Drone studios do not show it.
+- **Not in this change:** forces and pressure arrows on the surface, graphs, the first-visit guide, both 3D views,
+  and rotors taking air in and throwing it out.
+
+### VALIDATION
+
+- **New gate `flow-lbm`** (120 checks; in `npm test`, after `section-flow`; about four minutes on this machine):
+  - the lattice (6): weights and moments; the nine velocities numbered as Zou and He number them; the equilibrium's
+    density, momentum and momentum flux over 200 states; `tauFor`; the east pressure condition (the density asked
+    for, no cross flow, the speed it returns, and the part off equilibrium turned back along the normal);
+  - an empty tunnel and a channel (9): a uniform stream stays uniform to 1e-14 over 2,000 steps with each outlet and
+    with the eddy viscosity on; the channel's profile and where its zeros stand (the measured law, and the one tau
+    at which they are on the half-way planes); no cross flow; the east column at density 1; the flow through a
+    column is the inlet parabola's integral; the density falls along the channel as 8 nu u_c / (H^2 cs^2);
+  - the force on a body (3): the cut-link force against the momentum crossing three boxes round a cylinder (1.1e-13
+    of the drag); no lift on a cylinder on the centre line at any of 3,000 steps; the short way an interior cell
+    takes gives the same bits as the general one;
+  - the cylinder benchmark (7): 2D-1 drag +4.70 per cent (held between 3.7 and 5.7), lift 49 per cent high (40 to
+    58), pressure difference -0.89 per cent (-2.4 to +0.6); 2D-2 stays whole at tau 0.515 and settles into a cycle
+    that repeats; shedding frequency -3.28 per cent (-1.8 to -4.8), drag peak +7.78 per cent (6.3 to 9.3), lift
+    swing -12.42 per cent (-9.4 to -15.4). These are measured differences held in a band, not agreement: a check
+    fails if a difference moves out of its band either way. With `--fine` the cylinder is also run 20 cells
+    across, two more checks (`p91/t/fine2.out`): 2D-1 drag +1.48 per cent (0.31 of the distance at 10
+    cells), lift +8.71 per cent, pressure difference +0.62 per cent; 2D-2 at tau 0.53 over 120,000 steps, a cycle
+    that repeats, frequency -1.92 per cent, drag peak +4.47 per cent, lift swing +6.91 per cent. That run to its
+    end, on the tree as committed: 122 passed, 0 failed, in 8.6 minutes with one other job beside it. An earlier
+    run of it was stopped by the machine at 13:30 (the memory stop, below) after 87 checks, none failed; its
+    20-cell lines are, character for character, this run's.
+  - the eddy viscosity (2): the stress the rule reads in a channel, and the profile with it on against the
+    closed-form one;
+  - a section on the lattice (11): NACA 0012's cells against the outline's area at 40 and 160 cells to the chord;
+    its mirror symmetry; the trailing edge's lost cells; nose up is nose up; no lift on a symmetric section at zero
+    angle at any of 2,000 steps; NACA 2412 at 6 degrees whole after 6,000 steps with lift up and drag downstream;
+    a body handed over again changes nothing; a new angle in a running flow; a freed cell starts at rest;
+    `healthy()`; a wall the caller marked stays;
+  - smooth walls (4): a uniform stream between them; a tunnel with a section and a block on its ceiling against one
+    twice as high holding them and their mirror images (3.3e-15); the floor does what the ceiling does; the pair in
+    the taller tunnel feels twice the drag and no lift;
+  - the smoke (14): the velocity between cell centres; outside the lattice and inside a solid; the rake; a line
+    broken at a body; `clear()`; a uniform stream moves every particle the stream's speed times the steps; five
+    moves against one; the midpoint rule's own error in a turning field and no more; a move of 13 steps in three
+    parts; no particle inside the section or outside the tunnel in a computed flow; which lines break and how far
+    they bend; pulsed smoke, and that it begins with smoke; the cap on a line;
+  - the colours (12): the ramps and their stops; the three scales; vorticity's sign and size; the row order; each
+    picture reads its own field; the pressure counted from the stream where it enters; in a computed flow the
+    highest Cp (0.941) at the nose cell and the lowest (-1.619) on the upper side behind it; the words under each
+    ramp;
+  - the worker (10): ready with the relaxation time asked for; the picture's lattice and nothing else solid; a
+    slice of 12 ms; no field until the last was taken, and the next carries every step since; paused; a new section
+    in a running flow; a broken flow begun again and reported once, also while the page still holds a field; a new
+    lattice given while the page still holds a field begins clean; the worker file's messages; the loop's message
+    to itself, one at a time, and no timer;
+  - the tunnel and its tab (42): the plan of each lattice at each Reynolds number; the defaults; a symmetric
+    section's cells; where the section stands from -10 to 25 degrees; the outline drawn against the cells given
+    (815 cells over three lattices and angles); the turntable; the angle's range; the line on the picture; the
+    cylinder figures the page quotes against those measured in the gate's own benchmark section, to a tenth of a
+    per cent; the hardest picture offered run 8,200 steps; the pressure's unsettled stretch after the page's own
+    start; the stage; the smoke's picture (8: its size; a level line; the amount of smoke; a sloping and a steep
+    piece; the picture's edges; strength to opacity; the canvas it is kept on; laid on once); the section's outline;
+    the circuit's labels and the arrows; the turntable's ring about the quarter chord; which way an arrow points
+    and how long it is; the registry (31 tabs, the thirty before it unmoved, Physics ends with 30, App renders
+    it); the worker's life; what the page tells the worker; the frame loop strokes no smoke; the
+    pressure note with that picture only; no force read or shown; the sized wing's Reynolds number on the line; the
+    plate; the section the tunnel starts with, on a sized wing and on a layout with none; the controls; the
+    settings; the canvas's description; the plates' places; no lift, drag or moment figure anywhere; the three
+    cards; the method and the benchmark's figures as the page gives them.
+  Sections 1 to 6 were run alone five times as the solver grew. The first two runs had failing checks, three in
+  all, each in the check's own expectation: the size of the stress off equilibrium carries a second-order part on
+  the diagonal (1.1e-4); the profile with the eddy viscosity on is the closed-form one within 0.3 per cent on the
+  rows away from the wall and the centre line, not over the whole lower half (0.7 per cent); and the flow through a
+  column is the inlet's own only far from both ends (6e-8 off near them, 6e-13 far from them). Each check was
+  restated to what was measured and is held by mutants (below). The fifth run (`p91/t/gate5.out`): 38 passed, 0
+  failed. Sections 7 to 11 were written and run as a script of their own beside it as they grew (the last run,
+  `p91/t/dev12.out`: 77 passed, 0 failed) and then merged into the gate. The whole gate on the tree as it then
+  stood (`p91/t/gate7.out`): 115 passed, 0 failed; its sections 1 to 6 print the same numbers as the run before
+  the merge. The mutation runs then found four claims nothing held, and a check was added for each (below); a
+  fifth was added with the rule for the section the tunnel starts with (next item). The whole gate was run again
+  as they were added (`p91/t/gate8.out` 117 of 117, `p91/t/gate9.out` 118 of 118). On the tree as committed
+  (`p91/t/gate10.out`): 120 passed, 0 failed; the 38 lines of sections 1 to 6 are, character for character, those
+  of the first whole run. The new files have Windows line endings in the repository and Unix ones in the scratch
+  tree, so before copy-in the gate was also run on a copy holding them as the repository does
+  (`p91/t/gate10-crlf.out`): the same 120 check lines. The lanes then ran the gate in the repository on the
+  files as committed (`p91r/rC/flow-lbm.log`, 3 min 43 s): 120 passed, 0 failed, the same 120 check lines again.
+- **What measuring found while it was built** (each fixed before any result was used):
+  - Zou and He's velocity condition at the inlet grew without bound at tau 0.53, and their pressure condition failed
+    when the first vortices reached it: Ladd's moving-boundary node at the inlet and a stretch of raised viscosity
+    before the outlet (FORMULA / SOURCE);
+  - at the prototype's stream of 0.1 cells per step the stalled section on the coarsest lattice broke down after
+    about 3,100 steps. The eddy pair shed at the start climbs to the ceiling and runs along it, and the air between
+    eddy and wall was measured at up to 3.7 times the stream whatever the stream's speed. At 0.05, sixteen runs
+    (three lattices, five sections, 15 to 25 and -10 degrees, Reynolds numbers 500 to 2,000, and the angle jumped
+    in a running flow) went 30 chords of travel whole, the fastest air under 0.18 cells per step. An eddy constant
+    of 0.02 gave no systematic gain, and a ramped start still broke down at 0.07 and at 0.1;
+  - the pressure colours were first counted from the outlet's density, so everything upstream showed as high
+    pressure. Every colour check passed; the pictures from the solver showed it. Now counted from the stream where
+    it enters, with a check on a computed flow (the highest Cp at the nose, just under 1);
+  - drawn with the canvas pen, the smoke held the built app to 20 to 26 frames a second once it filled the tunnel,
+    and to 13 to 17 at 2 device pixels (measured in headless Edge; the cost is rasterising wide translucent
+    strokes). Put on its pixels by hand and kept on a canvas of its own it runs at 60 in every state measured, and
+    with the drawing out of the way the solver steps faster too (148 to 160 steps a second before, 200 to 223
+    after, smoke across the tunnel on the coarsest lattice). The constants of the new picture were chosen by
+    looking at it beside the pen-drawn one (`p91/t/drawshots`);
+  - a timer in the worker's loop cost steps: six alternating pairs of runs gave 206 steps a second with the loop's
+    message to itself against 167 with a timer;
+  - the first table of opacities was a `Uint8ClampedArray`, which `scope-check` does not list as a runtime global;
+    it is a `Uint8Array` with the rounding written out, and that gate is not edited;
+  - on a layout with no wing the tab took a section for the sized wing's own. The sizing was run for all six
+    layouts (`p91/t/wingless.mjs`): the four with a wing give a wing Reynolds number of 5.7 to 7.5 million and name
+    NACA 65-415; the multicopter and the side-by-side give none and a wing area of 0, and still name NACA 23015,
+    which the generator makes, so the tunnel opened on it. No check held which section the tunnel starts with
+    beyond the default design's. The start now takes the sizing's section only where there is a sized wing, and one
+    check holds the rule (a sized wing naming NACA 4415, 23012, 2400 and 65-415 in turn; the multicopter as sized
+    and with NACA 4415 put in its place). Three mutants of the rule fail it (`p91/t/start-test.mjs`, by hand in a
+    copy, before the mutation run).
+- **Mutations** (`p91/mut91b.py`, in private copies of the tree; a run is stopped at its first failing check): 211
+  mutants, each one change to one file: 34 in `d2q9.js`, 4 in `raster.js`, 38 in `smoke-picture.js`, 28 in
+  `wind-tunnel-draw.js`, 21 each in `wind-tunnel.js` and `session.js`, 20 each in `smoke.js`, `picture.js` and
+  `WindTunnelPanel.jsx`, 2 in the worker file and 1 each in `tabs.js`, `App.jsx` and `tabvisibility.js`. The 38 of
+  the solver and the raster run against the gate itself, the others against sections 7 to 11 run as a script of
+  their own (the text the gate holds). **All 211 fail a named check: none survives, and none ends the gate any
+  other way** (`p91/t/tally.py` over 231 results). The runs found seven things, each fixed and the mutant run
+  again:
+  - `smoke: pulses out of step` survived: nothing held which half of a pulse comes first. New check: pulsed smoke
+    begins with smoke.
+  - `ramp: values past the ends not held` stopped the gate with an exception thrown in the gate's own helper, not
+    with a failing check. The helper now catches it and the ramp's check fails by name.
+  - `session: init does not clear the waiting flag` survived. In the app as built each lattice gets a worker of its
+    own, on Reset flow too, so a run loop is given one lattice and no reader could meet this; the run loop's own
+    contract takes a second. New check: a new lattice given while the page still holds a field begins clean (ready
+    again, its first field with the next slice, counted from the new start, no breakdown told). Two more mutants.
+  - `smoke picture: joined across a break` survived: the check that says smoke is not joined across a break had a
+    break 9.9 cells across in its data, further than the 7 cells beyond which nothing is joined in any case. The
+    break in its data is now 3.9 cells across; the three other mutants that check had caught were run again.
+  - `arrows: the cross-stream part upside down` survived: the arrows were only counted, and in a level stream. New
+    check: where an arrow starts, which way it points and how long it is, for air going up and to the right at the
+    stream's speed, on two streams. Two more mutants.
+  - `turntable drawn half a cell off the pivot` survived: the ring was only counted. New check: its centre against
+    the point the outline turns about, its radius and its 13 marks. Two more mutants.
+  - `smoke: clearing not counted` did not fail a check: it hung the script until the run's 15-minute limit, in a
+    loop of the gate that waited on the counter the mutant had stopped. That loop and the loop that runs the
+    hardest picture are now bounded, so a counter that stands still fails a check by name and cannot hang
+    `npm test`; the ten other mutants the first loop's check had caught were run again.
+  Three more mutants came with the rule for the section the tunnel starts with (above). The runs: three workers at
+  once were stopped by the machine at 13:30 with 105 results (the memory stop, below); the three files that stop
+  left changed were restored from the tree and all four copies compared with it. A second run, two workers at a
+  time, took the rest. Twenty mutants were run more than once: the seven above and the 13 others that the two
+  changed checks had caught. For every other mutant the file it changes and the check that caught it are as they
+  were when it ran; 103 of the results that stand are the first run's and 108 the second's (`p91/mutB`,
+  `p91/mutC`). Stopped at its first failing check, the gate does not remove its temporary folder: 59 of them were
+  left in the repository's `node_modules` (ignored by git) and were removed afterwards, each first checked to be a
+  folder of that name holding the gate's own two files and nothing else; `git status` was empty after it.
+- **By-hand mutations of the wiring** (`p91/t/manual-mut.out`, in a copy): five of five caught. The manifest entry
+  removed: `report-manifest` fails (46 runner-only against the pin of 45). The gate left out of `npm test`:
+  `report-manifest` fails (a harness described but not run). "Wind tunnel" put before "Build eVTOL" in the
+  registry: the two loosened checks fail by name, in `evtol-build-lab` and in `mission-flight-3d`. The tab in no
+  group: `tab-registry` fails ("every tab belongs to a group").
+- **The memory stop.** At 13:30 the machine ran short of memory with three mutation workers and this change's
+  neighbouring gates running beside another session's test run of 8.5 GB, and Claude Code stopped all four of
+  this change's jobs (5.3 to 5.7 GB free of 31.5, read in the three minutes after). Nothing was started again
+  until the user had said how ("When memory is back": at least 10 GB free, at most two jobs at a time), and
+  free memory was read before each start from then on. What the stop cut short is named where it applies (the
+  `--fine` run, since run to its end; the first mutation run); no result of a stopped run is used beyond the
+  lines it had printed.
+- **The neighbouring gates on the scratch tree** (`p91/t/pre/summary.txt`; 25 gates, run before copy-in as an early
+  warning, 13:08 to 13:18, on the tree as it stood with 115 checks, before the five later checks and the one-line
+  change to the panel's start; the lanes below are the run of record): 22 exit 0, among them `report-manifest`
+  (runner 164, report 119, runner-only 45), `tab-registry` (31 tabs across 5 groups), `tab-render` (180 tab x
+  configuration combinations), `chart-markers` (187 passed), `render-freeze` (27 views), `result-warnings` (41
+  passed), `scope-check`, `constants`, `units`, `harness-manifest` and `unverified-triage`. Three exit 1:
+  `import-resolution`, only because the scratch tree is not a git checkout (the gate asks git for the tracked
+  files), and `evtol-build-lab` (37 passed, 1 failed) and `mission-flight-3d` (24 passed, 1 failed), each on N-31's
+  three.js line alone.
+- **Edge** (`p91/t/wt-probe.mjs`, headless, a production build of the scratch tree served from scratch on a port of
+  its own; five runs, the build made again after each change to `src/`). The probe opens `?tab=30` on the default
+  design and reads the page as a reader meets it: the worker file, the steps taken, the status line against Node's
+  own count of the section's cells, the line under the picture, the plate, each control and each picture with its
+  ramp, the note with the pressure picture only, the plates' places, Pause and Run, the angle turned in a running
+  flow, Reset flow, each Reynolds number and lattice, a worker ended for each one started, the hardest picture for
+  a set time (9.0 chords of travel in the fourth run, 8.4 in the fifth), other digits, digits and a file that are
+  not a section refused in words, a coordinate file, the method text, no lift, drag or moment figure anywhere, the
+  solver ended on leaving the tab, a reader who asked for less motion, and a window 720 px wide.
+  - First run (`p91/t/probe1.out`): 34 of 35. The failure was the probe's own: it compared pulsed smoke with steady
+    smoke before the puffs had crossed the picture (lit share 0.0348 against 0.0342). It now waits four half-periods
+    by the step count. Its screenshot of the window 720 px wide showed the name plate reaching past the test
+    section and the line about the Reynolds number lying across the flow and cut short: the plates now stand
+    inside the test section's upper corners and the line is a strip under it, held by a gate check on the
+    plates' places and by two checks of this probe.
+  - Second run (`p91/t/probe2.out`): 36 of 38, both failures the probe's own thresholds: more than 100 steps a
+    second asked while other work of this change was running on the machine (91 measured), and more than 150
+    cells asked of the coordinate file's section, written for the lattice the tab opened on before (140, the
+    number the same outline gets by formula). Now more than 40, and within 2 cells of the formula's count.
+    Between this run and the next the smoke's drawing was replaced (above).
+  - Third run (`p91/t/probe3.out`): 37 of 38. The failure was the probe's own again: its early look at the pressure
+    picture came by the clock, and with the faster solver the picture had already settled by then (strongly
+    coloured share 0.000 both times). It now presses Reset flow and looks at 1.5 chords and at 10 chords of travel
+    by the step count. All 17 screenshots (`p91/shots3`) were looked at.
+  - Fourth run (`p91/t/probe4.out`), with nothing else of the project's running: 38 of 38, no page error and no
+    console error. 293 steps a second on 288 x 120 just after a start, 119 on 384 x 160, 57 on 512 x 208; the
+    pressure picture 9.1 per cent strongly coloured at 1.5 chords and none at 10.2; six workers started over the
+    run and one alive at a time; none alive on another tab. All 20 screenshots (`p91/shots4`) were looked at: the
+    smoke at 6 and 15 degrees, pulsed, with arrows, stalled at 25 degrees with its vorticity, the three pictures
+    with their ramps, the patched pressure picture at 1.5 chords with its note, the fine lattice, a section from a
+    file, the refusal in words, the method text, the paused tunnel and the narrow window.
+  - Fifth run (`p91/t/probe5.out`), on the tree as committed: the rule for the section the tunnel starts with
+    changed one line of the panel after the fourth run, so the tree was built again (`p91/dist91c`, vite exit 0,
+    1,187 modules) and probed again, with nothing else of this change's running: 38 of 38, no page error and no
+    console error. 286 steps a second on 288 x 120, 114 on 384 x 160, 39 on 512 x 208 (57 in the fourth run; what
+    other programs on the machine were doing was not controlled); the pressure picture 10.5 per cent strongly
+    coloured at 1.5 chords and none at 10.3; six workers started and one alive at a time; none alive on another
+    tab. The 20 screenshots (`p91/shots5`) were looked at on two contact sheets and show what the fourth run's
+    showed. The probe opens the default design only, whose wing names a section the generator does not make, so
+    the tunnel starts with NACA 2412 there before and after; the start on a layout with no wing is held by the
+    gate's check, not by Edge.
+  - Frames a second (`p91/t/rate-probe.mjs`, the fourth run's build, nothing else running): 60 in every state
+    measured at 1 and at 2 device pixels (just started, smoke across the tunnel, speed painted, stalled at 25
+    degrees, the middle and the fine lattice). The comparison with the pen-drawn smoke is
+    `p91/t/smoke-bench.mjs`.
+  - What only the browser holds: the rates, the frames a second, a worker's end on leaving the tab, and the look.
+    Everything else the probe reads is also held by a gate check.
+- **Copy-in.** The 20 files were copied into the repository after all of the above and compared byte for byte:
+  the eight edited files are the scratch tree's, the twelve new ones the scratch tree's with Windows line
+  endings, the bytes the run on the copy read.
+- **Gates' evidence** (lanes, CHG-090's `p90r` against `p91r`, `p83/gatediff.py`, output `p91/gatediff.out`; the
+  lanes read an index holding HEAD and this change's 20 files, so the new files are tracked; two lanes at a time,
+  27.5 minutes, 170 gates; every check that passed still passes): 157 gates' logs identical; the new gate
+  `flow-lbm`, 120 of 120; `tab-registry` 30 → 31 distinct labels and 31 tabs across 5 groups; `evtol-build-lab`
+  and `mission-flight-3d`: the edited check's detail reads 31 tabs where it read 30, and the second's name is
+  the new one; `constants` counts the twelve new files (552 → 564); `scope-check` and `load-factor-source` 375 →
+  386 files, `import-resolution` 375 → 386 files with 1,153 → 1,172 relative imports, all resolving;
+  `report-manifest` counts the new gate on both sides (runner 163 → 164, report 118 → 119, runner-only 45, as
+  pinned); `unverified-triage` counts the files in which an output's name occurs as a word: `checks` 147 → 148
+  (the word, in a comment of `d2q9.js`); `chart-markers` passes its 187 as before and differs only in temporary
+  folder names and a bundle's line numbers; `api` differs only in the commit hash; `rotor-out-view` is identical
+  once temporary folder names are masked. The three gates of N-31 fail as at HEAD, each on its three.js line
+  alone (`evtol-build-lab` 37 passed, 1 failed; `mission-flight-3d` 24 and 1; `drone-build-fly` 59 and 1).
+- Gates run on this tree, all exit 0 (167): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

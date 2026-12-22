@@ -103,6 +103,7 @@ import { MissionBuilderTab } from "./tabs/MissionBuilderTab.jsx";
 import { WeatherTab } from "./tabs/WeatherTab.jsx";
 import { OpenVSPTab } from "./tabs/OpenVSPTab.jsx";
 import { BuildEvtolTab } from "./tabs/BuildEvtolTab.jsx";
+import { WindTunnelTab } from "./tabs/WindTunnelTab.jsx";
 import { CommunityTab } from "./tabs/CommunityTab.jsx";
 import { VnDiagramTab } from "./tabs/VnDiagramTab.jsx";
 import { ConstraintDiagramTab } from "./tabs/ConstraintDiagramTab.jsx";
@@ -2366,6 +2367,11 @@ export default function App(){
                  The sized aircraft built step by step, then test-flown
                  through its mission (tabs/BuildEvtolTab.jsx). */}
             {tab===29&&<BuildEvtolTab {...tabCtx}/>}
+
+            {/* ──── TAB 30: WIND TUNNEL ────
+                 A 2D smoke picture of the flow past a wing section, computed
+                 in the browser: a picture, not forces (tabs/WindTunnelTab.jsx). */}
+            {tab===30&&<WindTunnelTab {...tabCtx}/>}
             </TabErrorBoundary>
           </main>
         </div>

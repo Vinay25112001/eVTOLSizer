@@ -330,7 +330,7 @@ console.log("\n3. Source");
     ia >= 0 && ib > ia && (bt.match(/<MissionFlight3D /g) || []).length === 1
     && !/MissionFlight3D/.test(vsp.replace(/\/\*[\s\S]*?\*\//g, "")) && vsp.includes("<MissionAnimation params={params} SR={SR} U={U}/>"));
   const tools = TAB_GROUPS.find((g) => g.label === "Tools")?.tabs || [];
-  check("one new tab only: Build eVTOL appended at 29, beside OpenVSP in Tools", TABS.length === 30 && TABS[15] === "OpenVSP" && TABS[29] === "Build eVTOL"
+  check("Build eVTOL is appended at 29, beside OpenVSP in Tools (a tab added since comes after it)", TABS.length >= 30 && TABS[15] === "OpenVSP" && TABS[29] === "Build eVTOL"
     && tools.indexOf(29) === tools.indexOf(15) + 1, `${TABS.length} tabs`);
   check("every scene gets a fresh canvas, removed with it, so a rebuilt scene never inherits a released WebGL context",
     /const canvas = document\.createElement\("canvas"\);/.test(panel) && /return \(\) => \{ s\.dispose\(\); sceneRef\.current = null; canvas\.remove\(\); \};/.test(panel)

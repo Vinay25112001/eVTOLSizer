@@ -30,7 +30,7 @@ The tabs are in five groups, in the order the work is usually done:
 | Group | Shortcut | Tabs |
 |---|---|---|
 | **Design** | Ctrl+D | Overview, Mission, Mission Builder, Weather & Atmos, Wing & Aero, Propulsion, Battery, V-Tail |
-| **Physics** | Ctrl+P | Convergence, Performance, Stability, W&B Envelope, V-n Diagram, Constraint Diagram, BEM Rotor |
+| **Physics** | Ctrl+P | Convergence, Performance, Stability, W&B Envelope, V-n Diagram, Constraint Diagram, BEM Rotor, Wind tunnel |
 | **Trades** | Ctrl+A | Design Space, Compare Layouts, Monte Carlo, Uncertainty, Cost |
 | **Compliance** | Ctrl+Q | Certification, Noise, Reg Tracker |
 | **Tools** | Ctrl+B | Components, Designs & References, NASA VSP Models, OpenVSP, Build eVTOL, Collaboration, AI Assistant |
@@ -97,6 +97,14 @@ estimated.
 The **Uncertainty** tab computes an error band on demand. It moves each
 input by an amount set by that input's provenance and re-sizes the aircraft.
 **Monte Carlo** samples ranges you enter.
+
+The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
+section, computed in the browser as you watch. Turn the section, change it,
+or switch on speed, pressure or vorticity colours. It is a two-dimensional
+picture at a Reynolds number of 500 to 2,000, hundreds to thousands of times
+below flight, and it says so on the picture: no lift or drag is read from
+it. For the section's lift, drag and moment at the flight Reynolds number
+use the section polar in the **Wing & Aero** tab.
 
 ## 5. Keeping a design
 

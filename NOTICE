@@ -90,6 +90,46 @@ vendors' own catalogue entries already carried in src/data. Pages are
 cited; no page, figure or table of these documents is reproduced.
 
 --------------------------------------------------------------------------
+SECTION POLAR — mfoil (MIT LICENCE)
+
+src/engine/section-flow is a JavaScript port of mfoil.m (version string
+2026-02-17) by Krzysztof J. Fidkowski, the solver of "A Coupled
+Inviscid-Viscous Airfoil Analysis Solver, Revisited" (AIAA Journal 60(5),
+2022). The places where the port departs from mfoil are listed at the
+head of src/engine/section-flow/solver.js. mfoil is distributed under the
+MIT License:
+
+    Copyright (C) 2025 Krzysztof J. Fidkowski
+
+    Permission is hereby granted, free of charge, to any person
+    obtaining a copy of this software and associated documentation files
+    (the "Software"), to deal in the Software without restriction,
+    including without limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of the Software,
+    and to permit persons to whom the Software is furnished to do so,
+    subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+    BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+    ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+    CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+No XFOIL source is used. The Ncrit choices in src/lib/section-polar.js
+are the typical values printed in the XFOIL 6.9 User Primer (Drela and
+Youngren, 2001), cited there. validation/section-flow.mjs quotes the
+maximum lift and minimum drag coefficients of four sections from NACA
+Report 586, Table I, and the ordinates of five mean lines from NACA
+Report 824 (both works of the US Government) as the values the solver
+and the section generator are measured against.
+
+--------------------------------------------------------------------------
 DERIVED DATA SUBSET — AIRCRAFT TYRES
 
 src/data/tyres.js is a DERIVED SUBSET of the Goodyear Aircraft Tire Data

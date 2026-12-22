@@ -95,7 +95,7 @@ export function selectAirfoil(p, Re_, CLop_) {
   const customAF = p.customAirfoil || null;
   const afAll = customAF
     ? [{ ...customAF, CDmin_lo: customAF.CDmin, CDmin_hi: customAF.CDmin, ReM: ReM_,
-         source: "User / XFoil", category: "Custom" }, ...AIRFOILS]
+         source: customAF.source ?? "User / XFoil", category: "Custom" }, ...AIRFOILS]
     : AIRFOILS;
 
   const cdOp = afAll.map((a) => sectionCd(a, interp_CDmin(a), CLop));

@@ -54,6 +54,11 @@ const RUNTIME_GLOBALS = new Set([
   "Worker","self",
   "alert","confirm","prompt","performance","process","globalThis","undefined","NaN","Infinity",
   "Uint8Array","Uint16Array","Float32Array","ArrayBuffer","DataView","TextEncoder","TextDecoder",
+  /* The other typed arrays, for the same reason as the error constructors
+     above: three were listed and their siblings were not. The section-flow
+     solver (engine/section-flow, CHG-090) keeps its matrices and states in
+     Float64Array and its index lists in Int32Array. */
+  "Float64Array","Int32Array",
   "React","katex","import","require","module","exports","__dirname","HTMLElement","Event",
   /* Build-time constant substituted by vite.config.js (define). It has no
      binding outside a build, so its one reader (lib/designfile.js) guards it

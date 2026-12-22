@@ -1,0 +1,759 @@
+/* =====================================================================
+   SECTION POLAR COMPUTED IN THE APP — GATE (CHG-090)
+   =====================================================================
+   The Wing & Aero tab computes a section's polar in the browser and hands
+   the section to the sizing. The solver (src/engine/section-flow) is a port
+   of mfoil (K. J. Fidkowski, MIT licence); this gate holds the port, the
+   places it departs from mfoil, and the path from a polar to the sizing.
+
+   1. THE SECTION. The generated NACA ordinates against two sources that
+      are not mfoil: this repo's engine/naca.js (Abbott & von Doenhoff's
+      equations) and the mean-line ordinates printed in NACA Report 824,
+      pp. 92-93, read from the page images. The coordinate-file reader on
+      both layouts, and what it refuses.
+   2. THE SOLVER'S PARTS. Every closure and residual derivative against a
+      central difference; the spline's defining conditions; the whole
+      Newton matrix against differences of the whole residual; the ordered
+      factorisation against plain partial pivoting.
+   3. AGAINST AN EXACT SOLUTION. The inviscid solver on Karman-Trefftz
+      sections, whose lift is known in closed form, given as coordinates.
+   4. THE PAPER'S RESULT. Table 1 of the mfoil paper (Fidkowski, AIAA
+      Journal 60(5), 2022): NACA 2412, Re 1e6, alpha 2 deg, Mach 0.4.
+   5. CONTINUATION IN ANGLE. The kept-state start does not stop before the
+      edge-velocity equation holds (it once did, and reported one drag for
+      every angle), and gives what mfoil's own restart gives. The order the
+      angles are solved in, driven with scripted outcomes: a fresh start that
+      fails at the first angle, an angle reached only from its far side, a
+      fresh start past two angles without a solution, and where a sweep
+      gives up. (A sweep whose first angle failed once marked five angles it
+      had never tried as having no solution, and one that met two angles
+      without a solution left the seventeen beyond them untried.)
+   6. AGAINST THE TUNNEL. Highest CL and least CD for NACA 0012, 2412, 4415
+      and 23012 against NACA Report 586, Table I (Jacobs & Sherman), at the
+      table's effective Reynolds number nearest 6 million. These are
+      MEASURED differences, not agreement: the band is what the panel
+      prints (lib/section-polar.js), and the check fails if the band moves.
+   7. FROM THE POLAR TO THE SIZING. What is kept and what is left out, the
+      answers that are refused, the worker's messages, the section in the
+      airfoil selection, and the design file.
+   8. RENDERED. The tab with the panel in it.
+
+   Run:  node validation/section-flow.mjs
+   ===================================================================== */
+import { build } from "esbuild";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import * as c from "../src/engine/section-flow/closures.js";
+import { residualStation, residualTransition, stagnationState, wakeSys } from "../src/engine/section-flow/residuals.js";
+import { cubicSpline, splineValue, splineSlope, nacaPoints, nacaCamber } from "../src/engine/section-flow/geometry.js";
+import { createFoil, solveViscous, solveInviscid, continueViscous, maxEdgeMach, buildGlobSys, internals } from "../src/engine/section-flow/solver.js";
+import { computePolar, sweep, reach, SEED_TRIES, JUMP_TRIES } from "../src/engine/section-flow/polar.js";
+import { thickness, meanLineOf } from "../src/engine/naca.js";
+import { parseAirfoilFile, measureSection } from "../src/lib/airfoil-file.js";
+import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar,
+         untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection } from "../src/lib/section-polar.js";
+import { parsePastedPolar, isOldPastedPolar } from "../src/lib/custom-polar.js";
+import { engineInputs, makeDesignRecord, readDesignRecord, checkContinuity } from "../src/lib/designfile.js";
+import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { runSizing } from "../src/engine.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const fails = [];
+let passes = 0;
+const check = (label, ok, detail = "") => {
+  if (ok === true) passes++; else fails.push(label);
+  console.log(`  ${ok === true ? "PASS" : "FAIL"}  ${label}${detail ? `\n          ${detail}` : ""}`);
+};
+const e2 = (v) => v.toExponential(2);
+let seed = 12345;
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+/* ── 1. The section ─────────────────────────────────────────────────── */
+console.log("\n1. THE SECTION — generated ordinates against two sources, and the coordinate-file reader");
+{
+  /* engine/naca.js: Abbott & von Doenhoff's thickness polynomial and the 4-digit and 230 mean lines */
+  let wt = 0, wc = 0;
+  for (const d of ["0012", "2412", "4415", "6409", "23012", "23018"]) {
+    const g = nacaPoints(d), n = (g.x.length - 1) / 2, ml = meanLineOf(`NACA ${d}`), tt = Number(d.slice(-2)) / 100;
+    for (let i = 0; i <= n; i++) {
+      const x = g.x[n + i], zu = g.z[n + i], zl = g.z[n - i];
+      wt = Math.max(wt, Math.abs(0.5 * (zu - zl) - thickness(x, tt)));
+      wc = Math.max(wc, Math.abs(0.5 * (zu + zl) - ml.yc(x)));
+    }
+  }
+  check("NACA 0012, 2412, 4415, 6409, 23012, 23018: half thickness equals engine/naca.js at every generated point", wt < 1e-15, `worst difference ${e2(wt)} chord`);
+  check("the same six: mean line equals engine/naca.js (4-digit and 230 mean lines)", wc < 1e-15, `worst difference ${e2(wc)} chord`);
+
+  /* NACA Report 824, "II - Data for mean lines", printed pp. 92-93: y_c in percent of chord, c_li = 0.30 */
+  const X824 = [0, 1.25, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 95, 100];
+  const Y824 = {
+    210: [0, .596, .928, 1.114, 1.087, 1.058, .999, .940, .881, .823, .705, .588, .470, .353, .235, .118, .059, 0],
+    220: [0, .442, .793, 1.257, 1.479, 1.535, 1.463, 1.377, 1.291, 1.205, 1.033, .861, .689, .516, .344, .172, .086, 0],
+    230: [0, .357, .666, 1.155, 1.492, 1.701, 1.838, 1.767, 1.656, 1.546, 1.325, 1.104, .883, .662, .442, .221, .110, 0],
+    240: [0, .301, .572, 1.035, 1.397, 1.671, 1.991, 2.079, 2.018, 1.890, 1.620, 1.350, 1.080, .810, .540, .270, .135, 0],
+    250: [0, .258, .498, .922, 1.277, 1.570, 1.982, 2.199, 2.263, 2.212, 1.931, 1.609, 1.287, .965, .644, .322, .161, 0],
+  };
+  for (const [line, ys] of Object.entries(Y824)) {
+    let w = 0, at = 0;
+    X824.forEach((xp, i) => { const d = Math.abs(100 * nacaCamber(`${line}12`, xp / 100) - ys[i]); if (d > w) { w = d; at = xp; } });
+    /* The table prints three decimals of percent chord, and the constants (m, k1) are themselves rounded:
+       the worst of the five is 0.0028 at one station. A wrong constant moves an ordinate by far more. */
+    check(`mean line ${line}: the 18 ordinates of NACA Report 824 within 0.004 percent of chord`, w < 0.004, `worst ${w.toFixed(5)} at x = ${at} %`);
+  }
+  check("digits that cannot be made are refused, with the reason", [["12", /4 or 5 digits/], ["2400", /cannot be 00/], ["2012", /second digit cannot be 0/], ["64212", /only 210, 220, 230, 240 and 250/], ["26012", /only 210/], ["abcd", /4 or 5 digits/]]
+    .every(([d, re]) => { const r = nacaDigits(d); return r.ok === false && re.test(r.error); })
+    && ["0012", "naca 2412", "NACA 23012", "4415", "25018"].every((d) => nacaDigits(d).ok === true) && nacaDigits("naca 23-012").digits === "23012");
+}
+{
+  const g = nacaPoints("2412"), n = g.x.length, iLE = Array.from(g.x).indexOf(Math.min(...g.x));
+  const selig = ["NACA 2412 test"]; for (let i = n - 1; i >= 0; i--) selig.push(`  ${g.x[i].toFixed(6)}  ${g.z[i].toFixed(6)}`);
+  const a = parseAirfoilFile(selig.join("\n"));
+  check("a Selig file is read: its name, every point, upper surface first", a.ok === true && a.layout === "Selig" && a.n === n && a.name === "NACA 2412 test" && a.z[5] > 0 && a.z[a.n - 6] < 0, `${a.error ?? a.n}`);
+  const up = [], lo = [];
+  for (let i = iLE; i < n; i++) up.push(`${g.x[i].toFixed(6)} ${g.z[i].toFixed(6)}`);
+  for (let i = iLE; i >= 0; i--) lo.push(`${g.x[i].toFixed(6)} ${g.z[i].toFixed(6)}`);
+  const b = parseAirfoilFile(["NACA 2412 Lednicer", `${up.length}. ${lo.length}.`, "", ...up, "", ...lo].join("\r\n"));
+  check("a Lednicer file (point counts, two surfaces) gives the same loop", b.ok === true && b.layout === "Lednicer" && b.n === a.n && a.x.every((v, i) => Math.abs(v - b.x[i]) < 1e-9 && Math.abs(a.z[i] - b.z[i]) < 1e-9), `${b.error ?? b.n}`);
+  const rev = parseAirfoilFile([selig[0], ...selig.slice(1).reverse()].join("\n"));
+  check("a loop given lower surface first is turned round", rev.ok && rev.z[5] > 0 && Math.abs(rev.z[5] - a.z[5]) < 1e-9);
+  const m = measureSection(a.x, a.z), mr = measureSection(g.x, g.z);
+  check("NACA 2412 measured from its coordinates: t/c 0.120 near 30 % chord, camber 2.0 % near 40 %",
+    Math.abs(m.tc - 0.12) < 0.0005 && Math.abs(m.xtc - 0.30) < 0.005 && Math.abs(m.camber - 0.02) < 0.0003 && Math.abs(m.xcamber - 0.4) < 0.005, `t/c ${m.tc.toFixed(5)} at ${m.xtc.toFixed(3)}, camber ${m.camber.toFixed(5)} at ${m.xcamber.toFixed(3)}`);
+  /* The panel prints the two stations as whole percents of chord, and a user who typed the digits knows what
+     they should be: thickest at 30 %, and the camber where the digits put it (second digit of a 4-digit
+     section in tenths; second and third digits of a 5-digit one, halved, in percent). Both are flat maxima:
+     surfaces read on straight lines between the points put 2412's camber at 41 %. */
+  const DIGITS = { "0012": null, "2315": 30, "2412": 40, "2512": 50, "4412": 40, "4415": 40, "4612": 60, "6409": 40, "21009": 5, "22012": 10, "23012": 15, "24015": 20, "25018": 25 };
+  const printed = Object.entries(DIGITS).map(([d, want]) => { const q = nacaPoints(d), s = measureSection(q.x, q.z); return { d, want, xt: (100 * s.xtc).toFixed(0), xc: (100 * s.xcamber).toFixed(0) }; });
+  const off = printed.filter((p) => p.xt !== "30" || (p.want !== null && p.xc !== String(p.want)));
+  check(`the stations print as the digits say for ${printed.length} generated sections: thickest at 30 % chord, camber where the digits put it`, off.length === 0,
+    off.length ? off.map((p) => `NACA ${p.d}: thickest at ${p.xt} %, camber at ${p.xc} % (digits: ${p.want})`).join("; ") : printed.map((p) => `${p.d}: ${p.xt}${p.want === null ? "" : `/${p.xc}`}`).join(", "));
+  /* The same section from a file with a third of the points. */
+  const third = selig.filter((_, i) => i === 0 || (i - 1) % 3 === 0 || i === selig.length - 1), c3 = parseAirfoilFile(third.join("\n")), m3 = measureSection(c3.x, c3.z);
+  check("with a third of the points in the file: t/c within 0.0005 and the camber station within 1 % of chord", c3.ok && c3.n < 0.4 * a.n && Math.abs(m3.tc - 0.12) < 0.0005 && Math.abs(m3.xcamber - 0.4) < 0.01 && Math.abs(m3.xtc - 0.3) < 0.01,
+    `${c3.n} points: t/c ${m3.tc.toFixed(5)} at ${m3.xtc.toFixed(3)}, camber ${m3.camber.toFixed(5)} at ${m3.xcamber.toFixed(3)}`);
+  /* A point entered twice with its last decimal different, beside the thickest part of the upper surface. The
+     two give a slope of 1 from nothing; a parabola through them and the next point would lift the surface by
+     half a percent of chord. */
+  const k = third.findIndex((l, i) => i > 0 && Number(l.trim().split(/\s+/)[0]) < 0.31), [xk, zk] = third[k].trim().split(/\s+/).map(Number);
+  const twin = [...third.slice(0, k + 1), `  ${(xk - 1e-6).toFixed(6)}  ${(zk - 1e-6).toFixed(6)}`, ...third.slice(k + 1)], ct = parseAirfoilFile(twin.join("\n")), mt = measureSection(ct.x, ct.z);
+  check("a point entered twice with its last decimal different does not move the thickness", ct.ok && ct.n === c3.n + 1 && Math.abs(mt.tc - m3.tc) < 0.0002 && Math.abs(mt.camber - m3.camber) < 0.0002,
+    `t/c ${mt.tc.toFixed(5)} against ${m3.tc.toFixed(5)}, camber ${mt.camber.toFixed(5)} against ${m3.camber.toFixed(5)}; the twin is at x ${xk.toFixed(6)}`);
+  check("the measurement does not depend on which way round the loop runs", Math.abs(mr.tc - m.tc) < 1e-6 && Math.abs(mr.camber - m.camber) < 1e-6, `${mr.tc.toFixed(6)} against ${m.tc.toFixed(6)}`);
+  /* Thickness and camber are fractions of the chord the loop itself has: the same loop three times the
+     size and moved along x measures the same. */
+  const big = measureSection(Array.from(a.x, (v) => 3 * v + 0.7), Array.from(a.z, (v) => 3 * v));
+  check("nor on the chord the coordinates are given at: three times the size, moved along x, the same t/c, camber and stations", Math.abs(big.tc - m.tc) < 1e-9 && Math.abs(big.camber - m.camber) < 1e-9
+    && Math.abs(big.xtc - m.xtc) < 1e-9 && Math.abs(big.xcamber - m.xcamber) < 1e-9 && Math.abs(big.teGap - m.teGap) < 1e-12, `t/c ${big.tc.toFixed(6)} at ${big.xtc.toFixed(4)}, camber ${big.camber.toFixed(6)} at ${big.xcamber.toFixed(4)}`);
+  const scaled = parseAirfoilFile([selig[0], ...selig.slice(1).map((l) => { const [x, z] = l.trim().split(/\s+/).map(Number); return `${(100 * x + 5).toFixed(4)} ${(100 * z).toFixed(4)}`; })].join("\n"));
+  check("a file in other units is rescaled to a chord of 1 and says so", scaled.ok && scaled.scaled === true && a.scaled === false && Math.abs(measureSection(scaled.x, scaled.z).tc - 0.12) < 0.0005);
+  const refusals = [["empty text", "  \n"], ["too few rows", "x\n1 0\n0.5 0.1\n0 0\n0.5 -0.1\n1 0"], ["text among the numbers", selig.slice(0, 30).join("\n") + "\nhello world\n" + selig.slice(30).join("\n")],
+    ["three columns", selig.map((l, i) => (i ? l + " 0.0" : l)).join("\n")], ["one surface only", [selig[0], ...selig.slice(1, 60)].join("\n")], ["counts that do not add up", ["n", "50. 50.", ...up, ...lo].join("\n")]];
+  /* a reader that threw on one of them would leave the panel with no reason to show: that is not a refusal */
+  const kept = refusals.map(([l, text]) => { try { const r = parseAirfoilFile(text); return r.ok === false && typeof r.error === "string" && r.error.length > 10 ? null : l; } catch (e) { return `${l} (the reader threw: ${e.message})`; } }).filter(Boolean);
+  check("six files that are not a section are refused, each with a reason", kept.length === 0, kept.join(", "));
+}
+
+/* ── 2. The solver's parts ──────────────────────────────────────────── */
+console.log("\n2. THE SOLVER'S PARTS — derivatives against differences, the spline, the Newton matrix, the factorisation");
+function mkParam(Minf, mode) {
+  const p = c.defaultParam(); p.Vinf = 1; p.Minf = Minf; p.muinf = 1e-6; p.mu0 = 1e-6; p.rho0 = 1;
+  p.KTb = Math.sqrt(1 - Minf * Minf); p.KTl = Minf * Minf / (1 + p.KTb) ** 2; p.H0 = Minf > 0 ? (1 + 0.2 * Minf * Minf) / (0.4 * Minf * Minf) : 0;
+  p.turb = mode !== "lam"; p.wake = mode === "wake"; return p;
+}
+{
+  const one = { getH: (U) => c.getH(U), getHk: c.getHk, getRet: c.getRet, getHs: c.getHs, getHss: c.getHss, getDe: c.getDe, getUs: c.getUs, getCf: c.getCf, getCDi: c.getCDi,
+    getCDiLam: c.getCDiLam, getCDiLamwake: c.getCDiLamwake, getCDiTurbwall: c.getCDiTurbwall, getCDiOuter: c.getCDiOuter, getCDiLamstress: c.getCDiLamstress, getCteq: c.getCteq,
+    getCttr: c.getCttr, getDamp: c.getDamp, getMach2: c.getMach2, getRho: c.getRho, getCfxt: (U, p) => c.getCfxt(U, 0.7, p), getCDixt: (U, p) => c.getCDixt(U, 0.7, p) };
+  const rel = (fd, an, scale) => Math.abs(fd - an) / (Math.abs(fd) + Math.abs(an) + 1e-9 * scale + 1e-300);
+  const worst = {}; let n = 0;
+  const note = (name, e) => { n++; worst[name] = Math.max(worst[name] ?? 0, e); };
+  for (const Minf of [0, 0.4]) for (const mode of ["lam", "turb", "wake"]) {
+    const p = mkParam(Minf, mode), sa = mode === "lam" ? [3.2, 7.5, 8.7] : [0.06, 0.09, 0.12];
+    const states = [[0.001, 0.0026, sa[0], 1.1], [0.002, 0.0034, sa[1], 0.8], [0.0015, 0.0075, sa[2], 1.3], [0.0012, 0.0019, sa[0], 0.9]];
+    for (const U of states) {
+      for (const [name, f] of Object.entries(one)) {
+        const [v, dv] = f(U, p);
+        for (let k = 0; k < 4; k++) {
+          const h = 1e-6 * Math.abs(U[k]), Up = [...U], Um = [...U]; Up[k] += h; Um[k] -= h;
+          note(name, rel((f(Up, p)[0] - f(Um, p)[0]) / (2 * h), dv[k], Math.abs(v) / Math.abs(U[k])));
+        }
+      }
+      for (const g of [c.getCfxt, c.getCDixt]) { const x = 0.7, h = 1e-6; note(`${g.name} d/dx`, rel((g(U, x + h, p)[0] - g(U, x - h, p)[0]) / (2 * h), g(U, x, p)[2], 1)); }
+      for (const U2 of states) {
+        if (U2 === U) continue;
+        const two = {
+          getUpw: (A, B) => c.getUpw(A, B, p),
+          upwind: (A, B) => { const [u, uU] = c.getUpw(A, B, p), [a, aU] = c.getHs(A, p), [b, bU] = c.getHs(B, p); return c.upwind(u, uU, a, aU, b, bU); },
+          getUq: (A, B) => {
+            const [u, uU] = c.getUpw(A, B, p), [h1, h1U] = c.getHk(A, p), [h2, h2U] = c.getHk(B, p), [Hk, HkU] = c.upwind(u, uU, h1, h1U, h2, h2U);
+            const [r1, r1U] = c.getRet(A, p), [r2, r2U] = c.getRet(B, p), [Ret, RetU] = c.upwind(0.5, 0, r1, r1U, r2, r2U), [f1, f1U] = c.getCf(A, p), [f2, f2U] = c.getCf(B, p), [cf, cfU] = c.upwind(u, uU, f1, f1U, f2, f2U);
+            return c.getUq(0.5 * (A[1] + B[1]), [0, 0.5, 0, 0, 0, 0.5, 0, 0], cf, cfU, Hk, HkU, Ret, RetU, p);
+          },
+        };
+        for (const [name, f] of Object.entries(two)) {
+          const [v, dv] = f(U, U2);
+          for (let k = 0; k < 8; k++) {
+            const A1 = [...U], B1 = [...U2], A2 = [...U], B2 = [...U2], base = k < 4 ? U[k] : U2[k - 4], h = 1e-6 * Math.abs(base);
+            if (k < 4) { A1[k] += h; A2[k] -= h; } else { B1[k - 4] += h; B2[k - 4] -= h; }
+            note(name, rel((f(A1, B1)[0] - f(A2, B2)[0]) / (2 * h), dv[k], Math.abs(v) / Math.abs(base)));
+          }
+        }
+      }
+    }
+  }
+  /* Analytic and difference derivatives agree to 6e-6 or better (difference noise); a wrong term is O(1). */
+  const over = Object.entries(worst).filter(([, e]) => !(e < 1e-4)).map(([k, e]) => `${k} ${e2(e)}`);
+  check(`closure relations: ${Object.keys(worst).length} of them, ${n} derivatives, laminar, turbulent and wake, Mach 0 and 0.4, each within 1e-4 of a central difference`, over.length === 0,
+    over.length ? over.join(", ") : `worst ${e2(Math.max(...Object.values(worst)))}`);
+  /* Deviation 1: the amplification rate's derivative. Named on its own because mfoil's differs here. */
+  check("amplification rate (getDamp): its derivative is the difference quotient's (mfoil has -1 where the term is -2 exp(-20 Hmi))", worst.getDamp < 1e-4, `worst ${e2(worst.getDamp)}`);
+}
+{
+  let n = 0; const worst = {};
+  const rel = (fd, an, sc) => Math.abs(fd - an) / (Math.abs(fd) + Math.abs(an) + 1e-8 * sc + 1e-300);
+  const ping = (group, f, args, getR, getJ, idx, h0) => {
+    const base = f(...args), R = getR(base), J = getJ(base);
+    const A1 = args.map((a) => (Array.isArray(a) ? [...a] : a)), A2 = args.map((a) => (Array.isArray(a) ? [...a] : a));
+    const v = args[idx.a][idx.k], h = h0 * Math.abs(v);
+    A1[idx.a][idx.k] = v + h; A2[idx.a][idx.k] = v - h;
+    const Rp = getR(f(...A1)), Rm = getR(f(...A2));
+    for (let r = 0; r < R.length; r++) { n++; worst[group] = Math.max(worst[group] ?? 0, rel((Rp[r] - Rm[r]) / (2 * h), J[r][idx.col], Math.abs(R[r]) / Math.abs(v) + 1)); }
+  };
+  let xtInside = true;
+  for (const Minf of [0, 0.4]) {
+    for (const mode of ["lam", "turb", "wake", "simi"]) {
+      const p = mkParam(Minf, mode === "simi" ? "lam" : mode); p.simi = mode === "simi";
+      const sa = p.turb ? [0.06, 0.07] : [3.2, 4.1];
+      const cases = mode === "simi" ? [[[1e-6, 1e-6], [0.0002, 0.00044, 0, 1e-4], [0.0002, 0.00044, 0, 1e-4], [0, 0]]]
+        : [[[0.31, 0.34], [0.001, 0.0022, sa[0], 1.1], [0.0011, 0.0026, sa[1], 1.05], mode === "wake" ? [0.0004, 0.0002] : [0, 0]],
+           [[0.6, 0.66], [0.002, 0.0052, sa[0], 0.9], [0.0023, 0.0068, sa[1], 0.85], mode === "wake" ? [0.0002, 0.0001] : [0, 0]]];
+      for (const [x, U1, U2, aux] of cases) {
+        const f = (x_, A, B) => residualStation(p, x_, A, B, aux);
+        for (let k = 0; k < 4; k++) {
+          if (mode === "simi" && k === 2) continue;
+          ping("station", f, [x, U1, U2], (o) => o.R, (o) => o.R_U, { a: 1, k, col: k }, 1e-6);
+          ping("station", f, [x, U1, U2], (o) => o.R, (o) => o.R_U, { a: 2, k, col: 4 + k }, 1e-6);
+        }
+        if (mode !== "simi") for (let k = 0; k < 2; k++) ping("station", f, [x, U1, U2], (o) => o.R, (o) => o.R_x, { a: 0, k, col: k }, 1e-7);
+      }
+    }
+    const p = mkParam(Minf, "lam");
+    for (const [x, U1, U2] of [[[0.30, 0.33], [0.0006, 0.0021, 8.2, 1.2], [0.0007, 0.0019, 0.05, 1.18]], [[0.5, 0.52], [0.0009, 0.0030, 8.6, 1.0], [0.00095, 0.0027, 0.04, 0.99]]]) {
+      U1[2] = p.ncrit - 0.5 * c.getDamp(U1, p)[0] * (x[1] - x[0]);
+      for (const tr of [{ forcet: false }, { forcet: true, xift: x[0] + 0.4 * (x[1] - x[0]) }]) {
+        const f = (x_, A, B) => residualTransition(p, x_, A, B, [0, 0], tr);
+        const b = f(x, U1, U2); if (!(b.xt > x[0] && b.xt < x[1])) xtInside = false;
+        for (let k = 0; k < 4; k++) {
+          ping("transition", f, [x, U1, U2], (o) => o.R, (o) => o.R_U, { a: 1, k, col: k }, 1e-6);
+          ping("transition", f, [x, U1, U2], (o) => o.R, (o) => o.R_U, { a: 2, k, col: 4 + k }, 1e-6);
+        }
+        if (!tr.forcet) for (let k = 0; k < 2; k++) ping("transition", f, [x, U1, U2], (o) => o.R, (o) => o.R_x, { a: 0, k, col: k }, 1e-7);
+      }
+    }
+    {
+      const f = (x_, A, B) => stagnationState(A, B, x_), x = [0.002, 0.005], U1 = [0.0002, 0.00044, 0.1, 0.05], U2 = [0.00021, 0.00047, 0.2, 0.12];
+      for (let k = 0; k < 4; k++) {
+        ping("stagnation", f, [x, U1, U2], (o) => o.Ust, (o) => o.Ust_U, { a: 1, k, col: k }, 1e-6);
+        ping("stagnation", f, [x, U1, U2], (o) => o.Ust, (o) => o.Ust_U, { a: 2, k, col: 4 + k }, 1e-6);
+      }
+      for (let k = 0; k < 2; k++) ping("stagnation", f, [x, U1, U2], (o) => o.Ust, (o) => o.Ust_x, { a: 0, k, col: k }, 1e-7);
+      for (const [tl, tu] of [[true, true], [false, true], [false, false]]) {
+        const g = (Ul, Uu, Uw) => wakeSys(p, Ul, Uu, Uw, tl, tu, 0.002), Ul = [0.002, 0.0041, tl ? 0.05 : 6, 0.9], Uu = [0.003, 0.0072, tu ? 0.07 : 7, 0.92], Uw = [0.005, 0.013, 0.06, 0.91];
+        for (let a = 0; a < 3; a++) for (let k = 0; k < 4; k++) ping("wake start", g, [Ul, Uu, Uw], (o) => o.R, (o) => o.R_U, { a, k, col: 4 * a + k }, 1e-6);
+      }
+    }
+  }
+  for (const group of ["station", "transition", "stagnation", "wake start"])
+    check(`residual Jacobians, ${group}: within 1e-4 of central differences`, worst[group] < 1e-4, `worst ${e2(worst[group])}`);
+  check(`(${n} residual derivatives in all) the free-transition location lies inside its interval`, xtInside);
+}
+{
+  /* Not-a-knot cubic: C2 through the points, third derivative continuous across the second and next-to-last points. */
+  const worst = { interp: 0, c1: 0, c2: 0, c3: 0, cubic: 0 }; let cases = 0;
+  for (const n of [4, 5, 6, 9, 50, 201]) for (let rep = 0; rep < 20; rep++) {
+    const s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + 0.05 + rnd());
+    const y = s.map(() => 2 * rnd() - 1), co = cubicSpline(s, y).coefs; cases++;
+    for (let i = 0; i < n - 1; i++) {
+      const h = s[i + 1] - s[i], k = 4 * i;
+      worst.interp = Math.max(worst.interp, Math.abs(co[k + 3] - y[i]), Math.abs(((co[k] * h + co[k + 1]) * h + co[k + 2]) * h + co[k + 3] - y[i + 1]));
+      if (i < n - 2) {
+        const d1 = (3 * co[k] * h + 2 * co[k + 1]) * h + co[k + 2], d2 = 6 * co[k] * h + 2 * co[k + 1];
+        worst.c1 = Math.max(worst.c1, Math.abs(d1 - co[k + 6]) / (1 + Math.abs(d1)));
+        worst.c2 = Math.max(worst.c2, Math.abs(d2 - 2 * co[k + 5]) / (1 + Math.abs(d2)));
+      }
+    }
+    const j = 4 * (n - 3);
+    worst.c3 = Math.max(worst.c3, Math.abs(co[0] - co[4]) / (1 + Math.abs(co[0])), Math.abs(co[j] - co[j + 4]) / (1 + Math.abs(co[j])));
+    const a = [rnd(), rnd(), rnd(), rnd()], f = (t) => ((a[0] * t + a[1]) * t + a[2]) * t + a[3], fp = (t) => (3 * a[0] * t + 2 * a[1]) * t + a[2];
+    const pc = cubicSpline(s, s.map(f)), L = s[n - 1];
+    for (let q = 0; q < 40; q++) { const t = L * rnd(); worst.cubic = Math.max(worst.cubic, Math.abs(splineValue(pc, t) - f(t)) / (1 + Math.abs(f(t))), Math.abs(splineSlope(pc, t) - fp(t)) / (1 + Math.abs(fp(t)))); }
+  }
+  check(`the spline (${cases} random ones, 4 to 201 points) passes through its points with continuous slope and curvature`, worst.interp < 1e-11 && worst.c1 < 1e-11 && worst.c2 < 1e-10,
+    `interpolation ${e2(worst.interp)}, slope jump ${e2(worst.c1)}, curvature jump ${e2(worst.c2)}`);
+  check("it is the not-a-knot spline: no third-derivative jump at the second and next-to-last points, and a cubic is reproduced", worst.c3 < 1e-9 && worst.cubic < 1e-10, `jump ${e2(worst.c3)}, cubic to ${e2(worst.cubic)}`);
+}
+{
+  /* The whole Newton matrix part-way through an iteration, column by column, against differences of the whole
+     residual (the stations' distances following the stagnation point). NACA 4415, alpha 8, Re 6e6, 10 iterations. */
+  const M = createFoil({ naca: "4415" }); M.oper.alpha = 8; M.oper.Re = 6e6; M.oper.Ma = 0; M.param.niglob = 10;
+  solveViscous(M);
+  const Nsys = M.glob.Nsys, U0 = Float64Array.from(M.glob.U), Istag0 = [...M.isol.Istag];
+  const full = () => { internals.stagpointMove(M); buildGlobSys(M); const { RV, R } = internals.assembleGlob(M); return { RV, R: Float64Array.from(R) }; };
+  const base = full(), Is = M.vsol.Is, pick = new Set([4 * M.isol.Istag[0] + 3, 4 * M.isol.Istag[1] + 3]);
+  for (const s of Is) for (const j of [s[0], s[1], s[2], s[s.length - 1]]) for (let k = 0; k < 4; k++) pick.add(4 * j + k);
+  for (let is = 0; is < 2; is++) for (let i = 1; i < Is[is].length; i++) if (M.vsol.turb[Is[is][i - 1]] !== M.vsol.turb[Is[is][i]]) for (const j of [Is[is][i - 1], Is[is][i]]) for (let k = 0; k < 4; k++) pick.add(4 * j + k);
+  while (pick.size < 60) pick.add(Math.floor(rnd() * 4 * Nsys));
+  const nn = base.R.length; let n = 0, big = 0, cols = 0, worst = 0;
+  for (const k of pick) {
+    const v = U0[k], h = 1e-6 * Math.max(Math.abs(v), k % 4 === 2 ? 1e-3 : 1e-9);
+    M.glob.U = Float64Array.from(U0); M.glob.U[k] = v + h; const Rp = full().R, moved1 = M.isol.Istag[0] !== Istag0[0];
+    M.glob.U = Float64Array.from(U0); M.glob.U[k] = v - h; const Rm = full().R, moved2 = M.isol.Istag[0] !== Istag0[0];
+    if (moved1 || moved2) continue;
+    cols++;
+    let colNorm = 0; for (let r = 0; r < nn; r++) colNorm = Math.max(colNorm, Math.abs(base.RV.a[r * nn + k]));
+    for (let r = 0; r < nn; r++) {
+      const fd = (Rp[r] - Rm[r]) / (2 * h), an = base.RV.a[r * nn + k], e = Math.abs(fd - an) / (Math.abs(fd) + Math.abs(an) + 1e-6 * colNorm + 1e-300);
+      n++; if (e > worst) worst = e; if (e > 1e-3) big++;
+    }
+  }
+  /* A missing coupling term gives entries that differ by O(1) in a whole column; difference noise on the
+     small entries of a column reaches a few 1e-4. */
+  check(`the Newton matrix: ${cols} columns (${n} entries) agree with differences of the whole residual`, cols >= 50 && big === 0, `worst relative difference ${e2(worst)}; entries over 1e-3: ${big}`);
+}
+{
+  /* Deviation 2: the reordered factorisation against plain partial pivoting. */
+  let w = 0; const lines = [];
+  for (const [naca, alpha, Re, Ma] of [["2412", 2, 1e6, 0.4], ["0012", 5, 3e6, 0], ["23012", 8, 6e6, 0.15]]) {
+    const r = [true, false].map((plain) => { const M = createFoil({ naca }); M.oper.alpha = alpha; M.oper.Re = Re; M.oper.Ma = Ma; M.param.plainLU = plain; solveViscous(M); return { conv: M.glob.conv, it: M.glob.iterations, cl: M.post.cl, cd: M.post.cd, cm: M.post.cm }; });
+    const d = Math.max(Math.abs(r[0].cl - r[1].cl), Math.abs(r[0].cd - r[1].cd), Math.abs(r[0].cm - r[1].cm));
+    w = Math.max(w, r[0].conv && r[1].conv && r[0].it === r[1].it ? d : 1);
+    lines.push(`NACA ${naca} a ${alpha}: ${e2(d)}`);
+  }
+  check("the ordered factorisation gives plain partial pivoting's answer in the same number of iterations (three cases)", w < 1e-9, lines.join("; "));
+}
+
+/* ── 3. Against an exact solution ───────────────────────────────────── */
+console.log("\n3. AGAINST AN EXACT SOLUTION — the inviscid solver on Karman-Trefftz sections, given as coordinates");
+function karmanTrefftz({ eps, kappa, tauDeg, n = 240 }) {
+  const b = 1, k = 2 - tauDeg / 180, cx = -eps * b, cy = kappa * b, a = Math.hypot(b - cx, cy), beta = Math.asin(cy / a);
+  const cpow = (re, im, p) => { const r = Math.hypot(re, im) ** p, t = Math.atan2(im, re) * p; return [r * Math.cos(t), r * Math.sin(t)]; };
+  const x = [], z = [];
+  for (let i = 0; i <= n; i++) {
+    const th = -beta + 2 * Math.PI * (0.5 * (1 - Math.cos(Math.PI * i / n)));
+    const zr = cx + a * Math.cos(th), zi = cy + a * Math.sin(th);
+    const [pr, pi] = cpow(zr + b, zi, k), [mr, mi] = i === 0 || i === n ? [0, 0] : cpow(zr - b, zi, k);
+    const nr = pr + mr, ni = pi + mi, dr = pr - mr, di = pi - mi, den = dr * dr + di * di;
+    x.push(k * b * (nr * dr + ni * di) / den); z.push(k * b * (ni * dr - nr * di) / den);
+  }
+  const x0 = Math.min(...x), ch = Math.max(...x) - x0;
+  return { x: x.map((v) => (v - x0) / ch), z: z.map((v) => v / ch), a, c: ch, beta };
+}
+{
+  /* Lift of the mapped circle with the Kutta condition: cl = 8 pi (a / c) sin(alpha + beta). */
+  const err = { 199: 0, 399: 0 }, lines = [];
+  for (const shape of [{ eps: 0.08, kappa: 0, tauDeg: 10 }, { eps: 0.08, kappa: 0.05, tauDeg: 10 }, { eps: 0.12, kappa: 0.08, tauDeg: 16 }]) {
+    const g = karmanTrefftz(shape);
+    for (const npanel of [199, 399]) for (const alpha of [4, 8]) {
+      const M = createFoil({ x: g.x, z: g.z, npanel }); M.oper.alpha = alpha; solveInviscid(M);
+      const exact = 8 * Math.PI * (g.a / g.c) * Math.sin(alpha * Math.PI / 180 + g.beta), e = Math.abs(M.post.cl / exact - 1);
+      err[npanel] = Math.max(err[npanel], e);
+      if (npanel === 199 && alpha === 4) lines.push(`cl ${M.post.cl.toFixed(5)} against ${exact.toFixed(5)}`);
+    }
+  }
+  /* Measured: 0.07 % at worst with 199 panels at these angles, 0.03 % with 399. A wrong Kutta condition or
+     panel integral is off by percent. */
+  check("three sections, 4 and 8 degrees, 199 panels: lift within 0.2 % of the closed form", err[199] < 0.002, `worst ${(100 * err[199]).toFixed(3)} %; at 4 degrees: ${lines.join("; ")}`);
+  check("with 399 panels the error is under 0.6 of that with 199: the method converges on the exact lift", err[399] < 0.6 * err[199], `${(100 * err[399]).toFixed(3)} % against ${(100 * err[199]).toFixed(3)} %`);
+}
+
+/* ── 4. The paper's result ──────────────────────────────────────────── */
+console.log("\n4. THE PAPER'S RESULT — Fidkowski, AIAA Journal 60(5) 2022, Table 1: NACA 2412, Re 1e6, alpha 2 deg, Mach 0.4");
+{
+  const M = createFoil({ naca: "2412" }); M.oper.alpha = 2; M.oper.Re = 1e6; M.oper.Ma = 0.4;
+  solveViscous(M);
+  const P = M.post, xl = M.vsol.Xt[0][1], xu = M.vsol.Xt[1][1];
+  check("converged", M.glob.conv === true && M.glob.iterations <= 20, `${M.glob.iterations} iterations, residual ${e2(M.glob.Rnorm)}`);
+  /* The paper prints cl and cm to four decimals, cd and cdf to five, the transition locations to five. */
+  check("cl 0.4889, cm -0.0501 as printed", P.cl.toFixed(4) === "0.4889" && P.cm.toFixed(4) === "-0.0501", `cl ${P.cl.toFixed(6)}, cm ${P.cm.toFixed(6)}`);
+  check("cd 0.00617, skin-friction cd 0.00421 as printed", P.cd.toFixed(5) === "0.00617" && P.cdf.toFixed(5) === "0.00421", `cd ${P.cd.toFixed(7)}, cdf ${P.cdf.toFixed(7)}`);
+  check("transition at 0.49082 of chord on the upper surface and 0.94872 on the lower, within 0.0001", Math.abs(xu - 0.49082) < 1e-4 && Math.abs(xl - 0.94872) < 1e-4, `upper ${xu.toFixed(5)}, lower ${xl.toFixed(5)}`);
+  /* The highest edge Mach number is the project's addition. Written out here from the energy equation:
+     Karman-Tsien speed uk = u (1 - l) / (1 - l (u/V)^2) with l = M^2 / (1 + sqrt(1 - M^2))^2, and the
+     speed of sound a^2 = a_inf^2 + (gamma - 1)/2 (V^2 - uk^2) with a_inf = V/M. */
+  const Minf = 0.4, V = M.param.Vinf, gam = M.param.gam, l = Minf ** 2 / (1 + Math.sqrt(1 - Minf ** 2)) ** 2;
+  let top = 0;
+  for (let j = 0; j < M.glob.Nsys; j++) {
+    const u = M.glob.U[4 * j + 3], uk = u * (1 - l) / (1 - l * (u / V) ** 2);
+    top = Math.max(top, uk / Math.sqrt((V / Minf) ** 2 + 0.5 * (gam - 1) * (V * V - uk * uk)));
+  }
+  check("the highest edge Mach number is the largest uk/a over the stations, the speed of sound from the energy equation", gam === 1.4 && Math.abs(maxEdgeMach(M) - top) < 1e-12 && top > Minf + 0.1 && top < 1,
+    `${maxEdgeMach(M).toFixed(6)} against ${top.toFixed(6)}; free stream ${Minf}`);
+}
+
+/* ── 5. Continuation in angle ───────────────────────────────────────── */
+console.log("\n5. CONTINUATION IN ANGLE — the kept-state start");
+const polarOf = (o) => computePolar({ Ma: 0, ncrit: 9, ...o });
+const sweep4415 = () => polarOf({ naca: "4415", Re: 6165874, Ma: 0.1991, alphas: [-2, -1, 0, 1, 2] });
+{
+  /* Deviation 4. The kept state satisfies the three boundary-layer equations at once; only the edge-velocity
+     equation shows that the angle changed. Without that test every angle "converged" in one iteration with
+     the first angle's drag. */
+  const fresh = (alpha) => { const M = createFoil({ naca: "4415" }); M.oper.Re = 6e6; M.oper.alpha = alpha; solveViscous(M); return M; };
+  const M = fresh(2), cd2 = M.post.cd, cl2 = M.post.cl;
+  M.oper.alpha = 6; continueViscous(M);
+  const F = fresh(6);
+  check("from 2 to 6 degrees the kept-state start iterates and reaches the solution a fresh start reaches", M.glob.conv && F.glob.conv && M.glob.iterations > 1
+    && Math.abs(M.post.cl - F.post.cl) < 1e-8 && Math.abs(M.post.cd - F.post.cd) < 1e-8 && Math.abs(M.post.cm - F.post.cm) < 1e-8,
+    `${M.glob.iterations} iterations; cl ${M.post.cl.toFixed(6)} against ${F.post.cl.toFixed(6)} (at 2 degrees it was ${cl2.toFixed(4)}); cd ${M.post.cd.toFixed(6)} against ${F.post.cd.toFixed(6)} (was ${cd2.toFixed(6)})`);
+  check("the edge-velocity equation holds at the converged state, as the boundary-layer equations do", internals.edgeResidualNorm(M) < 1e-10 && M.glob.Rnorm < 1e-10, `${e2(internals.edgeResidualNorm(M))} and ${e2(M.glob.Rnorm)}`);
+  /* Deviation 3. On the next step the transition equation has more than one crossing in its interval.
+     With mfoil's rule (Newton from the middle of the interval) put back, this step ran its 50 iterations
+     and stopped at a residual of 1.3e-2; with the first crossing it converges. */
+  M.oper.alpha = 8; continueViscous(M);
+  check("on from 6 to 8 degrees it converges: the transition location is the first crossing in its interval, not whichever one Newton's method lands on", M.glob.conv === true && M.glob.iterations <= 25
+    && M.glob.Rnorm < 1e-10 && M.post.cl > 1.30 && M.post.cl < 1.37, `${M.glob.iterations} iterations, residual ${e2(M.glob.Rnorm)}; cl ${M.post.cl.toFixed(6)}, cd ${M.post.cd.toFixed(6)}`);
+}
+{
+  /* The routes to one angle, with the flow solver replaced by a rule. A state here is just its angle. */
+  const route = (rule, last, start, opts) => {
+    const calls = [];
+    const r = reach((a, from, mode) => { calls.push([+a.toFixed(4), from ? from.alpha : null, mode ?? ""]); return rule(a, from, mode) ? { alpha: a } : null; }, 6, last, start, opts);
+    return { r, calls: JSON.stringify(calls) };
+  };
+  const at4 = { alpha: 4 }, none = route(() => false, at4, "kept");
+  check("one angle is tried from its neighbour by the kept state, then by mfoil's restart, then from a fresh boundary layer, then in two and in four steps; a set of steps ends at its first failure",
+    none.r.ok === false && none.r.tries === 5 && none.calls === JSON.stringify([[6, 4, "kept"], [6, 4, "restart"], [6, null, ""], [5, 4, "kept"], [4.5, 4, "kept"]]), none.calls);
+  const small = route((a, from, mode) => !!from && mode === "kept" && Math.abs(a - from.alpha) < 0.6, at4, "kept");
+  check("where only half-degree steps converge the angle is reached in four steps, each from the one before, and the state returned is the last step's", small.r.ok === true && small.r.how === "4 steps" && small.r.tries === 8
+    && small.r.snap.alpha === 6 && small.calls.endsWith(JSON.stringify([[5, 4, "kept"], [4.5, 4, "kept"], [5, 4.5, "kept"], [5.5, 5, "kept"], [6, 5.5, "kept"]]).slice(1)), small.calls);
+  const quick = route(() => false, at4, "kept", { quick: true }), noFresh = route(() => false, at4, "kept", { noFresh: true }), plainStart = route(() => false, at4, "restart"), first = route(() => true, null, "kept");
+  check("the quick routes are the two that start from the neighbour in one step; a fresh start already tried is not repeated; the restart-only mode never uses the kept state; with no neighbour there is the fresh start alone",
+    quick.r.tries === 2 && quick.calls === JSON.stringify([[6, 4, "kept"], [6, 4, "restart"]])
+    && noFresh.r.tries === 4 && noFresh.calls === JSON.stringify([[6, 4, "kept"], [6, 4, "restart"], [5, 4, "kept"], [4.5, 4, "kept"]])
+    && plainStart.r.tries === 4 && plainStart.calls === JSON.stringify([[6, 4, "restart"], [6, null, ""], [5, 4, "restart"], [4.5, 4, "restart"]])
+    && first.r.ok && first.r.how === "fresh" && first.r.tries === 1 && first.calls === JSON.stringify([[6, null, ""]]), `${quick.calls} | ${noFresh.calls} | ${plainStart.calls} | ${first.calls}`);
+}
+{
+  /* The order of a sweep, with the flow solver replaced by a rule that says which attempts succeed. */
+  const script = (A, rule, opts) => {
+    const calls = [], rows = [];
+    sweep(A, (i, j, o) => { calls.push([A[i], j == null ? null : A[j], o.quick ? "quick" : o.noFresh ? "noFresh" : ""]); return { ok: rule(A[i], j == null ? null : A[j]), tries: 1, how: j == null ? "fresh" : "kept" }; },
+      (i, r, again) => { rows[i] = { alpha: A[i], ok: r.ok, tries: r.tries, again }; }, opts);
+    return { calls: JSON.stringify(calls), rows };
+  };
+  const A = [-2, -1, 0, 1, 2, 3, 4, 5, 6], lostOf = (s) => s.rows.filter((r) => !r.ok).map((r) => r.alpha);
+  const plain = script(A, () => true);
+  check("the sweep starts fresh at the angle nearest zero, goes up from it and then down from it, each angle from its neighbour", plain.calls
+    === JSON.stringify([[0, null, ""], [1, 0, ""], [2, 1, ""], [3, 2, ""], [4, 3, ""], [5, 4, ""], [6, 5, ""], [-1, 0, ""], [-2, -1, ""]]) && lostOf(plain).length === 0, plain.calls);
+  const seed = script(A, (a, from) => !(from == null && a === 0));
+  check("when the fresh start fails at the first angle, the next nearest is started fresh and the first is reached from it: no angle is given up untried", lostOf(seed).length === 0
+    && seed.calls.startsWith(JSON.stringify([[0, null, ""], [-1, null, ""], [0, -1, "noFresh"], [1, 0, ""]]).slice(0, -1)) && seed.rows[2].tries === 2, `${seed.calls}; lost ${JSON.stringify(lostOf(seed))}`);
+  const far = script(A, (a, from) => !(a === 3 && from === 2));
+  check("an angle with no solution from below is tried once more from the converged angle above it, by the quick routes", lostOf(far).length === 0 && far.calls.endsWith(',[3,4,"quick"]]')
+    && far.rows[5].again === true && far.rows[5].tries === 2 && far.calls.includes("[4,2,"), far.calls);
+  /* Two angles in a row without a solution: the sweep stops carrying the direction on from its neighbour
+     and tries a fresh start at each angle beyond. (NACA 2412 at the default wing's flow and Ncrit 6 has no
+     solution at 4 and 5 degrees; a fresh start at 6 converges, and the old sweep never tried it.) */
+  const jump = script(A, (a, from) => !((a === 3 || a === 4) && from !== a + 1));
+  check("after two angles in a row without a solution a fresh start is tried at the next angle and the sweep carries on from it; the two are then reached from above, the nearer first", lostOf(jump).length === 0
+    && jump.calls === JSON.stringify([[0, null, ""], [1, 0, ""], [2, 1, ""], [3, 2, ""], [4, 2, ""], [5, null, ""], [6, 5, ""], [-1, 0, ""], [-2, -1, ""], [4, 5, "quick"], [3, 4, "quick"]])
+    && jump.rows[5].again === true && jump.rows[6].again === true, jump.calls);
+  const B = [-5, -4, -3, -2, -1, 0, 1], down = script(B, (a, from) => !((a === -1 || a === -2) && from !== a - 1));
+  check("the same going down: a fresh start past the two, and they are reached from below", down.rows.every((r) => r.ok)
+    && down.calls === JSON.stringify([[0, null, ""], [1, 0, ""], [-1, 0, ""], [-2, 0, ""], [-3, null, ""], [-4, -3, ""], [-5, -4, ""], [-2, -3, "quick"], [-1, -2, "quick"]]), down.calls);
+  const L = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9], stop = script(L, (a) => a < 3);
+  check(`after ${JUMP_TRIES} such fresh starts in a row without a solution the angles beyond are not tried and say so (tries 0); the other direction is not affected`, JSON.stringify(lostOf(stop)) === "[3,4,5,6,7,8,9]"
+    && JUMP_TRIES === 3 && stop.calls === JSON.stringify([[0, null, ""], [1, 0, ""], [2, 1, ""], [3, 2, ""], [4, 2, ""], [5, null, ""], [6, null, ""], [7, null, ""], [-1, 0, ""], [-2, -1, ""]])
+    && stop.rows.slice(5, 10).every((r) => r.tries === 1) && stop.rows[10].tries === 0 && stop.rows[11].tries === 0 && stop.rows[0].ok, stop.calls);
+  /* Two bands without a solution, each four angles wide: the fresh start converges at the third angle
+     tried past each. The count of fresh starts begins again after one converges, or the second band's
+     third would not be tried. */
+  const T = Array.from({ length: 15 }, (_, i) => i), twice = script(T, (a) => !((a >= 3 && a <= 6) || (a >= 9 && a <= 12)));
+  check("a fresh start that converges only at the third angle tried still carries the sweep on, and the count begins again after it: a second band is passed the same way", JSON.stringify(lostOf(twice)) === "[3,4,5,6,9,10,11,12]"
+    && twice.calls === JSON.stringify([[0, null, ""], [1, 0, ""], [2, 1, ""], [3, 2, ""], [4, 2, ""], [5, null, ""], [6, null, ""], [7, null, ""], [8, 7, ""], [9, 8, ""], [10, 8, ""], [11, null, ""], [12, null, ""], [13, null, ""], [14, 13, ""], [12, 13, "quick"], [6, 7, "quick"]])
+    && twice.rows[6].tries === 2 && twice.rows[12].tries === 2 && twice.rows[13].ok && twice.rows[14].ok, twice.calls);
+  /* A fresh start is not repeated where the first step already tried one: here it failed at 0, -1, 1
+     and -2 before 2 converged, so going down the fresh starts pass over -1 and -2 and begin at -3. */
+  const C = [-4, -3, -2, -1, 0, 1, 2, 3], spent = script(C, (a) => a >= 2 || a <= -3);
+  check("going down, an angle whose fresh start already failed is not started fresh a second time, and still counts as tried", spent.calls
+    === JSON.stringify([[0, null, ""], [-1, null, ""], [1, null, ""], [-2, null, ""], [2, null, ""], [3, 2, ""], [1, 2, "noFresh"], [0, 2, "noFresh"], [-3, null, ""], [-4, -3, ""], [-2, -3, "quick"]])
+    && spent.rows[0].ok && spent.rows[1].ok && !spent.rows[2].ok && spent.rows[2].tries === 2 && !spent.rows[3].ok && spent.rows[3].tries === 1, spent.calls);
+  const never = script(A, (a, from) => from != null);
+  check(`when no fresh start converges at the ${SEED_TRIES} angles nearest zero the sweep ends there: every angle is without a solution, none claimed`, lostOf(never).length === A.length
+    && never.calls === JSON.stringify([[0, null, ""], [-1, null, ""], [1, null, ""], [-2, null, ""], [2, null, ""]]), never.calls);
+}
+{
+  /* The case that showed it: at the default wing's Reynolds and Mach numbers the fresh start at 0 degrees
+     does not converge for this section, and the old sweep left 0 degrees out. */
+  const p = sweep4415();
+  check("NACA 4415 at Re 6.17e6, Mach 0.199, -2 to 2 degrees: every angle has a solution, and CL rises through them", p.rows.every((r) => r.converged) && p.rows.every((r, i) => i === 0 || r.cl > p.rows[i - 1].cl + 0.08),
+    p.rows.map((r) => `${r.alpha}: ${r.converged ? `${r.cl.toFixed(4)} (${r.how}, ${r.tries})` : "none"}`).join("; "));
+  /* A surface still laminar at its trailing edge: the solver's stored transition location is then left over
+     from an earlier state (0.9998 here), and the polar reports 1. */
+  const q = computePolar({ naca: "2412", Re: 1e6, Ma: 0, ncrit: 9, alphas: [0, 2, 4, 6] }).rows;
+  check("NACA 2412, Re 1e6: with angle the upper surface's transition moves forward and the lower surface's aft, and the lower is reported as 1 once that surface is laminar to the trailing edge", q.every((r) => r.converged)
+    && q[0].xtrBot > 0.6 && q[0].xtrBot < 0.75 && q[1].xtrBot > q[0].xtrBot && q[1].xtrBot < 1 && q[2].xtrBot === 1 && q[3].xtrBot === 1
+    && q[0].xtrTop < 0.7 && q.every((r, i) => i === 0 || r.xtrTop < q[i - 1].xtrTop) && q.every((r) => r.machMax === 0),
+    q.map((r) => `${r.alpha}: lower ${r.xtrBot?.toFixed(5)}, upper ${r.xtrTop?.toFixed(3)}`).join("; "));
+}
+const A_TUNNEL = [0, 2, 4, 6, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+/* NACA Report 586, Table I: effective Reynolds number (millions) nearest 6, cl max, cd0 min. */
+const TR586 = [["0012", 6.28, 1.62, 0.0073], ["2412", 6.10, 1.68, 0.0080], ["4415", 6.28, 1.66, 0.0093], ["23012", 6.07, 1.67, 0.0079]];
+const tunnel = TR586.map(([naca, ReM, clmax, cdmin]) => ({ naca, ReM, clmax, cdmin, polar: polarOf({ naca, Re: ReM * 1e6, alphas: A_TUNNEL }) }));
+{
+  const t = tunnel.find((x) => x.naca === "2412"), old = polarOf({ naca: "2412", Re: t.ReM * 1e6, alphas: A_TUNNEL, start: "restart" });
+  const both = t.polar.rows.filter((r, i) => r.converged && old.rows[i].converged);
+  let w = 0; t.polar.rows.forEach((r, i) => { const q = old.rows[i]; if (r.converged && q.converged) w = Math.max(w, Math.abs(r.cl - q.cl), Math.abs(r.cd - q.cd), Math.abs(r.cm - q.cm)); });
+  /* Deviation 5. Same equations, same tolerance, another start. Measured 1e-11; two different roots differ
+     by 1e-5 or more (see solver.js, continueViscous). */
+  check(`NACA 2412 at Re ${t.ReM}e6, ${A_TUNNEL.length} angles: the kept-state start and mfoil's restart give the same cl, cd and cm wherever both converge`, both.length >= 14 && w < 1e-8,
+    `${both.length} angles in common, worst difference ${e2(w)}; kept-state ${t.polar.rows.filter((r) => r.converged).length} converged, restart ${old.rows.filter((r) => r.converged).length}`);
+  check("kept-state rows say how each angle was reached, the first from a fresh start", t.polar.rows.find((r) => r.alpha === 0).how === "fresh" && t.polar.rows.filter((r) => r.how === "kept").length >= 12,
+    t.polar.rows.map((r) => r.how ?? "none").join(" "));
+}
+
+/* ── 6. Against the tunnel ──────────────────────────────────────────── */
+console.log("\n6. AGAINST THE TUNNEL — NACA Report 586, Table I, at its effective Reynolds number nearest 6 million (Ncrit 9, Mach 0)");
+{
+  const rl = [], rd = [];
+  for (const t of tunnel) {
+    const p = readPolar(t.polar), cdmin = Math.min(...p.usable.map((r) => r.cd));
+    t.ratioCL = p.top.cl / t.clmax; t.ratioCD = cdmin / t.cdmin; rl.push(t.ratioCL); rd.push(t.ratioCD);
+    check(`NACA ${t.naca}, Re ${t.ReM}e6: every one of the ${A_TUNNEL.length} angles converges, and CL turns down before 20 degrees`, p.lost.length === 0 && p.peaked === true,
+      `highest CL ${p.top.cl.toFixed(4)} at ${p.top.alpha} deg (tunnel ${t.clmax}: ${(100 * (t.ratioCL - 1)).toFixed(1)} % above); least CD ${cdmin.toFixed(5)} (tunnel ${t.cdmin}: ${(100 * (1 - t.ratioCD)).toFixed(1)} % below)`);
+  }
+  const lo = Math.min(...rl), hi = Math.max(...rl), dlo = Math.min(...rd), dhi = Math.max(...rd);
+  /* The panel prints these bands in whole percent. Each end is held to one percentage point, so the printed
+     words stay true; a solver change that moves a section's highest CL or least CD by more shows here. */
+  check(`computed highest CL is ${Math.round(100 * (CLMAX_AGAINST_TR586.low - 1))} to ${Math.round(100 * (CLMAX_AGAINST_TR586.high - 1))} % above the tunnel's, the band the panel prints`,
+    Math.abs(lo - CLMAX_AGAINST_TR586.low) < 0.01 && Math.abs(hi - CLMAX_AGAINST_TR586.high) < 0.01, `measured ${lo.toFixed(4)} to ${hi.toFixed(4)}; printed ${CLMAX_AGAINST_TR586.low} to ${CLMAX_AGAINST_TR586.high}`);
+  check(`computed least CD is ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.high))} to ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.low))} % below the tunnel's, the band the panel prints`,
+    Math.abs(dlo - CDMIN_AGAINST_TR586.low) < 0.01 && Math.abs(dhi - CDMIN_AGAINST_TR586.high) < 0.01, `measured ${dlo.toFixed(4)} to ${dhi.toFixed(4)}; printed ${CDMIN_AGAINST_TR586.low} to ${CDMIN_AGAINST_TR586.high}`);
+}
+
+/* ── 7. From the polar to the sizing ────────────────────────────────── */
+console.log("\n7. FROM THE POLAR TO THE SIZING — what is kept, what is refused, the worker, the selection, the file");
+const P = { ...DEFAULT_PARAMS };
+const t4415 = tunnel.find((x) => x.naca === "4415");
+const m4415 = (() => { const g = nacaPoints("4415"); return measureSection(g.x, g.z); })();
+const made = sectionFromPolar({ polar: t4415.polar, measured: m4415, label: "NACA 4415", kind: "naca" });
+{
+  /* a polar built by hand: CL rises to 12 degrees then falls; drag least at 2 degrees; one angle lost, one supersonic */
+  const row = (alpha, cl, cd, extra = {}) => ({ alpha, converged: true, cl, cd, cm: -0.05 - 0.001 * alpha, machMax: 0.3, ...extra });
+  const rows = [row(-2, 0.0, 0.0062), row(0, 0.2, 0.0058), row(2, 0.4, 0.0055), row(4, 0.6, 0.0059), row(6, 0.8, 0.0071), row(8, 1.0, 0.0091), row(10, 1.15, 0.0125),
+    row(12, 1.25, 0.019), { alpha: 13, converged: false, tries: 6 }, row(14, 1.10, 0.060), row(16, 1.40, 0.02, { machMax: 1.05 })];
+  const p = readPolar({ rows: rows.slice().reverse() });
+  check("rows are read in ascending angle; an angle with no solution and an angle with supersonic flow are named and left out",
+    p.rows[0].alpha === -2 && JSON.stringify(p.lost) === "[13]" && JSON.stringify(p.untried) === "[]" && JSON.stringify(p.sonic) === "[16]" && p.usable.length === 9);
+  const cut = readPolar({ rows: [...rows.filter((q) => q.alpha <= 12), { alpha: 13, converged: false, tries: 6 }, { alpha: 14, converged: false, tries: 9 }, { alpha: 15, converged: false, tries: 0 }, { alpha: 16, converged: false, tries: 0 }] });
+  check("angles the sweep did not attempt are told apart from angles it tried", JSON.stringify(cut.lost) === "[13,14,15,16]" && JSON.stringify(cut.untried) === "[15,16]");
+  {
+    /* The sentences the panel prints. Their counts are written out as words, so they are held here to the
+       sweep's constants (and to the scripted sweeps of section 5, which show two angles before a fresh start). */
+    const WORD = { 3: "three", 5: "five" };
+    const said = untriedSentence(cut), none = readPolar({ rows: [-1, 0, 1].map((a) => ({ alpha: a, converged: false, tries: 1 })).concat([{ alpha: 2, converged: false, tries: 0 }]) });
+    check("the panel's sentence about untried angles names them and gives the sweep's own counts; a polar with no solution at all gets the other sentence; a full polar gets none",
+      said === `After two angles in a row without a solution a fresh start is tried at each of the next ${WORD[JUMP_TRIES]}; none of those converged, so the sweep stopped in that direction and 15°, 16° were not tried.`
+      && untriedSentence(none) === `No start converged at the ${WORD[SEED_TRIES]} angles nearest zero, so 2° was not tried.` && untriedSentence(p) === "", `${said} | ${untriedSentence(none)}`);
+    const rising = readPolar({ rows: rows.filter((q) => q.alpha <= 10) });
+    check("a highest CL that is not a maximum is said to be one of two things: the range ended while CL was rising (widen it), or the higher angles gave nothing usable (widening does not help)",
+      notMaximumSentence(p) === "" && rising.peaked === false && /^CL had not turned down by the last computed angle: .*not a maximum\. Widen the angles to find it\.$/.test(notMaximumSentence(rising))
+      && cut.peaked === false && notMaximumSentence(cut) === "No angle above 12° gave a solution that can be used: this is the highest lift reached, not a maximum.", `${notMaximumSentence(rising)} | ${notMaximumSentence(cut)}`);
+  }
+  check("the highest CL is the highest of the angles kept, not the supersonic row's, and it counts as a maximum because CL is lower at a higher angle", p.top.alpha === 12 && p.top.cl === 1.25 && p.peaked === true);
+  const r = sectionFromPolar({ polar: { Re: 2e6, Ma: 0.1, ncrit: 9, rows }, measured: { tc: 0.1234, xtc: 0.3, camber: 0.02, xcamber: 0.4 }, label: "Test section", kind: "file" });
+  const fitRows = rows.filter((q) => q.converged && q.machMax < 1 && q.alpha <= 12);
+  let sxy = 0, sxx = 0; for (const q of fitRows) { const x = (q.cl - 0.4) ** 2, y = q.cd - 0.0055; sxy += x * y; sxx += x * x; }
+  check("the section: CLmax 1.25, least drag 0.0055 at CL 0.4 with the CM of that row, t/c as measured, marked as computed", r.ok && r.record.CLmax === 1.25 && r.record.CDmin === 0.0055 && r.record.CLd === 0.4
+    && Math.abs(r.record.CM - (-0.052)) < 1e-12 && r.record.tc === 0.1234 && r.record.cmFromPolar === true && isComputedSection(r.record) && r.record.name === "Test section (computed)", JSON.stringify(r.record ?? r.error).slice(0, 200));
+  check("k is fitted over the 8 angles up to the highest lift: the post-stall row (CD 0.060) is not in the fit", r.ok && r.record.points === 8 && Math.abs(r.record.kPolar - sxy / sxx) < 1e-15 && r.record.kPolar < 0.03, `k ${r.record?.kPolar}`);
+  check("the record says what it was computed at and is not mistaken for a pasted polar", r.ok && r.record.computed.Re === 2e6 && r.record.computed.Ma === 0.1 && r.record.computed.ncrit === 9 && r.record.computed.asked === 11
+    && r.record.computed.converged === 10 && r.record.computed.alphaCLmax === 12 && /Re 2\.00e6, Mach 0\.10, Ncrit 9/.test(r.record.source) && !isOldPastedPolar(r.record));
+  const rising = sectionFromPolar({ polar: { Re: 2e6, Ma: 0, ncrit: 9, rows: rows.filter((q) => q.alpha <= 12) }, measured: { tc: 0.12, xtc: 0.3, camber: 0, xcamber: 0 }, label: "Rising", kind: "naca" });
+  check("a polar whose CL is still rising at its last angle is marked: the highest CL reached, not a maximum", rising.ok && rising.record.computed.peaked === false && rising.record.CLmax === 1.25);
+  const typed = sectionFromPolar({ polar: { Re: 2e6, Ma: 0, ncrit: 9, rows }, measured: { tc: 0.12, xtc: 0.3, camber: 0, xcamber: 0 }, label: "Typed", kind: "naca", CLmaxUse: "1.10" });
+  check("a CLmax typed in its place is handed over, and the computed one is kept beside it", typed.ok && typed.record.CLmax === 1.1 && typed.record.computed.CLmaxComputed === 1.25 && typed.record.computed.CLmaxTyped === true
+    && r.record.computed.CLmaxTyped === false && sectionFromPolar({ polar: { Re: 2e6, Ma: 0, ncrit: 9, rows }, measured: { tc: 0.12, xtc: 0.3, camber: 0, xcamber: 0 }, label: "T", kind: "naca", CLmaxUse: "-1" }).ok === false);
+  const few = sectionFromPolar({ polar: { Re: 2e6, Ma: 0, ncrit: 9, rows: rows.slice(0, 4) }, measured: { tc: 0.12, xtc: 0.3, camber: 0, xcamber: 0 }, label: "Few", kind: "naca" });
+  check("four angles are not enough to fit a polar, and the refusal says so", few.ok === false && /at least 5/.test(few.error), few.error);
+}
+{
+  const bad = [[anglesOf("", 10, 1), /first angle/], [anglesOf(0, 10, 0), /step must be more than zero/], [anglesOf(5, 5, 1), /last angle must be more/], [anglesOf(-40, 10, 1), /between -30 and 30/],
+    [anglesOf(-10, 20, 0.1), /at most 81/], [anglesOf(0, 3, 1), /at least 5/], [flowOf(0, 0.2, 9), /Reynolds number must be more than zero/], [flowOf(1e6, 1, 9), /Mach number must be/], [flowOf(1e6, -0.1, 9), /Mach number must be/], [flowOf(1e6, 0.2, 0), /Ncrit must be more/]];
+  check("answers that cannot be computed are refused, each with its reason (six ranges of angles, four flows)", bad.every(([r, re]) => r.ok === false && re.test(r.error)), bad.filter(([r, re]) => !(r.ok === false && re.test(r.error))).map(([r]) => r.error ?? "accepted").join("; "));
+  const d = anglesOf(DEFAULT_ANGLES.from, DEFAULT_ANGLES.to, DEFAULT_ANGLES.step);
+  check("the default answers: -4 to 20 degrees by 1 (25 angles), and Ncrit 9", d.ok && d.alphas.length === 25 && d.alphas[0] === -4 && d.alphas[24] === 20 && AIR_CHOICES.find((x) => x.id === DEFAULT_AIR).ncrit === 9);
+  /* XFOIL 6.9 User Primer, "Transition criterion": the printed situations and ranges */
+  check("the five kinds of air are the XFOIL primer's, each at the middle of its printed range", JSON.stringify(AIR_CHOICES.map((x) => [x.label, x.range, x.ncrit]))
+    === JSON.stringify([["Sailplane", [12, 14], 13], ["Motorglider", [11, 13], 12], ["Clean wind tunnel", [10, 12], 11], ["Average wind tunnel", [9, 9], 9], ["Dirty wind tunnel", [4, 8], 6]]));
+}
+{
+  /* the worker, driven as the panel drives it */
+  const sent = []; globalThis.self = { postMessage: (m) => sent.push(m) };
+  await import("../src/panels/section-flow-worker.js");
+  const alphas = anglesOf(0, 8, 2).alphas;
+  globalThis.self.onmessage({ data: { job: { naca: "2412", Re: 1e6, Ma: 0.4, ncrit: 9, alphas } } });
+  const pts = sent.filter((m) => m.type === "point"), done = sent[sent.length - 1];
+  check("the worker reports each angle as it is solved, then the whole polar", pts.length === 5 && pts.every((m, i) => m.done === i + 1 && m.total === 5) && done.type === "done" && done.polar.rows.length === 5 && done.polar.rows.every((r) => r.converged),
+    sent.map((m) => m.type).join(" "));
+  const r2 = done.polar.rows.find((r) => r.alpha === 2);
+  check("its 2-degree row is the paper's Table 1 result, with the highest local Mach number beside it", r2.cl.toFixed(4) === "0.4889" && r2.cd.toFixed(5) === "0.00617" && r2.cm.toFixed(4) === "-0.0501" && r2.machMax > 0.4 && r2.machMax < 1
+    && Math.abs(r2.xtrTop - 0.49082) < 1e-4 && Math.abs(r2.xtrBot - 0.94872) < 1e-4, `cl ${r2.cl.toFixed(4)}, cd ${r2.cd.toFixed(5)}, highest Mach ${r2.machMax.toFixed(3)}`);
+  /* An angle reached only from its far side, in the solver and not in a script: at Ncrit 6 the sweep cannot
+     reach 1 degree from 0 degrees by any route, goes on to 2 degrees, and reaches 1 degree from there. */
+  sent.length = 0;
+  globalThis.self.onmessage({ data: { job: { naca: "23012", Re: 6.07e6, Ma: 0, ncrit: 6, alphas: [-1, 0, 1, 2, 3] } } });
+  const seq = sent.filter((m) => m.type === "point"), last = sent[sent.length - 1], firstTry = seq.find((m) => m.row.alpha === 1), second = seq[seq.length - 1];
+  check("the worker reports an angle left without a solution, then the same angle again once it is reached from the other side, without counting it twice", seq.length === 6 && last.type === "done"
+    && firstTry.row.converged === false && !firstTry.again && second.again === true && second.row.alpha === 1 && second.row.converged === true && second.done === 5 && seq.every((m) => m.done <= m.total)
+    && seq.filter((m) => m.again).length === 1 && last.polar.rows.every((r) => r.converged) && last.polar.rows.every((r, i) => i === 0 || r.cl > last.polar.rows[i - 1].cl + 0.08),
+    seq.map((m) => `${m.row.alpha}${m.row.converged ? "" : " none"}: ${m.done}/${m.total}${m.again ? " again" : ""}`).join("; ") + `; 1 degree after ${last.polar?.rows[2].tries} tries, cl ${last.polar?.rows[2].cl?.toFixed(4)}`);
+  sent.length = 0;
+  globalThis.self.onmessage({ data: { job: { naca: "2412", Re: -1, Ma: 0, ncrit: 9, alphas } } });
+  check("a job that cannot run comes back as an error message, not an exception", sent.length === 1 && sent[0].type === "error" && /Re must be positive/.test(sent[0].message), JSON.stringify(sent[0]));
+  delete globalThis.self;
+}
+{
+  check("NACA 4415 computed at Re 6.28e6 makes a section: t/c 0.150 measured, CLmax the polar's highest CL, CM negative", made.ok && Math.abs(made.record.tc - 0.15) < 0.0005
+    && made.record.CLmax === readPolar(t4415.polar).top.cl && made.record.CM < -0.05 && made.record.CM > -0.15 && made.record.computed.peaked === true,
+    made.ok ? `t/c ${made.record.tc}, CLmax ${made.record.CLmax.toFixed(4)}, CDmin ${made.record.CDmin.toFixed(5)} at CL ${made.record.CLd.toFixed(3)}, CM ${made.record.CM.toFixed(4)}, k ${made.record.kPolar.toFixed(5)}` : made.error);
+  const SR = runSizing(engineInputs(P, made.record)), none = runSizing(engineInputs(P, null));
+  const row = SR.afScored.find((a) => a.category === "Custom");
+  check("in the sizing it is scored with the library and carries its own name and where it came from", !!row && row.name === "NACA 4415 (computed)" && /^Computed in the app at Re 6\.28e6, Mach 0\.00, Ncrit 9$/.test(row.source)
+    && SR.afScored.length === none.afScored.length + 1 && row.CLmax === made.record.CLmax && row.CM === made.record.CM && row.tc === made.record.tc, `${row?.name}: ${row?.source}`);
+  check("it can lose: on the default design this one does, and the sizing's stall speed and take-off mass are then those without it", SR.selAF.category !== "Custom" && SR.selAF.name === none.selAF.name
+    && SR.Vstall === none.Vstall && SR.MTOW === none.MTOW, `selected ${SR.selAF.name}; its score ${row.score.toFixed(4)} against ${SR.selAF.score.toFixed(4)}`);
+  /* And it can win. The same design cruising at 47 m/s in place of 67 flies at a lift coefficient of 0.9,
+     near this section's least drag (CL 0.93) and outside the low-drag range of the library's laminar
+     sections. Vstall = sqrt(2 (W/S) / (rho CLmax)) with the same wing loading and air in both runs, so
+     Vstall^2 CLmax is the same; each printed speed is rounded to 0.01 m/s. */
+  const Pslow = { ...P, vCruise: 47 }, slow = runSizing(engineInputs(Pslow, made.record)), slow0 = runSizing(engineInputs(Pslow, null));
+  const srow = slow.afScored.find((a) => a.category === "Custom"), rival = slow.afScored.filter((a) => a.category !== "Custom").reduce((a, b) => (b.score > a.score ? b : a));
+  check("on a design cruising at 47 m/s it is chosen, clear of the best library section, and the stall speed is the one its CLmax gives", slow.feasible === true && slow.selAF.category === "Custom"
+    && slow.selAF.name === "NACA 4415 (computed)" && srow.score - rival.score > 0.03 && slow.selAF.CLmax === made.record.CLmax && slow0.selAF.category !== "Custom" && slow.WL === slow0.WL
+    && slow.Vstall < slow0.Vstall - 2 && Math.abs(slow.Vstall - slow0.Vstall * Math.sqrt(slow0.selAF.CLmax / made.record.CLmax)) < 0.011,
+    `score ${srow.score.toFixed(4)} against ${rival.name} ${rival.score.toFixed(4)}; Vstall ${slow.Vstall} m/s against ${slow0.Vstall} with ${slow0.selAF.name} (CLmax ${slow0.selAF.CLmax}): ${(slow0.Vstall * Math.sqrt(slow0.selAF.CLmax / made.record.CLmax)).toFixed(3)} expected`);
+  const pasted = runSizing(engineInputs(P, parsePastedPolar("alpha CL CD CM\n0 0.2 0.006 -0.05\n2 0.4 0.0058 -0.05\n4 0.6 0.0065 -0.05\n6 0.8 0.008 -0.05\n8 1.0 0.011 -0.05", "0.12")));
+  check("a pasted polar still shows as the user's own (no source of its own)", pasted.afScored.find((a) => a.category === "Custom").source === "User / XFoil");
+  const rec = readDesignRecord(JSON.stringify(makeDesignRecord({ params: P, customAirfoil: made.record }))), cont = checkContinuity(rec);
+  check("a design saved with it opens with it, the checksum good, and sizes to the same numbers", isComputedSection(rec.customAirfoil) && rec.hashOK === true && !rec.polarNotApplied && cont.status === "identical"
+    && rec.customAirfoil.computed.Re === 6.28e6, `status ${cont.status}`);
+}
+
+/* ── 8. The tab, rendered ───────────────────────────────────────────── */
+console.log("\n8. RENDERED — the panel in the Wing & Aero tab");
+const TMP = mkdtempSync(join(ROOT, "node_modules", ".section-flow-"));
+try {
+  const entry = join(TMP, "e.jsx"), outfile = join(TMP, "o.mjs");
+  writeFileSync(entry, `export { WingAeroTab } from ${JSON.stringify(join(ROOT, "src/tabs/WingAeroTab.jsx").replace(/\\/g, "/"))};
+export { SectionFlowReport } from ${JSON.stringify(join(ROOT, "src/panels/SectionFlowPanel.jsx").replace(/\\/g, "/"))};`);
+  await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "error",
+    jsx: "automatic", nodePaths: [join(ROOT, "node_modules")], define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
+    external: ["react", "react-dom", "react/jsx-runtime", "react-dom/server", "recharts", "three"] });
+  const tabMod = await import(pathToFileURL(outfile).href);
+  const nd_ = (fn) => (v) => (v == null || !isFinite(v) ? "—" : fn(v));
+  const U = { len: nd_((m) => +m.toFixed(2)), lenU: "m", area: nd_((m2) => +m2.toFixed(1)), areaU: "m²",
+    wl: nd_((n) => +n.toFixed(2)), wlU: "N/m²", mass: nd_((v) => v), massU: "kg", speed: nd_((v) => v), speedU: "m/s", power: nd_((v) => v), powerU: "kW" };
+  const noop = () => {};
+  const text = (html) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const render = (af) => {
+    const SR = runSizing(engineInputs(P, af));
+    const html = renderToStaticMarkup(React.createElement(tabMod.WingAeroTab, { SR, params: P, U, TTP: {}, tab: 2, customAFData: af, customAFError: null, customAirfoilInput: "",
+      setCustomAFData: noop, setCustomAFError: noop, setCustomAirfoilInput: noop }));
+    return { html, t: text(html), SR };
+  };
+  const n = render(null), w = render(made.record);
+  const valueOf = (html, id) => (new RegExp(`<input[^>]*value="([^"]*)"[^>]*data-sf="${id}"`).exec(html) ?? new RegExp(`<input[^>]*data-sf="${id}"[^>]*value="([^"]*)"`).exec(html) ?? [])[1];
+  check("the panel is in the tab above the paste box, with its three questions and the Compute button", n.html.includes('data-section-flow="panel"') && n.html.indexOf('data-section-flow="panel"') < n.html.indexOf("Paste XFoil")
+    && ["1 · Which section?", "2 · What flow does it meet?", "3 · Over which angles?", "Compute the polar"].every((s) => n.t.includes(s)));
+  check("Reynolds and Mach numbers are filled in from the sized wing", valueOf(n.html, "re") === String(Math.round(n.SR.Re_)) && Number(valueOf(n.html, "mach")) === +n.SR.Mach.toFixed(3) && n.t.includes("Filled in from the sized wing at cruise"),
+    `Re ${valueOf(n.html, "re")} (wing ${n.SR.Re_}), Mach ${valueOf(n.html, "mach")} (wing ${n.SR.Mach})`);
+  const slow = n.SR.Vstall / P.vCruise;
+  check("it also gives the wing's Reynolds and Mach numbers at the sizing's stall speed, for the highest lift", slow > 0.3 && slow < 0.9
+    && n.t.includes(`At the sizing's stall speed the same wing is at Re ${(n.SR.Re_ * slow / 1e6).toFixed(2)}×10⁶, Mach ${(n.SR.Mach * slow).toFixed(3)}: use the stall values to see the highest lift there.`),
+    `stall ${n.SR.Vstall} m/s over cruise ${P.vCruise} m/s: Re ${(n.SR.Re_ * slow / 1e6).toFixed(2)}e6, Mach ${(n.SR.Mach * slow).toFixed(3)}`);
+  check("the section is drawn and measured before anything is computed, and no result is shown", n.html.includes('data-sf="outline"') && /Measured from the coordinates: t\/c 0\.1\d\d at \d+ % chord/.test(n.t) && !n.html.includes('data-sf="results"') && !n.html.includes('data-sf="in-use"'));
+  check("it says plainly that roughness is not modelled and where the Ncrit choices come from", n.t.includes("Surface roughness is not modelled.") && n.t.includes("XFOIL user primer"));
+  check("with a computed section in the selection the panel says so, whether it was chosen, and what it was computed at", w.html.includes('data-sf="in-use"') && w.t.includes("NACA 4415 (computed) is in the airfoil selection (+0.10 bonus).")
+    && (w.SR.selAF.category === "Custom" ? w.t.includes("Chosen: it is the wing section.") : w.t.includes(`Not chosen: ${w.SR.selAF.name} scored higher.`))
+    && w.t.includes("Computed at Re 6.28×10⁶, Mach 0.000, Ncrit 9") && w.t.includes("t/c 0.150 measured from its coordinates"), `selected ${w.SR.selAF.name}`);
+  check("it compares the Reynolds number the polar was computed at with the wing's now, and says the polar is not recomputed", /The wing now flies at Re \d+\.\d\d×10⁶, (the same|\d+\.\d % (higher|lower))/.test(w.t) && w.t.includes("The polar is not recomputed when the wing changes"));
+  check("it puts the library's own NACA 4415 beside it", w.t.includes("The library's own NACA 4415 carries CLmax 1.65."));
+  /* What the banner says of the CLmax the sizing was given: the polar's maximum, the highest lift of a polar
+     that never turned down (the same polar cut off at 8 degrees), or a typed value with the computed one beside it. */
+  const cut4415 = sectionFromPolar({ polar: { ...t4415.polar, rows: t4415.polar.rows.filter((q) => q.alpha <= 8) }, measured: m4415, label: "NACA 4415", kind: "naca" });
+  const typed4415 = sectionFromPolar({ polar: t4415.polar, measured: m4415, label: "NACA 4415", kind: "naca", CLmaxUse: "1.40" });
+  const wc = cut4415.ok ? render(cut4415.record) : { t: "" }, wy = typed4415.ok ? render(typed4415.record) : { t: "" };
+  check("the banner says which CLmax the sizing was given: as computed, the highest lift reached and not a maximum, or as typed with the computed one beside it",
+    made.record.computed.peaked === true && w.t.includes(`CLmax ${made.record.CLmax.toFixed(3)} as computed.`) && !w.t.includes("not a maximum")
+    && cut4415.ok && cut4415.record.computed.peaked === false && cut4415.record.CLmax < made.record.CLmax && wc.t.includes(`CLmax ${cut4415.record.CLmax.toFixed(3)} (the highest lift reached, not a maximum).`) && !wc.t.includes("as computed.")
+    && typed4415.ok && wy.t.includes(`CLmax 1.400 as typed (computed ${made.record.CLmax.toFixed(3)}).`),
+    `whole polar: ${/CLmax \d\.\d{3}[^.]*\./.exec(w.t)?.[0]} | cut at 8 degrees: ${cut4415.ok ? /CLmax \d\.\d{3}[^.]*\./.exec(wc.t)?.[0] : cut4415.error} | typed: ${typed4415.ok ? /CLmax \d\.\d{3}[^.]*\.\d{3}\)\./.exec(wy.t)?.[0] : typed4415.error}`);
+  check("the paste box does not call a computed section a pasted one, and does not take its t/c as typed", w.t.includes("computed in the panel above, not a pasted polar") && !w.t.includes("Pasted section entered") && !w.t.includes("as typed")
+    && /<input type="number"[^>]*min="0" max="1"[^>]*value=""/.test(w.html));
+  /* The report under the charts appears only after a polar has been computed, which a static render of the
+     tab never has. It is a component without state, rendered here with the NACA 4415 polar of section 6
+     and with a polar built by hand. */
+  const report = (props) => text(renderToStaticMarkup(React.createElement(tabMod.SectionFlowReport, props)));
+  const g4415 = readPolar(t4415.polar), twin4415 = n.SR.afScored.find((a) => a.category !== "Custom" && a.name === "NACA 4415");
+  const asked0 = { Ma: 0 }, fin = report({ got: g4415, made, twin: twin4415, run: { state: "done", asked: asked0, total: g4415.rows.length } });
+  check("the report of a finished polar gives the count of angles with a solution, the highest CL and its angle, and the fitted least drag", g4415.usable.length === g4415.rows.length
+    && fin.includes(`${g4415.usable.length} of ${g4415.rows.length} angles have a converged solution.`) && !fin.includes("so far")
+    && fin.includes(`Highest CL ${g4415.top.cl.toFixed(3)} at ${g4415.top.alpha}°`) && !fin.includes("reaches Mach")
+    && fin.includes(`Least drag: CD ${made.record.CDmin.toFixed(5)} at CL ${made.record.CLd.toFixed(3)}, where CM is ${made.record.CM.toFixed(3)} about the quarter-chord point.`)
+    && fin.includes(`Fitted over the ${made.record.points} angles up to the highest lift`), fin.slice(0, 260));
+  const up = (v, ref) => `${(100 * Math.abs(v / ref - 1)).toFixed(0)} % ${v > ref ? "higher" : "lower"}`;
+  check("it says how far to trust the numbers: the two bands against NACA Report 586, that no correction is applied, and what the CLmax and the least drag are used for",
+    fin.includes(`this method's highest CL is ${Math.round(100 * (CLMAX_AGAINST_TR586.low - 1))} to ${Math.round(100 * (CLMAX_AGAINST_TR586.high - 1))} % above, and its least drag ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.high))} to ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.low))} % below, the variable-density-tunnel values of NACA Report 586.`)
+    && fin.includes("No correction is applied to either.") && fin.includes("The stall speed, the manoeuvre speed and the wing's load cases use the CLmax handed over, so type a value you trust more if you have one.")
+    && fin.includes("The least drag enters only the choice between sections; the aircraft's drag is built up separately."));
+  check("and puts the library's own NACA 4415 beside the computed values, each difference worked out here", twin4415 && twin4415.CLmax === 1.65 && Number.isFinite(twin4415.CDmin)
+    && g4415.top.cl > twin4415.CLmax && made.record.CDmin < twin4415.CDmin
+    && fin.includes(`The library's own NACA 4415 carries CLmax 1.65 and, at the wing's Reynolds number, CDmin ${twin4415.CDmin.toFixed(4)} (${twin4415.source}): the computed CLmax ${g4415.top.cl.toFixed(3)} is ${up(g4415.top.cl, twin4415.CLmax)}, the computed CDmin ${made.record.CDmin.toFixed(4)} ${up(made.record.CDmin, twin4415.CDmin)}.`),
+    `CLmax ${g4415.top.cl.toFixed(3)} against ${twin4415?.CLmax}: ${up(g4415.top.cl, twin4415?.CLmax)}; CDmin ${made.record.CDmin.toFixed(4)} against ${twin4415?.CDmin}: ${up(made.record.CDmin, twin4415?.CDmin)}`);
+  {
+    const row = (alpha, cl, cd, extra = {}) => ({ alpha, converged: true, cl, cd, cm: -0.05, machMax: 0.4, ...extra });
+    const rows = [row(0, 0.2, 0.0058), row(2, 0.4, 0.0055), row(4, 0.6, 0.0059), row(6, 0.8, 0.0071), row(8, 1.0, 0.0091), row(10, 1.15, 0.0125), { alpha: 11, converged: false, tries: 6 },
+      { alpha: 12, converged: false, tries: 9 }, { alpha: 13, converged: false, tries: 1 }, { alpha: 14, converged: false, tries: 1 }, { alpha: 15, converged: false, tries: 1 }, { alpha: 16, converged: false, tries: 0 },
+      { alpha: 17, converged: false, tries: 0 }, row(-2, 0.9, 0.02, { machMax: 1.02 })];
+    const g = readPolar({ rows }), asked = { Ma: 0.5 };
+    const cutR = report({ got: g, made: null, twin: null, run: { state: "done", asked, total: rows.length } });
+    check("a polar that lost angles: the report names them, says nothing is filled in, says which were never tried and why, names the supersonic angle, and says the highest CL is not a maximum",
+      cutR.includes("6 of 14 angles have a converged solution.") && cutR.includes("No converged solution at 11°, 12°, 13°, 14°, 15°, 16°, 17°: they are left out, and nothing is filled in across them.")
+      && cutR.includes(untriedSentence(g)) && /16°, 17° were not tried\./.test(cutR) && cutR.includes("Left out because the flow goes supersonic somewhere on the section, which the method does not cover: -2°.")
+      && cutR.includes("Highest CL 1.150 at 10°, where the fastest flow on the section reaches Mach 0.40.") && cutR.includes("No angle above 10° gave a solution that can be used: this is the highest lift reached, not a maximum.")
+      && !cutR.includes("Least drag: CD") && !cutR.includes("The library's own"), cutR.slice(0, 420));
+    /* part-way: four solutions, one angle without, and one the sweep has passed over but may still come back to */
+    const part = report({ got: readPolar({ rows: [...rows.slice(0, 4), rows[6], rows[11]] }), made: null, twin: null, run: { state: "running", asked, total: 25 } });
+    check("while it is still computing the report counts against the angles asked for, says 'so far', and gives no highest CL, no trust paragraph and no 'not tried' yet",
+      part.includes("4 of 25 angles have a converged solution so far.") && part.includes("No converged solution at 11°, 16°: they are left out") && !part.includes("Highest CL") && !part.includes("No correction is applied")
+      && !part.includes("not tried"), part.slice(0, 260));
+  }
+  /* The other way round: a pasted polar carries the same polar marker and no `computed` record. */
+  const pastedAF = parsePastedPolar("alpha CL CD CM\n0 0.2 0.006 -0.05\n2 0.4 0.0058 -0.05\n4 0.6 0.0065 -0.05\n6 0.8 0.008 -0.05\n8 1.0 0.011 -0.05", "0.12");
+  /* a panel that took it for a computed section would read a record it does not have, and the render would throw */
+  let pp; try { pp = render(pastedAF); } catch (e) { pp = { html: 'data-sf="in-use"', t: "", threw: `the render threw: ${e.message}` }; }
+  check("a pasted polar is not taken for a computed section: the panel shows no section in use, and the paste box keeps its own banner and its typed t/c", pastedAF.cmFromPolar === true && isComputedSection(pastedAF) === false
+    && !pp.html.includes('data-sf="in-use"') && pp.t.includes("Pasted section entered") && !pp.t.includes("computed in the panel above") && /<input type="number"[^>]*min="0" max="1"[^>]*value="0.12"/.test(pp.html), pp.threw ?? "");
+} finally { rmSync(TMP, { recursive: true, force: true }); }
+{
+  const notice = readFileSync(join(ROOT, "NOTICE"), "utf8"), solver = readFileSync(join(ROOT, "src/engine/section-flow/solver.js"), "utf8");
+  check("NOTICE names mfoil, its author and its MIT licence with the permission notice; the solver's header lists where the port departs from it", /mfoil/.test(notice) && /Krzysztof J\. Fidkowski/.test(notice)
+    && /Permission is hereby granted, free of charge/.test(notice) && /WHERE THE PORT DEPARTS FROM mfoil/.test(solver) && ["getDamp", "solveOrdered", "residualTransition", "solveCoupled", "continueViscous"].every((s) => solver.includes(s)));
+  /* The copyright line and the licence text, with runs of white space read as one space, were compared word
+     for word with the header of mfoil.m (version string 2026-02-17) when this gate was written: 168 words.
+     The digest holds them to that text. */
+  const lic = (/Copyright \(C\) 2025 Krzysztof J\. Fidkowski[\s\S]*?DEALINGS IN THE\s+SOFTWARE\./.exec(notice) ?? [""])[0].replace(/\s+/g, " ").trim();
+  check("the copyright line and the licence text in NOTICE are mfoil's own, unaltered (168 words)", lic.split(" ").length === 168
+    && createHash("sha256").update(lic, "utf8").digest("hex") === "f8b4c5cbea013c72f0c387a44c7c35b2ec056efec1fd681c7f295f6430045ef5", `${lic.split(" ").length} words, ${lic.length} characters`);
+}
+
+console.log("\n" + "=".repeat(84));
+console.log(`${passes} passed, ${fails.length} failed`);
+if (fails.length) { console.log("SECTION POLAR GATE FAILED"); process.exit(1); }
+console.log("SECTION POLAR GATE PASSED");

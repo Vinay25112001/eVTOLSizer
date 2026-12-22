@@ -84,13 +84,20 @@ export function parsePastedPolar(text, tcInput) {
   if (pts.length < 5) throw new Error(`Need at least 5 rows of numbers under the header; found ${pts.length}.`);
   const tc = Number(String(tcInput ?? "").trim() === "" ? NaN : tcInput);
   if (!(tc > 0 && tc < 1)) throw new Error("Type the section's t/c (thickness over chord), a number between 0 and 1.");
+  return { name: PASTED_NAME, tc, ...sectionFromPoints(pts), cmFromPolar: true, points: pts.length };
+}
+
+/**
+ * The numbers the sizing reads from a section polar's points ({ CL, CD, CM } each): CLmax, the
+ * minimum-drag point (CDmin at CLd, and the CM there) and k of CD = CDmin + k (CL - CLd)^2, least
+ * squares through the origin. Shared by the paste box above and by a polar computed in the app
+ * (lib/section-polar.js, CHG-090), so the two cannot fit differently.
+ */
+export function sectionFromPoints(pts) {
   const CLmax = Math.max(...pts.map((p) => p.CL));
   const best = pts.reduce((a, b) => (b.CD < a.CD ? b : a));
   let sxy = 0, sxx = 0;
   for (const p of pts) { const x = (p.CL - best.CL) ** 2, y = p.CD - best.CD; sxy += x * y; sxx += x * x; }
   if (!(sxx > 0)) throw new Error("The polar's CL does not vary, so no drag polar can be fitted.");
-  return {
-    name: PASTED_NAME, tc, CLmax, CLd: best.CL, CDmin: best.CD, kPolar: sxy / sxx, CM: best.CM,
-    cmFromPolar: true, points: pts.length,
-  };
+  return { CLmax, CLd: best.CL, CDmin: best.CD, kPolar: sxy / sxx, CM: best.CM };
 }

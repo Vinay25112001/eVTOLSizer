@@ -14337,3 +14337,414 @@ three.js allowlist still fail only on the two pilot-training scenes. This change
   `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-090 — The Wing & Aero tab computes a section's polar in the app: NACA digits or a coordinate file, three questions, a port of mfoil in a worker, and the section handed to the sizing; the paste box stays
+
+**Findings:** none in the code at HEAD; this change adds a feature. N-202 is unchanged and OPEN. N-31 is unchanged:
+the three gates outside `npm test` that keep a three.js allowlist still fail only on the two pilot-training scenes.
+This change adds no three.js.
+**Decisions:** the user, 2026-12-21:
+- the request: "Hey users cant download xfoil and run the things and past the values everytime so i want you to atke
+  the airfoil coordinates from UIUC or airfoil tools and automate everything by asking questions to the user and do
+  it by automation so it will not be that tough did you get it?"
+- the order: "Finish CHG-089 first (Recommended)", then this.
+- the coordinates: "Email UIUC, build now (Recommended)". The option read: "I draft the email; you send it. I build
+  the picker now with NACA airfoils made by formula (type 4415, 23012, ...) plus a button to upload any airfoil file.
+  If UIUC says yes, I add their full list later." The UIUC collection states no licence. Nothing of it is downloaded,
+  read or bundled here, and neither are the coordinate files in the research corpus.
+- the solver, decided with the wind-tunnel programme: a JavaScript port of mfoil (MIT licence). No XFOIL code is used
+  (GPL).
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- one polar, at the sized wing's cruise Reynolds and Mach numbers unless the user types others; the wing's values at
+  the sizing's stall speed are printed beside them with a button that fills them in;
+- the air is asked as a situation, not a number: the five situations of the XFOIL primer, each at the middle of its
+  printed Ncrit range, "average wind tunnel" (Ncrit 9) by default, with a box to type a value;
+- angles -4 to 20 degrees by 1 by default; 5 to 81 angles, within -30 to 30 degrees;
+- an angle is used only if it converged and the flow is subsonic everywhere on the section; angles without a
+  solution are named and never interpolated;
+- CLmax is handed over as computed, with the measured differences from NACA Report 586 printed beside it and a box
+  to type another value (the record keeps both);
+- a polar whose CL has not turned down by its last usable angle is still offered, with an amber sentence saying it
+  is the highest lift reached and not a maximum (the alternative, refusing it until a CLmax is typed, was not
+  taken: a pasted polar that stops before the stall is accepted too);
+- CDmin, CLd, CM and k are fitted over the angles up to the one of highest CL;
+- the selection holds one custom section: a computed one replaces a pasted one and the other way round;
+- a section in use is not recomputed when the wing changes; the banner compares the Reynolds numbers;
+- an uploaded file's coordinates are not stored in the design, only the section's record;
+- mfoil's forced-transition and given-CL modes are ported and not offered.
+
+### Files
+
+New (12; line counts as committed):
+- `src/engine/section-flow/` — the solver, a port of mfoil.m (version string 2026-02-17, Copyright (C) 2025
+  Krzysztof J. Fidkowski, MIT): `panels.js` (159; matrices, LU, the panel influence integrals), `geometry.js` (186;
+  not-a-knot spline, curvature-based panelling, the NACA 4-digit and 210..250 5-digit sections), `inviscid.js` (287;
+  linear-vorticity panels, the wake, stagnation point, edge-velocity sensitivities), `closures.js` (382; the
+  boundary-layer closure relations and their derivatives), `residuals.js` (220; the station, transition,
+  stagnation and wake-start systems), `solver.js` (677; initialisation, the coupled Newton system, forces, and the
+  kept-state continuation), `polar.js` (157; the sweep in angle).
+- `src/lib/airfoil-file.js` (117): reads a coordinate file in the Selig or the Lednicer layout, turns the loop one
+  way round, rescales the chord to 1, refuses a file that is not a section with the reason, and measures t/c and
+  camber from the coordinates. Between the points each surface is read on the parabola through three of them, and
+  on a straight line where their spacing is too uneven for one (one step more than four times the other).
+- `src/lib/section-polar.js` (191): the answers' checks (digits, flow, angles), `readPolar` (which angles are used,
+  lost, untried or supersonic), the two sentences that say why angles were not tried and why a highest CL is not
+  a maximum, and `sectionFromPolar` (the record the sizing reads, marked `computed`, with what it was computed
+  at).
+- `src/panels/section-flow-worker.js` (16) and `src/panels/SectionFlowPanel.jsx` (403): the panel "Airfoil Section —
+  Compute its Polar Here", its three charts on the project's number axes (`ui/axis-ticks.js`), its report in
+  sentences as a component of its own (`SectionFlowReport`, which keeps no state, so the gate renders it), and
+  the worker that runs the sweep off the page's thread, one message per angle.
+- `validation/section-flow.mjs` (759): the gate.
+
+Edited (9):
+- `src/lib/custom-polar.js` (96 → 103 lines): the fit is now the exported `sectionFromPoints`, which the paste
+  box's parser calls; a computed polar uses the same function, so the two cannot fit differently. The pasted
+  record is unchanged (gate `custom-polar`, as at HEAD).
+- `src/tabs/WingAeroTab.jsx` (319 → 332): the panel sits above the paste box (l.76-77); the paste box's banner and
+  typed-t/c box do not claim a computed section (l.29-33, l.155-160); one sentence says the selection holds one
+  custom section (l.89).
+- `src/engine/airfoils.js` l.98, in place: a custom section's `source` is its own when it carries one, else "User /
+  XFoil" as before. No line moves.
+- `src/lib/provenance.js` l.78: the `customAirfoil` source text names both ways a custom section arrives.
+- `validation/scope-check.mjs` (196 → 201): `Float64Array` and `Int32Array` join the runtime globals (three typed
+  arrays were listed, their siblings were not).
+- `validation/chart-markers.mjs` (1,220 → 1,236): that gate requires every chart in `src/` to be drawn with data
+  by one of its cases. The panel computes in a worker, which the gate's renderer never starts, so the gate
+  computes one polar itself (NACA 2412, 13 angles at uneven steps) and gives the panel the finished run, as it
+  gives the other panels that compute on a click theirs. One check and one source mutant (the angle axis as
+  categories) are added.
+- `package.json`: `test` runs the new gate after `custom-polar`. `validation/harness-manifest.mjs` (154 → 155)
+  describes it, so the next regenerated VALIDATION.md lists it.
+- `NOTICE` (111 → 151): mfoil's copyright line and the MIT permission notice, and the statement that no XFOIL
+  source is used.
+
+### BEFORE
+
+- A section outside the built-in library reached the sizing one way: run XFOIL elsewhere, save a polar, paste it,
+  type the t/c (CHG-089).
+
+### AFTER
+
+- The tab asks three things: which section (NACA digits, generated by formula, or a coordinate file), what flow it
+  meets (Reynolds and Mach numbers filled in from the sized wing; the air as a situation), and over which angles.
+  The section is drawn and measured as soon as it is named. Compute runs the sweep in a worker with a count of
+  angles done and a Stop button; the result is three charts (CL against angle, CD against CL, CM against angle)
+  and a report in sentences: how many angles have a solution and which do not, the highest CL with its angle and
+  the highest local Mach number there, the least drag, the fit, and how the numbers stand against the tunnel.
+  "Use this section in the sizing" puts the record in the airfoil selection, where it is scored against the
+  library like a pasted section (+0.10) and can lose; the banner says whether it was chosen. The paste box works
+  as before.
+
+### MOVED NUMBERS
+
+- Designs with no custom section, and designs with a pasted polar: none. Every earlier gate's numbers are as at
+  HEAD (gates, below).
+- Shown text: the provenance entry for a custom airfoil reads "user-supplied section polar (pasted from XFoil/UIUC
+  data, or computed in the app's section-polar panel); fit is least-squares parabolic".
+- A design given a computed section: the section enters the selection, and if chosen its CLmax sets the stall speed
+  (and through it VA, the load cases and the end of the aircraft polar) and its CM the trim, exactly as a pasted
+  section's do. Measured on the default design (Re 6,165,874, Mach 0.199, Ncrit 9, -4 to 20 degrees by 1): NACA
+  23012 computed is chosen (score 0.8972 against 0.8891 for NACA 65-415), the stall speed goes from 40.28 to
+  37.15 m/s and the take-off mass stays 2428.5 kg; NACA 2412, 4415 and 0012 computed are not chosen and move
+  nothing. A section's least drag enters the selection score only; the aircraft's drag does not read it.
+
+### FORMULA / SOURCE
+
+- **The solver:** K. J. Fidkowski, "A Coupled Inviscid-Viscous Airfoil Analysis Solver, Revisited", AIAA Journal
+  60(5), 2022, and its code mfoil.m (MIT), read for this port and never run here. The port reproduces the paper's
+  Table 1 (NACA 2412, Re 1e6, 2 degrees, Mach 0.4: cl 0.4889, cm -0.0501, cd 0.00617, skin-friction cd 0.00421,
+  transition at 0.49082 and 0.94872 of chord) as printed.
+- **Where the port departs from mfoil** (listed at the head of `solver.js`, each commented where it happens):
+  1. `getDamp`: one derivative term is -2 exp(-20 Hmi) where mfoil has -1. The residual is mfoil's; the gate
+     checks the derivative against a difference quotient (3.5e-3 apart with mfoil's term).
+  2. The Newton system is reordered before it is factored: the same solution (to 1e-15) in the same number of
+     iterations, with less work. The plain factorisation is kept for the gate to compare.
+  3. The transition location is the first crossing of the transition equation in its interval (32 samples, then a
+     safeguarded Newton), where mfoil takes whichever root Newton's method reaches from the mid-point. Measured
+     over 300 angles (4 sections x Re 3e5, 1e6, 6e6 x -4 to 20 degrees): 293 converge in 326 solver starts against
+     291 in 344 with mfoil's rule; where both converge cl and cd agree to 1.2e-9. The whole difference is NACA
+     4415 at Re 6e6 (8 and 11 degrees). It is not better everywhere: see LIMITS.
+  4. Convergence also requires the edge-velocity equation, which mfoil does not test. Without it a start from the
+     previous angle's state "converged" at once and every angle reported the first angle's drag.
+  5. The kept-state continuation (each angle started from its neighbour's converged state) and the highest local
+     Mach number are additions. Over 324 angles the continuation converged at 314 where mfoil's restart converged
+     at 293; at 290 of the 291 angles both reach they agree to 8.7e-11 (the exception: LIMITS).
+- **The sweep's order** (`polar.js`, the project's own): a fresh start at the angle nearest zero (the next nearest
+  if that fails, up to 5); upward then downward from it, each angle from the last converged one by the kept state,
+  then a restart, then a fresh start, then 2 and 4 sub-steps; after two angles in a row without a solution a fresh
+  start is tried at each angle beyond, and the first that converges carries the sweep on; after three such fresh
+  starts in a row without a solution the angles beyond are not tried and are reported as not tried; last, an angle
+  without a solution that has a converged angle on its far side is tried once more from there, working back
+  towards the first angle.
+- **The NACA sections:** the 4-digit thickness polynomial and mean line, and the 5-digit mean lines 210 to 250,
+  with mfoil's constants. Checked against `src/engine/naca.js` (4-digit and 230) and against the 18 ordinates per
+  mean line printed in NACA Report 824, "II - Data for mean lines", pp. 92-93, read from the page images: worst
+  difference 0.0028 percent of chord (the table prints three decimals of percent chord).
+- **The air:** XFOIL 6.9 User Primer (Drela and Youngren, last update 30 Nov 2001), "Transition criterion": sailplane
+  12-14, motorglider 11-13, clean wind tunnel 10-12, average wind tunnel 9, dirty wind tunnel 4-8. The primer says
+  the method covers transition by Tollmien-Schlichting waves only. Facts cited from the documentation; no code.
+- **The tunnel values:** NACA Report 586 (Jacobs and Sherman), Table I, read from the page image (printed p. 39),
+  the rows at the effective Reynolds number nearest 6 million, cl max and cd0 min: NACA 0012 at 6.28 million 1.62
+  and 0.0073; 2412 at 6.10 million 1.68 and 0.0080; 4415 at 6.28 million 1.66 and 0.0093; 23012 at 6.07 million
+  1.67 and 0.0079.
+- **The exact solution:** a Karman-Trefftz section's lift, cl = 8 pi (a/c) sin(alpha + beta), from the conformal
+  map of a circle; the section is given to the solver as coordinates.
+- **The stall condition printed in the panel:** the same wing in the same air at the sizing's stall speed, so the
+  Reynolds and Mach numbers are the cruise values times Vstall / Vcruise.
+- No Formula Register or Phase-2 ledger row is edited or moved. The register's rows in `airfoils.js` are at l.47,
+  59, 60, 92 and 113; l.98 was edited in place.
+
+### LIMITS
+
+- **The numbers are a viscous-inviscid calculation for a smooth section, not a measurement.** Against NACA Report
+  586 at its effective Reynolds number nearest 6 million (Ncrit 9, Mach 0), the computed highest CL is 9 to 14 %
+  above the tunnel's (ratios 1.101, 1.111, 1.139 and 1.091 for NACA 0012, 2412, 4415 and 23012) and the computed
+  least CD 30 to 38 % below it (0.695, 0.638, 0.623, 0.684). The panel prints both bands and applies no
+  correction. An earlier transition closes part of the drag gap (least CD over the tunnel's at Ncrit 9, 6, 4, 1:
+  NACA 0012 0.695, 0.787, 0.861, 0.991; NACA 2412 0.638, 0.720, 0.775, 0.887). Roughness is not modelled.
+- **Some angles have no solution, and they are left out, never filled in.** At the default wing's flow (Re
+  6,165,874, Mach 0.199), -4 to 20 degrees by 1: Ncrit 9 (the default), every angle for NACA 0012, 2412 and 4415
+  and all but -4 degrees for NACA 23012; Ncrit 6: NACA 2412 without 4 and 5 degrees, NACA 4415 without 7, NACA
+  23012 without 0 and 10; Ncrit 11: all but 0 degrees for NACA 23012; Ncrit 12: NACA 0012 without 10, 12 and 15
+  degrees, NACA 2412 without 17, NACA 23012 without 16; Ncrit 13: NACA 0012 without 10, 12 and 15, NACA 2412
+  without 14 and 18. An angle left out next to the highest CL can hide a slightly higher one. Past the stall the
+  sweep stops: NACA 0012 at Re 3e5, 10 to 22 degrees, has solutions at 10 to 15 degrees (highest CL 1.138 at 13),
+  none at 16 to 20, and 21 and 22 are not tried; the report says so.
+- **Compressibility is Karman-Tsien's, for flow that stays subsonic on the section.** An angle where the local
+  Mach number reaches 1 is left out and named. At the default wing's cruise Mach number the highest local Mach
+  number at the angle of highest lift is 0.63 to 0.92 for the four sections.
+- **One polar, at one Reynolds and one Mach number.** The sizing reads one CLmax per section, as it does for the
+  library's sections. The wing stalls at a lower Reynolds and Mach number than it cruises at; the panel prints
+  those values and can fill them in, and does not compute a second polar by itself.
+- **A highest CL that is not a maximum can be handed over.** When CL is still rising at the last usable angle the
+  panel says so in amber, and the banner of a section in use repeats it; the section is still offered, as a
+  pasted polar that stops before the stall is.
+- **Whether a computed section is chosen can turn on the angles asked for.** The selection score uses the fitted
+  least-drag point. NACA 23012 at the default wing's flow is chosen when computed at -4 to 20 degrees by 1 (0.8972
+  against 0.8891) and not when computed at 0, 2, .. 10, 11 .. 20 (0.8598): the least-drag row is then at 2 degrees
+  (CL 0.35), not 3 (CL 0.48). The same holds for a pasted polar; the score is not changed here.
+- **Departure 3 is not better everywhere.** A fresh start of NACA 23012 at Re 6.07e6 and 2 degrees does not
+  converge with the first-crossing rule and converges in 42 iterations with mfoil's; the sweep's first step then
+  starts from the next angle.
+- **The discrete equations can have two roots.** NACA 2412 at Re 3e5 and 15 degrees: the kept-state start and
+  mfoil's restart both converge (residuals 7.6e-12 and 2.7e-13) to solutions 2.6e-5 apart in cl, differing in the
+  laminar layer next to the stagnation point. The polar reports the kept-state one.
+- **Sections that can be generated:** every NACA 4-digit section and the 5-digit 210, 220, 230, 240 and 250 mean
+  lines. Reflexed 5-digit and 6-series sections need a coordinate file. No airfoil collection is bundled.
+- **Thickness and camber are measured, and their stations are flat maxima.** For the 13 generated sections tried
+  (201 points) the two stations come within 0.25 % of chord of what the digits say and print as the digits do. From
+  a file they depend on the file: with 4 decimals up to 0.9 % of chord off, with a third of the points up to 1.2 %,
+  with a fifth up to 1.0 % (`p90/t/meas3.out`). t/c stayed within 0.0001 of the full-resolution value in every one
+  of those, so the fourth decimal of the t/c the sizing is given can differ by one. Thickness is measured normal to
+  the chord line, which for a cambered section is slightly more than its nominal value (NACA 25018: 0.1801). A
+  file whose first point is not on the chord line gives a symmetric section a small camber at the nose (NACA 0012
+  from 68 points: -0.24 % at 0 % chord).
+- **A coordinate file's points are not stored in the design.** The design keeps the section's record (what it was
+  computed at, its fitted numbers); the polar is not recomputed when the wing changes or the design is reopened.
+- **mfoil's forced-transition and given-CL modes are ported and unused;** nothing here tests them.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari. The gate takes about four minutes on this
+  machine (3 min 29 s alone; 4 min 13 s to 6 min 2 s with other gates running beside it).
+
+### VALIDATION
+
+- **New gate `section-flow`** (104 checks; in `npm test`, after `custom-polar`; about four minutes on this machine):
+  - the section (19): generated half thickness and mean line equal `engine/naca.js` at every point for six
+    sections; mean lines 210 to 250 against the 18 ordinates each printed in NACA Report 824; digits that cannot be
+    made are refused with the reason; a Selig and a Lednicer file give the same loop, a loop given the other way
+    round is turned, a file in other units is rescaled and says so, six files that are not a section are refused;
+    NACA 2412 measures t/c 0.120 at 30 % chord and 2.0 % camber at 40 %, whichever way round the loop runs and
+    whatever chord and position the coordinates are given at; for 13 generated sections the two stations print as
+    the digits say; from a file with a third of the points t/c is within 0.0005 and the stations within 1 % of
+    chord; a point entered twice with its last decimal different does not move the thickness;
+  - the solver's parts (11): 3,792 closure derivatives and 908 residual derivatives within 1e-4 of central
+    differences; the not-a-knot spline on 120 random point sets; 60 columns (55,200 entries) of the Newton matrix
+    against differences of the whole residual; the ordered factorisation against plain partial pivoting;
+  - an exact solution (2): the inviscid lift of three Karman-Trefftz sections within 0.2 % with 199 panels, and the
+    error falling with 399;
+  - the paper (5): Table 1 as printed (cl, cm, cd, skin-friction cd, both transition locations), and the highest
+    edge Mach number;
+  - continuation in angle (19): the kept-state start reaches a fresh start's solution; the edge-velocity equation
+    holds at convergence; the 6 to 8 degree step that needs the first-crossing rule; the routes by which one angle
+    is reached, in order, on a scripted solver (3); the sweep's order on a scripted solver (9: up then down from
+    the angle nearest zero; the next nearest when the first fails; the second attempt from the far side; the fresh
+    start past two failures, upward and downward; the stop after three; a second failing band; no fresh start
+    twice at one angle; no start at all); real sweeps (4);
+  - the tunnel (6): the four sections of NACA Report 586 at its Reynolds number nearest 6 million converge at all
+    16 angles and turn down; the measured ratios lie in the bands the panel prints (each end held within 0.01);
+  - from the polar to the sizing (24): which rows are kept, lost, untried, supersonic; the two sentences about
+    untried angles and about a highest CL that is not a maximum; the fit and the record; refusals; the defaults and
+    the Ncrit choices; the worker's messages, including an angle reported twice; the section in the selection: it
+    can lose (default design) and when chosen (cruise 47 m/s) the stall speed is the one its CLmax gives; a design
+    saved with it reopens with the checksum good and the same numbers;
+  - rendered (18): the tab with and without a computed section (10, among them which CLmax the banner says the
+    sizing was given: as computed, the highest lift reached, or as typed); the report under the charts rendered
+    with the NACA 4415 polar computed in the gate, with a polar built by hand that lost, skipped and had a
+    supersonic angle, and part-way through a run (5); a pasted polar is not taken for a computed one; NOTICE and
+    the solver's header; the licence block's digest.
+  Run 15 times in the scratch tree as it grew. On the final solver, runs 9 to 11 (after the rename, the charts' axes
+  and the caught render below): 100 passed, 0 failed. With the checks the browser probe led to (below), run 12: 103
+  of 103; runs 13 and 14: 104 of 104; run 15 (`p90/t/gate15.out`): 104 passed, 0 failed. After run 15 one full stop
+  was added to a sentence the panel shows (the browser probe, below). The lanes then ran the gate in the repository
+  on the final files (`p90r/rA/section-flow.log`, 3 min 52 s): 104 passed, 0 failed, the same 104 check lines as run
+  15.
+- **Checks that were wrong and were replaced before any result was used:** a check held the half thickness of a
+  12 % section at 30 % chord to 6.002 %, quoted as a printed ordinate of Abbott and von Doenhoff, a page not read
+  in this work; it was removed (the thickness is held against `engine/naca.js`, the mean lines against the pages
+  of NACA Report 824 that were read). A check of "chosen, then the stall speed follows" used `||` and passed
+  without the section being chosen; it now runs a design cruising at 47 m/s on which the section is chosen and
+  holds the stall speed to the value its CLmax gives. The first sweep logic lost angles a neighbour could reach;
+  it was rewritten, then rewritten again for the jump rule (below).
+- **A sweep that met two failing angles left the rest untried.** Found by measuring every air choice at the
+  default wing's flow (`p90/t/n6.out`): NACA 2412 at Ncrit 6 gave 8 of 25 angles (4 and 5 degrees without a
+  solution, 6 to 20 never tried) and reported "highest CL 0.589 at 3 degrees". A fresh start converges at 6
+  degrees. The sweep now tries a fresh start at each of the next three angles before it gives a direction up, and
+  the second pass works back towards the first angle. After (`after.out`): 23 of 25, highest CL 1.819 at 18
+  degrees, 4 and 5 degrees still without a solution (6 and 8 starts spent). The other fifteen polars of that
+  measurement (Ncrit 6, 11, 12, 13; the last three measured again in `n6b.out`) and eight at Ncrit 9 (four
+  sections at Mach 0.199 and 0; `default2.out`, `default3.out`) give the same angles, highest CL and least CD
+  before and after.
+- **Mutations** (`p90/mut90.py`, 88 mutants; each is one replacement in a private copy of the tree, the whole gate
+  run on it, the file restored and checked). First run, 58 mutants (`p90/mut`): 53 caught, 5 survived, and each
+  survivor showed a claim nothing held:
+  - "the far-side attempt uses only the quick routes": the routes could only be seen through a whole sweep.
+    `reach` now takes the solver as an argument and three checks drive it with a scripted one;
+  - "a computed section is told from a pasted one by its `computed` record, not by the polar marker both carry":
+    now a pasted polar is rendered in the tab and must show the paste box's banner and no section in use;
+  - "t/c is a fraction of the chord": every loop tested had a chord of 1. Now the same loop three times the size
+    and moved along x must measure the same;
+  - "no correction is applied to either": the sentence is in the report, which a static render of the tab never
+    shows. The report is now a component without state and the gate renders it;
+  - "NOTICE carries mfoil's copyright line": the author's name occurs elsewhere in the file. The licence block was
+    compared word for word with mfoil.m's header (168 words) and is held by its digest.
+  Second run (`p90/mut2`), the 35 of the first run whose file or catching check had changed and 23 new ones for
+  the jump rule, the two sentences, the report and the measurement: 58 of 58 caught. One of them (the pasted polar
+  taken for a computed section) stopped the gate with an exception in the render instead of failing a check; the
+  render is now caught, and that mutant run again fails the check by name (`p90/mut3`). That made 81 of 81: 23
+  results of the first run stand (their files and the checks that caught them are as they were), 58 are the
+  second run's.
+  Seven more after the browser probe (below). Four are for the parabolas the measurement now reads the surfaces
+  on (straight lines in their place; the spacing limit dropped; the limit so tight that no parabola is used; a
+  sign in the parabola); with the five older mutants of that file run again, 9 of 9 caught (`p90/mut4`). Three are
+  for what the banner says of the CLmax handed over, which no check had held: one new check, 3 of 3 caught
+  (`p90/mut5`). One old mutant, the reader without its ten-row minimum, had been caught both times by an exception
+  inside the reader and not by a check; the six refusals are now tried one by one and it fails the check by name
+  (`p90/mut6`). In all 88 of 88.
+  The first two runs were made before the rename, the charts' axes, the caught render, the parabolas, the
+  wording under the Use button and the full stop (all below). Of the files with mutated lines only the reader's
+  had its mutated code changed, and its mutants were run again; each of the 88 patterns occurs exactly once in the
+  final tree.
+  The runner stops a mutant at its first failed check, and three times that fell as the gate was creating its
+  temporary bundle folder (`node_modules/.section-flow-*`, one file in each); the three folders were removed by
+  hand. A finished run removes its own.
+  Three more mutations by hand in the neighbouring gates (`p90/t/manual-mut.out`): `scope-check` without the two
+  new globals fails (5 files with an unbound identifier); `report-manifest` fails without the manifest entry (46
+  runner-only against the pin of 45) and fails with the gate left out of `npm test`.
+- **Forty-one earlier gates were run in the scratch tree before the lanes** (`p90/t/pre`, `p90/t/pre2`), and two
+  failed:
+  - `load-factor-source` reads `nz = 0` as a hard-coded load factor; the two LU routines in `panels.js` counted
+    non-zero columns in a variable `nz`. Renamed `nnz`; the gate passes.
+  - `chart-markers` requires every chart in `src/` to be drawn with data by one of its cases, and the panel's
+    three were drawn by none (a static render has no result). The gate now computes one polar itself and gives the
+    panel the finished run. Drawn, the charts were moved to the project's own number axes (`numberAxis` and
+    `niceSpan` of `ui/axis-ticks.js`) in place of Recharts' automatic domain with a fixed count of decimals, so
+    each tick is a round value printed with the decimals its step has. In the scratch tree: 187 passed, 0 failed
+    (`p90/t/cm1.out`; 185 at HEAD, plus the check on the polar and the new mutant, which is caught by "x values
+    -4, -2, 0, 1 ... 16 in equal slots").
+  Six of them (`scope-check`, `load-factor-source`, `report-manifest`, `custom-polar`, `constants`, `chart-markers`)
+  were run once more in the scratch tree after the last change to the reader and the gate (`p90/t/pre3`): all pass,
+  and all pass again in the lanes.
+- **Edge** (`p90/sf-probe.mjs`, production build `p90/dist90`, vite exit 0, 1,178 modules, the solver in a worker
+  file of its own; four runs, the build made again after each change to `src/`):
+  - First run (`p90/probe90.out`): 23 of 26. Two failures were the probe's own: it typed the digits 2400 and
+    expected the sentence about a missing camber position, where the panel rightly says the thickness cannot be 00;
+    and it expected "as computed" of a sweep from -2 to 18 degrees by 2, whose CL is still rising at its last angle
+    and of which the banner rightly says "the highest lift reached, not a maximum". The third was the panel's: it
+    printed NACA 2412's camber "at 41 % chord" where the digits say 40. The surfaces were read on straight lines
+    between the points, and the station of a maximum as flat as that one then falls on a point. Of 13 generated
+    sections six printed a camber station one percent off (2315: 31; 2412, 4412, 4415 and 6409: 41; 4612: 61;
+    `p90/t/oldprint.out`); all 13 print as the digits say now, the thickest station printed 30 % before and after,
+    and t/c to four decimals is unchanged for twelve (NACA 25018: 0.1800 to 0.1801). `airfoil-file.js` reads each
+    surface on the parabola through three points, with the spacing limit; three gate checks and four mutants hold it
+    (above); the measurements over seven kinds of file are in `p90/t/meas3.out`.
+  - Second run (`p90/probe90b.out`): 27 of 27. Its screenshots (`p90/shots2`) were looked at: the panel above the
+    paste box, the outline, the three charts on round ticks, the amber sentence, the banner. They showed the line
+    under the Use button saying "CLmax 1.822 (as computed)" of a polar that had not turned down, two lines below the
+    sentence saying it was not a maximum. That line now uses the banner's three wordings. It exists only after a run
+    in the browser, so it is held by this probe alone: no gate check and no mutant covers it. The banner's own
+    wordings were held by nothing either; they have the check and the three mutants above.
+  - Third run (`p90/probe90c.out`): 31 of 31. Its screenshots (`p90/shots3`) showed the offer to put the wing's
+    values back running into the next sentence with no full stop ("Use the wing's values At the sizing's stall
+    speed"). The full stop was added (one character of shown text and a fragment around the button; no other line of
+    `src/` changed), and the probe given a check on that sentence. Like the line under the Use button it is held by
+    this probe alone.
+  - Fourth run, on the final build (`p90/probe90d.out`; screenshots `p90/shots4`): 32 of 32, no page error and no
+    console error. On the Wing & Aero tab the panel sits above the paste box; Reynolds and Mach number are filled in
+    from the sized wing (6165874, 0.199) and the stall values replace them and come back (3706887, 0.12); NACA 2412
+    is drawn and measured "t/c 0.120 at 30 % chord, camber 2.0 % at 40 % chord"; digits with no thickness, camber
+    with no position and a 5-digit section outside 210 to 250 are each refused in words with Compute off; the polar
+    is computed in the worker with the count rising angle by angle and Stop offered; 11 of 11 angles, highest CL
+    1.822 at 18 degrees; the paragraph on how far to trust it, with the library's NACA 2412 (CLmax 1.50) beside it;
+    a typed CLmax that cannot be one is refused; the line under the button and then the banner say "the highest lift
+    reached, not a maximum", and with 1.6 typed "as typed" and "CLmax 1.600 as typed (computed 1.822)"; the paste
+    box does not claim the section; Remove takes it out; Stop ends a run ("Stopped after 2 of 25 angles") and a
+    stopped run is not offered; no file and a file that is not a section are refused in words; a Selig file of NACA
+    4412 (201 points) is read, named and measured "t/c 0.120 at 30 % chord, camber 4.0 % at 40 % chord", computed (5
+    of 5) and used under its file's name; NACA 0012 at Re 300,000 from 10 to 22 degrees gives 6 of 13, names the
+    seven angles without a solution, says 21 and 22 degrees were not tried, and reports highest CL 1.138 at 13
+    degrees (the value Node computes) as the polar's maximum; NACA 2412 from -4 to 20 degrees by 1 gives 25 of 25,
+    "so this is the polar's maximum", "CLmax 1.822 (as computed)" under the button and "CLmax 1.822 as computed." in
+    the banner. In the third run's screenshot of the NACA 0012 case the panel says in red that the section is not
+    offered to the sizing, because only 4 computed angles lie at or below the highest lift and 5 are needed; no
+    probe check reads that sentence (the gate holds the rule). The run times in the output (21 to 50 s a polar) were
+    taken with other work on the machine and are not measurements.
+- **Gates' evidence** (lanes, CHG-089's `p89r2` against `p90r`, `p83/gatediff.py`, output `p90/gatediff.out`; the
+  lanes read an index holding HEAD and this change's 21 files, so the new files are tracked; every check that passed
+  still passes): 159 gates' logs identical; the new gate `section-flow`, 104 of 104; `chart-markers` 185 → 187 (the
+  check on the polar the panel is given, and the new mutant), 69 charts in 29 files → 72 in 30, 732 → 756 drawn
+  charts, 3,458 → 3,602 ticks and 11,547 → 11,883 texts read, and beyond that only temporary folder names, a
+  bundle's number and line:column; `constants` counts the twelve new files (540 → 552); `scope-check` and
+  `load-factor-source` 364 → 375 files, `import-resolution` 364 → 375 files with 1,132 → 1,153 relative imports, all
+  resolving; `report-manifest` counts the new gate on both sides (runner 162 → 163, report 117 → 118, runner-only
+  45, as pinned); `unverified-triage` counts the files in which an output's name occurs as a word: `checks` 145 →
+  147 (the word, in comments of `geometry.js` and `solver.js`), `feasible` 37 → 38 (the new gate), `Vstall` 23 → 25
+  (the panel and the new gate), which moves `Vstall` above `VA` in its ranked list; `api` differs only in the commit
+  hash; `rotor-out-view` is identical once temporary folder names are masked.
+- **The first lane run was stopped** after two minutes, for the full stop above. The three temporary folders the
+  stop left in `node_modules` (`.chart-markers-*`, `.design-file-*`, `.wing-borne-*`, one each) were removed by
+  hand, the one file copied in again, and the lanes started again on the final files (16 minutes, 169 gates).
+- Gates run on this tree, all exit 0 (166): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

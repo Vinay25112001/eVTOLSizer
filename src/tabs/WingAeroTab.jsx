@@ -16,6 +16,8 @@ import { SC } from "../lib/theme.js";
 import { DragPie } from "../panels/charts.jsx";
 import { zeroLiftAngleRad } from "../engine/naca.js";
 import { parsePastedPolar } from "../lib/custom-polar.js";
+import { isComputedSection } from "../lib/section-polar.js";
+import { SectionFlowPanel } from "../panels/SectionFlowPanel.jsx";
 import { useEffect, useState } from "react";
 
 /* Tab 2 — WingAero.
@@ -24,9 +26,11 @@ import { useEffect, useState } from "react";
    dependency on App state is visible in one place. */
 export function WingAeroTab(ctx) {
   const { SR, TTP, U, customAFData, customAFError, customAirfoilInput, params, setCustomAFData, setCustomAFError, setCustomAirfoilInput, tab } = ctx;
-  /* The section's t/c, typed: a polar holds no thickness (CHG-089, N-206). */
-  const [tcText, setTcText] = useState(() => (customAFData?.tc != null ? String(customAFData.tc) : ""));
-  useEffect(() => { if (customAFData?.tc != null) setTcText(String(customAFData.tc)); }, [customAFData?.tc]);
+  /* The section's t/c, typed: a polar holds no thickness (CHG-089, N-206). A section computed in the
+     app (CHG-090) has its t/c measured from its coordinates, so it does not fill the typed box. */
+  const computedAF = isComputedSection(customAFData);
+  const [tcText, setTcText] = useState(() => (customAFData?.tc != null && !computedAF ? String(customAFData.tc) : ""));
+  useEffect(() => { if (customAFData?.tc != null && !computedAF) setTcText(String(customAFData.tc)); }, [customAFData?.tc, computedAF]);
   return (
 
               <div style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -69,6 +73,9 @@ export function WingAeroTab(ctx) {
                   </Panel>
                 </div>
 
+                {/* ── A section's polar, computed here (CHG-090) ── */}
+                <SectionFlowPanel SR={SR} TTP={TTP} vCruise={params?.vCruise} customAFData={customAFData} setCustomAFData={setCustomAFData} setCustomAFError={setCustomAFError}/>
+
                 {/* ── Custom Airfoil Input ── */}
                 <Panel title="Custom Airfoil — Paste XFoil / UIUC Polar Data">
                   <div style={{fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10,lineHeight:1.7}}>
@@ -79,6 +86,7 @@ export function WingAeroTab(ctx) {
                     sections with a +0.10 bonus and can still lose. The score reads its CDmin, CLd, CLmax, t/c and CM; k is
                     shown, not scored (every section is scored with the same drag-rise factor). A polar with no CM column is
                     not applied: the tail is trimmed on that moment. Clear the box to take the section out of the selection.
+                    The selection holds one custom section at a time: a pasted polar replaces a section computed above, and the other way round.
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"1fr auto",gap:12,alignItems:"start"}}>
                     <div>
@@ -144,7 +152,12 @@ export function WingAeroTab(ctx) {
                       )}
                     </div>
                   </div>
-                  {customAFData&&(
+                  {customAFData&&computedAF&&(
+                    <div data-custom="computed" style={{marginTop:10,fontSize:10,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace"}}>
+                      The custom section in the selection is {customAFData.name}, computed in the panel above, not a pasted polar.
+                    </div>
+                  )}
+                  {customAFData&&!computedAF&&(
                     <div style={{marginTop:10,padding:"8px 12px",background:`${SC.teal}11`,border:`1px solid ${SC.teal}33`,
                       borderRadius:6,fontSize:10,color:SC.teal,fontFamily:"'IBM Plex Mono',monospace"}}>
                       ✓ Pasted section entered in the airfoil selection (+0.10 bonus). {SR?.selAF?.category==="Custom"

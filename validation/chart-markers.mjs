@@ -142,6 +142,7 @@ const OPEN = [
   { file: "src/classes/drone/TradePanel.jsx", from: "setStudy(s);", to: "globalThis.__tradeOut = s; setStudy(s);" },
   { file: "src/classes/drone/TradePanel.jsx", from: "maxCandidates: 6000", to: "maxCandidates: 400" },
   { file: "src/classes/drone/FlightPanel.jsx", from: "const FlightTraces = memo(", to: "export const FlightTraces = memo(" },
+  { file: "src/panels/SectionFlowPanel.jsx", from: 'const [run, setRun] = useState({ state: "idle" });', to: 'const [run, setRun] = useState(globalThis.__sf ?? { state: "idle" });' },
 ];
 const fileOf = new Map();
 async function bundle(entrySrc, mutate = []) {
@@ -210,6 +211,9 @@ export { SC, applyTheme } from ${src("src/lib/theme.js")};
 export { DesignSpacePanel } from ${src("src/panels/DesignSpacePanel.jsx")};
 export { SensitivityAnalysis } from ${src("src/panels/SensitivityAnalysis.jsx")};
 export { BEMPanel } from ${src("src/panels/BEMPanel.jsx")};
+export { computePolar } from ${src("src/engine/section-flow/polar.js")};
+export { nacaPoints } from ${src("src/engine/section-flow/geometry.js")};
+export { measureSection } from ${src("src/lib/airfoil-file.js")};
 export { DragPie } from ${src("src/panels/charts.jsx")};
 export { labelShifts } from ${src("src/ui/axis-ticks.js")};
 export { runSweeps, sweepKey } from ${src("src/lib/convergence-sweeps.js")};
@@ -409,7 +413,7 @@ async function evtolCharts(M, only = null, designs = DESIGNS) {
       const pair = [];
       for (const imp of [false, true]) {
         const w = `${d.key}${imp ? ", imperial" : ""}`, U = M.makeUnits(imp);
-        globalThis.__sens = sens; globalThis.__dse = { results: pts }; globalThis.__bem = BEM.get(d.key) ?? null;
+        globalThis.__sens = sens; globalThis.__dse = { results: pts }; globalThis.__bem = BEM.get(d.key) ?? null; globalThis.__sf = SF;
         const runs = t === "DesignSpacePanel" ? [["range", "MTOW"], ["payload", "Phov"], ["bWing", "Swing"], ["WL", "Pcr"], ["Wempty", "Wbat"]] : [null];
         try {
           const cs = runs.flatMap((xy) => {
@@ -421,7 +425,7 @@ async function evtolCharts(M, only = null, designs = DESIGNS) {
           });
           pair.push(cs); all.push(...cs);
         } catch (e) { out.push(`${t} (${w}): threw ${e.message.slice(0, 120)}`); }
-        globalThis.__sens = globalThis.__dse = globalThis.__bem = null;
+        globalThis.__sens = globalThis.__dse = globalThis.__bem = globalThis.__sf = null;
       }
       if (pair.length === 2) {
         if (pair[0].length !== pair[1].length) out.push(`${t} (${d.key}): ${pair[0].length} charts in SI, ${pair[1].length} in imperial`);
@@ -463,6 +467,17 @@ function bemOf(M, d) {
 const SENS = await sensOf(M0, DESIGNS[2], [-0.2, 0, 0.2]);
 const DSE = new Map(), BEM = new Map();
 for (const d of DESIGNS) { DSE.set(d.key, await dseOf(M0, d)); BEM.set(d.key, bemOf(M0, d)); }
+/* The section polar panel (CHG-090) computes in a worker, which react-dom/server never starts: the finished run
+   it would hold is computed here, once, with the solver the worker runs. The angles are at uneven steps, as a
+   sweep that lost some leaves them, so section 3 has something to find on its charts. */
+const SF_ANGLES = [-4, -2, 0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16];
+function sectionRunOf(M) {
+  const g = M.nacaPoints("2412"), asked = { label: "NACA 2412", kind: "naca", measured: M.measureSection(g.x, g.z), Re: 6e6, Ma: 0, ncrit: 9 };
+  const polar = M.computePolar({ naca: "2412", Re: asked.Re, Ma: asked.Ma, ncrit: asked.ncrit, alphas: SF_ANGLES });
+  return { state: "done", asked, polar, rows: polar.rows };
+}
+const SF = sectionRunOf(M0);
+check(SF.rows.filter((r) => r?.converged).length >= 10, `the section polar its panel is given: ${SF.rows.filter((r) => r?.converged).length} of ${SF_ANGLES.length} angles have a solution`);
 
 function aircraftCharts(M, onlyTab = null, types = M.E.TYPE_IDS) {
   const all = [], out = [], tabs = M.STUDIO_GROUPS.flatMap((g) => g.tabs).filter(([id]) => !onlyTab || id === onlyTab);
@@ -1008,6 +1023,7 @@ const MUT = [
   ["mission builder: kilowatts under horsepower", "src/tabs/MissionBuilderTab.jsx", "{...numberAxis(...niceSpan([0,1,...mbResults.phases.map(ph=>ph.power)],U.powerK,5),U.powerK,5)}", "", ev("MissionBuilderTab")],
   ["mission builder: bars in colours the legend does not show", "src/tabs/MissionBuilderTab.jsx", "power:ph.power,energy:ph.energy}))", 'power:ph.power,energy:ph.energy,fill:"#22c55e"}))', ev("MissionBuilderTab")],
   ["mission builder: a series without a colour", "src/tabs/MissionBuilderTab.jsx", ' fill={SC.amber} radius', ' radius', ev("MissionBuilderTab")],
+  ["the section polar's angles in equal slots", "src/panels/SectionFlowPanel.jsx", "const alphaAxis = span(pts.map((r) => r.alpha)),", "const alphaAxis = {},", ev("WingAeroTab")],
   ["overview: kilowatts under horsepower", "src/tabs/OverviewTab.jsx", "U.powerK,5),U.powerK,5)}", "U.powerK,5),1,5)}", ev("OverviewTab")],
   ["wing loading ticks in SI under the imperial label", CD, "{...numberAxis(xLo, xHi, U.wlK, 7)}", "{...numberAxis(xLo, xHi, 1, 7)}", ev("ConstraintDiagramTab")],
   ["the corner drawn as the design", CD, "{ WS: SR.WL, WP: SR.MTOW / SR.Phov }", "{ WS: D.stallWS, WP: D.designPoint.WP_kgPerKW }", constraintFindings],

@@ -75,7 +75,7 @@ export const INPUTS = {
   legacyMotorSizing:{ status:"derived", note:"escape hatch to the superseded (Phov x 1.15)/N motor sizing" },
   taper:          { status:"unverified", note:"default 0.45" },
   tc:             { status:"unverified", note:"default 0.15" },
-  customAirfoil:  { status:"sourced",    src:"user-supplied XFoil/UIUC polar; fit is least-squares parabolic" },
+  customAirfoil:  { status:"sourced",    src:"user-supplied section polar (pasted from XFoil/UIUC data, or computed in the app's section-polar panel); fit is least-squares parabolic" },
 
   // ── propulsion ──
   nPropHover:     { status:"unverified", note:"configuration choice" },

@@ -15238,3 +15238,509 @@ l.182 say the eVTOL app has "29 tabs" (it had 30 at HEAD and has 31 now).
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-092 — The section solver on outlines as coordinate files give them: a trailing edge too thin to solve is opened by a thin wedge and the screen says so, panel points left out of order are placed a second way, and the start-up no longer ends the whole solution at one station
+
+**Findings:** N-209, N-210, N-211 and N-212 found and fixed here; N-213 found here, recorded and left OPEN (all
+below). All five came in with the section solver, e88a481 (CHG-090, 2026-12-22), which has not been pushed. N-202
+is unchanged and OPEN. N-31 is unchanged:
+the three gates outside `npm test` that keep a three.js allowlist still fail only on the two pilot-training
+scenes. This change adds no three.js.
+**Decisions:** the user, 2026-12-22:
+- the UIUC airfoil set: "Next, as its own change (Recommended)". This change is not that one. It mends what the
+  set showed in the solver, so that the set can be offered; the set follows in a later change (Choices, below).
+- the set's archive, one file, `coord_seligFmt.zip`: "Yes, download it (Recommended)". It was read here as test
+  data, in a scratch folder. No coordinate of it is in this change, and none is in its gate.
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- the order: the solver is mended first, as a change of its own, and the set follows. On the set's files the
+  solver at HEAD reached 2,721 of the 5,022 points tried, and some of those were wrong (N-209, N-210);
+- four findings are recorded and fixed in one change, not recorded first and fixed later. The fifth, N-213, is
+  recorded and not fixed: which end points of a file lie on the base of its trailing edge and not on a surface,
+  and what to do about them (leave them out and say so, warn, or refuse), is a choice of method that has not been
+  put to the user, and it was found after this change's tree was final. The five grades are proposed here;
+- a trailing edge too thin to solve is opened and then solved with mfoil's own equations. The other way tried, a
+  closed edge solved as closed (no trailing-edge panel, the wake started on the bisector, no dead air behind the
+  edge), is a method mfoil does not have; it reached fewer points and gave a different lift at 24 points where
+  three opened gaps agreed (FORMULA / SOURCE);
+- the gap: 0.01 % of the chord (1e-4), the smallest of the gaps tried on real files; the lift moves by 0.0063 at
+  the median when the gap is ten times that (FORMULA / SOURCE);
+- the opening is a wedge about the mean line: the lower surface down and the upper up by the same amount, nothing
+  at the leading edge and most at the trailing edge;
+- three refusals. An outline whose two surfaces still pass through each other over the aft half of the chord
+  once the edge is opened is refused, in words that say by how much and where (four files of the set; the
+  other way would be to open further, LIMITS). An edge whose bisector does not point aft is not opened (no file
+  of the set). With no gap asked for, the viscous solution of a closed edge is refused in plain words: until now
+  it ran or stopped by the sign of a rounding error;
+- the words on the screen: what the coordinates give at the trailing edge and what the solver does about it,
+  before anything is computed; "Run with the trailing edge opened to 0.01 % of the chord." with the result and
+  with the section in use; one line when the panel points were placed the second way;
+- three new keys in the record of a computed section the sizing keeps, present only when they apply:
+  `teOpenedTo`, `teGiven`, `respaced`;
+- the second placement of the panel points is used only where mfoil's own placement leaves them out of order; an
+  outline whose points come out in order keeps mfoil's placement to the last bit;
+- N-212 is fixed in this change and not recorded as open: it was found by this change's own survey, in files that
+  solved fewer angles with the first three parts than without them;
+- the gate's outlines are made by formula. The survey of the set's 1,679 files is evidence kept in scratch
+  (VALIDATION), not a gate.
+
+### N-209 — A coordinate file that closes its trailing edge was solved, or not, by the sign of a rounding error, and some of the answers were wrong — MEDIUM — VERIFIED, CLOSED here
+
+- **Where (f525497):** mfoil has no viscous solution for a closed edge, and the port followed it. Only the vortex
+  strengths test for a closed edge (`src/engine/section-flow/inviscid.js` l.30, |hTE| below 1e-10 chord). The wake
+  starts from the gap's own vector (`buildWake`, l.97-99) and stops with "Wrong wake direction: the airfoil points
+  are not in the expected order" unless that vector points aft; the dead air behind the edge is scaled by the gap
+  (`setWakeGap`, `solver.js` l.96-103, which divides by it). With the two end points at the same place, or apart by
+  a rounding error, the solution ran when that error had one sign and stopped when it had the other.
+- **What it fed:** the polar of an uploaded coordinate file in the Wing & Aero tab, and through "Use this section"
+  the CLmax and the least drag the sizing takes. No NACA section the panel can make from digits was touched: the
+  thinnest edge among the 8,613 of them is 0.0103 % of the chord (NACA 9901).
+- **Measured:** 1,034 of the 1,679 files of the UIUC set close the edge: 1,022 give the same point twice, and 12
+  give two points apart by a rounding error (1.3e-16 chord at most). At HEAD 997 of their 3,102 points solved (0, 2
+  and 4 degrees, Re 1e6): all three angles in 309 files, some in 42, none in 683. With the edge opened 3,042
+  solve: 1,002 / 18 / 14. Where both gave a point (993) the lift differs by more than 0.03 at 84, by more than 0.1
+  at 34 and by more than 0.3 at 7: `la203a` at 4 degrees 0.5456 at HEAD and 1.2746 here; `b29root` 0.0825, 0.2888
+  and 0.2469 at 0, 2 and 4 degrees at HEAD, its lift falling as the angle rises, and 0.0744, 0.2765 and 0.4807
+  here. Those 84 points were solved again with the edge opened three and ten times as far. A wider gap solved at
+  82 of them: its lift is within 0.02 of the value here at all 82, and nearer to it than to HEAD's at 81 (at the
+  median 0.0055 from the value here and 0.0689 from HEAD's); at one, `goe506` at 2 degrees, it is nearer to
+  HEAD's.
+- **Why MEDIUM:** a converged polar that was wrong, shown like any other, and able to reach the sizing; and for
+  most such files no polar at all, with a message that blamed the order of the points. Confined to uploaded files
+  that close the edge; in the repository for one day and not pushed.
+- **When:** present since e88a481 (2026-12-22).
+
+### N-210 — On some outlines the panel points came out of order along the curve: the solution stopped, or its answer swung with the number of panels — MEDIUM — VERIFIED, CLOSED here
+
+- **Where (f525497):** `src/engine/section-flow/geometry.js` l.180-183, in `splineCurvature` (mfoil's
+  `spline_curvature`). The points are placed evenly in a measure of curvature, and the arc length that goes with
+  each is read from a cubic spline through the inverse. Where the measure jumps, that spline overshoots. Near a
+  nose given by a few points, neighbouring panel points swap places (93 of the set's 116 such files). At an end of
+  the curve the panel point next to the trailing edge lands outside the curve, before its first point or past its
+  last (22 files; one more has both), and its place is read from the outline's spline run on beyond its end.
+- **What it fed:** as N-209: the polar of an uploaded coordinate file, and the sizing through it; and 230 of the
+  8,613 NACA sections the panel can make from digits, thin ones with the camber far forward (MOVED NUMBERS).
+- **Measured:** 116 files of the set (104 closed, one crossed, one open by less than the gap, ten with the edge
+  left as given). At HEAD 23 of their 348 points solved; here 330. The ten whose edge is left differ from HEAD in
+  the placement alone: 12 of their 30 points solved at HEAD, 27 here. Four of the ten solved at HEAD. The two with
+  the swap at the nose keep their lift (`goe100` within 0.0001, `fxlv152` within 0.0033). The two with a point
+  outside the curve move down by 0.030 to 0.066 (`e1230`, `naca6412`), and for them HEAD's answer was not settled:
+  the inviscid lift at 0 degrees for 149, 179, 199, 219, 249, 299 and 399 panels runs from 0.209 to 0.524 on
+  `e1230` and from 0.794 to 0.988 on `naca6412` at HEAD, and from 0.480 to 0.482 and from 0.626 to 0.632 with the
+  second placement. (`naca6412` then stands 0.03 to 0.06 under NACA 6412 made from its digits; that is N-213.)
+- **Why MEDIUM:** an answer that depended on the number of panels, shown as the file's polar; and for most such
+  files no polar at all.
+- **When:** present since e88a481.
+
+### N-211 — A file whose two surfaces cross at the trailing edge got no polar, and a message that blamed the order of its points — LOW — VERIFIED, CLOSED here
+
+- **Where (f525497):** `inviscid.js` l.98, the test in `buildWake`. An edge whose upper end point lies under its
+  lower one gives a gap vector that points forward.
+- **Measured:** 23 files of the set (their edges cross by 0.00002 % to 0.018 % of the chord by the solver's own
+  measure): none of their 69 points solved at HEAD; all 69 solve here, with the edge opened.
+- **Why LOW:** no number was produced, only a message that named the wrong cause.
+- **When:** present since e88a481.
+
+### N-212 — The start-up of the boundary layer ended the whole solution when one station's system held a non-number; mfoil goes on there — LOW — VERIFIED, CLOSED here
+
+- **Where (f525497):** `solver.js` l.29-39, `solveSmall`, stops with "singular station system" at a pivot that is
+  zero or not a number, and the march in `initBoundaryLayer` took its two Newton steps with it (l.304, l.307). A
+  station where the flow separates in direct mode gives such a system. mfoil takes those steps with a library
+  solver that hands back non-numbers and does not stop (mfoil.py, `init_boundary_layer`: numpy's `linalg.solve`;
+  mfoil.m: the backslash); its loop then switches the station to inverse mode after 12 steps and extrapolates
+  after 30, and the port has both of those. The stop was the port's own, and the list of departures at the head
+  of `solver.js` did not name it.
+- **What it fed:** every fresh start of the boundary layer, on NACA sections too: the first angle of a polar, and
+  the fresh starts a polar falls back on after a lost angle. The polar's other ways of reaching an angle covered
+  for it where they could; where they could not, the angle was lost and shown as lost.
+- **Measured:** the first 840 files of the set, solved with the first three parts in place, left 142 points unsolved
+  in 63 files. Asked again from a fresh start, 102 of them stopped with "singular station system": 52 in the wake
+  and 25 at a surface's last station. With the start-up change, of the 1,101 points of the 367 files run again 852
+  solved before it and 980 with it: 128 gained, in 45 files, none lost, and the 852 the same to the printed digits.
+  Sections made from NACA digits met it too: with the first three parts in place, of 1,638 fresh starts at Re 1e6
+  (273 sections, six angles from -4 to 16 degrees) 302 stopped with that message in the start-up, in 198 of the
+  sections; 162 of them at 16 degrees, 73 at 12, and 12 at 0 degrees or below. Of the six sections the panel offers
+  by name only NACA 0012 at 16 degrees did (`p92g/t/seek2.out`). NACA 0012 at 16 degrees from a fresh start gives CL
+  1.3540 and CD 0.04252 here, the values reached by stepping up from 0 degrees with the solver as it was; NACA 2224
+  at 12 degrees (1.2555), 0030 at 8 (0.6413) and 2730 at 4 (0.4987) likewise.
+- **Why LOW:** angles were lost, and the screen named them as lost; no number was wrong.
+- **When:** present since e88a481.
+
+### N-213 — A file that ends a surface with a point on the base of its trailing edge is solved as if that point were on the surface, and its lift comes out wrong — MEDIUM — VERIFIED, OPEN
+
+- **Where (f525497; not changed here):** `src/engine/section-flow/inviscid.js` l.17-24, `teInfo` (mfoil's
+  `TE_info`). The trailing edge is taken from the first and the last panel point, its direction from the first and
+  the last panel, and the Kutta condition ties the vortex strengths at those two points. That is right when the
+  outline ends at the two corners of the edge. Some files go on from a corner to a point on the base (the set's
+  `naca6412.dat` gives (0.999625, -0.00124) and then (0.999875, 0)), or close a blunt base with one more point
+  behind it. The solver then holds the Kutta condition at a point where the air is nearly at rest, and its first
+  or last panel lies across the base.
+- **What it fed:** as N-209: the polar of an uploaded coordinate file, and the sizing through it. A NACA section
+  made from digits does not end so.
+- **Measured** (0, 2 and 4 degrees, Re 1e6; this change's engine unless HEAD is named):
+  - NACA 6412 from its digits: CL 0.6953, 0.9079, 1.1234. With one point added at the middle of its base, after
+    the lower end: 0.6270, 0.8674, 1.0734. The solver at HEAD gives the same six values.
+  - NACA 0012 at 0 degrees, whose lift is zero by symmetry: CL -0.0478 with such a point after its lower end and
+    +0.0478 with it after its upper end; inviscid -0.1326 and +0.1326, the same within 0.0005 for 149 to 399
+    panels. At HEAD and here alike.
+  - The set's `naca6412.dat` as given: 0.6361, 0.8753, 1.0801. With its base point left out: 0.7065, 0.9183,
+    1.1318, within 0.012 of the section from digits.
+  - 45 of the set's 1,675 readable files end a surface with a segment that turns by more than 20 degrees from the
+    one before it. Each was solved as given and with those end points left out. Twelve turn at one end only: the
+    inviscid lift differs by more than 0.05 for nine of them (`n2h15` 0.60, `bacj` 0.37, `naca6412` 0.15), and the
+    viscous lift by more than 0.03 at 8 of the 27 points both solve and by 0.20 at most (`bacj`: 0.1566, 0.3166,
+    0.5128 as given; 0.3131, 0.4932, 0.7082). Thirty-three turn at both ends, a blunt base closed to a point: the
+    inviscid lift is the same within 0.02 for 28 of them, the viscous lift differs by 0.015 at the median and by
+    0.059 at most, lower as given at 54 of the 81 points both solve; with the closing points left out all 99
+    points solve, where 81 do as given.
+  - 35 more files turn by 10 to 20 degrees at an end. They were not solved both ways: in many the last segment is
+    2 % to 6 % of the chord long and is the surface itself.
+- **Why MEDIUM:** a converged polar whose lift is off by up to 0.2, shown like any other and able to reach the
+  sizing; confined to uploaded files that end so.
+- **When:** present since e88a481. At HEAD most of these files gave no polar, because they also close the edge
+  (N-209): 10 of the 135 points of the 45 files solved. Here 114 do. This change brings those polars to the screen
+  with this error in them (LIMITS).
+- **Why not fixed here:** see Choices. The evidence is in scratch: `p92/t/hookrepro.out`, `dropcheck.jsonl`,
+  `dropsum.out`, `hooks.out`, `ncheck.out`.
+### Files
+
+Edited (8; none new):
+- `src/engine/section-flow/geometry.js` (186 → 300 lines): `MIN_TE_GAP = 1e-4` (l.128); `edgeGap` (l.133), the
+  edge's thickness by the solver's own measure, the step between the two end points taken across the bisector of the
+  surfaces' last segments; `openTrailingEdge` (l.151), the wedge, which also reports a crossing left over the aft
+  half of the chord; `crossingText` (l.183), the refusal's words; in `splineCurvature` the order test and the second
+  placement (l.249-263); `nodesInOrder` (l.267), `monotoneSlopes` (l.277) and `hermiteValue` (l.295).
+- `src/engine/section-flow/solver.js` (677 → 697): departures 6 and 7 join the list at the head (l.17-24);
+  `marchStep` (l.56); `createFoil` takes `minGap`, 0 unless given (l.69), refuses an outline that still crosses
+  (l.77) and keeps what it found and did in `M.geom.edge` (l.79); the start-up march takes its two Newton steps
+  with `marchStep` (l.324, l.327). The Newton iteration for the stagnation point keeps `solveSmall`.
+- `src/engine/section-flow/inviscid.js` (287 → 289): `buildWake` refuses a closed edge in plain words (l.98-99).
+- `src/engine/section-flow/polar.js` (157 → 158): `computePolar` asks `createFoil` for `MIN_TE_GAP` (l.136) and
+  returns `edge` and `respaced` with the polar (l.157).
+- `src/lib/section-polar.js` (191 → 212): `edgeOf` (l.110), what the solver will do to an outline's edge, known
+  before anything is computed; `edgeSentence` (l.116) and `edgeSolvedSentence` (l.123); the three keys in the
+  record of a computed section (l.207-208).
+- `src/panels/SectionFlowPanel.jsx` (403 → 409): a file the solver will refuse is refused when it is chosen, with
+  the solver's words (l.131-132); the edge's sentence under the section's measurements (l.253); with the result,
+  "Run with the trailing edge opened to ..." (l.70) and the line about the second placement (l.71); the first of
+  these again with the section in use (l.394).
+- `validation/section-flow.mjs` (759 → 985): parts 9 and 10 and two checks in part 8, 22 in all (VALIDATION).
+  `validation/harness-manifest.mjs` (156 lines, l.74 in place) describes them, so the next regenerated VALIDATION.md
+  does.
+- `NOTICE` is not edited: its lines on mfoil send the reader to the list of departures at the head of
+  `solver.js`, which this change extends. `package.json` is not edited: the gate is in `npm test` already.
+
+### BEFORE
+
+- A coordinate file that closed its trailing edge, or crossed there, mostly got no polar and a message about the
+  order of its points; some got a polar, and some of those polars were wrong. A file with few points at the nose
+  could be solved on an outline that crossed itself. A fresh start of the boundary layer that met a station it
+  could not solve ended the solution there. Nothing on the screen said any of this.
+- On the 1,679 files of the UIUC set at 0, 2 and 4 degrees, Re 1e6: 2,721 of 5,022 points solved.
+
+### AFTER
+
+- A trailing edge thinner than 0.01 % of the chord is opened to that by a thin wedge and solved; the screen says
+  what the coordinates give and what was done, before the run, with the result and with the section in use. Panel
+  points left out of order are placed a second way, and the screen says so. An outline whose surfaces still cross
+  ahead of the edge is refused when it is chosen, with the amount and the place. A fresh start goes on past a
+  station it cannot solve, as mfoil's does.
+- A file that ends a surface with a point on the base of its trailing edge is solved as it was at HEAD, the point
+  taken for the surface (N-213, open). Most such files gave no polar at HEAD and give one now.
+- On the same files and points: 4,889 of 5,022 solved (VALIDATION).
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** No gate's number moves but this gate's count of checks (104 → 126); the 104 earlier
+  check lines are word for word as before, values included (VALIDATION).
+- **NACA sections made from digits:** none of the 8,613 the panel can make is opened (their thinnest edge is 0.0103
+  % of the chord, NACA 9901). 230 of them get the second placement of the panel points: 195 of thickness 02 to 05,
+  which were not run, and 35 of thickness 06 to 15 (camber of 3 % to 9 % at 10 % to 30 % of the chord, and NACA
+  21006), all 35 with their points out of order at the nose only. At 0, 2 and 4 degrees, Re 1e6, the 35 gave 2
+  points of 105 at HEAD and give 99 here; the two that solved before (NACA 5109 at 2 and 4 degrees, 0.6933 and
+  0.9039) are now 0.6930 and 0.9038. A fresh start that used to stop can now be reached: a polar asked for at 16
+  degrees alone on NACA 0012 gave no point and now gives CL 1.3540, the value reached by stepping up from 0 degrees.
+  A polar can so gain angles; no value in the gate's earlier checks moved.
+- **Uploaded coordinate files whose edge is 0.01 % of the chord or thicker and whose panel points come out in
+  order** (591 of the set's files): every point solved before has the same CL and CD to the printed digits (1,685
+  points); 30 more points solve, in 11 files, by the start-up change.
+- **Files whose edge is opened** (1,069 of the set: 1,034 closed, 23 crossed, 12 open by less): their polars are new
+  or move. Where both the old and the new solver gave a point: 993 points of closed files and 27 of files open by
+  less (no crossed file solved before). For the 982 of closed files placed the first way the lift differs by 0.0034
+  at the median, 0.0244 at the 90th percentile and 0.73 at most, the drag by 0.20 %, 2.3 % and 31 %; 84 points
+  differ by more than 0.03 in lift (N-209). The 27 of the files open by less move by 0.016 at most.
+- **Files whose panel points are placed the second way** (116 of the set, 106 of them also opened): 23 of their 348
+  points solved at HEAD and 330 solve here. Of the ten whose edge is left as given, four solved at HEAD: `goe100`
+  and `fxlv152` keep their lift within 0.0033; `e1230` and `naca6412` move down by 0.030 to 0.066, from answers
+  that swung with the number of panels (N-210).
+- **Files that end a surface with a point on the base of the trailing edge** (N-213, open; 45 of the set by the
+  20-degree measure): 10 of their 135 points solved at HEAD and 114 solve here. These polars are new with this
+  change and carry N-213's error.
+- **Four files of the set are now refused** where they got no polar before; one still cannot be read as a curve
+  (LIMITS).
+- **A saved design:** the record of a computed section gains `teOpenedTo`, `teGiven` and `respaced` only when they
+  apply. A section whose outline needs neither treatment is recorded as before; of the sections made from digits,
+  the 230 placed the second way gain `respaced`.
+
+### FORMULA / SOURCE
+
+- **The edge's thickness, as the solver measures it** (mfoil `TE_info`, `inviscid.js` l.17-24): with t the unit
+  bisector of the two surfaces' last segments and s the step from the lower end point to the upper one, hTE = s_z
+  t_x - s_x t_z. `edgeGap` is that measure on the points as given; the gate holds that an opened outline has the
+  asked gap by it.
+- **Why a closed edge has no solution here** (mfoil.m and mfoil.py, read): `build_wake` starts the wake from the
+  gap's own vector and asserts that it points aft; `set_wake_gap` scales the dead air behind the edge by the gap
+  and divides by it; only `build_gamma` knows a closed edge. The port has the same three (N-209).
+- **The wedge:** with x_LE the leading edge and c the chord, the lower surface's z is lowered and the upper's
+  raised by d (x - x_LE) / c. d is found by repeating d += (gap c - hTE) / (2 t_x), six times at most, until hTE is
+  the gap to 1e-13 c. The mean line stays; the thickness grows by 2 d (x - x_LE) / c.
+- **The gap, measured** (scratch, on the engine before the start-up part):
+  - NACA 2412, 4415 and 0012 with the gap written into the thickness formula's last coefficient, at 0 and 4
+    degrees: opened by the wedge to the same gap they give the lift within 0.0005 and the drag within 0.03 %. The
+    gate holds 0.002 and 0.3 % on two of them.
+  - 67 closed files of the set at 0, 4 and 8 degrees (201 points): the wedge reached 187 points at 1e-4, 189 at
+    3e-4 and 193 at 1e-3. From the value at 1e-4 the lift moves by 0.0018 at the median at 3e-4 (90th percentile
+    0.0035, most 0.0080) and by 0.0063 at 1e-3 (0.0119, 0.0243); the drag by 0.11 % at the median at 3e-4 (0.27 %,
+    2.48 %).
+  - The closed edge solved as closed, on the same points: 179 reached; its lift differs from the wedge's at 1e-4
+    by 0.0051 at the median, by more than 0.03 at 24 points and by 0.44 at most, where the three gaps differ
+    among themselves by 0.0243 at most.
+- **The second placement.** mfoil reads each point's arc length from a cubic spline of arc length against its
+  curvature measure. The second placement reads it from a piecewise-cubic Hermite interpolant whose slope at an
+  inner node is the weighted harmonic mean of the two neighbouring secant slopes, (w1 + w2) / (w1 / d1 + w2 / d2)
+  with w1 = 2 h2 + h1 and w2 = h2 + 2 h1, zero where they differ in sign, and at an end the three-point slope,
+  limited. This is the scheme commonly called PCHIP; its papers were not read for this change, and nothing here
+  rests on their word. That it never goes backward on rising data, and that no slope exceeds three times a
+  neighbouring secant, is held by the gate on 200 random rising sets.
+- **The start-up** (N-212). mfoil.py, `init_boundary_layer`: each Newton step is `np.linalg.solve`; after
+  `iNswitch` (12) steps the station is set again from the one before and solved in inverse mode; after `nNewton`
+  (30) it is extrapolated. Nothing in that loop tests for a non-number. numpy 2.5.2, run here: `linalg.solve` of
+  a system holding a non-number returns non-numbers; of an all-zero matrix it raises `LinAlgError`. mfoil.m has
+  the same loop with the backslash; it was read, and MATLAB was not run. `marchStep` therefore hands non-numbers
+  back for a system that holds one, and still stops at one that is singular in finite numbers.
+- No Formula Register or Phase-2 ledger row is in the changed lines (neither file names `section-flow`,
+  `section-polar` or `SectionFlowPanel`); no row edited.
+
+### LIMITS
+
+- **N-213 is open: an end point on the base of the trailing edge is taken for the surface.** The lift of such a
+  file is off, by up to 0.2 among the set's files, and nothing on the screen says so. The clearest cases add a
+  point to one end only (`bacj`, `naca6412`, `n2h15`). A blunt base closed to a point from both sides moves the
+  viscous lift by 0.015 at the median against the same file with the closing points left out, and which of the
+  two its author meant is not known here. This change makes it show: most such files gave no polar at HEAD. An
+  outline closed by one point in line with a vertical base has no bisector at the edge: it is not opened, and
+  every angle is shown as lost.
+- **An opened outline is not the file's outline.** Each surface is moved by up to half the gap at the trailing
+  edge (0.005 % of the chord), and the screen says so. Nothing is known here of what the file's author meant by a
+  closed edge.
+- **The gap is a choice.** A wider one reaches a few more points and moves every answer more (FORMULA / SOURCE).
+  No measured polar of these files was compared: the opened answers are held against each other, against the
+  same NACA sections with the gap in their formula, and the second placement against the first on outlines that
+  allow both.
+- **Edges open by less than the gap are opened too** (12 files of the set, 0.00001 % to 0.0096 % of the chord):
+  mfoil would solve them as given. Their lift moves by up to 0.016 where both solved (27 points), and their nine
+  points that did not solve now do.
+- **Two files solve fewer angles than before:** `r140` (3 → 0) and `goe06k` (1 → 0). `r140` solved all three at HEAD
+  (0.0294, 0.2419, 0.4286) through a gap the size of a rounding error, and none here. With the gap three times as
+  wide its 4-degree point solves (0.4210) and with ten times all three do (0.0330, 0.2444, 0.4279): its answers at
+  HEAD were sound, and this gap loses them. `goe06k` (31 points) solved 2 degrees at HEAD (0.7269) and nothing here.
+  From a fresh start its angles end not converged or with a residual that is not finite; why it lost the one it had
+  was not found.
+- **Files that still give no angle:** 27 of the set, besides the four refused, `fx79w470a` and the four files the
+  reader of coordinate files does not take (`30p-30n`, `30p-30n-slat`, `naca1`, `ua79sfm`, as at HEAD). Asked from a
+  fresh start, 21 of the 27 end not converged or with a residual that is not finite. Three whose lower surface stops
+  short of the trailing edge, its last point at 99.6 % of the chord (`ste87151`, `ste87391`, `stf86361`), stop on
+  the port's test of the wake's direction. `fx69274` finds no stagnation point. `b707b` and `vr8` stop on an error
+  inside the port (a value read from a list that is not there), which the polar catches: the angle is shown as lost.
+  For `b707b` the stagnation point lands on the trailing-edge panel and leaves one surface a single station; `vr8`
+  was not looked into. 14 of the 27 had their edge opened and 4 were placed the second way. All but `r140` and
+  `goe06k` gave no angle at HEAD either. Another 38 files give one or two of the three angles: the missing ones do
+  not converge (one ends with a residual that is not finite).
+- **Four files of the set are refused** because the surfaces still cross ahead of the edge once it is opened:
+  `e340` (by 0.013 % of the chord at 99.6 % chord), `e378` (0.0015 % at 74 %), `fx62k131` (0.037 % at 99.6 %) and
+  `fx63147` (0.036 % at 99.6 %). A gap of 0.03 % would clear the first two and 0.05 % all four; the gap was not
+  widened for them.
+- **The crossing test reads the points as given, over the aft half of the chord,** not the splined curve. `b707b`
+  (31 points, none between 60 % of the chord and the trailing edge) passes it, its splined curve crosses itself
+  near the edge, and it gets no polar. `fx79w470a` still stops in the spline with the spline's own words, as
+  before.
+- **After the points are placed again on the opened outline** the solver's measure of the gap is 0.009 % to
+  0.0101 % of the chord for 1,044 of the 1,069 opened files, up to 0.011 % for 24, and negative for one
+  (`fx69274`, which gets no polar: "No stagnation point found").
+- **The start-up change gives mfoil's fallbacks their turn; it does not make them succeed.** NACA 2306 at 12
+  degrees from a fresh start no longer stops and does not converge either; stepping up from 0 degrees reaches it
+  (CL 0.9513).
+- **The survey is three angles at one Reynolds number** (0, 2 and 4 degrees, Re 1e6, Ncrit 9, 199 panels). It
+  says nothing about the angles near the stall, where a polar's highest CL comes from.
+- **A design saved with a section computed from an uploaded file before this change** keeps the numbers computed
+  then. The record holds no coordinates, so it cannot be computed again from the file it came from.
+- **The result of the last run stays on the page when another section is chosen,** under that run's section's name,
+  as at HEAD; so it does under the refusal of a file whose surfaces cross (the probe's `05-e340-refused.png` shows
+  `sd7003`'s result there). Its sentences about the edge are the run's own.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari.
+
+### VALIDATION
+
+- **Gate `section-flow`** (22 new checks, 104 → 126; in `npm test` already): parts 9 and 10, and two checks in
+  part 8. Every outline in them is made by formula.
+  - the panel points (6): the order test passes rising arc lengths inside the curve and fails a repeated value, a
+    step backward, a start before the curve, an end past it and a value that is not a number; on rising data with a
+    jump the cubic spline goes backward between the points and the monotone interpolant never does, while passing
+    through every point; on 200 sets of random rising data, some with steps a million times smaller than their
+    neighbours, it never goes backward and no slope is negative or more than three times a neighbouring secant; NACA
+    0012 rounded to three decimals fails the order test under the first placement, and the second places all 200
+    points in order from the outline's first point to its last, none closer than 0.0001 chord to the next; NACA
+    23012 rounded the same way, whose first placement also fails the order test, has on the second an inviscid lift
+    at 4 and 8 degrees within 3 % of the unrounded section's (1.61 % and 0.75 %, which is the rounding: to four
+    decimals 0.10 %; on the first placement the lift is 41 % and 23 % off); the six sections the panel offers by
+    name keep the first placement, their edge and the generated outline to the last bit.
+  - the trailing edge (10): an opened closed edge has the asked gap by the solver's own measure, with x, the
+    leading edge and the arrays given untouched, the lower surface down and the upper up by little more than half
+    the gap at most; the mean line does not move and the thickness grows nowhere by more than twice that move;
+    surfaces that cross at the edge by 0.02 % and an edge open by 0.003 % are opened to the very outline the
+    closed section is opened to, and NACA 2412 as generated (0.25 %), and any outline when no gap is asked for,
+    come back as the arrays given; an outline whose surfaces still cross ahead of the edge is refused with the
+    amount and the place, the panel has the same words before anything is computed, with no gap asked for it is
+    not looked at, and an edge whose bisector does not point aft is left as given; a crossing within a hundredth
+    of the chord of the edge is placed to the decimal that keeps it short of 100 % chord; `createFoil` opens
+    nothing unless a gap is asked for, and the viscous solution of a closed edge is refused in plain words;
+    closed NACA 2412 and 4415 through the polar are opened to the gap the panel prints, and the polar says what
+    was found and done, as the panel says beforehand; opened by the wedge they give the lift within 0.002 and the
+    drag within 0.3 % of the same sections with that gap in their thickness formula; the sentences name closed,
+    crossed and thin edges for what the coordinates give, and there is none for a section left as given; the
+    record the sizing keeps carries the three keys only when they happened.
+  - the page as rendered (2, in part 8): the report says when the section was solved with its edge opened and
+    when the panel points were placed the second way, and neither for a section left as given; the line for the
+    section in use repeats the first, and the tab as it opens shows no such sentence.
+  - the start-up (4): `marchStep` hands non-numbers back for a system holding a non-number or an infinity, solves
+    a regular one, and still stops at one that is singular in finite numbers; NACA 0012 at 16 degrees, Re 1e6,
+    from a fresh boundary layer reaches the solution reached by stepping up from 0 degrees (CL within 0.0001, CD
+    within 0.00001); a polar asked for at 16 degrees alone gives that angle from a fresh start at the first try;
+    NACA 2306 at 12 degrees from a fresh boundary layer, where the non-number is met in inverse mode in the wake,
+    does not end in the start-up.
+  - The whole gate on the scratch tree, the files as committed (`p92g/t/gate-sf4.log`): 126 passed, 0 failed. Its
+    104 earlier check lines are those of the gate at HEAD, word for word with the values they print and in the same
+    order (`p92g/t/logcmp.py` against CHG-091's log of the gate, `p91r`).
+- **Mutation** (`p92g/t/mutB.py`, 46 mutants of the six source files, each a one-place change of the text, run one
+  at a time in a private copy of the tree against the gate with its slow parts 3 to 6 cut out: 94 checks, parts 1, 2
+  and 7 to 10 as they are). All 46 caught on the files as committed, in two private copies of the tree run side by
+  side (`p92g/t/mutB3.out`, mutants 0 to 25; `p92g/t/mutB3-m1.out`, 26 to 45; each copy's shortened gate passed 94
+  of 94 first, and each file was checked back to the tree's after the run). 21 mutants fail one check, 17 two, 4
+  three, 2 four, 1 five and 1 seventeen; for two the gate also stopped early. "The second placement is never used"
+  fails the rounded NACA 0012's order check and the rounded NACA 23012's lift check. An earlier run of all 46 on the
+  gate as it was before that lift check moved from NACA 0012 to 23012 caught 46 too; in it no mutant failed the lift
+  check on NACA 0012, which is why it was moved.
+- **The survey of the UIUC set** (scratch; evidence, not a gate). The 1,679 files of `coord_seligFmt.zip` (SHA-256
+  `738b1e92...0a37`, read as data from a scratch folder; the reader of coordinate files takes 1,675 of them), each
+  through `computePolar` at 0, 2 and 4 degrees, Re 1e6, Mach 0, Ncrit 9, 199 panels: 5,022 points.
+  - Solved: 2,721 with the solver at HEAD (`p92/t/sweep.jsonl`), 4,761 with the first three parts, 4,889 with the
+    start-up part as well (`p92/t/sweep-final.jsonl`, compared in `p92/t/sweepcmp-final.txt`).
+  - By what the solver does to the file (points solved before → after; files with all three, some, no angle):
+    - closed, 930 files: 986 → 2,745 of 2,790; 306 / 41 / 583 → 905 / 15 / 10;
+    - closed and placed the second way, 104: 11 → 297 of 312; 3 / 1 / 100 → 97 / 3 / 4;
+    - crossed at the edge, 23 (one placed the second way): 0 → 69 of 69;
+    - open by less than the gap, 12 (one placed the second way): 27 → 36 of 36;
+    - edge left, placed the second way, 10: 12 → 27 of 30; 4 / 0 / 6 → 8 / 2 / 0;
+    - neither, 591: 1,685 → 1,715 of 1,773; 551 / 16 / 24 → 560 / 18 / 13. Every one of the 1,685 points solved
+      before has the same CL and CD to the printed digits; the rows of 576 files are identical.
+    - refused 4; stopped in the spline 1 (`fx79w470a`, as before); not read 4.
+  - How the final figures were put together. The whole set was run with the first three parts (two halves, 5,929
+    and 4,539 seconds). The start-up part can change a file only where a solve failed or was tried again: 298
+    files. Those, and a sample of 69 of the other 1,372 (every twentieth), were run again with the final engine
+    (`p92/t/sweep-final-rerun.jsonl`, 4,158 seconds). The 69 sample rows are the same; in the 298, 128 points
+    were gained, in 45 files, none was lost, and the 852 points solved both times are the same to the printed
+    digits (`p92/t/delta-final.txt`). The engine of the first run differs from the final one in `marchStep` and
+    in the decimal of the place a refusal prints; the refusals quoted here are the final engine's.
+  - The 84 points whose lift differs by more than 0.03 between the solver at HEAD and this one (53 files) were
+    solved again with the edge opened three and ten times as wide (`p92/t/big.jsonl`, `bigsum.out`). At 82 of them a
+    wider gap solved (both at 73), and there this change's value is within 0.02 of the wider gaps' at all 82 (0.0055
+    at the median) and nearer to it than HEAD's at 81; HEAD's is 0.069 away at the median and 0.74 at most. The one
+    nearer HEAD's is `goe506` at 2 degrees (HEAD 0.6614, here 0.6276, ten times the gap 0.6469). Two solved at
+    neither wider gap (`goe553` at 0 degrees, `goe645` at 2).
+  - The 121 points that still fail, in 65 files, asked from a fresh start on the final engine
+    (`p92/t/whyall-final.jsonl`, `p92/t/nonesum.out`): not converged 85 points in 55 files; the residual not finite
+    18 in 11; the wake's direction 9 in 3; an error inside the port 6 in 2; no stagnation point 3 in 1. None stops
+    in the start-up; with the first three parts alone the same question on the first 840 files met "singular station
+    system" at 102 of 142 points (N-212). No file but `r140` and `goe06k` solves fewer angles than at HEAD.
+- **Other measurements in scratch** (evidence, not gates; `p92/t`; the engine at HEAD is a copy of the committed
+  tree, the final engine the scratch tree's four engine files, compared byte for byte).
+  - N-213 (`hookhead.mjs`, `hookrepro.mjs`): the two engines print the same lines. NACA 0012 at 0 degrees: CL 0.0000
+    as generated, -0.0478 with one point at mid-base added to the lower end, +0.0478 to the upper; the inviscid lift
+    is off the same way at 149 to 399 panels (-0.1321 to -0.1326), so more panels do not mend it. NACA 2412 and 6412
+    likewise (N-213).
+  - The set's files with an end segment turning by more than 20 degrees from the one before (`hooks.mjs`: 45 of
+    1,675; 80 by more than 10 degrees), each solved as given and with those end points left out (`dropcheck.mjs`,
+    `dropsum.mjs`): the figures of N-213. The 35 between 10 and 20 degrees were listed and not solved both ways.
+  - Where HEAD's placement leaves the points out of order in the 116 files now placed the second way
+    (`disorder.mjs`): at the nose only 93, at an end only 22, both 1.
+  - The inviscid lift at 0 degrees against the number of panels, 149 to 399 (`ncheck.mjs`): `e1230` 0.2091 to 0.5236
+    at HEAD and 0.4800 to 0.4823 here; `naca6412` 0.7938 to 0.9880 and 0.6258 to 0.6323, and with its base point
+    left out 0.7770 to 0.7780 on both engines, placed the first way.
+  - NACA sections from digits (`nacaedges.mjs`, `nacaresp.mjs`, `nacamove.mjs`): 8,613 sections, none opened, 230
+    placed the second way; the 35 of thickness 06 and over solved before and after (MOVED NUMBERS).
+  - An outline closed by one point in line with a vertical base (`nanedge.mjs`): the edge has no bisector, it is not
+    opened, no sentence is shown and no angle solves (LIMITS). No file of the set does that.
+  - NACA 0012 and 23012 rounded to three to six decimals, 149 to 399 panels (`roundn.mjs`, `roundd.mjs`,
+    `roundwhere.mjs`): the figures behind the gate's lift check on the rounded 23012. On the rounded 0012 the two
+    placements give the same lift within 0.03 %, so the check was moved from it.
+- **Build.** `vite build` of the scratch tree, the files as committed, into scratch (`p92g/dist2`): exit 0, built in
+  29.89 s. (An earlier build, `p92g/dist` of 12-22 22:10, differs from it in its script files and was not used.)
+- **Edge** (`p92g/t/fix-probe.mjs`, headless, the production build served from scratch on a port of its own). The
+  probe works out in Node, with the tree's own modules, what the page must show, and holds the page to it. Run on
+  `p92g/dist2` at 0 to 4 degrees by 1, Re 1e6 (`p92g/t/probe2.log`, screenshots `p92g/shots`): 15 passed, 0 failed,
+  no page error and no console error. NACA 2412 by its digits: no sentence about the edge before or after the run, 5
+  of 5 angles and the highest CL Node gives (0.719). `e387` (closed, placed the second way): the sentence under the
+  outline, then with the result "Run with the trailing edge opened to 0.01 % of the chord." and the line about the
+  second placement, 5 of 5 and 0.844 as in Node; used in the sizing, the banner keeps the opened-edge line; Remove
+  takes it out. `sd7003` (crossed at the edge) and `s1221` (0.00037 % thick): the sentences that say so, and the run
+  as in Node. `e340`: refused when chosen, "by 0.013 % of the chord at 99.6 % chord", Compute off. A file that
+  leaves its edge open (NACA 4412 written out by the tree's generator): no sentence, and the run as in Node. A first
+  run stopped at its fourth check on the probe's own fault: it asked for three angles, and the panel needs five to
+  fit a polar.
+- **Copy-in.** The 8 files were copied into the repository after the gate, the mutation run and the build, and
+  compared byte for byte with the scratch tree's: the same bytes, Windows line endings as before.
+- **Gates' evidence** (lanes, CHG-091's `p91r` against `p92r`, `p83/gatediff.py`, output `p92g/t/gatediff.out`; the
+  lanes read an index holding HEAD and this change's 8 files; two lanes at a time, 22 minutes, 170 gates; every
+  check that passed still passes): 164 gates' logs identical; `section-flow` 104 → 126 passed, 0 failed, the 104
+  earlier check lines word for word and in order, the 22 new ones and their detail lines added, the log byte for
+  byte the one of the whole gate run on the scratch tree; `import-resolution` 1,172 → 1,174 relative imports across
+  386 files, all resolving (the two new imports from `geometry.js`, in `polar.js` and `section-polar.js`);
+  `flow-lbm` 120 of 120 as before, and the number of steps its worker made during the test's fixed waits, which
+  counts the computer's speed and not the code, reads 60 where it read 74; `chart-markers` passes its 187 as before
+  and differs only in temporary folder names and a bundle's line numbers; `api` differs only in the commit hash;
+  `rotor-out-view` is identical once temporary folder names are masked. The three gates of N-31 fail as at HEAD,
+  each on its three.js line alone, their logs identical to CHG-091's (`evtol-build-lab` 37 passed, 1 failed;
+  `mission-flight-3d` 24 and 1; `drone-build-fly` 59 and 1).
+- Gates run on this tree, all exit 0 (167): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

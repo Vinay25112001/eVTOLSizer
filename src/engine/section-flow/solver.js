@@ -14,9 +14,17 @@
 //      reaches from the mid-point.
 //   4. solveCoupled: convergence also requires the edge-velocity equation, which mfoil does not test.
 //   5. continueViscous and maxEdgeMach are additions; mfoil has neither.
+//   6. geometry.js, splineCurvature: when mfoil's placement of the panel nodes leaves them out of order
+//      along the curve, they are placed again with a monotone inverse. An outline whose nodes come out
+//      in order keeps mfoil's placement to the last bit.
+//   7. createFoil's `minGap` and geometry.js, openTrailingEdge: an outline whose trailing edge is thinner
+//      than the gap asked for (by TE_info's own measure) is opened to it by a thin wedge before anything
+//      is solved, and one whose surfaces still cross after that is refused. mfoil has no viscous
+//      solution for a closed edge. The flow equations are mfoil's, on the opened outline. Left at 0, as
+//      createFoil has it, nothing is opened; polar.js asks for MIN_TE_GAP.
 
 import { Mat, luFactor, luFactorPreferMarked, luSolve } from "./panels.js";
-import { nacaPoints, orientCoords, splineCurvature } from "./geometry.js";
+import { nacaPoints, orientCoords, openTrailingEdge, crossingText, splineCurvature } from "./geometry.js";
 import { buildGamma, setGamma, buildWake, stagpointFind, setXi, getUeinv, getUeinvref, calcUeM, rebuildUeM, teInfo, cosd, sind } from "./inviscid.js";
 import { defaultParam, getCp, getUk, getHk, getCf, getRho, getCttr, getDamp, getMach2, upwind } from "./closures.js";
 import { residualStation, residualTransition, stagnationState, thwaitesInit, wakeSys } from "./residuals.js";
@@ -39,6 +47,14 @@ function solveSmall(Ain, bin) {
   return b;
 }
 
+// One Newton step of the start-up march (initBoundaryLayer). mfoil.py takes it with numpy's linalg.solve, which
+// hands back non-numbers for a system that holds one (checked on numpy 2.5.2 for CHG-092); mfoil.m takes it with
+// the backslash. Neither stops there: the loop goes on, and a station that has not converged is switched to
+// inverse mode after iNswitch steps and extrapolated from the station before after nNewton. solveSmall stops at
+// such a system, which until CHG-092 ended the whole solution at one station. A system that is singular in
+// finite numbers still stops, as numpy's does.
+export const marchStep = (A, b) => (A.every((r) => r.every(Number.isFinite)) ? solveSmall(A, b) : b.map(() => NaN));
+
 function clearSolution(M) {
   M.isol = {};
   M.vsol = { Is: [], Xt: [[0, 0], [0, 0]], xt: 0, turb: null };
@@ -48,16 +64,20 @@ function clearSolution(M) {
 }
 
 // An airfoil ready to solve: { naca: "2412" } or { x, z } coordinates (trailing edge to trailing edge,
-// either way round), with npanel panels (mfoil's default is 199).
-export function createFoil({ naca, x, z, npanel = 199, name } = {}) {
+// either way round), with npanel panels (mfoil's default is 199). `minGap` (chords): a trailing edge
+// thinner than it is opened to it first; M.geom.edge says what was found and what was done.
+export function createFoil({ naca, x, z, npanel = 199, name, minGap = 0 } = {}) {
   const M = {
     geom: { chord: 1, wakelen: 1.0, name: "noname", xref: [0.25, 0], x: null, z: null },
     foil: null, wake: { N: 0 },
     oper: { Vinf: 1, alpha: 0, rho: 1, cltgt: 0, givencl: false, initbl: true, viscous: false, redowake: false, Re: 1e5, Ma: 0, forcet: [false, false, false], xft: [1, 1, 1], xift: [0, 0, 0] },
     param: defaultParam(),
   };
-  if (x && z) { const g = orientCoords(x, z); M.geom.x = g.x; M.geom.z = g.z; M.geom.chord = g.chord; if (name) M.geom.name = name; }
-  else { const g = nacaPoints(naca ?? "0012"); M.geom.x = g.x; M.geom.z = g.z; M.geom.chord = g.chord; M.geom.name = g.name; }
+  const given = !!(x && z), g = given ? orientCoords(x, z) : nacaPoints(naca ?? "0012"), o = openTrailingEdge(g.x, g.z, minGap);
+  if (o.crossing) throw new Error(crossingText(o.crossing));
+  M.geom.x = o.x; M.geom.z = o.z; M.geom.chord = g.chord;
+  M.geom.edge = { was: o.was, opened: o.opened, gap: o.opened ? minGap : o.was };
+  if (!given) M.geom.name = g.name; else if (name) M.geom.name = name;
   clearSolution(M);
   M.foil = splineCurvature(M.geom.x, M.geom.z, npanel + 1, 2, 0.1);
   return M;
@@ -301,10 +321,10 @@ function initBoundaryLayer(M) {
         } else ({ R, R_U } = residualStation(p, X2, U[i - 1], U[i], A2));
         if (norm(R) < 1e-10) break;
         let dU;
-        if (direct) dU = [...solveSmall(R_U.map((r) => [r[4], r[5], r[6]]), R.map((v) => -v)), 0];
+        if (direct) dU = [...marchStep(R_U.map((r) => [r[4], r[5], r[6]]), R.map((v) => -v)), 0];
         else {
           const [Hk, HkU] = getHk(U[i], p);
-          dU = solveSmall([...R_U.map((r) => r.slice(4)), HkU], [...R.map((v) => -v), Hktgt - Hk]);
+          dU = marchStep([...R_U.map((r) => r.slice(4)), HkU], [...R.map((v) => -v), Hktgt - Hk]);
         }
         let dm = Math.max(Math.abs(dU[0] / U[i - 1][0]), Math.abs(dU[1] / U[i - 1][1]));
         if (!direct) dm = Math.max(dm, Math.abs(dU[3] / U[i - 1][3]));

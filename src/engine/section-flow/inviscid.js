@@ -95,6 +95,8 @@ export function buildWake(M) {
   const sv = spaceGeom(ds1, M.geom.wakelen * M.geom.chord, Nw);
   const xw = new Float64Array(Nw), zw = new Float64Array(Nw), tx = new Float64Array(Nw), tz = new Float64Array(Nw), sw = new Float64Array(Nw);
   const nx = x[N - 1] - x[0], nz = z[N - 1] - z[0], ttx = nz, ttz = -nx;
+  // mfoil asserts on the direction alone. A closed edge has no direction to give, and says so here.
+  if (Math.abs(teInfo(x, z).hTE) < 1e-10 * M.geom.chord) throw new Error("The trailing edge is closed: the viscous solution needs a gap there (createFoil's minGap opens one)");
   if (!(ttx > 0)) throw new Error("Wrong wake direction: the airfoil points are not in the expected order");
   xw[0] = 0.5 * (x[0] + x[N - 1]) + 1e-5 * ttx * M.geom.chord; zw[0] = 0.5 * (z[0] + z[N - 1]) + 1e-5 * ttz * M.geom.chord;
   for (let i = 0; i < Nw; i++) sw[i] = S[N - 1] + sv[i];

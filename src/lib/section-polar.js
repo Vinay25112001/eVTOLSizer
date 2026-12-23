@@ -40,6 +40,7 @@
    ===================================================================== */
 
 import { sectionFromPoints } from "./custom-polar.js";
+import { orientCoords, openTrailingEdge, crossingText, MIN_TE_GAP } from "../engine/section-flow/geometry.js";
 
 /** XFOIL primer, "Transition criterion": situation, the printed Ncrit range, the value used. */
 export const AIR_CHOICES = [
@@ -102,6 +103,24 @@ export function flowOf(ReIn, MaIn, ncritIn) {
 
 /** True for a custom airfoil this module made. */
 export const isComputedSection = (af) => !!af && af.cmFromPolar === true && !!af.computed;
+
+/* What the solver will do to the trailing edge of these coordinates, known before anything is computed:
+   { was (the gap found, in chords), opened, gap (the gap solved with) }. computePolar returns the same
+   three as `edge`. `error` is there when the solver will refuse the outline, with its reason. */
+export function edgeOf(x, z) {
+  const g = orientCoords(x, z), o = openTrailingEdge(g.x, g.z, MIN_TE_GAP);
+  return { was: o.was, opened: o.opened, gap: o.opened ? MIN_TE_GAP : o.was, ...(o.crossing ? { error: crossingText(o.crossing) } : {}) };
+}
+const gapText = (g) => `${+(100 * g).toPrecision(2)} %`;
+/* The sentences shown beside a section whose trailing edge is opened; "" when it is left as given. */
+export function edgeSentence(edge) {
+  if (!edge?.opened) return "";
+  const found = Math.abs(edge.was) < 1e-9 ? "These coordinates close the trailing edge to a point."
+    : edge.was < 0 ? "In these coordinates the two surfaces cross at the trailing edge."
+    : `These coordinates leave a trailing edge ${gapText(edge.was)} of the chord thick.`;
+  return `${found} The flow solution needs a gap there, so the section is solved with the edge opened to ${gapText(edge.gap)} of the chord: the lower surface is moved down and the upper up by a thin wedge, nothing at the leading edge and most at the trailing edge.`;
+}
+export const edgeSolvedSentence = (gap) => `Run with the trailing edge opened to ${gapText(gap)} of the chord.`;
 
 const reText = (Re) => `${(Re / 1e6).toFixed(Re >= 1e7 ? 1 : 2)}e6`;
 
@@ -185,6 +204,8 @@ export function sectionFromPolar({ polar, measured, label, kind, CLmaxUse }) {
         alphaFirst: p.rows[0].alpha, alphaLast: p.rows[p.rows.length - 1].alpha,
         CLmaxComputed: fit.CLmax, CLmaxTyped: typed, alphaCLmax: p.top.alpha, peaked: p.peaked,
         camber: +measured.camber.toFixed(4), xtc: +measured.xtc.toFixed(3),
+        ...(polar.edge?.opened ? { teOpenedTo: polar.edge.gap, teGiven: +polar.edge.was.toPrecision(4) } : {}),
+        ...(polar.respaced ? { respaced: true } : {}),
       },
     },
   };

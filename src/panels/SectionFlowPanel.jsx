@@ -20,7 +20,7 @@ import { Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { nacaPoints } from "../engine/section-flow/geometry.js";
 import { parseAirfoilFile, measureSection } from "../lib/airfoil-file.js";
-import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection } from "../lib/section-polar.js";
+import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence } from "../lib/section-polar.js";
 
 const MONO = "'IBM Plex Mono',monospace";
 const QUICK = ["0012", "2412", "4412", "4415", "23012", "23015"];
@@ -67,6 +67,8 @@ export function SectionFlowReport({ got, made, twin, run }) {
           {got.untried.length > 0 && run.state === "done" && ` ${untriedSentence(got)}`}</span>}
         {got.sonic.length > 0 && <span data-sf="sonic"> Left out because the flow goes supersonic somewhere on the section, which the method does not cover: {listAngles(got.sonic)}.</span>}
       </div>
+      {run.polar?.edge?.opened && <div data-sf="edge-solved">{edgeSolvedSentence(run.polar.edge.gap)}</div>}
+      {run.polar?.respaced && <div data-sf="respaced">The panel points were placed a second way on this outline: the solver's usual placement put them out of order along the curve.</div>}
       {run.state === "done" && got.top && (
         <div data-sf="clmax">
           Highest CL {got.top.cl.toFixed(3)} at {deg(got.top.alpha)}{run.asked.Ma > 0 && Number.isFinite(got.top.machMax) ? `, where the fastest flow on the section reaches Mach ${got.top.machMax.toFixed(2)}` : ""}.{" "}
@@ -122,11 +124,13 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
       const d = nacaDigits(digits);
       if (!d.ok) return { ok: false, error: d.error };
       const g = nacaPoints(d.digits);
-      return { ok: true, kind, label: d.label, job: { naca: d.digits }, x: g.x, z: g.z, measured: measureSection(g.x, g.z) };
+      return { ok: true, kind, label: d.label, job: { naca: d.digits }, x: g.x, z: g.z, measured: measureSection(g.x, g.z), edge: edgeOf(g.x, g.z) };
     }
     if (!file) return { ok: false, error: "Choose a coordinate file." };
     if (!file.ok) return { ok: false, error: file.error };
-    return { ok: true, kind, label: file.name, job: { x: file.x, z: file.z, name: file.name }, x: file.x, z: file.z, measured: measureSection(file.x, file.z), file };
+    const edge = edgeOf(file.x, file.z);
+    if (edge.error) return { ok: false, error: edge.error };
+    return { ok: true, kind, label: file.name, job: { x: file.x, z: file.z, name: file.name }, x: file.x, z: file.z, measured: measureSection(file.x, file.z), edge, file };
   }, [kind, digits, file]);
   const readFile = (f) => {
     if (!f) return;
@@ -246,6 +250,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
                   Measured from the coordinates: t/c {section.measured.tc.toFixed(3)} at {pct(section.measured.xtc, 0)} chord,
                   camber {pct(section.measured.camber)} at {pct(section.measured.xcamber, 0)} chord.
                 </div>
+                {section.edge.opened && <div style={{ ...note(), marginTop: 4 }} data-sf="edge">{edgeSentence(section.edge)}</div>}
               </div>
             ) : (
               <div style={{ ...note(), color: SC.red, marginTop: 8 }} data-sf="section-error">{section.error}</div>
@@ -386,6 +391,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
             ✓ {inUse.name} is in the airfoil selection (+0.10 bonus). {chosen ? "Chosen: it is the wing section." : `Not chosen: ${SR?.selAF?.name ?? "a library section"} scored higher.`}{" "}
             Computed at Re {reShort(inUse.computed.Re)}, Mach {(+inUse.computed.Ma).toFixed(3)}, Ncrit {+inUse.computed.ncrit}; t/c {inUse.tc.toFixed(3)} measured from its coordinates;
             CLmax {inUse.CLmax.toFixed(3)}{inUse.computed.CLmaxTyped ? ` as typed (computed ${(+inUse.computed.CLmaxComputed).toFixed(3)})` : inUse.computed.peaked ? " as computed" : " (the highest lift reached, not a maximum)"}.
+            {inUse.computed.teOpenedTo ? <span data-sf="edge-in-use"> {edgeSolvedSentence(inUse.computed.teOpenedTo)}</span> : null}
             {(() => { const t = twinOf(inUse.computed.section); return t ? <span data-sf="twin-in-use"> The library's own {t.name} carries CLmax {(+t.CLmax).toFixed(2)}.</span> : null; })()}
             {wingRe && (
               <span data-sf="re-now"> The wing now flies at Re {reShort(wingRe)}, {Math.abs(wingRe / inUse.computed.Re - 1) < 0.005 ? "the same"

@@ -37,6 +37,18 @@
       answers that are refused, the worker's messages, the section in the
       airfoil selection, and the design file.
    8. RENDERED. The tab with the panel in it.
+   9. OUTLINES AS FILES GIVE THEM (CHG-092). The panel points in order along
+      the curve where mfoil's placement leaves them out of order, on a
+      formula-made outline that does it. A trailing edge that is closed,
+      crossed or thinner than 0.01 % of the chord, opened by a thin wedge
+      before the viscous solution, against the same sections with the gap
+      written into their thickness formula; surfaces that cross ahead of
+      the edge refused. Sections that need neither are left exactly as
+      they were.
+  10. THE START-UP PAST A STATION IT CANNOT SOLVE (CHG-092). A station of
+      the start-up march whose system holds a non-number is left to mfoil's
+      own fallbacks instead of ending the solution: a fresh start at a high
+      angle against the same angle reached by stepping up.
 
    Run:  node validation/section-flow.mjs
    ===================================================================== */
@@ -49,13 +61,14 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as c from "../src/engine/section-flow/closures.js";
 import { residualStation, residualTransition, stagnationState, wakeSys } from "../src/engine/section-flow/residuals.js";
-import { cubicSpline, splineValue, splineSlope, nacaPoints, nacaCamber } from "../src/engine/section-flow/geometry.js";
-import { createFoil, solveViscous, solveInviscid, continueViscous, maxEdgeMach, buildGlobSys, internals } from "../src/engine/section-flow/solver.js";
+import { cubicSpline, splineValue, splineSlope, nacaPoints, nacaCamber, orientCoords, openTrailingEdge, edgeGap, nodesInOrder, monotoneSlopes, hermiteValue, MIN_TE_GAP } from "../src/engine/section-flow/geometry.js";
+import { teInfo } from "../src/engine/section-flow/inviscid.js";
+import { createFoil, solveViscous, solveInviscid, continueViscous, maxEdgeMach, buildGlobSys, internals, marchStep } from "../src/engine/section-flow/solver.js";
 import { computePolar, sweep, reach, SEED_TRIES, JUMP_TRIES } from "../src/engine/section-flow/polar.js";
 import { thickness, meanLineOf } from "../src/engine/naca.js";
 import { parseAirfoilFile, measureSection } from "../src/lib/airfoil-file.js";
 import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar,
-         untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection } from "../src/lib/section-polar.js";
+         untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence } from "../src/lib/section-polar.js";
 import { parsePastedPolar, isOldPastedPolar } from "../src/lib/custom-polar.js";
 import { engineInputs, makeDesignRecord, readDesignRecord, checkContinuity } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
@@ -707,6 +720,17 @@ export { SectionFlowReport } from ${JSON.stringify(join(ROOT, "src/panels/Sectio
     && fin.includes(`Highest CL ${g4415.top.cl.toFixed(3)} at ${g4415.top.alpha}°`) && !fin.includes("reaches Mach")
     && fin.includes(`Least drag: CD ${made.record.CDmin.toFixed(5)} at CL ${made.record.CLd.toFixed(3)}, where CM is ${made.record.CM.toFixed(3)} about the quarter-chord point.`)
     && fin.includes(`Fitted over the ${made.record.points} angles up to the highest lift`), fin.slice(0, 260));
+  {
+    const run9 = (polar) => ({ state: "done", asked: asked0, total: g4415.rows.length, polar });
+    const opened = report({ got: g4415, made, twin: twin4415, run: run9({ edge: { was: 0, opened: true, gap: MIN_TE_GAP }, respaced: true }) });
+    const asGiven = report({ got: g4415, made, twin: twin4415, run: run9({ edge: { was: 0.00252, opened: false, gap: 0.00252 }, respaced: false }) });
+    check("the report says when the section was solved with its trailing edge opened, and when the panel points were placed the second way; for a section left as given it says neither",
+      opened.includes("Run with the trailing edge opened to 0.01 % of the chord.") && opened.includes("The panel points were placed a second way on this outline")
+      && !asGiven.includes("opened to") && !asGiven.includes("placed a second way") && !fin.includes("opened to") && !fin.includes("placed a second way"));
+    const wo = render({ ...made.record, computed: { ...made.record.computed, teOpenedTo: MIN_TE_GAP, teGiven: 0 } });
+    check("the line for the section in use repeats it, and the tab as it opens (NACA digits) shows no such sentence",
+      wo.t.includes("Run with the trailing edge opened to 0.01 % of the chord.") && !w.t.includes("opened to") && !n.html.includes('data-sf="edge"') && !w.html.includes('data-sf="edge"'));
+  }
   const up = (v, ref) => `${(100 * Math.abs(v / ref - 1)).toFixed(0)} % ${v > ref ? "higher" : "lower"}`;
   check("it says how far to trust the numbers: the two bands against NACA Report 586, that no correction is applied, and what the CLmax and the least drag are used for",
     fin.includes(`this method's highest CL is ${Math.round(100 * (CLMAX_AGAINST_TR586.low - 1))} to ${Math.round(100 * (CLMAX_AGAINST_TR586.high - 1))} % above, and its least drag ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.high))} to ${Math.round(100 * (1 - CDMIN_AGAINST_TR586.low))} % below, the variable-density-tunnel values of NACA Report 586.`)
@@ -751,6 +775,208 @@ export { SectionFlowReport } from ${JSON.stringify(join(ROOT, "src/panels/Sectio
   const lic = (/Copyright \(C\) 2025 Krzysztof J\. Fidkowski[\s\S]*?DEALINGS IN THE\s+SOFTWARE\./.exec(notice) ?? [""])[0].replace(/\s+/g, " ").trim();
   check("the copyright line and the licence text in NOTICE are mfoil's own, unaltered (168 words)", lic.split(" ").length === 168
     && createHash("sha256").update(lic, "utf8").digest("hex") === "f8b4c5cbea013c72f0c387a44c7c35b2ec056efec1fd681c7f295f6430045ef5", `${lic.split(" ").length} words, ${lic.length} characters`);
+}
+
+/* ── 9. Outlines as files give them ─────────────────────────────────── */
+console.log("\n9. OUTLINES AS FILES GIVE THEM — panel points in order along the curve, and a trailing edge too thin to solve");
+{
+  const F64 = (a) => Float64Array.from(a);
+  check("the order test: rising arc lengths inside the curve pass; a repeated value, a step backward, a start before the curve, an end past it and a value that is not a number each fail",
+    nodesInOrder(F64([0, 0.5, 1.2, 2]), 0, 2) === true && nodesInOrder(F64([0, 0.5, 0.5, 2]), 0, 2) === false && nodesInOrder(F64([0, 1.2, 0.5, 2]), 0, 2) === false
+    && nodesInOrder(F64([-1e-3, 0.5, 1.2, 2]), 0, 2) === false && nodesInOrder(F64([0, 0.5, 1.2, 2.001]), 0, 2) === false && nodesInOrder(F64([0, NaN, 1.2, 2]), 0, 2) === false);
+
+  /* Rising data with a jump. The cubic spline through it turns back between the points: that is the defect
+     in the placement of the panel points. The monotone interpolant must not. */
+  const X = F64([0, 1, 2, 3, 4, 5, 6, 7]), Y = F64([0, 0.01, 0.02, 0.03, 1, 1.01, 1.02, 1.03]);
+  const sp = cubicSpline(X, Y), ms = monotoneSlopes(X, Y);
+  let cubicBack = 0, monoBack = 0, nodeErr = 0, pc = -Infinity, pm = -Infinity, deepest = 0;
+  for (let i = 0; i <= 700; i++) {
+    const q = 7 * i / 700, vc = splineValue(sp, q), vm = hermiteValue(X, Y, ms, q);
+    if (vc < pc) { cubicBack++; deepest = Math.max(deepest, pc - vc); } if (vm < pm) monoBack++;
+    pc = vc; pm = vm;
+  }
+  for (let k = 0; k < 8; k++) nodeErr = Math.max(nodeErr, Math.abs(hermiteValue(X, Y, ms, X[k]) - Y[k]));
+  check("on rising data with a jump the cubic spline goes backward between the points and the monotone interpolant never does, while passing through every point",
+    cubicBack > 0 && monoBack === 0 && nodeErr < 1e-14, `cubic: ${cubicBack} of 700 steps backward; monotone: ${monoBack}; at the points off by ${e2(nodeErr)}`);
+  let back = 0, sets = 0, steep = 0;
+  for (let trial = 0; trial < 200; trial++) {
+    const n = 4 + Math.floor(rnd() * 12), Xr = new Float64Array(n), Yr = new Float64Array(n);
+    for (let k = 1; k < n; k++) { Xr[k] = Xr[k - 1] + 0.01 + rnd(); Yr[k] = Yr[k - 1] + (rnd() < 0.3 ? 1e-6 : 1) * (1e-3 + rnd() ** 4 * 50); }
+    const mr = monotoneSlopes(Xr, Yr); let p = -Infinity; sets++;
+    for (let i = 0; i <= 400; i++) { const v = hermiteValue(Xr, Yr, mr, Xr[n - 1] * i / 400); if (v < p - 1e-12 * Yr[n - 1]) back++; p = v; }
+    for (let k = 0; k < n; k++) { const dl = k > 0 ? (Yr[k] - Yr[k - 1]) / (Xr[k] - Xr[k - 1]) : Infinity, dr = k < n - 1 ? (Yr[k + 1] - Yr[k]) / (Xr[k + 1] - Xr[k]) : Infinity; if (!(mr[k] >= 0 && mr[k] <= 3 * Math.min(dl, dr) * (1 + 1e-12))) steep++; }
+  }
+  check("on 200 sets of random rising data, some with steps a million times smaller than their neighbours, it never goes backward, and no slope is negative or more than three times a neighbouring secant",
+    sets === 200 && back === 0 && steep === 0, `${back} backward steps, ${steep} slopes out of range`);
+
+  /* NACA 0012 with its ordinates rounded to three decimals, as a coarse coordinate file gives them. With
+     mfoil's placement some panel points land past the trailing edge (found on real coordinate files; this
+     is a formula-made outline that does the same). `respaced` is set only when the first placement failed
+     the order test. */
+  const g12 = nacaPoints("0012"), xr = Array.from(g12.x, (v) => +v.toFixed(3)), zr = Array.from(g12.z, (v) => +v.toFixed(3));
+  const Mr = createFoil({ x: xr, z: zr }), fr = Mr.foil, n12 = xr.length;
+  let rising = true, shortest = Infinity;
+  for (let i = 1; i < fr.N; i++) { if (!(fr.s[i] > fr.s[i - 1])) rising = false; shortest = Math.min(shortest, Math.hypot(fr.x[i] - fr.x[i - 1], fr.z[i] - fr.z[i - 1])); }
+  const endsOn = Math.hypot(fr.x[0] - xr[0], fr.z[0] - zr[0]) < 1e-12 && Math.hypot(fr.x[fr.N - 1] - xr[n12 - 1], fr.z[fr.N - 1] - zr[n12 - 1]) < 1e-12;
+  check("NACA 0012 rounded to three decimals: the first placement of the panel points fails the order test, and the second places all 200 in order, from the outline's first point to its last, none closer than 0.0001 chord to the next",
+    fr.respaced === true && fr.N === 200 && rising && endsOn && shortest > 1e-4, `respaced ${fr.respaced}, in order ${rising}, ends on the outline ${endsOn}, shortest panel ${shortest.toFixed(5)}`);
+  /* The lift is checked on NACA 23012 rounded the same way. Its first placement puts a point past the trailing
+     edge too (by 0.0017 chord), and with it the lift is 41 % and 23 % off at this number of panels. On the
+     rounded NACA 0012 above the two placements give the same lift within 0.03 %, so it is no test of them. */
+  const g23 = nacaPoints("23012"), x23 = Array.from(g23.x, (v) => +v.toFixed(3)), z23 = Array.from(g23.z, (v) => +v.toFixed(3));
+  let worstInv = 0; const invLines = [];
+  for (const alpha of [4, 8]) {
+    const A = createFoil({ x: x23, z: z23 }), B = createFoil({ naca: "23012" }); A.oper.alpha = alpha; B.oper.alpha = alpha; solveInviscid(A); solveInviscid(B);
+    worstInv = Math.max(worstInv, Math.abs(A.post.cl / B.post.cl - 1)); invLines.push(`${alpha} deg: ${A.post.cl.toFixed(5)} against ${B.post.cl.toFixed(5)}`);
+  }
+  /* Measured 1.61 % and 0.75 %, which is the rounding: to four decimals the same section is 0.10 % off and to
+     five 0.01 %, both on the first placement. */
+  check("NACA 23012 rounded to three decimals, whose first placement also fails the order test: on the second the inviscid lift at 4 and 8 degrees is within 3 % of the unrounded section's", worstInv < 0.03, `worst ${(100 * worstInv).toFixed(3)} %; ${invLines.join("; ")}`);
+  const kept = ["0012", "2412", "4412", "4415", "23012", "23015"].map((d) => {
+    const g = nacaPoints(d), M = createFoil({ naca: d, minGap: MIN_TE_GAP });
+    return M.foil.respaced === false && M.geom.edge.opened === false && M.geom.x.length === g.x.length && M.geom.x.every((v, i) => v === g.x[i]) && M.geom.z.every((v, i) => v === g.z[i]);
+  });
+  check("the six sections the panel offers by name, as generated: the first placement stands, the trailing edge is left alone, and the outline solved is the generated one to the last bit", kept.every((v) => v === true), JSON.stringify(kept));
+
+  /* The trailing edge. A Karman-Trefftz section closes to a point; it is the outline of part 3. */
+  const kt = karmanTrefftz({ eps: 0.08, kappa: 0.05, tauDeg: 10 }), o0 = orientCoords(kt.x, kt.z), n = o0.x.length, z0 = Float64Array.from(o0.z);
+  const op = openTrailingEdge(o0.x, o0.z, MIN_TE_GAP), eg = edgeGap(op.x, op.z), te9 = teInfo(op.x, op.z);
+  let iLE = 0; for (let i = 0; i < n; i++) if (o0.x[i] < o0.x[iLE]) iLE = i;
+  const lowerAt = (zz, xq) => { for (let i = 0; i < iLE; i++) { const xa = o0.x[i + 1], xb = o0.x[i]; if (xq >= xa && xq <= xb) return zz[i + 1] + (zz[i] - zz[i + 1]) * (xq - xa) / (xb - xa); } return NaN; };
+  let maxMove = 0, apart = true, midErr = 0, grew = 0;
+  for (let i = 0; i < n; i++) { const d = op.z[i] - o0.z[i]; maxMove = Math.max(maxMove, Math.abs(d)); if ((i < iLE && d > 0) || (i > iLE && d < 0)) apart = false; }
+  for (let i = iLE + 1; i < n - 1; i++) {
+    const lb = lowerAt(o0.z, o0.x[i]), la = lowerAt(op.z, o0.x[i]);
+    midErr = Math.max(midErr, Math.abs((op.z[i] + la) - (o0.z[i] + lb)) / 2); grew = Math.max(grew, (op.z[i] - la) - (o0.z[i] - lb));
+  }
+  check("opening a closed edge: by the solver's own measure the edge is then the asked gap thick; x, the leading edge and the arrays given are untouched; the lower surface moves down and the upper up, by little more than half the gap at most",
+    op.opened === true && op.crossing === null && Math.abs(op.was) < 1e-12 && Math.abs(eg.h - MIN_TE_GAP) < 1e-12 && eg.h === te9.hTE && eg.tx === te9.tx && eg.tz === te9.tz && op.x === o0.x && op.z !== o0.z && op.z[iLE] === o0.z[iLE]
+    && o0.z.every((v, i) => v === z0[i]) && apart && maxMove >= 0.5 * MIN_TE_GAP * (1 - 1e-9) && maxMove < 0.55 * MIN_TE_GAP, `gap found ${e2(op.was)}, after ${eg.h.toExponential(6)}, largest move ${e2(maxMove)}`);
+  check("the mean line does not move, and nowhere does the thickness grow by more than twice that move", midErr < 1e-12 && grew > 0.9 * MIN_TE_GAP && grew <= 2 * maxMove * (1 + 1e-9), `mean line moved by ${e2(midErr)} at most; thickness grew by ${e2(grew)} at most`);
+  /* The same section sheared so that its surfaces cross at the edge (by 0.02 %) or stand apart by less than
+     the gap (0.003 %): opening must undo the shear, so all three end as one outline. */
+  const shear = (dz) => Float64Array.from(o0.z, (v, i) => v + (i < iLE ? dz : i > iLE ? -dz : 0) * (o0.x[i] - o0.x[iLE]));
+  const zc = shear(1e-4), zt = shear(-1.5e-5), apartFrom = (zz) => zz.reduce((mx, v, i) => Math.max(mx, Math.abs(v - op.z[i])), 0);
+  const oc = openTrailingEdge(o0.x, zc, MIN_TE_GAP), ot = openTrailingEdge(o0.x, zt, MIN_TE_GAP), g24 = nacaPoints("2412"), on = openTrailingEdge(g24.x, g24.z, MIN_TE_GAP), oz = openTrailingEdge(o0.x, o0.z, 0);
+  check("surfaces that cross at the edge by 0.02 % and an edge open by 0.003 % are opened to the very outline the closed section is opened to; NACA 2412 as generated (0.25 %) and any outline when no gap is asked for come back as the arrays given",
+    oc.opened && oc.crossing === null && oc.was < -1.9e-4 && oc.was > -2e-4 - 1e-12 && apartFrom(oc.z) < 1e-12 && ot.opened && ot.crossing === null && ot.was > 2.9e-5 && ot.was < 3e-5 + 1e-12 && apartFrom(ot.z) < 1e-12
+    && on.opened === false && on.x === g24.x && on.z === g24.z && on.was > 0.0025 && on.was < 0.00252 + 1e-12 && oz.opened === false && oz.z === o0.z,
+    `found ${e2(oc.was)}, ${e2(ot.was)}, ${on.was.toFixed(5)}; opened outlines apart by ${e2(Math.max(apartFrom(oc.z), apartFrom(ot.z)))}`);
+  /* Surfaces that cross well ahead of the edge: the lower surface pushed up through the upper between 85
+     and 95 % chord. No wedge mends that. And an edge whose last segments both point straight up, so that
+     their bisector does not point aft: there is no telling which way to open it. */
+  const zx = Float64Array.from(o0.z, (v, i) => (i < iLE && o0.x[i] > 0.85 && o0.x[i] < 0.95 ? v + 0.03 : v)), ox = openTrailingEdge(o0.x, zx, MIN_TE_GAP);
+  /* The deepest crossing, found here on its own: at each upper point of the aft half, how far the lower
+     surface stands above it. It is not the first one met: the section thins toward its edge. A second
+     outline crosses near 60 % chord, to hold the search to the whole aft half. */
+  const c9 = o0.x.reduce((m, v) => Math.max(m, v), -Infinity) - o0.x[iLE];
+  let deep = { at: 0, by: 0 }, firstAt = 0;
+  for (let i = iLE + 1; i < n; i++) {
+    const at = (o0.x[i] - o0.x[iLE]) / c9; if (at < 0.5) continue;
+    const by = (lowerAt(ox.z, o0.x[i]) - ox.z[i]) / c9;
+    if (by > 1e-9 && !firstAt) firstAt = at;
+    if (by > deep.by) deep = { at, by };
+  }
+  const want9 = `The two surfaces cross ahead of the trailing edge in these coordinates, by ${+(100 * deep.by).toPrecision(2)} % of the chord at ${Math.round(100 * deep.at)} % chord, so there is no outline to solve.`;
+  const zm = Float64Array.from(o0.z, (v, i) => (i < iLE && o0.x[i] > 0.55 && o0.x[i] < 0.65 ? v + 0.3 : v)), om = openTrailingEdge(o0.x, zm, MIN_TE_GAP);
+  /* A third outline crosses within a hundredth of the chord of the edge. Its place is given to the first decimal
+     that keeps it short of 100 %: "at 100 % chord" would not be ahead of the edge. */
+  const zn9 = Float64Array.from(o0.z, (v, i) => (i < iLE && o0.x[i] > 0.99 && o0.x[i] < 0.998 ? v + 0.002 : v)), on9 = openTrailingEdge(o0.x, zn9, MIN_TE_GAP);
+  let near9 = "accepted", place9 = "";
+  try { createFoil({ x: o0.x, z: zn9, minGap: MIN_TE_GAP }); } catch (e) { near9 = e.message; }
+  if (on9.crossing) for (let d = 0; d < 6 && !place9; d++) if (+(100 * on9.crossing.at).toFixed(d) < 100) place9 = (100 * on9.crossing.at).toFixed(d);
+  let refused = "", unasked = "threw";
+  try { createFoil({ x: o0.x, z: zx, minGap: MIN_TE_GAP }); refused = "accepted"; } catch (e) { refused = e.message; }
+  try { unasked = createFoil({ x: o0.x, z: zx }).geom.edge.opened === false ? "left alone" : "opened"; } catch (e) { unasked = e.message; }
+  const xu = Float64Array.from(o0.x), zu = Float64Array.from(o0.z); xu[1] = xu[0]; zu[1] = zu[0] - 0.01; xu[n - 2] = xu[n - 1]; zu[n - 2] = zu[n - 1] - 0.01;
+  const ou = openTrailingEdge(xu, zu, MIN_TE_GAP);
+  check("an outline whose surfaces still cross ahead of the edge once it is opened is refused, saying by how much and where, and the panel has the same words before anything is computed; with no gap asked for it is not looked at; an edge whose bisector does not point aft is left as given",
+    ox.opened === true && ox.crossing !== null && ox.crossing.by > 0.01 && ox.crossing.by < 0.03 && ox.crossing.at > 0.85 && ox.crossing.at < 0.95
+    && Math.abs(ox.crossing.by - deep.by) < 1e-12 && Math.abs(ox.crossing.at - deep.at) < 1e-12 && deep.at > firstAt + 0.05 && firstAt > 0.85 && refused === want9
+    && om.crossing !== null && om.crossing.at > 0.55 && om.crossing.at < 0.65 && om.crossing.by > 0.1
+    && edgeOf(o0.x, zx).error === refused && unasked === "left alone" && ou.opened === false && ou.z === zu && ou.crossing === null && !("error" in edgeOf(g24.x, g24.z)), `${refused} | first met at ${firstAt.toFixed(3)}, deepest at ${deep.at.toFixed(3)}; the second outline at ${om.crossing ? om.crossing.at.toFixed(3) : "nowhere"} | unasked: ${unasked}`);
+  check("a crossing within a hundredth of the chord of the trailing edge is placed to the decimal that keeps it short of 100 % chord",
+    on9.opened === true && on9.crossing !== null && on9.crossing.at > 0.995 && on9.crossing.at < 0.998 && /^\d\d\.\d+$/.test(place9) && +place9 < 100
+    && near9 === `The two surfaces cross ahead of the trailing edge in these coordinates, by ${+(100 * on9.crossing.by).toPrecision(2)} % of the chord at ${place9} % chord, so there is no outline to solve.`
+    && !/ at 100 % chord/.test(near9) && edgeOf(o0.x, zn9).error === near9, `${near9} | found at ${on9.crossing ? on9.crossing.at.toFixed(5) : "nowhere"}`);
+  let said = "";
+  try { const Mc = createFoil({ x: kt.x, z: kt.z }); Mc.oper.alpha = 2; Mc.oper.Re = 1e6; if (Mc.geom.edge.opened !== false) said = "opened without being asked"; else { solveViscous(Mc); said = "solved"; } } catch (e) { said = e.message; }
+  check("createFoil opens nothing unless a gap is asked for (part 3 solves these closed sections inviscidly as given), and the viscous solution of a closed edge is refused in plain words", /^The trailing edge is closed: the viscous solution needs a gap there/.test(said), said);
+
+  /* Against something that is not the wedge: NACA sections whose thickness formula is closed (x^4
+     coefficient -0.1036), opened by the wedge, against the same sections with a gap of 0.012 % written
+     into the formula (coefficient -0.1036 + gap / (10 t)), which are solved as given. Thickness is added
+     straight up and down from the mean line; across the bisector that gap is 0.0119 %. Measured: lift
+     within 0.0005, drag within 0.03 %. Opening to 0.1 % instead moves the lift of the first by 0.004. */
+  const naca4 = (m, p, t, gap, half = 100) => {
+    const a4 = 0.1036 - gap / (10 * t), xs = [], Xo = [], Zo = [];
+    const yt = (x) => 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - a4 * x ** 4);
+    const yc = (x) => (m === 0 ? 0 : x < p ? m / (p * p) * (2 * p * x - x * x) : m / ((1 - p) ** 2) * (1 - 2 * p + 2 * p * x - x * x));
+    for (let j = 0; j <= half; j++) xs.push(0.5 * (1 - Math.cos(Math.PI * j / half)));
+    for (let j = half; j >= 0; j--) { Xo.push(xs[j]); Zo.push(yc(xs[j]) - yt(xs[j])); }
+    for (let j = 1; j <= half; j++) { Xo.push(xs[j]); Zo.push(yc(xs[j]) + yt(xs[j])); }
+    return { x: Xo, z: Zo };
+  };
+  let dcl = 0, dcd = 0, solved = 0, edges = true; const lines = [];
+  for (const [m, p, t, name] of [[0.02, 0.4, 0.12, "2412"], [0.04, 0.4, 0.15, "4415"]]) for (const alpha of [0, 4]) {
+    const c0 = naca4(m, p, t, 0), c1 = naca4(m, p, t, 1.2e-4);
+    const pw = polarOf({ x: c0.x, z: c0.z, Re: 1e6, alphas: [alpha] }), pf = polarOf({ x: c1.x, z: c1.z, Re: 1e6, alphas: [alpha] }), a = pw.rows[0], b = pf.rows[0];
+    const e0 = edgeOf(c0.x, c0.z), e1 = edgeOf(c1.x, c1.z);
+    if (!(pw.edge.opened === true && pw.edge.gap === MIN_TE_GAP && Math.abs(pw.edge.was) < 1e-12 && pf.edge.opened === false && pf.edge.was > 1.18e-4 && pf.edge.was < 1.2e-4 + 1e-12 && pw.respaced === false
+      && e0.opened === pw.edge.opened && e0.gap === pw.edge.gap && e0.was === pw.edge.was && e1.opened === false && e1.was === pf.edge.was)) edges = false;
+    if (a.converged && b.converged) { solved++; dcl = Math.max(dcl, Math.abs(a.cl - b.cl)); dcd = Math.max(dcd, Math.abs(a.cd / b.cd - 1)); lines.push(`${name} at ${alpha} deg: ${a.cl.toFixed(5)} / ${a.cd.toFixed(6)} against ${b.cl.toFixed(5)} / ${b.cd.toFixed(6)}`); }
+  }
+  check("closed NACA 2412 and 4415 through the polar: the edge is opened to the gap the panel prints, the polar says what was found and done, and it is what the panel says beforehand", edges && solved === 4, `${solved} of 4 solved`);
+  check("opened by the wedge they give the lift within 0.002 and the drag within 0.3 % of the same sections with that gap in their thickness formula", solved === 4 && dcl < 0.002 && dcd < 0.003,
+    `lift apart by ${dcl.toFixed(5)} at most, drag by ${(100 * dcd).toFixed(3)} %; ${lines.join("; ")}`);
+
+  /* The words. */
+  const eOpen = edgeOf(g24.x, g24.z), eClosed = edgeOf(kt.x, kt.z), eCross = edgeOf(o0.x, zc), eThin = edgeOf(o0.x, zt);
+  check("the gap is 0.01 % of the chord, and the sentences say so: none for a section left as given; closed, crossed and thin edges each named for what the coordinates give",
+    MIN_TE_GAP === 1e-4 && edgeSolvedSentence(MIN_TE_GAP) === "Run with the trailing edge opened to 0.01 % of the chord." && eOpen.opened === false && edgeSentence(eOpen) === "" && edgeSentence(null) === ""
+    && edgeSentence(eClosed).startsWith("These coordinates close the trailing edge to a point. ") && edgeSentence(eCross).startsWith("In these coordinates the two surfaces cross at the trailing edge. ")
+    && edgeSentence(eThin).startsWith("These coordinates leave a trailing edge 0.003 % of the chord thick. ")
+    && [eClosed, eCross, eThin].every((e) => e.opened === true && e.gap === MIN_TE_GAP && edgeSentence(e).endsWith("so the section is solved with the edge opened to 0.01 % of the chord: the lower surface is moved down and the upper up by a thin wedge, nothing at the leading edge and most at the trailing edge.")),
+    edgeSentence(eThin).slice(0, 120));
+  const openedPolar = { ...t4415.polar, edge: { was: -2e-4, opened: true, gap: MIN_TE_GAP }, respaced: true };
+  const rec = sectionFromPolar({ polar: openedPolar, measured: m4415, label: "a file", kind: "file" }), plain = made.record.computed;
+  check("the record the sizing keeps carries the gap solved with, the gap found and the second placement only when they happened: the record of NACA 4415 as generated has none of the three",
+    rec.ok === true && rec.record.computed.teOpenedTo === MIN_TE_GAP && rec.record.computed.teGiven === -2e-4 && rec.record.computed.respaced === true
+    && t4415.polar.edge.opened === false && t4415.polar.respaced === false && !("teOpenedTo" in plain) && !("teGiven" in plain) && !("respaced" in plain)
+    && JSON.stringify({ ...rec.record, computed: undefined }) === JSON.stringify({ ...sectionFromPolar({ polar: t4415.polar, measured: m4415, label: "a file", kind: "file" }).record, computed: undefined }));
+}
+
+/* ── 10. The start-up past a station it cannot solve ────────────────── */
+console.log("\n10. THE START-UP PAST A STATION IT CANNOT SOLVE — a non-number in one station's system no longer ends the solution");
+{
+  const tryStep = (A, b) => { try { return marchStep(A, b); } catch (e) { return e.message; } };
+  const sNaN = tryStep([[2, 0, 0], [0, 4, 0], [NaN, 0, 5]], [2, 4, 10]), sInf = tryStep([[2, 0, 0], [0, Infinity, 0], [0, 0, 5]], [2, 4, 10]);
+  const s4 = tryStep([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, NaN], [0, 0, 0, 1]], [1, 1, 1, 1]);
+  const sOk = tryStep([[2, 1, 0], [0, 4, 0], [0, 0, 5]], [3, 4, 10]), sFlat = tryStep([[1, 2, 3], [2, 4, 6], [1, 0, 1]], [1, 2, 3]);
+  const allNaN = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isNaN);
+  check("a step of the start-up march: a system holding a non-number gives non-numbers back, as the library solver mfoil calls there does, a regular one is solved, and one that is singular in finite numbers still stops",
+    allNaN(sNaN, 3) && allNaN(sInf, 3) && allNaN(s4, 4) && Array.isArray(sOk) && Math.abs(sOk[0] - 1) + Math.abs(sOk[1] - 1) + Math.abs(sOk[2] - 2) < 1e-15 && sFlat === "singular station system",
+    `a NaN entry: ${String(sNaN)}; an infinite one: ${String(sInf)}; regular: ${String(sOk)}; singular in finite numbers: ${String(sFlat)}`);
+
+  const fresh = (naca, alpha) => {
+    const M = createFoil({ naca }); M.oper.Re = 1e6; M.oper.Ma = 0; M.param.ncrit = 9; M.oper.alpha = alpha; M.oper.givencl = false; M.oper.initbl = true;
+    let threw = ""; try { solveViscous(M); } catch (e) { threw = e.message; }
+    return { threw, conv: !threw && M.glob.conv === true, cl: M.post.cl, cd: M.post.cd };
+  };
+  /* NACA 0012 at 16 degrees: a fresh boundary layer separates near the upper surface's trailing edge during the
+     march, and the direct step there turns into non-numbers. Stepping up from 0 degrees reaches the same angle
+     without a fresh start, so its answer does not pass through the changed code. */
+  const f16 = fresh("0012", 16), up16 = computePolar({ naca: "0012", Re: 1e6, alphas: [0, 2, 4, 6, 8, 10, 12, 14, 16] }).rows.at(-1), one16 = computePolar({ naca: "0012", Re: 1e6, alphas: [16] }).rows[0];
+  check("NACA 0012 at 16 degrees, Re 1e6, from a fresh boundary layer: the solution is reached, and it is the one reached by stepping up from 0 degrees",
+    f16.conv && up16.converged === true && up16.how === "kept" && Math.abs(f16.cl - up16.cl) < 1e-4 && Math.abs(f16.cd - up16.cd) < 1e-5,
+    f16.threw || `fresh: cl ${f16.cl.toFixed(6)}, cd ${f16.cd.toFixed(6)}; stepping up: cl ${up16.cl.toFixed(6)}, cd ${up16.cd.toFixed(6)}`);
+  check("a polar asked for at 16 degrees alone gives that angle, from a fresh start at the first try",
+    one16.converged === true && one16.how === "fresh" && one16.tries === 1 && Math.abs(one16.cl - up16.cl) < 1e-4, `converged ${one16.converged}, ${one16.how ?? "no route"}, ${one16.tries} tries`);
+  /* NACA 2306 at 12 degrees: the non-number comes in the wake, in inverse mode. The coupled solution that follows
+     is left to converge or not; what is held is that the start-up hands it a state. */
+  const w12 = fresh("2306", 12);
+  check("NACA 2306 at 12 degrees, Re 1e6, from a fresh boundary layer: a non-number met in inverse mode in the wake does not end the solution in the start-up",
+    w12.threw === "", w12.threw || `the coupled solution ran; converged ${w12.conv}`);
 }
 
 console.log("\n" + "=".repeat(84));

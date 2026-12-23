@@ -118,6 +118,70 @@ export function orientCoords(xin, zin) {
   return { x, z, chord: hi - lo };
 }
 
+// Not in mfoil. The thinnest trailing edge the viscous solution is run on, in chords. mfoil's coupled
+// method has no solution for a closed edge: its wake starts from the gap's own vector and its dead-air
+// thickness divides by the gap. With a gap of rounding size it solves some outlines and not others; on
+// NACA sections with the gap written into the thickness formula it solved every case tried between a
+// hundred-thousandth and a thousandth of the chord (measured for CHG-092, see AUDIT/CHANGE-CONTROL.md).
+// So an outline given with a thinner edge is opened to this, the smallest of the gaps tried on real
+// files, before it is solved.
+export const MIN_TE_GAP = 1e-4;
+
+// The trailing edge's thickness as the solver measures it (inviscid.js, teInfo: mfoil's TE_info): the step
+// from the lower end point to the upper one, taken across the bisector of the two surfaces' last
+// segments. Negative when the surfaces cross there. Returns { h (in the units of x), tx, tz (the bisector) }.
+export function edgeGap(x, z) {
+  const n = x.length;
+  let t1x = x[0] - x[1], t1z = z[0] - z[1], l = Math.hypot(t1x, t1z); t1x /= l; t1z /= l;
+  let t2x = x[n - 1] - x[n - 2], t2z = z[n - 1] - z[n - 2]; l = Math.hypot(t2x, t2z); t2x /= l; t2z /= l;
+  let tx = 0.5 * (t1x + t2x), tz = 0.5 * (t1z + t2z); l = Math.hypot(tx, tz); tx /= l; tz /= l;
+  return { h: -(x[n - 1] - x[0]) * tz + (z[n - 1] - z[0]) * tx, tx, tz };
+}
+
+// Not in mfoil. Opens the trailing edge of an outline in the solver's order (lower trailing edge first,
+// upper last) to `gap` chords when it is thinner than that by the solver's own measure (edgeGap): closed,
+// crossed, or open by less. The lower surface is moved straight down and the upper straight up by the same
+// wedge, nothing at the leading edge and most at the trailing edge, so the mean line stays where it was.
+// The size of the wedge is found by repeating, six times at most, the step that would be exact if the
+// bisector did not turn. An outline whose edge is at least `gap` thick, or whose bisector does not point
+// aft, comes back as the very arrays given. Returns { x, z, was (the gap found, in chords), opened,
+// crossing }. `crossing` is null, or { at, by } (x/c, and the depth in chords) when the two surfaces of
+// the opened outline still pass through each other somewhere over the aft half of the chord: the wedge
+// cannot mend that, and there is no outline to solve. Only an outline that was opened is looked at.
+export function openTrailingEdge(x, z, gap) {
+  const n = x.length;
+  let iLE = 0, hi = -Infinity;
+  for (let i = 0; i < n; i++) { if (x[i] < x[iLE]) iLE = i; if (x[i] > hi) hi = x[i]; }
+  const c = hi - x[iLE], e0 = edgeGap(x, z), was = e0.h / c;
+  if (!(gap > 0) || !(was < gap) || !(e0.tx > 0.2)) return { x, z, was, opened: false, crossing: null };
+  const zo = new Float64Array(n);
+  let d = 0;
+  const wedge = () => { for (let i = 0; i < n; i++) zo[i] = z[i] + (i < iLE ? -d : d) * (x[i] - x[iLE]) / c; };
+  for (let it = 0; it < 6; it++) {
+    wedge();
+    const e = edgeGap(x, zo), miss = gap * c - e.h;
+    if (Math.abs(miss) <= 1e-13 * c) break;
+    d += 0.5 * miss / e.tx;
+  }
+  wedge();
+  let crossing = null;
+  for (let i = iLE + 1; i < n; i++) {
+    const at = (x[i] - x[iLE]) / c;
+    if (at < 0.5) continue;
+    for (let j = 0; j < iLE; j++) {
+      const xa = x[j + 1], xb = x[j];
+      if (!(xb > xa) || x[i] < xa || x[i] > xb) continue;
+      const by = (zo[j + 1] + (zo[j] - zo[j + 1]) * (x[i] - xa) / (xb - xa) - zo[i]) / c;
+      if (by > 1e-9 && (!crossing || by > crossing.by)) crossing = { at, by };
+      break;
+    }
+  }
+  return { x, z: zo, was, opened: true, crossing };
+}
+// A place along the chord in per cent, to the first decimal that keeps a place ahead of the edge from reading 100.
+const chordPlace = (at) => { for (let d = 0; d < 6; d++) { const s = (100 * at).toFixed(d); if (+s < 100) return s; } return (100 * at).toFixed(6); };
+export const crossingText = (k) => `The two surfaces cross ahead of the trailing edge in these coordinates, by ${+(100 * k.by).toPrecision(2)} % of the chord at ${chordPlace(k.at)} % chord, so there is no outline to solve.`;
+
 // The half thickness of a NACA 4-digit or 5-digit section at x (chord 1), tt its last two digits. The
 // polynomial is the open-trailing-edge one (-0.1015 x^4), as in mfoil's naca_points.
 export const nacaHalfThickness = (tt, xv) =>
@@ -182,5 +246,55 @@ export function splineCurvature(xin, zin, N, Ufac = 2, TEfac = 0.1) {
     const skl = sk[0] + (sk[nfine - 1] - sk[0]) * i / (N - 1), si = splineValue(inv, skl);
     S[i] = si; x[i] = splineValue(PF.px, si); z[i] = splineValue(PF.pz, si); tx[i] = splineSlope(PF.px, si); tz[i] = splineSlope(PF.pz, si);
   }
-  return { N, x, z, s: S, tx, tz };
+  // Not in mfoil. The cubic inverse above overshoots where the curvature measure jumps (a nose given by a
+  // few points), and then the nodes are no longer in order along the curve: they zigzag near the nose or
+  // run past the trailing edge, and the outline crosses itself. When that happens, and only then, the
+  // nodes are placed again with a monotone inverse, which cannot overshoot. An outline whose nodes come
+  // out in order keeps mfoil's placement to the last bit.
+  const s0 = s[0], s1 = s[nfine - 1], respaced = !nodesInOrder(S, s0, s1);
+  if (respaced) {
+    const m = monotoneSlopes(sk, s);
+    for (let i = 0; i < N; i++) {
+      const skl = sk[0] + (sk[nfine - 1] - sk[0]) * i / (N - 1), si = i === 0 ? s0 : i === N - 1 ? s1 : hermiteValue(sk, s, m, skl);
+      S[i] = si; x[i] = splineValue(PF.px, si); z[i] = splineValue(PF.pz, si); tx[i] = splineSlope(PF.px, si); tz[i] = splineSlope(PF.pz, si);
+    }
+    if (!nodesInOrder(S, s0, s1)) throw new Error("The outline could not be panelled: its points do not follow one another along the curve");
+  }
+  return { N, x, z, s: S, tx, tz, respaced };
+}
+
+// True when the arc lengths S run strictly upward and stay on the curve [s0, s1].
+export function nodesInOrder(S, s0, s1) {
+  if (!(S[0] >= s0 - 1e-12) || !(S[S.length - 1] <= s1 + 1e-12)) return false;
+  for (let i = 1; i < S.length; i++) if (!(S[i] > S[i - 1])) return false;
+  return true;
+}
+
+// Node slopes of a monotone piecewise-cubic Hermite interpolant of Y over strictly increasing X: at an
+// inner node the weighted harmonic mean of the two neighbouring secant slopes (zero where they differ in
+// sign), at an end the three-point slope, limited. For rising data every slope is positive and at most
+// three times either neighbouring secant, which keeps each cubic piece rising.
+export function monotoneSlopes(X, Y) {
+  const n = X.length, h = new Float64Array(n - 1), d = new Float64Array(n - 1), m = new Float64Array(n);
+  for (let k = 0; k < n - 1; k++) { h[k] = X[k + 1] - X[k]; d[k] = (Y[k + 1] - Y[k]) / h[k]; }
+  for (let k = 1; k < n - 1; k++) {
+    if (!(d[k - 1] * d[k] > 0)) continue;
+    const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1];
+    m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k]);
+  }
+  const end = (h0, h1, d0, d1) => {
+    const v = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+    if (!(v * d0 > 0)) return 0;
+    return !(d0 * d1 > 0) && Math.abs(v) > 3 * Math.abs(d0) ? 3 * d0 : v;
+  };
+  m[0] = end(h[0], h[1], d[0], d[1]); m[n - 1] = end(h[n - 2], h[n - 3], d[n - 2], d[n - 3]);
+  return m;
+}
+
+// The cubic Hermite interpolant with node slopes m, at q inside [X[0], X[n - 1]].
+export function hermiteValue(X, Y, m, q) {
+  let lo = 0, hi = X.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (X[mid] <= q) lo = mid; else hi = mid; }
+  const h = X[hi] - X[lo], t = (q - X[lo]) / h, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * Y[lo] + (t3 - 2 * t2 + t) * h * m[lo] + (3 * t2 - 2 * t3) * Y[hi] + (t3 - t2) * h * m[hi];
 }

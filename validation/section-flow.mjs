@@ -49,6 +49,13 @@
       the start-up march whose system holds a non-number is left to mfoil's
       own fallbacks instead of ending the solution: a fresh start at a high
       angle against the same angle reached by stepping up.
+  11. POINTS ON THE BASE OF A BLUNT TRAILING EDGE (CHG-093). Points a
+      coordinate file gives on the base itself, past the corner where a
+      surface ends, are left out before the edge is measured, and the
+      page names them: formula-made outlines with such points added, the
+      three ways files give them, against the same outlines without them;
+      each threshold a degree either side; sections made from digits
+      untouched.
 
    Run:  node validation/section-flow.mjs
    ===================================================================== */
@@ -61,14 +68,15 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as c from "../src/engine/section-flow/closures.js";
 import { residualStation, residualTransition, stagnationState, wakeSys } from "../src/engine/section-flow/residuals.js";
-import { cubicSpline, splineValue, splineSlope, nacaPoints, nacaCamber, orientCoords, openTrailingEdge, edgeGap, nodesInOrder, monotoneSlopes, hermiteValue, MIN_TE_GAP } from "../src/engine/section-flow/geometry.js";
+import { cubicSpline, splineValue, splineSlope, nacaPoints, nacaCamber, orientCoords, openTrailingEdge, edgeGap, nodesInOrder, monotoneSlopes, hermiteValue, MIN_TE_GAP,
+         baseEnds, leaveOutBase, BASE_STEEP, BASE_CORNER } from "../src/engine/section-flow/geometry.js";
 import { teInfo } from "../src/engine/section-flow/inviscid.js";
 import { createFoil, solveViscous, solveInviscid, continueViscous, maxEdgeMach, buildGlobSys, internals, marchStep } from "../src/engine/section-flow/solver.js";
 import { computePolar, sweep, reach, SEED_TRIES, JUMP_TRIES } from "../src/engine/section-flow/polar.js";
 import { thickness, meanLineOf } from "../src/engine/naca.js";
 import { parseAirfoilFile, measureSection } from "../src/lib/airfoil-file.js";
 import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar,
-         untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence } from "../src/lib/section-polar.js";
+         untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence, baseSentence, baseSolvedSentence } from "../src/lib/section-polar.js";
 import { parsePastedPolar, isOldPastedPolar } from "../src/lib/custom-polar.js";
 import { engineInputs, makeDesignRecord, readDesignRecord, checkContinuity } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
@@ -730,6 +738,11 @@ export { SectionFlowReport } from ${JSON.stringify(join(ROOT, "src/panels/Sectio
     const wo = render({ ...made.record, computed: { ...made.record.computed, teOpenedTo: MIN_TE_GAP, teGiven: 0 } });
     check("the line for the section in use repeats it, and the tab as it opens (NACA digits) shows no such sentence",
       wo.t.includes("Run with the trailing edge opened to 0.01 % of the chord.") && !w.t.includes("opened to") && !n.html.includes('data-sf="edge"') && !w.html.includes('data-sf="edge"'));
+    const based = report({ got: g4415, made, twin: twin4415, run: run9({ edge: { was: 0.00252, opened: false, gap: 0.00252, base: { lower: { n: 1, corner: 80, steep: 85 }, upper: null, points: [[1, 0.001]], chord: 1 } }, respaced: false }) });
+    const wb = render({ ...made.record, computed: { ...made.record.computed, baseLeftOut: 2 } });
+    check("the report says when points on the trailing edge's base were left out, and so does the line for the section in use; neither says it otherwise (CHG-093)",
+      based.includes("Run with 1 point on the trailing edge's base left out.") && !opened.includes("base left out") && !asGiven.includes("base left out") && !fin.includes("base left out")
+      && wb.t.includes("Run with 2 points on the trailing edge's base left out.") && !w.t.includes("base left out") && !wo.t.includes("base left out") && !n.t.includes("base left out"));
   }
   const up = (v, ref) => `${(100 * Math.abs(v / ref - 1)).toFixed(0)} % ${v > ref ? "higher" : "lower"}`;
   check("it says how far to trust the numbers: the two bands against NACA Report 586, that no correction is applied, and what the CLmax and the least drag are used for",
@@ -977,6 +990,89 @@ console.log("\n10. THE START-UP PAST A STATION IT CANNOT SOLVE — a non-number 
   const w12 = fresh("2306", 12);
   check("NACA 2306 at 12 degrees, Re 1e6, from a fresh boundary layer: a non-number met in inverse mode in the wake does not end the solution in the start-up",
     w12.threw === "", w12.threw || `the coupled solution ran; converged ${w12.conv}`);
+}
+
+console.log("\n11. POINTS ON THE BASE OF A BLUNT TRAILING EDGE (CHG-093) — left out before the edge is measured, and named");
+{
+  const arr = (g) => ({ x: Array.from(g.x), z: Array.from(g.z) });
+  const same = (a, b) => a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
+  const rowsOf = (p) => p.rows.map((r) => (r.converged ? `${r.alpha}:${r.cl}/${r.cd}/${r.cm}` : `${r.alpha}:none`)).join(" ");
+  const pts = (b) => JSON.stringify(b?.points ?? null);
+
+  /* Formula-made outlines with points added on the base, the three ways coordinate files give them:
+     (a) NACA 0012 closed through a point just aft of the middle of its base, given at both ends;
+     (b) NACA 6412 whose lower surface runs on up the base to the upper corner;
+     (c) NACA 2412 whose upper surface runs on down the base, two points of it. */
+  const g12 = nacaPoints("0012"), g64 = nacaPoints("6412"), g24c = nacaPoints("2412");
+  const A0 = arr(g12), A = { x: [1.0001, ...A0.x, 1.0001], z: [0, ...A0.z, 0] };
+  const B0 = arr(g64), nB = B0.x.length, B = { x: [B0.x[nB - 1], ...B0.x], z: [B0.z[nB - 1], ...B0.z] };
+  const C0 = arr(g24c), nC = C0.x.length, C = { x: [...C0.x], z: [...C0.z] };
+  for (const f of [1 / 3, 2 / 3]) { C.x.push(C0.x[nC - 1] + f * (C0.x[0] - C0.x[nC - 1])); C.z.push(C0.z[nC - 1] + f * (C0.z[0] - C0.z[nC - 1])); }
+  const lA = leaveOutBase(Float64Array.from(A.x), Float64Array.from(A.z)), lB = leaveOutBase(Float64Array.from(B.x), Float64Array.from(B.z));
+  const lC = leaveOutBase(Float64Array.from(C.x), Float64Array.from(C.z));
+  check("three outlines with points added on the base: each point is found at its end, left out, and the outline left is the formula's to the last bit",
+    lA.base?.lower?.n === 1 && lA.base?.upper?.n === 1 && pts(lA.base) === JSON.stringify([[1.0001, 0], [1.0001, 0]]) && same(lA.x, A0.x) && same(lA.z, A0.z) && lA.base.chord === 1
+    && lB.base?.lower?.n === 1 && lB.base.upper === null && pts(lB.base) === JSON.stringify([[B0.x[nB - 1], B0.z[nB - 1]]]) && same(lB.x, B0.x) && same(lB.z, B0.z)
+    && lC.base?.lower === null && lC.base?.upper?.n === 2 && pts(lC.base) === JSON.stringify([[C.x[nC + 1], C.z[nC + 1]], [C.x[nC], C.z[nC]]]) && same(lC.x, C0.x) && same(lC.z, C0.z),
+    `(a) ${pts(lA.base)}, corners ${lA.base?.lower?.corner.toFixed(1)} and ${lA.base?.upper?.corner.toFixed(1)} deg; (b) corner ${lB.base?.lower?.corner.toFixed(1)}, steepness ${lB.base?.lower?.steep.toFixed(1)}; (c) ${lC.base?.upper?.n} points, corner ${lC.base?.upper?.corner.toFixed(1)}`);
+
+  /* The two thresholds, a degree either side. NACA 0012 with two points added at its upper end: a short
+     segment at psi degrees to the chord, then one at phi; the corner between them is |phi - psi|. The
+     whole outline may then be turned by rot degrees about its leading edge. */
+  const bend = (psi, phi, rot = 0) => {
+    const g = arr(g12), n = g.x.length, r = Math.PI / 180, qx = g.x[n - 1] + 0.002 * Math.cos(psi * r), qz = g.z[n - 1] + 0.002 * Math.sin(psi * r);
+    g.x.push(qx, qx + 0.001 * Math.cos(phi * r)); g.z.push(qz, qz + 0.001 * Math.sin(phi * r));
+    const c = Math.cos(rot * r), s = Math.sin(rot * r);
+    return baseEnds(Float64Array.from(g.x, (v, i) => v * c - g.z[i] * s), Float64Array.from(g.z, (v, i) => g.x[i] * s + v * c));
+  };
+  const d1 = bend(0, -61), d2 = bend(-2, -61), d3 = bend(2, -59), d4 = bend(0, 170), d5 = bend(0, 119), d6 = bend(0, -61, 5);
+  check("the thresholds are 60 degrees to the chord line and a 60-degree corner, each held a degree either side: steep by 61 and turned into by 61 is left out, the outline turned or not; turned into by 59, or steep by 59, is kept",
+    BASE_STEEP === 60 && BASE_CORNER === 60 && d1.lower === null && d1.upper?.n === 1 && Math.abs(d1.upper.corner - 61) < 0.01 && Math.abs(d1.upper.steep - 61) < 0.1
+    && d2.lower === null && d2.upper === null && d3.lower === null && d3.upper === null && d6.upper?.n === 1 && Math.abs(d6.upper.steep - 61) < 0.3,
+    `61/61: ${JSON.stringify(d1.upper)}; corner 59: ${JSON.stringify(d2.upper)}; steepness 59: ${JSON.stringify(d3.upper)}; 61/61 turned by 5 degrees: ${JSON.stringify(d6.upper)}`);
+  check("steepness is taken either way along the chord line: a last segment running forward at 10 degrees to it is kept, one running forward and up at 61 degrees is left out",
+    d4.upper === null && d5.upper?.n === 1 && Math.abs(d5.upper.steep - 61) < 0.1, `forward at 10: ${JSON.stringify(d4.upper)}; forward at 61: ${JSON.stringify(d5.upper)}`);
+
+  /* NACA sections made from digits never have a point on the base. */
+  const digits = [];
+  for (const m of [0, 1, 2, 4, 6, 9]) for (const p of [2, 4, 6]) for (const t of ["06", "09", "12", "15", "18", "21", "24"]) digits.push(m ? `${m}${p}${t}` : `00${t}`);
+  const set = [...new Set([...digits, "21012", "22012", "23012", "24012", "25012", "23015", "23018", "23021", "23024"])];
+  const touched = set.filter((d) => { const g = nacaPoints(d), l = leaveOutBase(g.x, g.z), e = edgeOf(g.x, g.z); return !(l.base === null && l.x === g.x && l.z === g.z && !("base" in e)); });
+  check(`the ${set.length} NACA 4-digit and 5-digit sections tried, made from digits: nothing is left out, the very arrays come back, and the panel's forecast has no base`,
+    set.length === 121 && touched.length === 0, touched.length ? `touched: ${touched.join(", ")}` : "");
+
+  /* Through the solver. */
+  const Mg = createFoil({ x: A.x, z: A.z, minGap: MIN_TE_GAP }), Ml = createFoil({ x: A.x, z: A.z, minGap: MIN_TE_GAP, leaveBase: true });
+  check("createFoil leaves the points in unless asked: as given, (a) closes to a point and is opened by the wedge; asked, the outline solved is the formula's, with the base named and the chord of the outline left",
+    Mg.geom.edge.opened === true && Math.abs(Mg.geom.edge.was) < 1e-12 && !("base" in Mg.geom.edge) && Mg.geom.chord > 1.00009
+    && Ml.geom.edge.opened === false && same(Ml.geom.x, A0.x) && same(Ml.geom.z, A0.z) && pts(Ml.geom.edge.base) === pts(lA.base) && Ml.geom.chord === 1,
+    `as given: opened ${Mg.geom.edge.opened}, chord ${Mg.geom.chord}; asked: opened ${Ml.geom.edge.opened}, gap ${Ml.geom.edge.was.toPrecision(4)}, chord ${Ml.geom.chord}`);
+  const pA = polarOf({ x: A.x, z: A.z, Re: 1e6, alphas: [0, 4] }), pA0 = polarOf({ x: A0.x, z: A0.z, Re: 1e6, alphas: [0, 4] });
+  const pB = polarOf({ x: B.x, z: B.z, Re: 1e6, alphas: [0, 4] }), pB0 = polarOf({ x: B0.x, z: B0.z, Re: 1e6, alphas: [0, 4] });
+  const eA = edgeOf(A.x, A.z), eB = edgeOf(B.x, B.z);
+  check("the polar leaves them out: (a) and (b) give, angle for angle, the coefficients of the same outlines without the added points, to the last bit, and say what was left out as the panel did beforehand",
+    rowsOf(pA) === rowsOf(pA0) && rowsOf(pB) === rowsOf(pB0) && pA.rows.every((r) => r.converged) && pB.rows.every((r) => r.converged)
+    && pA.edge.opened === false && pts(pA.edge.base) === pts(lA.base) && !("base" in pA0.edge) && pts(pB.edge.base) === pts(lB.base)
+    && eA.was === pA.edge.was && eA.opened === pA.edge.opened && eA.gap === pA.edge.gap && pts(eA.base) === pts(pA.edge.base) && pts(eB.base) === pts(pB.edge.base),
+    `(a) ${rowsOf(pA)}; (b) ${rowsOf(pB)}`);
+
+  /* The words. */
+  const deg = (e) => `${Math.round(e.corner)}°`;
+  const sA = baseSentence(eA), sB = baseSentence(eB), sC = baseSentence({ base: lC.base });
+  const sD = baseSentence({ base: { lower: { n: 1, corner: 70.2, steep: 88.4 }, upper: { n: 1, corner: 82.6, steep: 85.7 }, points: [[1, 0], [1.0002, 0.0001]], chord: 1 } });
+  const tail = "The flow solution takes the base as one panel between the two corners, so ";
+  check("the sentence names the points and where they are: one point given at both ends, one point, two points at one end and one at each end each read as such; none when nothing is left out",
+    sA === `In these coordinates the point (1.00010, 0.00000), given at both ends of the outline, lies on the base of a blunt trailing edge: past ${deg(eA.base.lower) === deg(eA.base.upper) ? `a corner of ${deg(eA.base.lower)} at each end` : `corners of ${deg(eA.base.lower)} and ${deg(eA.base.upper)}`} the outline runs across the chord line, at ${Math.floor(Math.min(eA.base.lower.steep, eA.base.upper.steep))}° or more to it. ${tail}it is left out at both ends and the section is solved without it.`
+    && sB === `In these coordinates the point (${B0.x[nB - 1].toFixed(5)}, ${B0.z[nB - 1].toFixed(5)}) at the end of the lower surface lies on the base of a blunt trailing edge: past a corner of ${deg(eB.base.lower)} the outline runs across the chord line, at ${Math.floor(eB.base.lower.steep)}° or more to it. ${tail}this point is left out and the section is solved without it.`
+    && sC === `In these coordinates the points (${C.x[nC + 1].toFixed(5)}, ${C.z[nC + 1].toFixed(5)}) and (${C.x[nC].toFixed(5)}, ${C.z[nC].toFixed(5)}) at the end of the upper surface lie on the base of a blunt trailing edge: past a corner of ${deg(lC.base.upper)} the outline runs across the chord line, at ${Math.floor(lC.base.upper.steep)}° or more to it. ${tail}these 2 points are left out and the section is solved without them.`
+    && sD === `In these coordinates the points (1.00000, 0.00000) at the end of the lower surface, and (1.00020, 0.00010) at the end of the upper surface, lie on the base of a blunt trailing edge: past corners of 70° and 83° the outline runs across the chord line, at 85° or more to it. ${tail}these 2 points are left out and the section is solved without them.`
+    && baseSentence(edgeOf(A0.x, A0.z)) === "" && baseSentence(null) === ""
+    && baseSolvedSentence(1) === "Run with 1 point on the trailing edge's base left out." && baseSolvedSentence(2) === "Run with 2 points on the trailing edge's base left out.",
+    sA.slice(0, 160));
+  const recB = sectionFromPolar({ polar: { ...t4415.polar, edge: { ...t4415.polar.edge, base: lC.base } }, measured: m4415, label: "NACA 4415", kind: "naca" });
+  check("the record the sizing keeps counts the points left out, and only when there were some: otherwise it is the record of the same polar",
+    recB.ok === true && recB.record.computed.baseLeftOut === 2 && !("baseLeftOut" in made.record.computed)
+    && JSON.stringify({ ...recB.record, computed: { ...recB.record.computed, baseLeftOut: undefined } }) === JSON.stringify(made.record));
 }
 
 console.log("\n" + "=".repeat(84));

@@ -138,6 +138,50 @@ export function edgeGap(x, z) {
   return { h: -(x[n - 1] - x[0]) * tz + (z[n - 1] - z[0]) * tx, tx, tz };
 }
 
+// Not in mfoil. mfoil's outline starts and ends at the trailing edge (mfoil.py, set_coords: "Coordinates
+// should start and end at the trailing edge"), and the base of a blunt edge is the one panel between those
+// two end points (mfoil.pdf, p. 3: "A constant source and linear vortex panel spans the trailing-edge gap").
+// Some coordinate files go on past the corner where a surface ends and give points on the base itself.
+// At each end of an outline in the solver's order (lower trailing edge first, upper last), the segments
+// that lie at BASE_STEEP degrees or more to the chord line (leading edge to the mid-point of the two end
+// points) are counted from the end; when there is at least one, and the surface turns into the first of
+// them by BASE_CORNER degrees or more, the points past that corner lie on the base. The two thresholds
+// were chosen on the 1,675 UIUC files the reader takes (CHG-093, see AUDIT/CHANGE-CONTROL.md). Returns
+// { lower, upper }: each null, or { n (the points past the corner), corner (degrees), steep (the least
+// steepness of the segments past it, degrees) }.
+export const BASE_STEEP = 60, BASE_CORNER = 60;
+const angleOf = (ax, az, bx, bz) => Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) * 180 / Math.PI;
+export function baseEnds(x, z) {
+  const N = x.length;
+  let ile = 0;
+  for (let i = 1; i < N; i++) if (x[i] < x[ile]) ile = i;
+  const cx = 0.5 * (x[0] + x[N - 1]) - x[ile], cz = 0.5 * (z[0] + z[N - 1]) - z[ile];
+  const steep = (a, b) => { const s = angleOf(cx, cz, x[b] - x[a], z[b] - z[a]); return Math.min(s, 180 - s); };
+  const end = (pt) => {             // pt(k): the k-th point from this end, the end point itself at k = 0
+    let k = 0, least = 90;
+    while (k + 1 < N && steep(pt(k + 1), pt(k)) >= BASE_STEEP) { least = Math.min(least, steep(pt(k + 1), pt(k))); k++; }
+    if (k === 0 || k + 1 >= N) return null;
+    const corner = angleOf(x[pt(k)] - x[pt(k + 1)], z[pt(k)] - z[pt(k + 1)], x[pt(k - 1)] - x[pt(k)], z[pt(k - 1)] - z[pt(k)]);
+    return corner >= BASE_CORNER ? { n: k, corner, steep: least } : null;
+  };
+  return { lower: end((k) => k), upper: end((k) => N - 1 - k) };
+}
+
+// The outline with those points left out: { x, z, base }, the very arrays given and base null when there
+// are none; otherwise base = { lower, upper (as baseEnds gives them), points ([x, z] of each point left
+// out, the lower end's first), chord (of the outline that is left, as orientCoords measures it) }.
+export function leaveOutBase(x, z) {
+  const e = baseEnds(x, z), N = x.length, lo = e.lower ? e.lower.n : 0, up = e.upper ? e.upper.n : 0;
+  if (!lo && !up) return { x, z, base: null };
+  const points = [];
+  for (let i = 0; i < lo; i++) points.push([x[i], z[i]]);
+  for (let i = N - 1; i >= N - up; i--) points.push([x[i], z[i]]);
+  const xs = x.slice(lo, N - up), zs = z.slice(lo, N - up);
+  let a = Infinity, b = -Infinity;
+  for (const v of xs) { if (v < a) a = v; if (v > b) b = v; }
+  return { x: xs, z: zs, base: { lower: e.lower, upper: e.upper, points, chord: b - a } };
+}
+
 // Not in mfoil. Opens the trailing edge of an outline in the solver's order (lower trailing edge first,
 // upper last) to `gap` chords when it is thinner than that by the solver's own measure (edgeGap): closed,
 // crossed, or open by less. The lower surface is moved straight down and the upper straight up by the same

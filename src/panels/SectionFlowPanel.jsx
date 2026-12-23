@@ -20,7 +20,7 @@ import { Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { nacaPoints } from "../engine/section-flow/geometry.js";
 import { parseAirfoilFile, measureSection } from "../lib/airfoil-file.js";
-import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence } from "../lib/section-polar.js";
+import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence, baseSentence, baseSolvedSentence } from "../lib/section-polar.js";
 
 const MONO = "'IBM Plex Mono',monospace";
 const QUICK = ["0012", "2412", "4412", "4415", "23012", "23015"];
@@ -67,6 +67,7 @@ export function SectionFlowReport({ got, made, twin, run }) {
           {got.untried.length > 0 && run.state === "done" && ` ${untriedSentence(got)}`}</span>}
         {got.sonic.length > 0 && <span data-sf="sonic"> Left out because the flow goes supersonic somewhere on the section, which the method does not cover: {listAngles(got.sonic)}.</span>}
       </div>
+      {run.polar?.edge?.base && <div data-sf="base-solved">{baseSolvedSentence(run.polar.edge.base.points.length)}</div>}
       {run.polar?.edge?.opened && <div data-sf="edge-solved">{edgeSolvedSentence(run.polar.edge.gap)}</div>}
       {run.polar?.respaced && <div data-sf="respaced">The panel points were placed a second way on this outline: the solver's usual placement put them out of order along the curve.</div>}
       {run.state === "done" && got.top && (
@@ -250,6 +251,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
                   Measured from the coordinates: t/c {section.measured.tc.toFixed(3)} at {pct(section.measured.xtc, 0)} chord,
                   camber {pct(section.measured.camber)} at {pct(section.measured.xcamber, 0)} chord.
                 </div>
+                {section.edge.base && <div style={{ ...note(), marginTop: 4 }} data-sf="base">{baseSentence(section.edge)}</div>}
                 {section.edge.opened && <div style={{ ...note(), marginTop: 4 }} data-sf="edge">{edgeSentence(section.edge)}</div>}
               </div>
             ) : (
@@ -391,6 +393,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
             ✓ {inUse.name} is in the airfoil selection (+0.10 bonus). {chosen ? "Chosen: it is the wing section." : `Not chosen: ${SR?.selAF?.name ?? "a library section"} scored higher.`}{" "}
             Computed at Re {reShort(inUse.computed.Re)}, Mach {(+inUse.computed.Ma).toFixed(3)}, Ncrit {+inUse.computed.ncrit}; t/c {inUse.tc.toFixed(3)} measured from its coordinates;
             CLmax {inUse.CLmax.toFixed(3)}{inUse.computed.CLmaxTyped ? ` as typed (computed ${(+inUse.computed.CLmaxComputed).toFixed(3)})` : inUse.computed.peaked ? " as computed" : " (the highest lift reached, not a maximum)"}.
+            {inUse.computed.baseLeftOut ? <span data-sf="base-in-use"> {baseSolvedSentence(inUse.computed.baseLeftOut)}</span> : null}
             {inUse.computed.teOpenedTo ? <span data-sf="edge-in-use"> {edgeSolvedSentence(inUse.computed.teOpenedTo)}</span> : null}
             {(() => { const t = twinOf(inUse.computed.section); return t ? <span data-sf="twin-in-use"> The library's own {t.name} carries CLmax {(+t.CLmax).toFixed(2)}.</span> : null; })()}
             {wingRe && (

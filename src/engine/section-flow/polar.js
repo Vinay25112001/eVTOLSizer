@@ -133,7 +133,7 @@ export function computePolar({ naca, x, z, name, Re, Ma = 0, ncrit = 9, alphas, 
   if (!(Ma >= 0 && Ma < 1)) throw new Error("computePolar: Ma must be from 0 up to, not including, 1");
   if (!(ncrit > 0)) throw new Error("computePolar: ncrit must be positive");
   if (!Array.isArray(alphas) || !alphas.length || !alphas.every(Number.isFinite)) throw new Error("computePolar: alphas must be a list of angles");
-  const M = createFoil({ naca, x, z, name, npanel, minGap: MIN_TE_GAP });
+  const M = createFoil({ naca, x, z, name, npanel, minGap: MIN_TE_GAP, leaveBase: true });
   M.oper.Re = Re; M.oper.Ma = Ma; M.param.ncrit = ncrit;
   const A = [...new Set(alphas)].sort((a, b) => a - b), n = A.length, rows = new Array(n).fill(null), snaps = new Array(n).fill(null);
   let done = 0;

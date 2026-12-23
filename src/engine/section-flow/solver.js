@@ -22,9 +22,14 @@
 //      is solved, and one whose surfaces still cross after that is refused. mfoil has no viscous
 //      solution for a closed edge. The flow equations are mfoil's, on the opened outline. Left at 0, as
 //      createFoil has it, nothing is opened; polar.js asks for MIN_TE_GAP.
+//   8. createFoil's `leaveBase` and geometry.js, leaveOutBase: points a coordinate file gives on the base of
+//      a blunt trailing edge, past the corner where a surface ends, are left out before the edge is
+//      measured, so that the outline starts and ends at the edge's two corners as mfoil's set_coords asks;
+//      mfoil takes the base as the one panel between them. Left false, as createFoil has it, nothing is
+//      left out; polar.js asks for it.
 
 import { Mat, luFactor, luFactorPreferMarked, luSolve } from "./panels.js";
-import { nacaPoints, orientCoords, openTrailingEdge, crossingText, splineCurvature } from "./geometry.js";
+import { nacaPoints, orientCoords, leaveOutBase, openTrailingEdge, crossingText, splineCurvature } from "./geometry.js";
 import { buildGamma, setGamma, buildWake, stagpointFind, setXi, getUeinv, getUeinvref, calcUeM, rebuildUeM, teInfo, cosd, sind } from "./inviscid.js";
 import { defaultParam, getCp, getUk, getHk, getCf, getRho, getCttr, getDamp, getMach2, upwind } from "./closures.js";
 import { residualStation, residualTransition, stagnationState, thwaitesInit, wakeSys } from "./residuals.js";
@@ -65,18 +70,21 @@ function clearSolution(M) {
 
 // An airfoil ready to solve: { naca: "2412" } or { x, z } coordinates (trailing edge to trailing edge,
 // either way round), with npanel panels (mfoil's default is 199). `minGap` (chords): a trailing edge
-// thinner than it is opened to it first; M.geom.edge says what was found and what was done.
-export function createFoil({ naca, x, z, npanel = 199, name, minGap = 0 } = {}) {
+// thinner than it is opened to it first; M.geom.edge says what was found and what was done. `leaveBase`:
+// points on the base of a blunt trailing edge are left out first (geometry.js, leaveOutBase), and
+// M.geom.edge.base names them; without any, M.geom.edge has no `base`.
+export function createFoil({ naca, x, z, npanel = 199, name, minGap = 0, leaveBase = false } = {}) {
   const M = {
     geom: { chord: 1, wakelen: 1.0, name: "noname", xref: [0.25, 0], x: null, z: null },
     foil: null, wake: { N: 0 },
     oper: { Vinf: 1, alpha: 0, rho: 1, cltgt: 0, givencl: false, initbl: true, viscous: false, redowake: false, Re: 1e5, Ma: 0, forcet: [false, false, false], xft: [1, 1, 1], xift: [0, 0, 0] },
     param: defaultParam(),
   };
-  const given = !!(x && z), g = given ? orientCoords(x, z) : nacaPoints(naca ?? "0012"), o = openTrailingEdge(g.x, g.z, minGap);
+  const given = !!(x && z), g = given ? orientCoords(x, z) : nacaPoints(naca ?? "0012");
+  const b = leaveBase ? leaveOutBase(g.x, g.z) : { x: g.x, z: g.z, base: null }, o = openTrailingEdge(b.x, b.z, minGap);
   if (o.crossing) throw new Error(crossingText(o.crossing));
-  M.geom.x = o.x; M.geom.z = o.z; M.geom.chord = g.chord;
-  M.geom.edge = { was: o.was, opened: o.opened, gap: o.opened ? minGap : o.was };
+  M.geom.x = o.x; M.geom.z = o.z; M.geom.chord = b.base ? b.base.chord : g.chord;
+  M.geom.edge = { was: o.was, opened: o.opened, gap: o.opened ? minGap : o.was, ...(b.base ? { base: b.base } : {}) };
   if (!given) M.geom.name = g.name; else if (name) M.geom.name = name;
   clearSolution(M);
   M.foil = splineCurvature(M.geom.x, M.geom.z, npanel + 1, 2, 0.1);

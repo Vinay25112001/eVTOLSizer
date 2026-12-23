@@ -15744,3 +15744,303 @@ Edited (8; none new):
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-093 — Points a coordinate file gives on the base of a blunt trailing edge are left out before the edge is measured, and the page names them (N-213)
+
+**Findings:** N-213 (recorded OPEN in CHG-092) is fixed here: CLOSED (below), with a correction to how far CHG-092
+measured it to reach. No new finding. N-202 is unchanged and OPEN. N-31 is unchanged: the three gates outside
+`npm test` that keep a three.js allowlist still fail only on the two pilot-training scenes. This change adds no
+three.js.
+**Decisions:** the user, 2026-12-23:
+- what to do about N-213: "Leave out, say so (Recommended)", whose text was "Drop end points that turn back onto
+  the base and name them on the page. With them dropped, the UIUC copy of NACA 6412 lands within 0.012 of the
+  same section typed as digits.";
+- the order: "N-213 fix, then UIUC (Recommended)". This change is the N-213 fix; the UIUC set follows in its own
+  change. No coordinate of the set is in this change or in its gate;
+- the result of the last run left on the page when another section is chosen: "Own small change later
+  (Recommended)". It is not touched here (LIMITS).
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- which end points lie on the base. CHG-092 counted an end whose last segment turns by more than 20 degrees from the
+  one before; on the set that takes in short segments that close a blunt edge to a point, at 17 to 64 degrees to the
+  chord line, and two ends of real surface. Here an end is judged by two angles: its segments that lie at 60 degrees
+  or more to the chord line (leading edge to the mid-point of the two end points), counted from the end, are the
+  base when the surface turns into the first of them by 60 degrees or more. On the set the same six files come out
+  at every pair of thresholds tried from 45 to 75 degrees of steepness and 40 to 69 degrees of corner (VALIDATION);
+  60 and 60 are inside that range with room on both sides;
+- the 37 files that close a blunt edge to a point with one short segment (0.11 to 0.24 % of the chord long) are
+  left as given. They close to a point, which mfoil's input accepts
+  ("Trailing-edge point must be repeated if sharp"), and CHG-092's wedge opens them. Whether their authors meant a
+  blunt base or a pointed edge is not known here, as CHG-092 said (LIMITS);
+- the rule runs on every outline the polar solves, those made from digits too; it leaves nothing out of any of the
+  8,613 NACA sections the panel can make (scratch; the gate holds 121 of them). `createFoil` leaves nothing out
+  unless asked, as with the gap of CHG-092;
+- the points are named in the coordinates as read, after the reader's rescaling, which the page already states
+  above the outline; a point a file gives at both ends is named once;
+- the chord the solution is scaled by is measured again on the outline that is left, as mfoil's `set_coords`
+  measures it on the outline it is given (`max(X[0,:]) - min(X[0,:])`);
+- the record the sizing keeps counts the points left out (`baseLeftOut`), only when there were some; a saved
+  design with a section that needed nothing is written as before;
+- the gate's outlines are made by formula: three outlines with points added on the base, the three ways the set's
+  files give them, and threshold cases a degree either side. What the change does to the set's files is evidence
+  kept in scratch (VALIDATION), not a gate.
+
+### N-213 — A file that ends a surface with a point on the base of its trailing edge is solved as if that point were on the surface, and its lift comes out wrong — MEDIUM — VERIFIED, CLOSED here
+
+- **Fixed in:** `src/engine/section-flow/geometry.js` l.141-183 (`BASE_STEEP`, `BASE_CORNER`, `baseEnds`,
+  `leaveOutBase`); `src/engine/section-flow/solver.js` l.25-29 (departure 8) and l.71-87 (`createFoil`'s
+  `leaveBase`: the points are left out before the edge is measured or opened, the chord is that of the outline
+  left, and `M.geom.edge.base` names them); `src/engine/section-flow/polar.js` l.136 (the polar asks for it);
+  `src/lib/section-polar.js` l.111-114 (`edgeOf`, the panel's forecast, does the same), l.127-143
+  (`baseSentence`, `baseSolvedSentence`), l.228 (`baseLeftOut`); `src/panels/SectionFlowPanel.jsx` l.70, l.254 and
+  l.396 (the sentence under the outline, the line in the report, the line for the section in use).
+- **The method's convention:** mfoil's outline starts and ends at the trailing edge ("Coordinates should start and
+  end at the trailing edge", `mfoil.py`, `set_coords`), and a blunt edge's base is the one panel between those two
+  end points ("A constant source and linear vortex panel spans the trailing-edge gap", mfoil theory document,
+  p. 3). A point given on the base itself is taken for a node of the surface.
+- **Measured on formula-made outlines (the gate):** NACA 0012 closed through a point 0.0001 of the chord aft of the
+  middle of its base, given at both ends; NACA 6412 whose lower surface runs on up the base to the upper corner;
+  NACA 2412 whose upper surface runs on down the base, two points of it. Each point is found at its end and left
+  out, and what is left is the formula's outline to the last bit. Through the polar at 0 and 4 degrees, Re 1e6, the
+  first two give the same coefficients as the same outlines without the added points, to the last bit (NACA 6412: CL
+  0.6953 and 1.1234, the values N-213 gave for the section from its digits). As given, the first closes to a point
+  and is opened by the wedge, with its chord 1.0001.
+- **Measured on the set (scratch; evidence, not a gate):** of the 1,675 files the reader takes, 1,669 come back
+  from `leaveOutBase` as the very arrays given and six have points left out: one at the lower end in `bacj`,
+  `naca6412` and `ah81k144wfKlappe`, one given at both ends in `bw050209`, one at each end in `fx69274`, and two at
+  the upper end in `ah93w480b`. At 0, 2 and 4 degrees, Re 1e6, Ncrit 9, the six solved 6 of their 18 points under
+  CHG-092 and solve 18 now; none of them is opened by the wedge. The UIUC copy of NACA 6412 gives CL 0.7065, 0.9183
+  and 1.1318, within 0.0112, 0.0104 and 0.0084 of the section from its digits (0.6953, 0.9079, 1.1234); under
+  CHG-092 it gave 0.6361, 0.8753 and 1.0801. `bacj` gives 0.3131, 0.4932 and 0.7082 where it gave 0.1566, 0.3166
+  and 0.5128.
+- **Correction to N-213 as CHG-092 recorded it.** It counted 45 files by a turn of more than 20 degrees, twelve at
+  one end and thirty-three at both, and gave `n2h15`'s inviscid lift as moving by 0.60 with its end points left
+  out. By the two angles above, five of those 45 have points on the base (`bacj`, `naca6412` and
+  `ah81k144wfKlappe` at the lower end, `bw050209` and `fx69274` at both), and one file the 20-degree measure missed
+  has them too (`ah93w480b`, whose two base segments turn by 2 degrees from each other: the corner is before
+  them). Of the other 40, 37 close a blunt edge to a point with one short segment (0.11 to 0.24 % of the
+  chord long) at one end or both; two end in long segments that are surface (`n2h15`'s lower, 5.6 % of the chord,
+  and `dbln526`'s, 2.4 and 3.8 %); and `fx79w470a` ends its upper surface in a hook and still stops in the spline
+  (LIMITS). All 40 are left as given. The 0.60 of `n2h15` was the lift of the file with 5.6 % of its lower surface
+  cut off.
+- **When:** present since e88a481 (CHG-090, 2026-12-22); recorded in bbdd27d (CHG-092). Neither is pushed.
+
+### Files
+
+Edited (7; none new):
+- `src/engine/section-flow/geometry.js` (300 → 344 lines): `BASE_STEEP` and `BASE_CORNER`, 60 degrees each (l.152);
+  `baseEnds` (l.154), which finds at each end of an outline the points past the corner where a surface ends;
+  `leaveOutBase` (l.173), which leaves them out and gives the chord of what is left; the comment before them
+  (l.141-151) gives mfoil's convention and where the thresholds were chosen.
+- `src/engine/section-flow/solver.js` (697 → 705): departure 8 joins the list at the head (l.25-29); `createFoil`
+  takes `leaveBase`, false unless given (l.76), leaves the points out before the edge is measured or opened (l.84),
+  scales by the chord of what is left (l.86) and names them in `M.geom.edge.base` (l.87).
+- `src/engine/section-flow/polar.js` (158 lines, l.136 in place): `computePolar` asks for it; the edge it returns
+  carries the base.
+- `src/lib/section-polar.js` (212 → 233): `edgeOf`, the panel's forecast, leaves the same points out before it
+  measures the edge and names them (l.111-114); `baseSentence` (l.129) and `baseSolvedSentence` (l.143), with two
+  helpers (l.127-128); the record of a computed section gains `baseLeftOut` (l.228).
+- `src/panels/SectionFlowPanel.jsx` (409 → 412): the base's sentence under the section's measurements (l.254); with
+  the result, "Run with 1 point on the trailing edge's base left out." (l.70); the same line with the section in
+  use (l.396).
+- `validation/section-flow.mjs` (985 → 1,081): part 11 and one check in part 8, 9 in all (VALIDATION).
+  `validation/harness-manifest.mjs` (156 lines, l.74 in place) describes them, so the next regenerated
+  VALIDATION.md does.
+- `NOTICE` is not edited: its lines on mfoil send the reader to the list of departures at the head of
+  `solver.js`, which this change extends. `package.json` is not edited: the gate is in `npm test` already.
+
+### BEFORE
+
+- A coordinate file that ends a surface with points on the base of a blunt trailing edge was solved with those
+  points taken for the surface: the outline turned back onto the base, and the base the solution puts between the
+  two end points was not the file's. Of the six such files of the UIUC set, two gave a polar at 0, 2 and 4
+  degrees, `naca6412`'s 0.03 to 0.06 below the same section made from its digits, and four gave none. Nothing on
+  the screen said so.
+
+### AFTER
+
+- Those points are left out before the edge is measured, so the outline starts and ends at the base's two corners
+  and the solution's base is the file's. The page names them under the outline before the run, says "Run with 1
+  point on the trailing edge's base left out." (or 2 points) with the result, and keeps that line with the section
+  in use.
+- The six files solve all 18 points of the survey; `naca6412` lands within 0.012 of NACA 6412 from its digits.
+- Every other outline is solved as before: the 1,669 other readable files of the set and all 8,613 NACA sections
+  the panel can make come back from the new step as the very arrays given.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** No gate's number moves but this gate's count of checks (126 → 135); the 126 earlier
+  check lines are word for word as before, values included (VALIDATION).
+- **NACA sections made from digits:** none. Nothing is left out of any of the 8,613 sections the panel can make
+  (9,504 digit strings: with no camber the second digit makes no difference), so each is solved on the same
+  numbers as before (the gate holds 121 of them to the very arrays).
+- **Uploaded coordinate files without points on the base:** none (1,669 of the set's 1,675 readable files).
+- **The six files of the set with points on the base** (CL at 0, 2 and 4 degrees, Re 1e6, Ncrit 9, 199 panels;
+  "none" where no angle converged):
+  - `ah81k144wfKlappe`: none → 0.2584, 0.4953, 0.7303;
+  - `ah93w480b`: none → −0.0643, 0.2199, 0.5033;
+  - `bacj`: 0.1566, 0.3166, 0.5128 → 0.3131, 0.4932, 0.7082;
+  - `bw050209`: none → 0.0146, 0.3063, 0.5667;
+  - `fx69274`: none → 0.3392, 0.5835, 0.8188;
+  - `naca6412`: 0.6361, 0.8753, 1.0801 → 0.7065, 0.9183, 1.1318 (from its digits 0.6953, 0.9079, 1.1234).
+- **A saved design:** the record of a computed section gains `baseLeftOut` only when points were left out; one
+  saved with a section that needed nothing is written as before.
+
+### FORMULA / SOURCE
+
+- **mfoil's input** (`mfoil.py`, `set_coords`, read, not run): "Coordinates should start and end at the trailing
+  edge" and "Trailing-edge point must be repeated if sharp"; the chord is `max(X[0,:]) - min(X[0,:])` of the
+  coordinates given. The theory document, p. 3: "A constant source and linear vortex panel spans the
+  trailing-edge gap". `mfoil.m` was read only; MATLAB was not run.
+- **The rule** (not in mfoil, which leaves the outline to whoever writes the file). The chord line runs from the
+  leading edge (least x) to the mid-point of the two end points. A segment's steepness is its angle to that line,
+  folded into 0 to 90 degrees, so a segment running forward is judged like one running aft. From each end, the
+  segments at `BASE_STEEP` or more are counted; if there is at least one, and the surface turns into the first of
+  them by `BASE_CORNER` or more, the points past that corner are left out. A run that would reach the other end is
+  not left out.
+- **The thresholds, measured on the set** (`p93/t/grid.out`; steepness 40 to 76 degrees, corner 40 to 70): the
+  same six files at every pair from 45 to 75 degrees of steepness and 40 to 69 of corner, and at 40 degrees of
+  steepness from a corner of 49. Below that two more files come in (`fx73170a` and `fx78k150` at 40 and 40), and
+  at a corner of 70 or a steepness of 76 `ah81k144wfKlappe` drops out. Among the base ends the least corner is
+  69.2 degrees and the least steepness 75.0 (`ah81k144wfKlappe`'s lower end). Among the 111 other ends whose last
+  segment is steeper than 30 degrees (`p93/t/margin.out`), the largest corner is 48.6 (`fx73170`'s lower end,
+  37.1 degrees steep), and of those 57 degrees steep or more the largest is 40.0 (`ah81k144wfKlappe`'s upper end).
+
+### LIMITS
+
+- **The rule judges a file's points by two angles, not by what its author meant.** A base whose corner is rounded
+  into it keeps the rounding: `ah93w480b`'s lower end is a segment 0.054 % of the chord long at 51 degrees to the
+  chord line, which is taken for surface, so of its base only the two upper points are left out. Its base is 23 %
+  of the chord thick; its polar is not compared with anything independent. A surface that ends in a steep run
+  entered by a sharp turn would be taken for a base; no other file of the set has one (`p93/t/grid.out`), and a
+  file made elsewhere could.
+- **`fx79w470a` still stops in the spline,** as in CHG-092: its upper surface runs down at 70 and then 85 degrees to
+  the chord line for 5.5 % of the chord, entered by a turn of 15 degrees, then hooks back by 151 degrees in its last
+  segment, 0.26 % of the chord long (`p93/t/allnaca.out`). The rule does not take it, because the steep run is
+  entered gently.
+- **The 37 short closures are left as given** (N-213 above). CHG-092's wedge opens them. If their authors meant a
+  blunt base, the closing segments are base and are solved as surface; this change does not measure what that does
+  to their lift.
+- **The points are named in the reader's coordinates,** after the rescaling to a chord of 1 with the leading edge
+  at 0 that the page states above the outline, to five decimals. They are the file's own numbers only when the
+  file was not rescaled.
+- **The survey is three angles at one Reynolds number** (0, 2 and 4 degrees, Re 1e6, Ncrit 9, 199 panels).
+- **A design saved before this change** with a section computed from one of the six files keeps the numbers
+  computed then, until the section is computed again.
+- **The result of the last run stays on the page when another section is chosen,** as CHG-092 recorded. The user
+  decided on 2026-12-23 that it is cleared in a small change of its own, after the UIUC set.
+- **No coordinate of the UIUC set is in the gate.** The six files' numbers above are evidence kept in scratch; the
+  gate holds formula-made outlines built the three ways those files give their points. The set enters the
+  repository in its own change, with its credit.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari.
+
+### VALIDATION
+
+- **Gate `section-flow`** (9 new checks, 126 → 135; in `npm test` already): part 11 and one check in part 8. Every
+  outline in them is made by formula; no coordinate of the UIUC set is in the gate.
+  - three outlines with points added on the base, the three ways the set's files give them: NACA 0012 closed
+    through one point 0.0001 of the chord aft of its edge, given at both ends; NACA 6412 whose lower surface runs on
+    up the base to the upper corner; NACA 2412 whose upper surface runs on down the base through two points. Each
+    point is found at its end and left out, and the outline left is the formula's to the last bit, chord 1;
+  - the thresholds a degree either side, by literal angles: an end 61 degrees steep, turned into by 61, is left out,
+    with the whole outline turned by 5 degrees or not; turned into by 59, or 59 degrees steep, it is kept; the
+    two constants are 60;
+  - steepness is folded: a last segment running forward at 10 degrees to the chord line is kept, one running
+    forward and up at 61 is left out;
+  - 121 NACA 4-digit and 5-digit sections made from digits: nothing is left out, the very arrays come back, and
+    the panel's forecast names no base;
+  - `createFoil` unasked leaves the points in (the NACA 0012 outline then closes to a point, is opened by the
+    wedge and has a chord of 1.0001); asked, it solves the formula's outline, names the base and takes the chord
+    of what is left;
+  - through the polar at 0 and 4 degrees, Re 1e6, the first two outlines give angle for angle the coefficients
+    of the same outlines without the added points, to the last bit (NACA 6412: CL 0.6953 and 1.1234), and the
+    edge the polar reports is the one the panel forecast;
+  - the sentences, word for word: one point given at both ends, one point, two points at one end, and one point
+    at each end with unequal corners; none for an outline with nothing left out or with no edge;
+    "Run with 1 point ..." and "Run with 2 points ...";
+  - the record the sizing keeps counts the points left out, only when there were some, and is otherwise the
+    record of the same polar, key for key;
+  - in part 8: the line in the report and the line for the section in use appear when points were left out, and
+    not otherwise.
+- **Mutation** (`p93/t/mutC.py`, 24 mutants of the five source files, each a one-place change of the text, run one
+  at a time in a private copy of the tree against the gate with its slow parts 3 to 6 cut out: 103 checks, parts 1,
+  2 and 7 to 11 as they are). All 24 caught on the files as committed, in two private copies of the tree run side by
+  side (`p93/t/mutA.txt`, mutants 0 to 11; `p93/t/mutB.txt`, 12 to 23; each copy's shortened gate passed 103 of 103
+  unmutated, `p93/t/mutA.txt` and `p93/t/mutB-base.txt`, and each file was checked back to the tree's after the
+  run). 17 mutants fail one check, 5 two, 1 three and 1 five; for four the gate also stopped early. Among them: each
+  threshold moved two degrees either way; steepness not folded; the chord line taken as the x axis; the corner
+  measured one segment too early, as the first draft of the rule in scratch did; a steep run left out whatever its
+  corner; one point too many left out; the chord of the outline as given; base points left out unasked, or not asked
+  for by the polar, or not by the panel's forecast; and each sentence and line of the page wrong or missing.
+- **The set** (scratch; evidence, not a gate; the engine is the scratch tree, the files as committed; the 1,675
+  files the reader takes of `coord_seligFmt.zip`, downloaded for CHG-092 and kept in scratch, read as data):
+  - `p93/t/grid.out`: the rule at 99 pairs of thresholds (FORMULA / SOURCE);
+  - `p93/t/margin.out`: every end with a run steeper than 30 degrees, with its least steepness and its corner;
+  - `p93/t/six.out`: the six files through `computePolar` at 0, 2 and 4 degrees, beside CHG-092's survey rows,
+    and CHG-092's 45 files sorted by what the rule does to them; `p93/t/forty.out`: the 40 left as given, end by
+    end;
+  - `p93/t/allnaca.out`: the 9,504 digit strings the panel takes, each made by the generator and passed through
+    `leaveOutBase` and `edgeOf` (none has anything left out), and the ends of `fx79w470a`, `ah93w480b` and
+    `marsden` segment by segment; `p93/t/symm.out`: the 891 strings 0Xtt give the outline of 00tt to the last
+    bit, so the strings are the 8,613 sections CHG-092 counted.
+- **Build.** `vite build` of the scratch tree, the files as committed, into scratch (`p93/dist`): exit 0, built in
+  18.55 s.
+- **Edge** (`p93/t/base-probe.mjs`, headless, the production build served from scratch on a port of its own). The
+  probe works out in Node, with the tree's own modules, what the page must show, and holds the page to it. Run at
+  0 to 4 degrees by 1, Re 1e6 (`p93/t/probe.log`, screenshots `p93/shots`): 11 passed, 0 failed, no page error and
+  no console error. `naca6412`: under its outline "In these coordinates the point (0.99988, 0.00000) at the end
+  of the lower surface lies on the base of a blunt trailing edge: past a corner of 82° ...", nothing about opening
+  the edge; with the result "Run with 1 point on the trailing edge's base left out.", 5 of 5 angles and the highest
+  CL Node gives (1.132); used in the sizing, the banner keeps that line; Remove takes it out. `bw050209`: the point
+  (1.00000, 0.00000) "given at both ends of the outline", and "Run with 2 points ...", 5 of 5 and 0.567 as in Node.
+  `e387`: no sentence about a base, its closed-edge sentence as before. NACA digits: no sentence about a base.
+- **Copy-in.** The 7 files were copied into the repository after the gate, the mutation run and the build, and
+  compared byte for byte with the scratch tree's: the same bytes, Windows line endings as before. The gate's
+  description in `harness-manifest.mjs` took its count of mutants after the run; the gate was then run again on
+  the scratch tree, whose files are the ones copied in: 135 of 135, its log line for line the earlier run's
+  (`p93/t/gate3.log`). The build and the Edge probe are of the same source files; the manifest is not part of
+  the app.
+- **Gates' evidence** (lanes, CHG-092's `p92r` against `p93r`, `p83/gatediff.py`, output `p93/t/gatediff.out`; the
+  lanes read an index holding HEAD and this change's 7 files; two lanes at a time, 28 minutes, 170 gates; every
+  check that passed still passes): 165 gates' logs identical, `import-resolution` among them (the new names come
+  from modules already imported); `section-flow` 126 → 135 passed, 0 failed, the 126 earlier check lines word for
+  word and in order, the 9 new ones and their detail lines added, the log the one of the whole gate run on the
+  scratch tree once timings are masked; `api` differs only in the commit hash; `chart-markers` passes its 187 as
+  before and differs only in temporary folder names and a bundle's line numbers; `rotor-out-view` is identical
+  once temporary folder names are masked; `flow-lbm` 120 of 120 as before, and the number of steps its worker
+  made during the test's fixed waits, which counts the computer's speed and not the code, reads 46 where it read
+  60. The three gates of N-31 fail as at HEAD, each on its three.js line alone, their logs identical to CHG-092's
+  (`evtol-build-lab` 37 passed, 1 failed; `mission-flight-3d` 24 and 1; `drone-build-fly` 59 and 1).
+- Gates run on this tree, all exit 0 (167): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`,
+  `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

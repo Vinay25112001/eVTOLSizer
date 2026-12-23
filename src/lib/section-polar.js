@@ -40,7 +40,7 @@
    ===================================================================== */
 
 import { sectionFromPoints } from "./custom-polar.js";
-import { orientCoords, openTrailingEdge, crossingText, MIN_TE_GAP } from "../engine/section-flow/geometry.js";
+import { orientCoords, leaveOutBase, openTrailingEdge, crossingText, MIN_TE_GAP } from "../engine/section-flow/geometry.js";
 
 /** XFOIL primer, "Transition criterion": situation, the printed Ncrit range, the value used. */
 export const AIR_CHOICES = [
@@ -105,11 +105,12 @@ export function flowOf(ReIn, MaIn, ncritIn) {
 export const isComputedSection = (af) => !!af && af.cmFromPolar === true && !!af.computed;
 
 /* What the solver will do to the trailing edge of these coordinates, known before anything is computed:
-   { was (the gap found, in chords), opened, gap (the gap solved with) }. computePolar returns the same
-   three as `edge`. `error` is there when the solver will refuse the outline, with its reason. */
+   { was (the gap found, in chords), opened, gap (the gap solved with), base (only when points on the base
+   of a blunt edge are left out: geometry.js, leaveOutBase) }. computePolar returns the same as `edge`.
+   `error` is there when the solver will refuse the outline, with its reason. */
 export function edgeOf(x, z) {
-  const g = orientCoords(x, z), o = openTrailingEdge(g.x, g.z, MIN_TE_GAP);
-  return { was: o.was, opened: o.opened, gap: o.opened ? MIN_TE_GAP : o.was, ...(o.crossing ? { error: crossingText(o.crossing) } : {}) };
+  const g = orientCoords(x, z), b = leaveOutBase(g.x, g.z), o = openTrailingEdge(b.x, b.z, MIN_TE_GAP);
+  return { was: o.was, opened: o.opened, gap: o.opened ? MIN_TE_GAP : o.was, ...(b.base ? { base: b.base } : {}), ...(o.crossing ? { error: crossingText(o.crossing) } : {}) };
 }
 const gapText = (g) => `${+(100 * g).toPrecision(2)} %`;
 /* The sentences shown beside a section whose trailing edge is opened; "" when it is left as given. */
@@ -121,6 +122,25 @@ export function edgeSentence(edge) {
   return `${found} The flow solution needs a gap there, so the section is solved with the edge opened to ${gapText(edge.gap)} of the chord: the lower surface is moved down and the upper up by a thin wedge, nothing at the leading edge and most at the trailing edge.`;
 }
 export const edgeSolvedSentence = (gap) => `Run with the trailing edge opened to ${gapText(gap)} of the chord.`;
+/* The sentence shown beside a section whose coordinates give points on the base of a blunt trailing edge,
+   naming them; "" when there are none. */
+const pointText = ([px, pz]) => `(${px.toFixed(5)}, ${pz.toFixed(5)})`;
+const listText = (items) => (items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+export function baseSentence(edge) {
+  const b = edge?.base;
+  if (!b) return "";
+  const n = b.points.length, lo = b.lower ? b.lower.n : 0, ends = [b.lower, b.upper].filter(Boolean);
+  const twice = n === 2 && lo === 1 && b.points[0][0] === b.points[1][0] && b.points[0][1] === b.points[1][1];
+  const at = [b.lower && `${listText(b.points.slice(0, lo).map(pointText))} at the end of the lower surface`,
+    b.upper && `${listText(b.points.slice(lo).map(pointText))} at the end of the upper surface`].filter(Boolean);
+  const which = twice ? `the point ${pointText(b.points[0])}, given at both ends of the outline,`
+    : n === 1 ? `the point ${at[0]}` : `the points ${at.length === 2 ? `${at[0]}, and ${at[1]},` : at[0]}`;
+  const corners = ends.map((e) => `${Math.round(e.corner)}°`), steep = Math.floor(Math.min(...ends.map((e) => e.steep)));
+  const done = twice ? "it is left out at both ends and the section is solved without it"
+    : n === 1 ? "this point is left out and the section is solved without it" : `these ${n} points are left out and the section is solved without them`;
+  return `In these coordinates ${which} ${n === 1 || twice ? "lies" : "lie"} on the base of a blunt trailing edge: past ${corners.length === 1 ? `a corner of ${corners[0]}` : corners[0] === corners[1] ? `a corner of ${corners[0]} at each end` : `corners of ${corners.join(" and ")}`} the outline runs across the chord line, at ${steep}° or more to it. The flow solution takes the base as one panel between the two corners, so ${done}.`;
+}
+export const baseSolvedSentence = (n) => `Run with ${n === 1 ? "1 point" : `${n} points`} on the trailing edge's base left out.`;
 
 const reText = (Re) => `${(Re / 1e6).toFixed(Re >= 1e7 ? 1 : 2)}e6`;
 
@@ -205,6 +225,7 @@ export function sectionFromPolar({ polar, measured, label, kind, CLmaxUse }) {
         CLmaxComputed: fit.CLmax, CLmaxTyped: typed, alphaCLmax: p.top.alpha, peaked: p.peaked,
         camber: +measured.camber.toFixed(4), xtc: +measured.xtc.toFixed(3),
         ...(polar.edge?.opened ? { teOpenedTo: polar.edge.gap, teGiven: +polar.edge.was.toPrecision(4) } : {}),
+        ...(polar.edge?.base ? { baseLeftOut: polar.edge.base.points.length } : {}),
         ...(polar.respaced ? { respaced: true } : {}),
       },
     },

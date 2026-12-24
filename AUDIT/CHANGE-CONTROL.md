@@ -16297,3 +16297,144 @@ Edited (7):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-095 — N-214 and N-215 recorded: the drone sizer books no power distribution board, though the Build tab tells the builder to fit one, and books a 4-in-1 speed controller board once per motor
+
+**Findings:** N-214 and N-215 found here, not fixed (both LOW, VERIFIED, OPEN). Nothing else opened or closed.
+**Decision:** the user, 2026-12-23, answering a note given with the drone detail prototype, which said that the app
+counts no part and no weight for the board or wiring that joins the four motor controllers to the battery: "yes record
+the distribution board finding".
+- N-215: the user, 2026-12-23, answering the question asked with the prototype's look: "Add it to CHG-095 as N-215".
+  The option read: "Same record-only change as N-214, graded LOW; fixed later in a change of its own."
+- Both are recorded here, in a record-only change, as N-194 (CHG-070) and N-202 (CHG-084) were.
+- Numbering: no earlier record names a CHG-095. This record takes it; the next change, which clears the section panel's
+  old result, becomes CHG-096, and the drone detail views follow it.
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- Building the drone detail prototype from the default quad's own sizing, the parts list had to show a power
+  distribution board between the power module and the four ESCs. No figure for it could be read from the sizing: the
+  mass breakdown has no such term.
+- Measuring that, the catalogue's 4-in-1 boards were seen booked once per motor.
+
+### AFTER
+
+### N-214 — The drone sizer books no power distribution board, though the Build tab tells the builder to fit one — LOW — VERIFIED, OPEN
+
+**What the sizer weighs, read in the code (8397931):**
+- `src/classes/drone/sizing.js` l.150-177, `unitMass`: one propulsion unit is the motor, the propeller and the ESC, all
+  published masses.
+- l.286: `fixed = payloadKg + declared.structureMassKg + declared.avionicsMassKg + N * um.totalKg + pm.kg`. The groups
+  booked are payload, the declared structure, the declared avionics, N propulsion units and the power module; l.387-392
+  report the same groups, with the battery. No term is a distribution board, a harness or a power lead.
+- The declared masses do not name the board. `src/classes/drone/build-fly/BuildTab.jsx` l.532 describes the structure
+  mass as "Declared: frame, arms, landing gear."; l.511-512 describe the avionics mass as "Declared: flight
+  controller, receiver, GPS, wiring." Whether that "wiring" includes the power wiring is not said.
+
+**What the Build tab asks for, read in the code (8397931):**
+- `src/classes/drone/build-fly/build-steps.js` l.120-124: with separate ESCs the bill of materials lists the ESCs, one
+  "power distribution board" (note "drawn") and the cable ties. With a 4-in-1 board (l.120-121) it lists the board
+  alone, and l.173-176 solder the battery leads to that board's own power pads.
+- l.180, the ESC step's instruction: "Solder each ESC's power leads to the power distribution board, red to + and black
+  to −."
+- l.236, the board's part card: "Drawn: not a catalogue part.", with no rows: it shows no mass, and does not say that
+  the sizing counts none. `src/classes/drone/build-fly/drone-parts.js` l.365-367 draw the board with `matless: true`.
+- l.24, the step's blurb, says what the sizing does count here: one ESC per motor, and the one power module, whose mass
+  is booked and whose limits are the sixth mission check.
+- The list keys only on the ESC (l.120). A design whose power module is itself a distribution board (the catalogue
+  names Holybro's PM07 "Power Module / PDB" and PM06 V2 "Power Module / mini PDB") is still given a second, drawn one.
+
+**Why the default quad needs one, read in the catalogue (`src/data/drone-components.js`):**
+- The default ESC is the first with 40 A or more continuous (`src/classes/drone/design-state.js` l.43-44), the
+  Hobbywing XRotor Pro 40A (l.1914): one channel, "Input wires Red/Black 16AWG 500mm".
+- The default power module, Holybro PM02 V3 (l.2282), has "XT60 pre-soldered both ends" (l.2309): one output, and four
+  ESC input pairs to join to it.
+- The catalogue holds one stand-alone board, Matek PDB-XT60 (l.2515, end of life since October 2021 as the entry says):
+  "7.5g (w/o XT60), 11g (w/ XT60)" (l.2556), and per ESC output "25A*4 or 15A*6" (l.2521). These are the catalogue's
+  figures; Matek's manual was not re-read for this record.
+- Seven of the catalogue's ten ESCs record no channel count or one channel; for each of them the same gap applies.
+
+**Measured** (`p95r/measure.mjs`, output `p95r/measure.out`; the committed modules at 8397931, the default quad):
+- Method: the default design sized as the app sizes it, then again with a fixed mass added. The added mass rides on the
+  declared structure, which l.286 sums with the other fixed masses, so the result is that of a separately booked part
+  of that mass.
+
+  | Case | All-up mass | Endurance (P10 – P90) | T/W | Checks |
+  |---|---|---|---|---|
+  | As sized, no board | 3,999.0 g | 33.494 min (30.38 – 35.14) | 2.308 | all met |
+  | + 7.5 g, Matek PDB-XT60 without XT60 | 4,006.5 g (+7.5 g) | 33.403 min (−0.092) | 2.304 | all met |
+  | + 11 g, with XT60 | 4,010.0 g (+11.0 g) | 33.360 min (−0.134) | 2.302 | all met |
+  | PM07 (43.8 g) in place of PM02 V3 (20 g) | 4,022.8 g (+23.8 g) | 33.205 min (−0.290) | 2.295 | all met |
+
+- The board's per-output rating is not held to anything. On the default quad the ESC's bus current is 4.82 A at hover;
+  at the thrust ceiling the pack gives 70.10 A, at most 17.53 A an ESC (the share includes the avionics).
+
+**Grade:** LOW. A part the Build tab tells the builder to fit is neither picked nor weighed, and its card does not say
+so. On the default quad, booking the catalogue's own board moves the all-up mass by 0.19 % and the endurance by
+0.27 %, and no check changes; its rating would not bind there.
+
+**Not repaired here.** The repair is a change of its own, for the user to decide. Ways it could go, none chosen: pick
+the board from the catalogue as the power module is picked, book its published mass and hold its per-output rating to
+the ESC current; treat a power module that is itself a distribution board as the board; leave the 4-in-1 case as it
+is, since that board distributes the power itself.
+
+### N-215 — The drone sizer books a 4-in-1 speed controller board's mass once per motor, though one board serves four — LOW — VERIFIED, OPEN
+
+**What the sizer weighs, read in the code (8397931):**
+- `src/classes/drone/sizing.js` l.150-177, `unitMass`: the ESC's published mass is one propulsion unit's share, and
+  l.286 books `N * um.totalKg`, so N ESC masses. No line of sizing.js or esc.js reads the ESC's `channels`.
+- The catalogue's three 4-in-1 boards each publish one mass for the whole board, beside the board's size
+  (`src/data/drone-components.js`): XRotor Micro 40A 4-in-1 (l.1946), 12 g, 40 × 33 × 5 mm; Tekko32 F4 4in1 50A
+  (l.2128), 13.8 g, 48 × 37 × 6 mm; Tekko32 F4 Metal 4in1 65A (l.2157), 15.8 g, 43 × 44 mm. All three have
+  `channels: 4`.
+- The Build tab lists `Math.ceil(n / 4)` boards (`src/classes/drone/build-fly/build-steps.js` l.120-121), and the
+  power-path view counts boards by their channels (`boardsOf`, `src/classes/drone/internals/power-path-plan.js`
+  l.131-135). The part card (build-steps.js l.226) and the board's card in the ESC step (BuildTab.jsx l.464) state
+  what the sizer does instead: "4-in-1 board: the sizing counts its whole mass once per motor".
+
+**Measured** (`p95r/measure2.mjs`, output `p95r/measure2.out`; the committed modules at 8397931, the default quad with
+each board in place of its ESC; 4 rotors, so one board):
+- Method: as for N-214, with the extra boards' mass taken off the fixed sum.
+
+  | Board | Booked | One board | All-up mass, as sized → per board | Endurance, as sized → per board | T/W |
+  |---|---|---|---|---|---|
+  | XRotor Micro 40A 4-in-1 | 48 g | 12 g | 3,867.0 → 3,831.0 g (−36.0) | 35.178 → 35.661 min (+0.483) | 2.387 → 2.410 |
+  | Tekko32 F4 4in1 50A | 55.2 g | 13.8 g | 3,874.2 → 3,832.8 g (−41.4) | 35.082 → 35.636 min (+0.554) | 2.383 → 2.409 |
+  | Tekko32 F4 Metal 4in1 65A | 63.2 g | 15.8 g | 3,882.2 → 3,834.8 g (−47.4) | 34.977 → 35.609 min (+0.632) | 2.378 → 2.407 |
+
+- All three designs meet every check either way.
+- The sizer books N boards where ⌈N / 4⌉ are fitted: three too many on a quad. Frames with more rotors were not sized
+  for this record.
+
+**Grade:** LOW. The error runs one way: the sizer books too much mass, so it reports less endurance and thrust margin
+than the design has. The part card says what the sizer does, and on the default quad no check changes. It understates
+the 4-in-1 boards against separate ESCs, by 36 to 47 g and 0.48 to 0.63 min here.
+
+**Not repaired here.** The repair is a change of its own, for the user to decide: book the mass of ⌈N / channels⌉
+boards where the catalogue gives the channel count.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- The code lines and catalogue entries cited above, read at 8397931.
+
+### VALIDATION
+
+- The measurements are `p95r/measure.mjs` (N-214) and `p95r/measure2.mjs` (N-214's cases again, and N-215), outputs
+  `p95r/measure.out` and `p95r/measure2.out`. They import the committed modules and read files only; they write
+  nothing in the repo.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.

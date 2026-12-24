@@ -90,6 +90,19 @@ vendors' own catalogue entries already carried in src/data. Pages are
 cited; no page, figure or table of these documents is reproduced.
 
 --------------------------------------------------------------------------
+DRONE IN DETAIL — LI, AGRAWALA, CURLESS AND SALESIN, EXPLODED VIEWS
+
+src/classes/drone/detail/inside-plan.js pulls the sized drone apart by the
+conventions W. Li, M. Agrawala, B. Curless and D. Salesin describe in
+"Automated Generation of Interactive 3D Exploded View Diagrams", section
+3.1 (parts separate in unblocked directions, along the object's canonical
+axes, compactly) and section 4.1 (a part's offset is taken from the
+largest of its direct parents, so smaller parts move with larger ones).
+The copy read is the authors' own and prints no journal reference, so
+none is cited. No code, page, figure or table of the paper is reproduced;
+the directions and offsets are this tool's own.
+
+--------------------------------------------------------------------------
 SECTION POLAR — mfoil (MIT LICENCE)
 
 src/engine/section-flow is a JavaScript port of mfoil.m (version string

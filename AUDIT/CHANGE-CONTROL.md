@@ -16580,3 +16580,218 @@ Changed (3 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-097 — The drone Build tab's "Drone in detail" panel: See inside, the sized drone in 3D, see-through and pulled apart, each part with its mass and where that mass comes from
+
+**Findings:** one new, **N-216 LOW OPEN**: the drone Build tab's spec sheet lists the power module's mass with no
+colour. `MASS_COLOURS` in `BuildTab.jsx` names five categories and the sheet's bars name six; the sixth, "Power
+module" (booked since CHG-080), gets no background, so its segment of the bar and its legend swatch are drawn
+empty. Found while matching this panel's colours to the sheet's; not fixed here, because the sheet is not this
+change's; this panel gives the power module a colour of its own. N-202, N-214 and N-215 are unchanged and OPEN; the
+panel names N-214 and N-215 on the cards they concern. N-31 is unchanged: the three gates' lists of three.js users
+now name the new scene, so each still fails on the same two aircraft files and nothing else.
+**Decision:** the user, 2026-12-24, after the drone detail prototype (approved 2026-12-23): the views go in a new
+"Drone in detail" panel below the drone Build tab's guided steps, with the workbench and its ten design steps
+unchanged ("New panel below (Recommended)"), in the order See inside, Estimate flight, Build it, Load a part
+("Inside, flight, build, load (Recommended)"). This change is the panel and its first view. Committed by Claude
+without a commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude** (any of them can be changed in a later change):
+- **The shells see-through takes:** each motor's base, bell and cap, so the stator and its windings show inside;
+  the two centre plates, so the boards between them show; the pack's wrap, so its cells show. Never a cell, a
+  stator, a board or a propeller. A shell fades to 12 % at the most, never to nothing.
+- **Where the view starts:** see-through 35 %, pulled together, part names shown, from the front right and above.
+- **How the parts pull apart,** by the conventions Li, Agrawala, Curless and Salesin describe (section 3.1: in
+  unblocked directions along the object's canonical axes, compactly; section 4.1: a smaller part moves with the
+  larger part it is mounted on): only up or down from the arm plane and out along each arm's own line. A propeller
+  goes further than its motor, a motor further than its arm; the top plate lifts off the stack, and the pack, its
+  cells and the avionics go above it; the bottom plate is the base and stays; the landing gear and the payload drop
+  below it; a coaxial arm's lower motor and propeller mirror downward. The distances are quarters of the drone's
+  drawn height and of the arm length (table below); the paper computes its order from contact and blocking, which
+  this view does not (LIMITS).
+
+  | Group | Over the arm plane | Under it | Out along the arm |
+  |---|---|---|---|
+  | propellers | +1.2 | −1.2 | yes |
+  | motors | +0.6 | −0.6 | yes |
+  | speed controllers | +0.35 | +0.45 (a board under the plates lifts) | on an arm, yes; in the stack, no |
+  | arms | 0 | 0 | yes, a quarter of the arm length |
+  | centre plates | +1.0 (top) | 0 (bottom) | no |
+  | standoffs | 0 | 0 | no |
+  | distribution board | +0.45 | +0.45 | no |
+  | cells, pack wrap | +2.0 | +2.0 | no |
+  | avionics | +1.6 | +1.6 | no |
+  | landing gear | −0.7 | −0.7 | no |
+  | payload | −1.5 | −1.5 | no |
+
+- **The mass list:** nine rows, largest first: the cells and the pack overhead apart (the cells are the
+  catalogue's, the overhead is the fraction the design declares), the motors, propellers and speed controllers,
+  the power module, the structure, the avionics, the payload. Published masses are solid bars, declared ones
+  hatched, so the basis is never carried by colour alone; the colours are the spec sheet's, the power module a grey
+  of its own (N-216).
+- **The motor card** gives the with-cables mass the sizer books (`sizing.js` `unitMass`) and the bare motor's
+  beside it: "230 g each with its cables, the maker's published mass (175 g bare)" for the default design.
+- **Grams in the page's units:** the cards convert their gram figures themselves, since `convertText` leaves "g"
+  alone on purpose (it cannot tell grams from a load factor).
+- **The power module is not drawn:** the 3D model has no shape for it yet; its row and card are there, and the
+  card says so. **The distribution board is drawn but not booked** (N-214); its card says so.
+- **A frame that does not match the sizing** gets a notice in place of the view, as the rest of the tab does.
+- **The 3D scene is fetched by its own dynamic import** when the panel first has a converged design; it is not
+  the workbench's scene and shares only `drone-parts.js` with it.
+- **A tap picks** the nearest surface that is not see-through below half its opacity; a tap on the floor clears.
+
+### Files
+
+New (4 files):
+- `src/classes/drone/detail/inside-plan.js` (231 lines): the plan, pure: the mass rows and cards, the part
+  names, the see-through and pull-apart rules, the fields of the design it reads (`INSIDE_FIELDS`).
+- `src/classes/drone/detail/inside-scene.js` (223 lines): the 3D view (three.js), every rule taken from the
+  plan.
+- `src/classes/drone/detail/DroneDetailPanel.jsx` (196 lines): the panel; works out no figure.
+- `validation/drone-detail.mjs` (302 lines): the gate (VALIDATION).
+
+Changed (7 files):
+- `src/classes/drone/build-fly/BuildTab.jsx`: imports the panel and mounts it once, between the guided steps and
+  the power path, with no airframe when the frame does not match; its header says so. Nothing else in the tab
+  changes.
+- `package.json`: `drone-detail` in `npm test`, after `drone-power-path`, and as `test:drone-detail`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+- `NOTICE`: "DRONE IN DETAIL — LI, AGRAWALA, CURLESS AND SALESIN, EXPLODED VIEWS".
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: their
+  lists of three.js users name `classes/drone/detail/inside-scene.js`; `drone-build-fly`'s check that only the
+  bench's scene imports the parts now names the two scenes and matches `../build-fly/drone-parts` as well as
+  `./drone-parts`, so it can still fail.
+
+### BEFORE
+
+- The drone Build tab showed the sized drone on the workbench, assembled, and its masses on the spec sheet by
+  category; no view showed what is inside a part, the parts apart, or where each mass comes from.
+
+### AFTER
+
+- Below the guided steps, the "Drone in detail" panel: the drone in 3D with two sliders (see through, pull apart)
+  and the part names; a tap on a part or on a row of the mass list lights the part and opens its card (what it is,
+  its mass and its basis, its size); the all-up mass split part by part, the headline naming the largest share.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The panel reads the design; nothing the sizing reads changes.
+- **Gates:** one new gate, `drone-detail` (36 checks); `npm test` runs 166 gates (was 165). No other gate
+  gains or loses a check; `drone-build-fly`'s parts check names two scenes.
+- **The app's first download: unchanged,** 2,207.99 kB (gzip 706.23), against CHG-096's build: the panel loads with
+  the drone studio, whose chunk grows 756.96 → 772.89 kB (gzip 221.17 → 225.58). The new scene is a chunk of its own,
+  7.19 kB (gzip 3.49), fetched when the panel first has a design to show; `drone-parts.js`, which both scenes now
+  import, moves out of the bench's scene into a chunk of its own, 18.30 kB (the bench's scene 40.52 → 22.42 kB).
+  Two other chunks differ by 0.01-0.02 kB (`OrbitControls`, `turboprop-scene`), from the chunk layout only.
+- **`npm test`:** the new gate's 36 checks join the chain (5,193 before). The full run is made on the snapshot
+  after this record is written; its count is in the commit message.
+
+### FORMULA / SOURCE
+
+- No formula. Every mass is the sizer's own (`sizing.js` `massBreakdown`), split as `battery.js` `assemblePack`
+  builds a pack. The pull-apart conventions: W. Li, M. Agrawala, B. Curless and D. Salesin, "Automated Generation
+  of Interactive 3D Exploded View Diagrams", sections 3.1 and 4.1, read in the authors' own copy, which prints no
+  journal reference, so none is cited.
+
+### LIMITS
+
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari. The 3D view needs WebGL; the gate checks the
+  rules on the real 3D model in Node, and the drawing itself was checked by the Edge probe, which is not part of
+  `npm test`.
+- **The pull-apart order is chosen per group, not computed.** Li et al. compute the order from contact and
+  blocking between parts; this view sets each group's direction and distance by hand and the gate checks that the
+  result clears (each propeller its motor, each motor its arm, and so on) for a quad, a quad with a 4-in-1 board, a
+  hexa and a coaxial octo.
+- **The power module is not drawn,** and the parts drawn as stand-ins (the frame, the avionics) say so on their
+  cards, as the workbench's cards do.
+- **The drone mode has no section in `docs/USER-GUIDE.md`,** as before (the guide covers eVTOL and aircraft mode);
+  this change does not add one.
+
+### VALIDATION
+
+- **Edge probe** (`p97/t/inside-probe.mjs` on the production build `p97/dist`, Edge, 33 checks, all pass,
+  `p97/probe.log`, pictures in `p97/shots/`). On the dark SI page and the light imperial one: the panel is on the drone
+  Build tab once, above the power path; the 3D view loads with the quad's 12 groups and 35 shells; the headline is
+  the plan's (3.999 kg, 8.816 lb, 36 % battery); the stage's picture is not flat (28,732 and 29,845 bytes); at the
+  defaults nothing has moved, the names show and nothing is lit; see through puts a shell at 1 at 0, 0.12 at 100 and
+  0.692 at 35, as the plan says; pull apart moves the parts 0.0966 m at 100 % and brings them home at 0; the motors
+  row shows the motors' card (230 g, 8.11 oz on the imperial page, each with its cables, 175 g bare), lights them and
+  is pressed; the structure row lights the frame's four groups; the same row again clears; a tap on the drone picks
+  the part under it (the pack) and a tap on the empty floor clears; unticking the names hides all of them; every row
+  is in the page's units; no page or console error. Then a mismatch, made the one way the app allows (opened on HEXA
+  X, which sizes 6 rotors, then Rotors set to 4 on the Sizing tab): the panel says to match the frame and draws
+  nothing; after the tab's own "Size it with 6 rotors" it draws the hexa (12 groups, 41 shells); no error. The first
+  run of the probe opened on `frame=HEXA/X` and expected a mismatch there; since N-203 the header frame sizes for its
+  own rotor count, so there was none (31 of 32 passed): the probe was wrong, not the panel, and it was corrected.
+- **Gate `drone-detail`** (36 checks, all pass, `p97r/rA/drone-detail.log`):
+  - the masses, on the default quad, a 4-in-1 board, a hexa and two packs at 22 % overhead: the rows add up to the
+    all-up mass and each category to the sizer's figure; the cells at the catalogue's mass and the overhead at the
+    declared fraction of them; each published row the catalogue's mass × the count and each declared row the
+    design's number; the motor card's with-cables mass; each row's basis; the headline; the order; N-214 and N-215
+    on their cards; each page in its own units; the notices; the fields read; the sizing left as it was; the spec
+    sheet's colours;
+  - the rules, on the real 3D model of a quad, a quad with a 4-in-1 board, a hexa and a coaxial octo: the shells; the fade; pulled fully
+    apart, each propeller clear of its motor, each motor of its arm, the top plate of the stack and the standoffs,
+    the pack, cells and avionics of the top plate, the payload and gear of the bottom plate, which stays; each arm
+    out along its own line by a quarter of its length; nothing moved at 0; a name and a card for every group;
+  - the panel rendered in SI and imperial: every row with its figure and share, hatched and solid by basis, the
+    legend, the caveat, the placeholder for the 3D view, the notice;
+  - the source: the imports, the one dynamic import, no figure worked out in the panel, the scene's rules the
+    plan's, NOTICE, nothing in the sizing reading the panel, the mount.
+- **Mutants** (`p97/t/mutants97.py`, each one replacement in a scratch copy, the whole gate run;
+  `p97r/mut.txt`): all eighteen were killed, M1-M17 by `drone-detail`, M18 by `drone-build-fly`.
+
+  | Mutant | Checks failed |
+  |---|---|
+  | M1 the motor card gives the bare motor's mass, not the one the sizer books | motor card (1) |
+  | M2 the propellers' declared mass called published | bases (1) |
+  | M3 see-through also takes the stator | shells (1) |
+  | M4 the propellers move less than the motors | propellers clear (1) |
+  | M5 the arms stay in | arms out (1) |
+  | M6 the bottom plate moves | payload and gear drop, the plate stays (1) |
+  | M7 a part under the arm moves as one over it | propellers clear, motors clear, payload and gear drop (3) |
+  | M8 the headline names the smallest share | headline (1) |
+  | M9 grams left unconverted on the imperial page | units (1) |
+  | M10 the plan reads a field outside its list | fields read (1) |
+  | M11 the rows are not sorted | order (1) |
+  | M12 the 4-in-1 card drops N-215 | N-214/N-215 (1) |
+  | M13 the cells of one pack only | battery split (1) |
+  | M14 declared rows drawn solid | hatching (1) |
+  | M15 the panel drawn on a frame that does not match | mount (1) |
+  | M16 NOTICE drops section 4.1 | NOTICE (1) |
+  | M17 the overhead at a fixed 15 %, not the design's fraction | sums, battery split, headline (3) |
+  | M18 `drone-build-fly`'s parts check back to `./drone-parts` only | the two scenes import the parts (1, beside N-31's) |
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (169): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`,
+  `drone-flight-worker`, `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`,
+  `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`,
+  `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`,
+  `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`,
+  `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

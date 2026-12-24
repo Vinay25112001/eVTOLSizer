@@ -337,10 +337,10 @@ console.log("\n4. Source");
      aircraft turbofan, turboprop and piston scenes (classes/aircraft/powerplant,
      gated by validation/aircraft-turbofan.mjs, aircraft-turboprop.mjs and
      aircraft-piston.mjs). */
-  check("no other source file imports three.js", JSON.stringify(threeUsers.sort()) === JSON.stringify(["classes/aircraft/powerplant/piston-scene.js", "classes/aircraft/powerplant/turbofan-scene.js", "classes/aircraft/powerplant/turboprop-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
-  const partsUsers = files.filter((p) => /from\s+"\.\/drone-parts|import\("\.\/drone-parts/.test(readFileSync(p, "utf8"))).map((p) => p.replace(/\\/g, "/").split("/src/")[1]).sort();
-  check("only the scene imports the parts, so they too load with the 3D only",
-    JSON.stringify(partsUsers) === JSON.stringify(["classes/drone/build-fly/drone-scene.js"]), partsUsers.join(", "));
+  check("no other source file imports three.js", JSON.stringify(threeUsers.sort()) === JSON.stringify(["classes/aircraft/powerplant/piston-scene.js", "classes/aircraft/powerplant/turbofan-scene.js", "classes/aircraft/powerplant/turboprop-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "classes/drone/detail/inside-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
+  const partsUsers = files.filter((p) => /from\s+"(?:\.\/|\.\.\/build-fly\/)drone-parts|import\("(?:\.\/|\.\.\/build-fly\/)drone-parts/.test(readFileSync(p, "utf8"))).map((p) => p.replace(/\\/g, "/").split("/src/")[1]).sort();
+  check("only the two 3D scenes (the bench and the drone in detail) import the parts, so they too load with the 3D only",
+    JSON.stringify(partsUsers) === JSON.stringify(["classes/drone/build-fly/drone-scene.js", "classes/drone/detail/inside-scene.js"]), partsUsers.join(", "));
   const sceneUsers = files.filter((p) => /drone-scene/.test(readFileSync(p, "utf8"))).map((p) => p.replace(/\\/g, "/").split("/src/")[1]).sort();
   const lazyOnce = ["BuildTab.jsx", "FlyTab.jsx"].every((f) => {
     const s = read(`src/classes/drone/build-fly/${f}`);

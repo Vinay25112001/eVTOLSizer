@@ -303,7 +303,7 @@ console.log("\n3. Source");
      and its piston engine in piston-scene.js, which
      validation/aircraft-piston.mjs holds to it. */
   check("three.js is imported by the scene modules only",
-    JSON.stringify(threeUsers) === JSON.stringify(["classes/aircraft/powerplant/piston-scene.js", "classes/aircraft/powerplant/turbofan-scene.js", "classes/aircraft/powerplant/turboprop-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
+    JSON.stringify(threeUsers) === JSON.stringify(["classes/aircraft/powerplant/piston-scene.js", "classes/aircraft/powerplant/turbofan-scene.js", "classes/aircraft/powerplant/turboprop-scene.js", "classes/drone/build-fly/drone-parts.js", "classes/drone/build-fly/drone-scene.js", "classes/drone/detail/inside-scene.js", "panels/cutaway/kit.js", "panels/evtol-build/evtol-parts.js", "panels/evtol-build/hangar-scene.js", "panels/evtol-cabin/cabin-scene.js", "panels/evtol-pack/pack-scene.js", "panels/mission-flight-3d/flight-scene.js"]), threeUsers.join(", "));
   const scene = read("src/panels/mission-flight-3d/flight-scene.js");
   const sceneImports = [...scene.matchAll(/^import .* from "([^"]+)";/gm)].map((m) => m[1]);
   check("the flight scene imports three.js and its orbit control and nothing else, so it computes nothing",

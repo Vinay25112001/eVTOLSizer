@@ -15,6 +15,11 @@
    its cells to its propeller, the speed controller's six switches
    stepping at the sized duty (internals/PowerPathView.jsx). Analysis
    only; the sizing does not read it.
+
+   Between the two (CHG-097), the drone in detail: the sized drone in 3D,
+   its shells see-through and its parts pulled apart, each part with its
+   mass and where that mass comes from (detail/DroneDetailPanel.jsx).
+   Analysis only as well.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -28,6 +33,7 @@ import { PROP_CHOICES } from "../design-state.js";
 import { buildAirframe } from "../geometry3d.js";
 import FrameDiagram from "../FrameDiagram.jsx";
 import { PowerPathView } from "../internals/PowerPathView.jsx";
+import { DroneDetailPanel } from "../detail/DroneDetailPanel.jsx";
 import { BUILD_STEPS, rotorMismatch, massLabelG, stepSummary, isFourInOne, stepNeeds, stepActions, billOfMaterials, partFacts } from "./build-steps.js";
 
 const num = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
@@ -647,6 +653,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
         </footer>
       </section>
     </div>
+    <div style={{ marginTop: S.md }}><DroneDetailPanel design={design} airframe={mismatch ? null : airframe} kit={kit} dark={dark} /></div>
     <div style={{ marginTop: S.md }}><PowerPathView design={design} /></div>
     </>
   );

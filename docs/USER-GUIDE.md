@@ -98,6 +98,14 @@ The **Uncertainty** tab computes an error band on demand. It moves each
 input by an amount set by that input's provenance and re-sizes the aircraft.
 **Monte Carlo** samples ranges you enter.
 
+The **Wing & Aero** tab can compute a wing section's lift, drag and
+pitching moment in the browser and offer the section to the sizing. Pick the
+section by its NACA digits, upload a coordinate file, or choose **From the
+UIUC set** and search the 1,679 sections of the UIUC Airfoil Coordinates
+Database by name or description; then answer the questions and press
+**Compute the polar**. The UIUC coordinates are used with permission and are not covered
+by this project's licence (see NOTICE).
+
 The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
 section, computed in the browser as you watch. Turn the section, change it,
 or switch on speed, pressure or vorticity colours. It is a two-dimensional

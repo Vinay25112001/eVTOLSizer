@@ -197,12 +197,13 @@ export function notMaximumSentence(got) {
  *   polar     the finished polar
  *   measured  { tc, xtc, camber, xcamber } from measureSection
  *   label     "NACA 4415" or the coordinate file's name
- *   kind      "naca" or "file"
+ *   kind      "naca", "file" (uploaded) or "uiuc" (picked from the UIUC set)
+ *   file      for "uiuc", the set's file the coordinates came from; kept in the record
  *   CLmaxUse  optional: the CLmax to hand the sizing in place of the computed one (typed by the
  *             user, who may trust a measured value more); empty or missing keeps the computed value
  * Returns { ok: true, record } or { ok: false, error }.
  */
-export function sectionFromPolar({ polar, measured, label, kind, CLmaxUse }) {
+export function sectionFromPolar({ polar, measured, label, kind, file, CLmaxUse }) {
   const p = readPolar(polar);
   if (p.fitted.length < MIN_ROWS)
     return { ok: false, error: `Only ${p.fitted.length} computed angles lie at or below the highest lift; at least ${MIN_ROWS} are needed. Widen the range of angles or use a smaller step.` };
@@ -219,7 +220,7 @@ export function sectionFromPolar({ polar, measured, label, kind, CLmaxUse }) {
       name, tc: +measured.tc.toFixed(4), ...fit, ...(typed ? { CLmax: own } : {}), cmFromPolar: true, points: p.fitted.length,
       source: `Computed in the app at Re ${reText(Re)}, Mach ${(+Ma).toFixed(2)}, Ncrit ${+ncrit}`,
       computed: {
-        section: String(label).trim().slice(0, 80), kind, Re, Ma, ncrit,
+        section: String(label).trim().slice(0, 80), kind, ...(kind === "uiuc" && file ? { file: String(file).slice(0, 80) } : {}), Re, Ma, ncrit,
         asked: p.rows.length, converged: p.rows.length - p.lost.length, fitted: p.fitted.length,
         alphaFirst: p.rows[0].alpha, alphaLast: p.rows[p.rows.length - 1].alpha,
         CLmaxComputed: fit.CLmax, CLmaxTyped: typed, alphaCLmax: p.top.alpha, peaked: p.peaked,

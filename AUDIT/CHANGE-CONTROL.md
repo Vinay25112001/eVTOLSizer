@@ -16044,3 +16044,256 @@ Edited (7; none new):
   `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+
+---
+
+## CHG-094 — The Wing & Aero tab offers the 1,679 sections of the UIUC Airfoil Coordinates Database, searched by name or description, used with permission and outside the Apache-2.0 licence
+
+**Findings:** none new, none closed. N-202 is unchanged and OPEN. N-31 is unchanged: the three gates outside
+`npm test` that keep a three.js allowlist still fail only on the two pilot-training scenes. This change adds no
+three.js.
+**Decisions:** the user:
+- 2026-12-21, the request behind CHG-090 and this change: users cannot be asked to run XFOIL and paste its values
+  each time, so take the coordinates from UIUC (or Airfoil Tools) and do the rest by asking questions. CHG-090
+  built the questions and the computation; this change brings the coordinates. Airfoil Tools refused automated
+  requests and is not used;
+- 2026-12-22: the download of the set's one zip, `coord_seligFmt.zip`, and nothing else: "Yes, download it
+  (Recommended)"; asking UIUC for permission while the app was built: "Email UIUC, build now (Recommended)"; the
+  set as a change of its own: "Next, as its own change (Recommended)";
+- 2026-12-22: the permission. Prof. Michael Selig's reply to the user's request, pasted by the user, says "Give
+  credit to the source - my campus page", that the coordinates are "not GNU GPL nor MIT License nor any other",
+  and "Data used with permission is how you credit it". The reply is kept outside the repository; no address or
+  telephone number of his is in it;
+- 2026-12-23: the order: "N-213 fix, then UIUC (Recommended)" (CHG-093 was the fix); how the set is offered:
+  "Third choice with search (Recommended)", whose text was "Add 'From the UIUC set' beside 'NACA digits' and
+  'Coordinate file': a search box over the 1,679 names and their descriptions; picking one fills the outline
+  exactly as an uploaded file would, then the same questions and Compute." The question also gave the plan built
+  here: every file unchanged with its own name in the repository, fetched by the app only when a user picks one,
+  the credit "UIUC Airfoil Coordinates Database (m-selig.ae.illinois.edu) — Data used with permission" beside the
+  list, and a NOTICE entry saying the files are not covered by the Apache-2.0 licence;
+- 2026-12-23: the result of the last run left on the page when another section is chosen: "Own small change later
+  (Recommended)", after this one. It is not touched here (LIMITS).
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- the files are in `public/airfoils/uiuc/`, which vite copies to the site unchanged, and the page fetches one from
+  `airfoils/uiuc/<file>` under the site's base path when it is picked. None is in the app's code: its first download
+  grows by 4.6 kB (2,202.85 → 2,207.44 kB, gzip 704.42 → 705.99), for the chooser and the search;
+- the list the search runs over (each file's name and its first line, trimmed at its ends) is made by
+  `tools/uiuc-index.mjs` from the files and kept as `src/data/uiuc-index.js`; the panel loads it, a chunk of its
+  own (60.84 kB, gzip 14.98), the first time the set is chosen;
+- all 1,679 files are kept, the eight the app cannot solve among them (four the reader refuses, four the edge
+  check refuses): the set is given as it is, and picking one of them gives the reason, naming the file, as an
+  upload of the same file would;
+- the search compares letters and digits only, in lower case, so "NACA 6412", "naca-6412" and "naca6412" are one
+  query. The file whose name is the query comes first, then the names that begin with it, then the names that
+  hold it, then the files whose name and first line together hold it or hold each of its words; alphabetical
+  within each; a blank query finds nothing; the first 20 are shown, with the count of all;
+- the credit, word for word: beside the list, whatever the search, "Coordinates: UIUC Airfoil Coordinates Database
+  (m-selig.ae.illinois.edu) — Data used with permission", the name linked to the database's page and the site to
+  the campus page (both open in a new tab, without a referrer); on the line for a section from the set in use,
+  "Coordinates <file> from the UIUC Airfoil Coordinates Database (m-selig.ae.illinois.edu): data used with
+  permission."; a section in `NOTICE` and the folder's `README.txt`, which name the source and its campus page,
+  say "Data used with permission.", that the files are unchanged, and that they are "NOT covered by the Apache
+  License 2.0 that covers the rest of this project, nor by any other open-source licence";
+- the record the sizing keeps of a section computed from the set says `kind: "uiuc"` and keeps the file's name
+  (`file`, at most 80 characters), so the credit line comes back with a saved design; a section uploaded or made
+  from digits is written as before;
+- git is told not to convert the files' line ends (`.gitattributes`: `public/airfoils/uiuc/** -text`, as for
+  CPACS's schemas): they are kept CRLF, as the zip gives them, in the repository and on any checkout.
+
+### Files
+
+New (4 files, and the folder of the set):
+- `public/airfoils/uiuc/`: the 1,679 `.dat` files of `coord_seligFmt.zip` (SHA-256
+  `738b1e9257b1b620fd4cbaad77d9f36134f1098236900f33dc3545040cb70a37`, taken 2026-12-22), extracted byte for byte,
+  2,554,149 bytes, with their names; and `README.txt` (19 lines), the credit and the licence statement.
+- `src/data/uiuc-index.js` (1,686 lines): generated, 1,679 rows of `[file, first line]`, with a header saying it is
+  generated, where the files come from, "Data used with permission" and that it is not covered by Apache-2.0.
+- `tools/uiuc-index.mjs` (48): makes the index from the folder, or with `--check` says whether the one kept is it.
+- `src/lib/uiuc-set.js` (73): `UIUC_SET`, the source's name, site, campus page, database page and the words of the
+  credit (l.11); `UIUC_CREDIT` (l.19); `SHOW`, 20 (l.20); `searchSet` (l.31); `setFileUrl` (l.50); `readSetFile`
+  (l.57), which fetches a file and reads it with `parseAirfoilFile`, the reader an upload goes through; and
+  `usedSentence` (l.71), the line for the section in use.
+- `validation/uiuc-set.mjs` (229): the gate, 24 checks (VALIDATION).
+
+Edited (7):
+- `src/panels/SectionFlowPanel.jsx` (412 → 474 lines): `UiucChooser` (l.104-141), the search, the count, the list,
+  the credit and the file picked; the panel's state for the set, the index loaded when the set is first chosen
+  and a file fetched when it is picked, a late answer to an earlier pick ignored (l.151-165); the section is the
+  file picked, read and checked as an upload is (l.185-192); the third choice (l.272); the chooser (l.293); the
+  credit line for a section from the set in use (l.457).
+- `src/lib/section-polar.js` (233 → 234): `sectionFromPolar` takes `file` (l.206) and keeps it in the record when
+  the kind is `"uiuc"` (l.223); its comment names the three kinds (l.200).
+- `NOTICE` (151 → 170): the section "UIUC AIRFOIL COORDINATES - DATA USED WITH PERMISSION" (l.154-170).
+- `.gitattributes` (1 → 3): the set's files are not converted.
+- `docs/USER-GUIDE.md` (199 → 207): a paragraph on the section panel, its three choices and the credit
+  (l.101-107).
+- `package.json` (103 lines, in place): the gate is in `npm test`, after `section-flow`.
+- `validation/harness-manifest.mjs` (156 → 157): the gate's description (l.75), so the next regenerated
+  VALIDATION.md has it.
+
+### BEFORE
+
+- The section panel of the Wing & Aero tab (CHG-090) took a section by its NACA digits or from a coordinate file
+  the user uploaded. A section of the UIUC database had to be found on its site, downloaded and uploaded by hand.
+
+### AFTER
+
+- A third choice, "From the UIUC set", gives a search box over the 1,679 sections of the database, by name or by
+  the description each file carries, and says how many match. Picking one fetches that file alone and reads it
+  as the same file uploaded is read: the outline, its measurements, the base of a blunt edge (CHG-093) and the
+  same questions follow, and the polar is computed and offered to the sizing as before. The credit the source
+  asked for is beside the list and on the line for the section in use.
+- The app fetches nothing of the set until the set is chosen: then the list once, then each file picked.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** No number of the default design or of any design moves; a section from the set
+  enters the sizing only when a user computes it and adds it, as an uploaded one does.
+- **Gates:** `uiuc-set` is new, 24 checks, in `npm test`. No other gate gains or loses a check; the counts of
+  harnesses and of source files that some gates report grow by the new gate and files (VALIDATION).
+- **The app's first download:** 2,202.85 → 2,207.44 kB (gzip 704.42 → 705.99). **The site:** grows by the
+  1,679 files and the README (2,554,149 bytes and 918) and by the index's chunk, 60.84 kB (gzip 14.98).
+
+### FORMULA / SOURCE
+
+- **The source:** UIUC Airfoil Coordinates Database, https://m-selig.ae.illinois.edu/ads/coord_database.html,
+  campus page https://m-selig.ae.illinois.edu. Its `coord_seligFmt.zip` holds
+  1,679 files, all named `coord_seligFmt/<name>.dat`, all ASCII with CRLF line ends, none empty, no two names the
+  same in any case; each file's first line is its name and often its origin. The permission is quoted in the
+  decisions above.
+- **The reader** is the one CHG-090 wrote for uploads (`parseAirfoilFile`, `src/lib/airfoil-file.js`), unchanged:
+  a file from the set is fetched as text and handed to it as an uploaded file's text is.
+- **No formula is new.** The search is a ranking of names and descriptions, not a computation; the solver,
+  the edge and the base are those of CHG-090, CHG-092 and CHG-093.
+
+### LIMITS
+
+- **Only the section panel of the Wing & Aero tab offers the set.** The Wind tunnel tab (CHG-091) still takes a
+  section by digits or an uploaded file; its own choice of the set is left to a later change.
+- **The set is the database's as of 2026-12-22.** Files it adds or changes later are not here; bringing them in
+  is a new download, which needs the user's word, and a new hash in the gate.
+- **Eight files are offered that the app cannot solve.** The reader refuses `30p-30n-slat.dat`, `30p-30n.dat`,
+  `naca1.dat` and `ua79sfm.dat`; the edge check refuses `e340.dat`, `e378.dat`, `fx62k131.dat` and
+  `fx63147.dat`. Picking one gives the reason, naming the file, and nothing can be computed. Their coordinates
+  are not repaired: the files are the source's.
+- **The search finds what the names and first lines say, no more.** A first line that gives only the section's
+  code is not searched for anything else: "eppler 387" finds nothing, as `e387.dat`'s line is "E387" ("e387"
+  finds it and `goe387.dat`). A name spelled wrong finds nothing; there is no matching by likeness.
+- **What a first line says is not checked.** It is shown as the file gives it, its origin among it where it has
+  one.
+- **A file is fetched when it is picked.** Offline, a file not fetched before cannot be picked; the page says it
+  could not be fetched, naming it.
+- **The permission is for this project.** NOTICE and the README say so, and that to use the coordinates
+  elsewhere they are to be had from the source. A fork of this repository is not given the permission by it.
+- **The last run's result stays on the page when another section is picked,** as before this change: the user
+  chose to clear it in a small change of its own, after this one.
+
+### VALIDATION
+
+- **Gate `uiuc-set`** (new, 24 checks, in `npm test` after `section-flow`; `p94/t/gate2.log`):
+  - the files: the folder holds the 1,679 files and the README and nothing else; one SHA-256 over every file's
+    name, length and bytes in name order is the one measured on the zip
+    (`52c7a6d729f9bf0462805871175ac28149fbf954e1a46f1f33f511727aa9c83c`, 2,554,149 bytes); every file is ASCII
+    with CRLF line ends; `.gitattributes` keeps git from converting them;
+  - the index: it is what the tool makes from the files, line for line; one row a file, each the file's first
+    line; the panel alone loads it, by a dynamic import, and nothing imports it up front;
+  - the search: a file whose name is the query comes first however it is written ("naca6412", "NACA 6412",
+    "naca-6412", " Naca 6412 "), and each of the 1,679 comes first for its own name; the order of the four ranks
+    and the alphabet within them, on a list made up for the purpose; every word must be found ("naca xyzzy" finds
+    nothing, "clark airfoil" the 10 rows that hold both); a blank query finds nothing; "naca" gives 20 of 179;
+  - fetching: the address under the site's base path, with or without its slash, and vite's config left serving
+    `public/` at the root; a file handed back by a stand-in for `fetch`, serving the folder under a base path, comes
+    back as the reader reads the same bytes uploaded, with its name (`naca6412`, 62 points; `e387`, 61;
+    `ah81k144wfKlappe`, 97; `goe387`, 33); a 404, a fetch that throws, and a file the reader refuses each give their
+    sentence, naming the file;
+  - what the solver gets: 1,671 files are read and pass the edge check, eight are refused and named (LIMITS), and
+    six have points on a blunt base that CHG-093's rule leaves out and names;
+  - the credit: the words of `UIUC_CREDIT`; the chooser, rendered to HTML, shows them beside the list with the
+    database's page and the campus page as links, each opening a new tab without a referrer, and lists what the
+    search found, the count and the file picked; a section computed from the set keeps `kind` and `file` in its
+    record, one uploaded or from digits does not, and the records are otherwise the same key for key; the tab,
+    rendered with such a section in use, shows the credit line, and not for an uploaded one, and offers the three
+    choices; NOTICE and the README say what is quoted in the decisions and choices above, the zip's SHA-256
+    included; no e-mail address or telephone number is in NOTICE's section, the README, `uiuc-set.js`, the index
+    or the chooser's code.
+- **Mutation** (`p94/t/mutU.py`, 27 mutants: of the set's files, of the index and its tool, of `uiuc-set.js`, the
+  panel, `section-polar.js`, CHG-093's base rule in `geometry.js`, `.gitattributes`, NOTICE and the README; each run
+  in a private copy of the tree against the whole gate). All 27 caught, in two copies run side by side
+  (`p94/t/mutA.txt`, mutants 0 to 13; `p94/t/mutB.txt`, 14 to 26); each copy's gate passed 24 of 24 unmutated
+  (`p94/t/mutA.txt`, `p94/t/mutB-base.txt`), and both copies were compared with the tree after the run: no
+  difference. 19 mutants fail one check, 5 two, 1 three and 2 five. Among them: one file missing, one digit of one
+  file changed, one file's line ends turned to LF, a refused file replaced by a good one, the attribute line
+  removed; a title of the index edited, the files listed in reverse; the index imported up front; each rule of the
+  search broken; the base path's slash, the file's name, the sentences of a failed fetch; the base rule at 80
+  degrees; the credit's words, its campus link, the count's clause, the record, the credit line, the third choice;
+  NOTICE's licence clause and an address in the README.
+- **The gate corrected after the run.** Mutant 17 first stopped the gate partway (11 passed, 3 failed): with
+  `naca1.dat` replaced by a good file, the detail line of the fetch check cut the text of an error that was not
+  there. The detail line was made safe for that, the gate run again on the tree, 24 of 24, and mutant 17 alone
+  again: caught, 19 passed and 5 failed (`p94/t/mut17.txt`). No check changed.
+- **Build.** `vite build` of the scratch tree into scratch (`p94/dist`): exit 0, built in 20.05 s. The first
+  download 2,207.44 kB (2,202.85 at HEAD's build, `p93/dist`); the index a chunk of its own, 60.84 kB.
+- **Edge** (`p94/t/uiuc-probe.mjs`, headless, the production build served from scratch on a port of its own,
+  missing files answered 404; the probe works out in Node, with the tree's own modules, what the page must show).
+  15 passed, 0 failed, no page error and no console error (`p94/t/probe.log`, screenshots `p94/shots`): `dist`
+  holds the set byte for byte and the index is not in the first download; nothing of the set is fetched until it
+  is chosen, then the list once; "naca 6412" lists what Node's search lists, `naca6412.dat` first, "4 matches.";
+  picked, its bytes are the file's, and the page names the file, its 62 points, the rescaling and the point on its
+  base; its run at 0 to 4 degrees, Re 1e6, gives the angles and the highest CL Node gives (1.132) and says the
+  point was left out; used in the sizing, the credit line is there, and Remove takes it out; "naca" says "179
+  matches: the first 20 are shown, type more to narrow them."; "xyzzy" says no section matches; `naca1.dat` gives
+  the reader's reason, naming it, and nothing can be computed; the upload and the digits work as before; only the
+  two files picked were fetched. The probe's first run failed one check, its own: it expected the line for the
+  file picked without the clause on rescaling that the reader adds for `naca6412.dat`; the page was right, the
+  probe was corrected and run again (`p94/t/probe1.log`, `p94/t/probe.log`).
+- **Copy-in.** The 11 files and the folder were copied into the repository after the gate, the mutation run, the
+  build and the probe, and compared byte for byte with the scratch tree's: the same bytes, Windows line endings
+  as the other files of the repository; git reports the set's files `text: unset`, and the object it would store
+  for `naca6412.dat` is that of its bytes unconverted.
+- **Gates' evidence** (lanes, CHG-093's `p93r` against `p94r`, `p83/gatediff.py`, output `p94/t/gatediff.out`; the
+  lanes read an index holding HEAD and this change's files; two lanes at a time, 30 minutes, 171 gates; every
+  check that passed still passes): 161 gates' logs identical; `uiuc-set` new, 24 passed, 0 failed, its log the
+  one of the gate run on the scratch tree once timings are masked; `report-manifest` counts the new gate (runner
+  164 → 165, report 119 → 120, runner-only 45 as before); the gates that walk the source count its new files:
+  `constants` 564 → 567 source files (the two modules and the gate), `scope-check` and `load-factor-source` 386 →
+  388, `import-resolution` 386 → 388 files and 1,174 → 1,177 relative imports, all resolving on a case-sensitive
+  checkout; `api` differs only in the commit hash; `chart-markers` passes its 187 as before and `rotor-out-view`
+  its checks as before, each identical once temporary folder names and a bundle's line numbers are masked;
+  `flow-lbm` 120 of 120 as before, and the number of steps its worker made during the test's fixed waits, which
+  counts the computer's speed and not the code, reads 56 where it read 46. The three gates of N-31 fail as at
+  HEAD, each on its three.js line alone, their logs identical to CHG-093's (`evtol-build-lab` 37 passed, 1
+  failed; `mission-flight-3d` 24 and 1; `drone-build-fly` 59 and 1).
+- Gates run on this tree, all exit 0 (168): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

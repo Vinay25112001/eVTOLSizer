@@ -149,3 +149,22 @@ carried. This is a derived work for engineering computation, not a reprint
 of the book, and anyone needing the full data — including the columns
 omitted here, and any revision later than 2018 — should obtain it from
 Goodyear directly.
+
+--------------------------------------------------------------------------
+UIUC AIRFOIL COORDINATES - DATA USED WITH PERMISSION
+
+public/airfoils/uiuc/ holds the 1,679 Selig-format coordinate files of the
+UIUC Airfoil Coordinates Database,
+https://m-selig.ae.illinois.edu/ads/coord_database.html (campus page
+https://m-selig.ae.illinois.edu), from its coord_seligFmt.zip (SHA-256
+738b1e9257b1b620fd4cbaad77d9f36134f1098236900f33dc3545040cb70a37, taken
+on 2026-12-22). They are included unchanged, with their original file
+names and the descriptions they carry. src/data/uiuc-index.js lists those
+names and each file's first line, for the search on the Wing & Aero tab.
+Data used with permission.
+
+These files, and the index made from them, are NOT covered by the Apache
+License 2.0 that covers the rest of this project, nor by any other
+open-source licence. The permission was given for this project: to use
+the coordinates elsewhere, get them from the source above. See also
+public/airfoils/uiuc/README.txt.

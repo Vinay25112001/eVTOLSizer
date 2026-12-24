@@ -1,1 +1,3 @@
 validation/schemas/** -text
+# The UIUC coordinate files are kept byte for byte as given (CRLF): no line-ending conversion.
+public/airfoils/uiuc/** -text

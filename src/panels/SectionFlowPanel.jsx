@@ -21,6 +21,7 @@ import { SC } from "../lib/theme.js";
 import { nacaPoints } from "../engine/section-flow/geometry.js";
 import { parseAirfoilFile, measureSection } from "../lib/airfoil-file.js";
 import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence, baseSentence, baseSolvedSentence } from "../lib/section-polar.js";
+import { UIUC_SET, searchSet, readSetFile, usedSentence } from "../lib/uiuc-set.js";
 
 const MONO = "'IBM Plex Mono',monospace";
 const QUICK = ["0012", "2412", "4412", "4415", "23012", "23015"];
@@ -100,6 +101,45 @@ export function SectionFlowReport({ got, made, twin, run }) {
   );
 }
 
+/* Step 1 for a section of the UIUC set: the search, what it found, the credit the source asked for, and the
+   file picked. It keeps no state of its own (the panel holds it), so the gate renders it with a list it made. */
+export function UiucChooser({ list, query, onQuery, found, pick, onPick }) {
+  return (
+    <>
+      <label style={lab()}>
+        Search the set by name or description
+        <input type="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder="e.g. naca 6412, e387, clark y" data-sf="uiuc-search" style={{ ...field(), width: "100%" }} />
+      </label>
+      <div style={{ ...note(), marginTop: 4 }} data-sf="uiuc-count">
+        {list?.error ? <span style={{ color: SC.red }}>{list.error}</span>
+          : !list ? "Loading the list of the set…"
+          : !query.trim() ? `${list.rows.length.toLocaleString("en-US")} sections. Type part of a name or a description.`
+          : found.total === 0 ? "No section in the set matches."
+          : `${found.total.toLocaleString("en-US")} match${found.total === 1 ? "" : "es"}${found.total > found.matches.length ? `: the first ${found.matches.length} are shown, type more to narrow them` : ""}.`}
+      </div>
+      {found.matches.length > 0 && (
+        <div data-sf="uiuc-list" style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 150, overflowY: "auto", marginTop: 4, border: `1px solid ${SC.border}`, borderRadius: 6, padding: 3 }}>
+          {found.matches.map(([f, t]) => (
+            <button type="button" key={f} data-sf="uiuc-item" data-file={f} onClick={() => onPick(f)} title={t}
+              style={{ textAlign: "left", padding: "3px 6px", background: pick?.file === f ? `${SC.blue}22` : "transparent", border: "none", borderRadius: 4, color: SC.text, fontSize: 9.5, cursor: "pointer", fontFamily: MONO, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <b>{f.replace(/\.dat$/, "")}</b> <span style={{ color: SC.muted }}>{t}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ ...note(), marginTop: 6 }} data-sf="uiuc-credit">
+        Coordinates: <a href={UIUC_SET.page} target="_blank" rel="noopener noreferrer" style={{ color: SC.blue }}>{UIUC_SET.name}</a>{" "}
+        (<a href={UIUC_SET.campus} target="_blank" rel="noopener noreferrer" style={{ color: SC.blue }}>{UIUC_SET.site}</a>) — {UIUC_SET.permission}
+      </div>
+      {pick?.ok && (
+        <div style={{ ...note(), marginTop: 6 }} data-sf="uiuc-picked">
+          {pick.file}, {pick.name}: {pick.n} points, {pick.layout} layout{pick.scaled ? ", rescaled to a chord of 1 with the leading edge at 0" : ""}.
+        </div>
+      )}
+    </>
+  );
+}
+
 export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFData, setCustomAFError }) {
   const wingRe = SR?.Re_ > 0 ? SR.Re_ : null, wingMa = SR?.Mach >= 0 ? SR.Mach : null;
   /* the same wing at the sizing's stall speed: same air, so Re and Mach scale with the speed */
@@ -108,6 +148,21 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   const [kind, setKind] = useState("naca");
   const [digits, setDigits] = useState(() => { const m = /^NACA\s+(\d{4,5})$/i.exec(SR?.selAF?.name ?? ""); return m && nacaDigits(m[1]).ok ? m[1] : "2412"; });
   const [file, setFile] = useState(null);
+  /* the UIUC set: its list is loaded when the set is first chosen, a file when it is picked */
+  const [setList, setSetList] = useState(null);
+  const [query, setQuery] = useState("");
+  const [pick, setPick] = useState(null);
+  const pickSeq = useRef(0);
+  useEffect(() => {
+    if (kind !== "uiuc" || setList) return;
+    import("../data/uiuc-index.js").then((m) => setSetList({ rows: m.UIUC_INDEX }), (e) => setSetList({ error: `The list of the set could not be loaded: ${e.message}` }));
+  }, [kind, setList]);
+  const found = useMemo(() => (setList?.rows ? searchSet(setList.rows, query) : { matches: [], total: 0 }), [setList, query]);
+  const pickFile = (name) => {
+    const seq = ++pickSeq.current;
+    setPick({ ok: false, loading: true, file: name, error: `Fetching ${name}…` });
+    readSetFile(name, import.meta.env.BASE_URL).then((p) => { if (seq === pickSeq.current) setPick(p); });
+  };
   const [ReText, setReText] = useState(() => (wingRe ? String(Math.round(wingRe)) : ""));
   const [MaText, setMaText] = useState(() => (wingMa != null ? String(+wingMa.toFixed(3)) : "0"));
   const [air, setAir] = useState(DEFAULT_AIR);
@@ -127,12 +182,14 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
       const g = nacaPoints(d.digits);
       return { ok: true, kind, label: d.label, job: { naca: d.digits }, x: g.x, z: g.z, measured: measureSection(g.x, g.z), edge: edgeOf(g.x, g.z) };
     }
-    if (!file) return { ok: false, error: "Choose a coordinate file." };
-    if (!file.ok) return { ok: false, error: file.error };
-    const edge = edgeOf(file.x, file.z);
+    /* a file uploaded, or one picked from the UIUC set: read the same way, solved the same way */
+    const f = kind === "uiuc" ? pick : file;
+    if (!f) return { ok: false, error: kind === "uiuc" ? "Choose a section from the UIUC set." : "Choose a coordinate file." };
+    if (!f.ok) return { ok: false, error: f.error, waiting: !!f.loading };
+    const edge = edgeOf(f.x, f.z);
     if (edge.error) return { ok: false, error: edge.error };
-    return { ok: true, kind, label: file.name, job: { x: file.x, z: file.z, name: file.name }, x: file.x, z: file.z, measured: measureSection(file.x, file.z), edge, file };
-  }, [kind, digits, file]);
+    return { ok: true, kind, label: f.name, job: { x: f.x, z: f.z, name: f.name }, x: f.x, z: f.z, measured: measureSection(f.x, f.z), edge, file: f, ...(kind === "uiuc" ? { setFile: f.file } : {}) };
+  }, [kind, digits, file, pick]);
   const readFile = (f) => {
     if (!f) return;
     const r = new FileReader();
@@ -150,7 +207,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   const compute = () => {
     if (problem || running) return;
     stopWorker();
-    const asked = { label: section.label, kind: section.kind, measured: section.measured, Re: flow.Re, Ma: flow.Ma, ncrit: flow.ncrit };
+    const asked = { label: section.label, kind: section.kind, measured: section.measured, Re: flow.Re, Ma: flow.Ma, ncrit: flow.ncrit, ...(section.setFile ? { file: section.setFile } : {}) };
     let w;
     try { w = new Worker(new URL("./section-flow-worker.js", import.meta.url), { type: "module" }); }
     catch (e) { setRun({ state: "failed", message: `The computation could not start: ${e.message}` }); return; }
@@ -170,7 +227,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
 
   /* what came back */
   const got = run.rows?.length ? readPolar({ rows: run.rows }) : null;
-  const fromRun = (CLmaxUse) => sectionFromPolar({ polar: run.polar, measured: run.asked.measured, label: run.asked.label, kind: run.asked.kind, CLmaxUse });
+  const fromRun = (CLmaxUse) => sectionFromPolar({ polar: run.polar, measured: run.asked.measured, label: run.asked.label, kind: run.asked.kind, file: run.asked.file, CLmaxUse });
   const made = run.state === "done" ? fromRun("") : null;                               /* the polar as computed */
   const offer = made?.ok ? (clmaxText.trim() ? fromRun(clmaxText) : made) : null;      /* with the CLmax typed in its place, if any */
   /* the library's own entry for the same section, when it has one: its CLmax is a measured value */
@@ -211,8 +268,8 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
           {/* ── 1. the section ── */}
           <div style={box()} data-sf="step-section">
             <div style={head()}>1 · Which section?</div>
-            <div style={{ display: "flex", gap: 14, marginBottom: 8 }}>
-              {[["naca", "NACA digits"], ["file", "Coordinate file"]].map(([id, t]) => (
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: 14, rowGap: 4, marginBottom: 8 }}>
+              {[["naca", "NACA digits"], ["file", "Coordinate file"], ["uiuc", "From the UIUC set"]].map(([id, t]) => (
                 <label key={id} style={{ fontSize: 10, color: SC.text, fontFamily: MONO, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
                   <input type="radio" name="sf-kind" checked={kind === id} onChange={() => setKind(id)} />{t}
                 </label>
@@ -230,6 +287,10 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
                       style={{ padding: "3px 7px", background: digits === q ? `${SC.blue}22` : "transparent", border: `1px solid ${digits === q ? SC.blue : SC.border}`, borderRadius: 5, color: SC.text, fontSize: 9.5, cursor: "pointer", fontFamily: MONO }}>{q}</button>
                   ))}
                 </div>
+              </>
+            ) : kind === "uiuc" ? (
+              <>
+                <UiucChooser list={setList} query={query} onQuery={setQuery} found={found} pick={pick} onPick={pickFile} />
               </>
             ) : (
               <>
@@ -255,7 +316,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
                 {section.edge.opened && <div style={{ ...note(), marginTop: 4 }} data-sf="edge">{edgeSentence(section.edge)}</div>}
               </div>
             ) : (
-              <div style={{ ...note(), color: SC.red, marginTop: 8 }} data-sf="section-error">{section.error}</div>
+              <div style={{ ...note(), color: section.waiting ? SC.muted : SC.red, marginTop: 8 }} data-sf="section-error">{section.error}</div>
             )}
           </div>
 
@@ -393,6 +454,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
             ✓ {inUse.name} is in the airfoil selection (+0.10 bonus). {chosen ? "Chosen: it is the wing section." : `Not chosen: ${SR?.selAF?.name ?? "a library section"} scored higher.`}{" "}
             Computed at Re {reShort(inUse.computed.Re)}, Mach {(+inUse.computed.Ma).toFixed(3)}, Ncrit {+inUse.computed.ncrit}; t/c {inUse.tc.toFixed(3)} measured from its coordinates;
             CLmax {inUse.CLmax.toFixed(3)}{inUse.computed.CLmaxTyped ? ` as typed (computed ${(+inUse.computed.CLmaxComputed).toFixed(3)})` : inUse.computed.peaked ? " as computed" : " (the highest lift reached, not a maximum)"}.
+            {inUse.computed.kind === "uiuc" && inUse.computed.file ? <span data-sf="uiuc-in-use"> {usedSentence(inUse.computed.file)}</span> : null}
             {inUse.computed.baseLeftOut ? <span data-sf="base-in-use"> {baseSolvedSentence(inUse.computed.baseLeftOut)}</span> : null}
             {inUse.computed.teOpenedTo ? <span data-sf="edge-in-use"> {edgeSolvedSentence(inUse.computed.teOpenedTo)}</span> : null}
             {(() => { const t = twinOf(inUse.computed.section); return t ? <span data-sf="twin-in-use"> The library's own {t.name} carries CLmax {(+t.CLmax).toFixed(2)}.</span> : null; })()}

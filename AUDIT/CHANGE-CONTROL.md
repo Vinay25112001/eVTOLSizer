@@ -16438,3 +16438,145 @@ None. No source, gate or snapshot changes; this record is the only file.
   `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+---
+
+## CHG-096 — Choosing another section clears the section panel's last result
+
+**Findings:** none new, none closed. N-202, N-214 and N-215 are unchanged and OPEN. N-31 is unchanged: this change
+adds no three.js.
+**Decision:** the user, 2026-12-23, asked with the CHG-092 commit question about the result of the last run left
+on the page when another section is chosen: "Own small change later (Recommended)", after the N-213 fix and the
+UIUC set. CHG-092 and CHG-094 recorded it under LIMITS; this is that change. CHG-095 (a record) took the number
+first, as its record said.
+**Choices made while building it, by Claude, listed to the user with the commit question** (any of them can be
+changed in a later change):
+- **What counts as choosing another section:** another of the three kinds; other digits, typed or clicked; a
+  coordinate file read, even the same file again (its contents may have changed); another file of the UIUC set.
+  Clicking the digits already chosen, or the file of the set already picked, is not, and keeps the result.
+- **A computation still going is stopped** when the section changes, as the Stop button stops it.
+- **One line says what was cleared,** where the Stop and failure lines are: "Another section was chosen, so the
+  result for NACA 2412 was cleared. Compute the polar again for this one.", with "and its computation stopped"
+  when it was still going. A failure message goes with the result, without a line.
+- **The flow and the angles do not clear it.** A result names the Reynolds number, Mach number and Ncrit it was
+  computed at, so it stays when only they change, as before.
+- **The CLmax typed to hand over goes with the result,** as it does when a new run starts.
+- **The section the sizing holds stays.** The "in the airfoil selection" line is the sizing's, not the run's;
+  Remove still takes it out.
+- **A message from a run already stopped or cleared is not read.** Whether a message the worker had already sent
+  can still arrive after `terminate()` was not established; the handlers return unless the worker is still the
+  panel's, so it does not matter. The Stop button gains the same guard.
+
+### Files
+
+New (1 file):
+- `src/panels/section-run.js` (33 lines): `clearedRun`, the run after the section changes, and `clearedSentence`,
+  the line in its place, with a header saying what is cleared and what is not.
+
+Changed (3 files):
+- `src/panels/SectionFlowPanel.jsx`: imports them; `newSection()` stops the worker, clears the run and the typed
+  CLmax; the kind's radio buttons, the digits field, the digits buttons (when other digits), the file reader and
+  the set's file picker call it first; the worker's two handlers return unless it is still the panel's worker; the
+  line is drawn. No line of the panel's charts, report or offer changes.
+- `validation/section-flow.mjs`: section 12, six checks (VALIDATION).
+- `docs/USER-GUIDE.md`: one sentence, "Choosing another section clears the result shown."
+
+### BEFORE
+
+- The result of the last run (the charts, the report and the offer to the sizing) stayed on the page under that
+  run's section's name when another section was chosen, as CHG-092 and CHG-094 recorded; so did a run still
+  going, which went on computing the section no longer on the page.
+
+### AFTER
+
+- Choosing another section clears the result and stops a run still going; one line names the section whose
+  result was cleared. The questions keep what was typed, and the section the sizing holds stays.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The change is in what the panel shows; nothing the sizing reads changes.
+- **Gates:** `section-flow` gains six checks, 135 → 141. No other gate gains or loses a check.
+- **The app's first download:** 2,207.44 → 2,207.99 kB (gzip 705.99 → 706.23), against CHG-094's build
+  (CHG-095 changed no source). Nothing else in the site changes.
+
+### FORMULA / SOURCE
+
+- No formula. The run is cleared with React's updater form, `setRun(clearedRun)`: React queues the function and
+  applies it to the state as it then is (react.dev, `useState`, "Updating state based on the previous state"),
+  so a point that arrived just before is cleared with the rest.
+
+### LIMITS
+
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari.
+- **A static render cannot click.** The gate checks the rule, the wiring at each place the section changes (as
+  text of the panel), and the panel drawn in each state; the clicking itself was checked by the Edge probe below,
+  which is not part of `npm test`.
+
+### VALIDATION
+
+- **Edge probe** (`p96/t/clear-probe.mjs` on a production build of this tree, `p96/dist`; 16 checks, all pass,
+  `p96/probe.log`, screenshots `p96/shots/`). Its words come from the tree's own `clearedSentence`. In turn:
+  NACA 2412 computed (0 to 4 degrees, Re 1e6); its own digits button clicked, and the Reynolds number changed to
+  2e6: the result stays, still naming Re 1.00×10⁶; the 4415 button: the result goes, the line names NACA 2412,
+  and the Reynolds number and angles keep what was typed; NACA 4415 computed and put in the sizing, then the UIUC
+  choice: the result goes, the line names NACA 4415, the sizing's line stays; a file of the set picked with
+  nothing shown leaves the line as it was; `naca6412.dat` computed, clicked again (kept), then `sd7003.dat`
+  picked (cleared, naming NACA 6412); a run of 19 angles with one done, then other digits typed: progress, Stop
+  and result gone, the line says the computation was stopped, and six seconds later nothing has come back; the
+  coordinate-file choice clears NACA 0012's result; a file uploaded and computed, then read again: cleared. No page
+  or console error.
+- **Gate `section-flow`, section 12** (six new checks; 141 pass, `p96r/sf1.log`):
+  - the rule: each state of the run against the state it becomes; the line, with and without "and its computation
+    stopped";
+  - the wiring: the clearing itself and each of the five places that call it, with the call counts of the four
+    setters of the section (so a new place that sets the section without clearing fails), and the two guards on
+    the worker's handlers;
+  - the panel drawn (the Wing & Aero tab rendered in Node with the run put in place of its first state, as the
+    `chart-markers` gate does): a finished run's result and offer shown; once cleared none of it, only the line;
+    a run cleared while going without progress, Stop button or partial result; an idle panel without the line.
+- **Mutants** (`p96/t/mutants.py`, each one replacement in a scratch copy, the whole gate run; `p96r/mut.txt`):
+  all eight were killed.
+
+  | Mutant | Checks failed |
+  |---|---|
+  | M1 a finished run is left as it is | rule, line, drawn finished (3) |
+  | M2 the line leaves out "and its computation stopped" | line (1) |
+  | M3 typing other digits does not clear | wiring (1) |
+  | M4 picking another file of the set does not clear | wiring (1) |
+  | M5 the guard on the worker's messages removed | guards (1) |
+  | M6 the line not drawn | wiring, drawn finished, drawn going (3) |
+  | M7 a cleared run keeps its rows | rule, drawn finished, drawn going (3) |
+  | M8 clicking the digits already chosen clears | wiring (1) |
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (168): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`, `drone-flight-worker`,
+  `drone-frames`, `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

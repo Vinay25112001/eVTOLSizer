@@ -103,8 +103,9 @@ pitching moment in the browser and offer the section to the sizing. Pick the
 section by its NACA digits, upload a coordinate file, or choose **From the
 UIUC set** and search the 1,679 sections of the UIUC Airfoil Coordinates
 Database by name or description; then answer the questions and press
-**Compute the polar**. The UIUC coordinates are used with permission and are not covered
-by this project's licence (see NOTICE).
+**Compute the polar**. Choosing another section clears the result shown. The
+UIUC coordinates are used with permission and are not covered by this
+project's licence (see NOTICE).
 
 The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
 section, computed in the browser as you watch. Turn the section, change it,

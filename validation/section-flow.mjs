@@ -1075,6 +1075,96 @@ console.log("\n11. POINTS ON THE BASE OF A BLUNT TRAILING EDGE (CHG-093) — lef
     && JSON.stringify({ ...recB.record, computed: { ...recB.record.computed, baseLeftOut: undefined } }) === JSON.stringify(made.record));
 }
 
+/* ── 12. A new section clears the last run (CHG-096) ─────────────────── */
+console.log("\n12. A NEW SECTION CLEARS THE LAST RUN (CHG-096) — the rule, the panel's wiring, and the panel drawn in each state");
+{
+  const { clearedRun, clearedSentence } = await import(pathToFileURL(join(ROOT, "src/panels/section-run.js")).href);
+  const asked = { label: "NACA 4415", kind: "naca", measured: m4415, Re: made.record.computed.Re, Ma: made.record.computed.Ma, ncrit: made.record.computed.ncrit };
+  const rows = t4415.polar.rows, N = rows.length;
+  const R = {
+    idle: { state: "idle" },
+    running: { state: "running", asked, rows: rows.slice(0, 3), done: 3, total: N },
+    done: { state: "done", asked, polar: t4415.polar, rows },
+    stopped: { state: "stopped", asked, rows: rows.slice(0, 3), done: 3, total: N },
+    failed: { state: "failed", message: "The computation stopped with an error." },
+  };
+  const cl = (s) => clearedRun(R[s]), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const cleared = cl("done");
+  check("the rule: a run going, done or stopped becomes a cleared run naming its section (and whether it was still going), a failure becomes idle, and an idle or cleared run is left as it is",
+    same(cl("running"), { state: "cleared", label: "NACA 4415", stopped: true }) && same(cleared, { state: "cleared", label: "NACA 4415", stopped: false })
+    && same(cl("stopped"), { state: "cleared", label: "NACA 4415", stopped: false }) && same(cl("failed"), { state: "idle" })
+    && clearedRun(R.idle) === R.idle && clearedRun(cleared) === cleared && same(clearedRun(null), { state: "idle" })
+    && !("rows" in cleared) && !("polar" in cleared) && !("asked" in cleared),
+    ["running", "done", "stopped", "failed", "idle"].map((s) => `${s} -> ${JSON.stringify(cl(s))}`).join("; "));
+  check("the line in its place names the section whose result was cleared, and says so when its computation was stopped",
+    clearedSentence(cleared) === "Another section was chosen, so the result for NACA 4415 was cleared. Compute the polar again for this one."
+    && clearedSentence(cl("running")) === "Another section was chosen, so the result for NACA 4415 was cleared and its computation stopped. Compute the polar again for this one.",
+    clearedSentence(cl("running")));
+
+  /* The wiring. Every way the panel changes the section (the kind, the digits typed or clicked, a file read, a
+     file of the set picked) clears the run first, and a message from a stopped or cleared run is not read. */
+  const ps = readFileSync(join(ROOT, "src/panels/SectionFlowPanel.jsx"), "utf8").replace(/\r\n/g, "\n");
+  const count = (t) => ps.split(t).length - 1;
+  const SITES = {
+    "the clearing itself": 'const newSection = () => { stopWorker(); setRun(clearedRun); setClmaxText(""); };',
+    "the kind": "onChange={() => { newSection(); setKind(id); }}",
+    "the digits typed": "onChange={(e) => { newSection(); setDigits(e.target.value); }}",
+    "the digits clicked": "onClick={() => { if (q !== digits) { newSection(); setDigits(q); } }}",
+    "a file read": "    if (!f) return;\n    newSection();\n    const r = new FileReader();\n    r.onload = () => setFile(parseAirfoilFile(String(r.result ?? \"\")));\n    r.onerror = () => setFile({",
+    "a file of the set picked": "  const pickFile = (name) => {\n    if (name !== pick?.file) newSection();\n    const seq = ++pickSeq.current;\n    setPick({",
+    "the line drawn": '{run.state === "cleared" && <span style={note()} data-sf="cleared">{clearedSentence(run)}</span>}',
+  };
+  const missing = Object.entries(SITES).filter(([, t]) => count(t) !== 1).map(([k]) => k);
+  const calls = { setKind: count("setKind("), setDigits: count("setDigits("), setFile: count("setFile("), setPick: count("setPick(") };
+  check("every way the panel changes the section clears the run first: the kind, the digits typed or clicked (not the digits already chosen), a file read, a file of the set picked (not the one already picked)",
+    missing.length === 0 && same(calls, { setKind: 1, setDigits: 2, setFile: 2, setPick: 2 }) && count("newSection()") === 5,
+    `missing: ${missing.join(", ") || "none"}; calls ${JSON.stringify(calls)}; newSection() ${count("newSection()")}`);
+  check("a message from a run already stopped or cleared is not read: the worker's handlers return unless it is still the panel's worker",
+    count("if (worker.current !== w) return;") === 2 && /w\.onmessage = \(e\) => \{\n\s*if \(worker\.current !== w\) return;/.test(ps) && ps.includes("w.onerror = (e) => { if (worker.current !== w) return; stopWorker();"),
+    `${count("if (worker.current !== w) return;")} guards`);
+
+  /* The panel drawn with each state, the run put in place of its first state as the chart gate does. */
+  const TMP12 = mkdtempSync(join(ROOT, "node_modules", ".section-run-"));
+  try {
+    const entry = join(TMP12, "e.jsx"), outfile = join(TMP12, "o.mjs");
+    writeFileSync(entry, `export { WingAeroTab } from ${JSON.stringify(join(ROOT, "src/tabs/WingAeroTab.jsx").replace(/\\/g, "/"))};`);
+    const FROM = 'const [run, setRun] = useState({ state: "idle" });';
+    await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "error",
+      jsx: "automatic", nodePaths: [join(ROOT, "node_modules")], define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
+      external: ["react", "react-dom", "react/jsx-runtime", "react-dom/server", "recharts", "three"],
+      plugins: [{ name: "run-in-place", setup(b) {
+        b.onLoad({ filter: /SectionFlowPanel\.jsx$/ }, (a) => {
+          const s = readFileSync(a.path, "utf8").replace(/\r\n/g, "\n");
+          if (s.split(FROM).length !== 2) throw new Error("the panel's run state is not declared as the gate expects");
+          return { contents: s.replace(FROM, 'const [run, setRun] = useState(globalThis.__sfRun ?? { state: "idle" });'), loader: "jsx" };
+        });
+      } }] });
+    const tab = (await import(pathToFileURL(outfile).href)).WingAeroTab;
+    const nd_ = (fn) => (v) => (v == null || !isFinite(v) ? "—" : fn(v));
+    const U = { len: nd_((m) => +m.toFixed(2)), lenU: "m", area: nd_((m2) => +m2.toFixed(1)), areaU: "m²",
+      wl: nd_((n) => +n.toFixed(2)), wlU: "N/m²", mass: nd_((v) => v), massU: "kg", speed: nd_((v) => v), speedU: "m/s", power: nd_((v) => v), powerU: "kW" };
+    const SR = runSizing(engineInputs(P, null)), noop = () => {};
+    const draw = (run) => {
+      globalThis.__sfRun = run;
+      try {
+        return renderToStaticMarkup(React.createElement(tab, { SR, params: P, U, TTP: {}, tab: 2, customAFData: null, customAFError: null, customAirfoilInput: "",
+          setCustomAFData: noop, setCustomAFError: noop, setCustomAirfoilInput: noop })).replace(/<!-- -->/g, "");
+      } finally { globalThis.__sfRun = undefined; }
+    };
+    const hD = draw(R.done), hC = draw(cleared), hS = draw(cl("running")), hR = draw(R.running), hI = draw(R.idle);
+    const has = (h, id) => h.includes(`data-sf="${id}"`);
+    check("drawn: the result of a finished run is shown with its offer to the sizing, and once cleared none of it is, only the line naming what was cleared",
+      has(hD, "results") && has(hD, "use") && hD.includes("NACA 4415 at Re") && !has(hD, "cleared")
+      && !has(hC, "results") && !has(hC, "use") && !hC.includes("NACA 4415 at Re") && has(hC, "cleared") && hC.includes(clearedSentence(cleared)),
+      `done: results ${has(hD, "results")}, use ${has(hD, "use")}; cleared: results ${has(hC, "results")}, line ${has(hC, "cleared")}`);
+    check("drawn: a run stopped by the change shows no progress, no Stop button and no partial result, and the line says its computation was stopped; an idle panel shows no line",
+      has(hR, "progress") && has(hR, "stop") && has(hR, "results")
+      && !has(hS, "progress") && !has(hS, "stop") && !has(hS, "results") && hS.includes(clearedSentence(cl("running")))
+      && !has(hI, "cleared") && !has(hI, "results"),
+      `running: progress ${has(hR, "progress")}, stop ${has(hR, "stop")}; cleared from running: progress ${has(hS, "progress")}, line ${has(hS, "cleared")}`);
+  } finally { rmSync(TMP12, { recursive: true, force: true }); }
+}
+
 console.log("\n" + "=".repeat(84));
 console.log(`${passes} passed, ${fails.length} failed`);
 if (fails.length) { console.log("SECTION POLAR GATE FAILED"); process.exit(1); }

@@ -22,6 +22,7 @@ import { nacaPoints } from "../engine/section-flow/geometry.js";
 import { parseAirfoilFile, measureSection } from "../lib/airfoil-file.js";
 import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence, baseSentence, baseSolvedSentence } from "../lib/section-polar.js";
 import { UIUC_SET, searchSet, readSetFile, usedSentence } from "../lib/uiuc-set.js";
+import { clearedRun, clearedSentence } from "./section-run.js";
 
 const MONO = "'IBM Plex Mono',monospace";
 const QUICK = ["0012", "2412", "4412", "4415", "23012", "23015"];
@@ -159,6 +160,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   }, [kind, setList]);
   const found = useMemo(() => (setList?.rows ? searchSet(setList.rows, query) : { matches: [], total: 0 }), [setList, query]);
   const pickFile = (name) => {
+    if (name !== pick?.file) newSection();
     const seq = ++pickSeq.current;
     setPick({ ok: false, loading: true, file: name, error: `Fetching ${name}…` });
     readSetFile(name, import.meta.env.BASE_URL).then((p) => { if (seq === pickSeq.current) setPick(p); });
@@ -173,6 +175,8 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   const worker = useRef(null);
   const stopWorker = () => { worker.current?.terminate(); worker.current = null; };
   useEffect(() => stopWorker, []);
+  /* CHG-096: choosing another section clears the last run's result and stops a run still going (section-run.js) */
+  const newSection = () => { stopWorker(); setRun(clearedRun); setClmaxText(""); };
 
   /* 1. the section */
   const section = useMemo(() => {
@@ -192,6 +196,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   }, [kind, digits, file, pick]);
   const readFile = (f) => {
     if (!f) return;
+    newSection();
     const r = new FileReader();
     r.onload = () => setFile(parseAirfoilFile(String(r.result ?? "")));
     r.onerror = () => setFile({ ok: false, error: "The file could not be read." });
@@ -215,12 +220,13 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
     setClmaxText("");
     setRun({ state: "running", asked, rows: [], done: 0, total: angles.alphas.length });
     w.onmessage = (e) => {
+      if (worker.current !== w) return;                                          /* from a run stopped or cleared */
       const m = e.data;
       if (m.type === "point") setRun((r) => (r.state === "running" ? { ...r, rows: [...r.rows.filter((q) => q.alpha !== m.row.alpha), m.row], done: m.done, total: m.total, again: !!m.again } : r));
       else if (m.type === "done") { stopWorker(); setRun({ state: "done", asked, polar: m.polar, rows: m.polar.rows }); }
       else { stopWorker(); setRun({ state: "failed", message: m.message }); }
     };
-    w.onerror = (e) => { stopWorker(); setRun({ state: "failed", message: e.message || "The computation stopped with an error." }); };
+    w.onerror = (e) => { if (worker.current !== w) return; stopWorker(); setRun({ state: "failed", message: e.message || "The computation stopped with an error." }); };
     w.postMessage({ job: { ...section.job, Re: flow.Re, Ma: flow.Ma, ncrit: flow.ncrit, alphas: angles.alphas } });
   };
   const stop = () => { stopWorker(); setRun((r) => (r.state === "running" ? { state: "stopped", asked: r.asked, rows: r.rows, done: r.done, total: r.total } : r)); };
@@ -271,7 +277,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
             <div style={{ display: "flex", flexWrap: "wrap", columnGap: 14, rowGap: 4, marginBottom: 8 }}>
               {[["naca", "NACA digits"], ["file", "Coordinate file"], ["uiuc", "From the UIUC set"]].map(([id, t]) => (
                 <label key={id} style={{ fontSize: 10, color: SC.text, fontFamily: MONO, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
-                  <input type="radio" name="sf-kind" checked={kind === id} onChange={() => setKind(id)} />{t}
+                  <input type="radio" name="sf-kind" checked={kind === id} onChange={() => { newSection(); setKind(id); }} />{t}
                 </label>
               ))}
             </div>
@@ -279,11 +285,11 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
               <>
                 <label style={lab()}>
                   NACA 4-digit, or 5-digit 210 to 250
-                  <input type="text" inputMode="numeric" value={digits} onChange={(e) => setDigits(e.target.value)} data-sf="digits" style={{ ...field(), width: 110 }} />
+                  <input type="text" inputMode="numeric" value={digits} onChange={(e) => { newSection(); setDigits(e.target.value); }} data-sf="digits" style={{ ...field(), width: 110 }} />
                 </label>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>
                   {QUICK.map((q) => (
-                    <button type="button" key={q} onClick={() => setDigits(q)}
+                    <button type="button" key={q} onClick={() => { if (q !== digits) { newSection(); setDigits(q); } }}
                       style={{ padding: "3px 7px", background: digits === q ? `${SC.blue}22` : "transparent", border: `1px solid ${digits === q ? SC.blue : SC.border}`, borderRadius: 5, color: SC.text, fontSize: 9.5, cursor: "pointer", fontFamily: MONO }}>{q}</button>
                   ))}
                 </div>
@@ -388,6 +394,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
             </div>
           )}
           {problem && !running && <span style={{ ...note(), color: SC.red }} data-sf="problem">{problem}</span>}
+          {run.state === "cleared" && <span style={note()} data-sf="cleared">{clearedSentence(run)}</span>}
           {run.state === "stopped" && <span style={note()} data-sf="stopped">Stopped after {run.done} of {run.total} angles. A stopped run is not offered to the sizing.</span>}
           {run.state === "failed" && <span style={{ ...note(), color: SC.red }} data-sf="failed">{run.message}</span>}
         </div>

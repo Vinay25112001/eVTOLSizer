@@ -16795,3 +16795,250 @@ Changed (7 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-098 — The "Drone in detail" panel's second view, Estimate flight: the drone as built carrying extra weight, its hover time with the likely range, the battery drain, the heat, plain warnings, and the air through each rotor in 3D
+
+**Findings:** none new. N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is unchanged: the three gates'
+lists of three.js users already name the panel's scene, which this change extends, so each still fails on the same
+two aircraft files and nothing else.
+**Decision:** the user, 2026-12-24: the "Drone in detail" panel's views in the order See inside, Estimate flight,
+Build it, Load a part ("Inside, flight, build, load (Recommended)"); the look of this view is the drone detail
+prototype the user approved on 2026-12-23 (hover time against added weight with best and likely bands, battery
+drain, motor heat and load, plain warnings, airflow lines around the vehicle, three names in the 3D view). Committed
+by Claude without a commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it
+yourself").
+**Choices made while building it, by Claude** (any of them can be changed in a later change):
+- **As built, not re-sized.** The view adds weight to the sized drone and keeps its parts and its number of packs:
+  the hover point is `sizing.js` `evaluateAtMass` at the sized mass plus the extra, with the design's packs. At no
+  extra weight that is exactly the sizer's own point (`sizeDrone` ends with the same call), so the minutes, the
+  likely range, the thrust to weight and the four limit checks there are the sizer's. Re-sizing for a payload, which
+  can change the pack count, stays the Battery & endurance tab's question; the view says so.
+- **The sweep:** 0.1 kg steps, to the first weight the sizer finds no hover point for (the page quotes the sizer's
+  reason) or to 10 kg. A separate stop at a thrust to weight of 1 was drafted and dropped: across the catalogue the
+  sizer runs out of hover point first (the lowest thrust to weight of a point that hovers is 1.002 to 1.022 on the
+  five designs the gate sweeps), because the thrust ceiling (`maxThrustPerRotorN`) and the hover point hit the same
+  two limits, the propeller's last measured rpm and duty 1 on the loaded pack.
+- **The likely range** is the sizer's own P10 to P90, from the cell power's band (the speed controllers' measured
+  efficiency spread): the higher power gives the shorter time.
+- **The warnings,** in this order and each in a word as well as a colour (Warning, Caution, Note, Meets it): the
+  best guess short of the mission; the worse case short of it; the thrust to weight under the design's; each motor
+  over its maker's continuous current; the speed controller, the pack and the power module outside their published
+  limits; "Meets it" only when none of those trips; then notes: where the thrust to weight drops under the design's,
+  where it stops hovering, and that heat is in watts.
+- **Heat in watts, not degrees:** the parts catalogue records no thermal resistance for any motor or speed
+  controller, and a temperature needs one; the gate checks the catalogue for it.
+- **The readouts:** the drain from the battery, the pack current with its sag, each motor's current with its share
+  of the rating, the heat in each motor (copper and no-load losses, at its rpm) and in each speed controller, the
+  thrust to weight against the design's, the share of the stored energy left after the mission's hover, the air
+  through each disc and far below.
+- **The 3D view in Estimate flight:** the drone together and solid (the see-through and pull-apart sliders do not
+  apply), the part names hidden, a tap picks nothing; three names on the parts they describe, placed for the view as
+  it stands when the view opens or the slider moves: Battery drain on the pack, Motor heat on the motor furthest right
+  on the screen, Downwash on the propeller furthest left, each standing out to its own side (a group's first part, the
+  first placing, sits behind the pack from a quad's opening view, and the three names landed on one another); when
+  turning the drone brings two together, one gives way, as the part names do in See inside; seventy lines of air per
+  rotor, from one radius above the disc to three below it, coloured by speed, slowed 40 times; standing still when the
+  browser asks for reduced motion.
+- **The airflow is each rotor's ideal hover wake,** from the NDARC Theory manual (below). **The prototype's ground
+  jet is left out:** it had no source. **A coaxial pair's interaction is not drawn:** each rotor is drawn in its own
+  wake.
+- **The chart:** minutes against extra weight in the page's units, the band and the best-guess line, the mission's
+  minutes, the slider's point, and where the thrust to weight drops under the design's, named "T/W under 2.00" (as
+  the app's other charts write it) on whichever side of its line has more room.
+- **The chart's name for a screen reader** carries the figures the eye reads off it, in the page's units: the minutes
+  with nothing added, at the most it can carry and at the slider's point, and the mission's minutes. The chart is
+  one image to a screen reader (its axis text is hidden), and its first name, the title alone, said none of them.
+
+### Files
+
+New (3 files):
+- `src/classes/drone/detail/wake.js` (80 lines): each rotor's ideal hover wake and the picture's particles, pure;
+  imports nothing.
+- `src/classes/drone/detail/flight-plan.js` (234 lines): the plan, pure: the sweep, one point, the warnings, the
+  readouts, the 3D names, the chart, the fields of the design it reads (`FLIGHT_FIELDS`).
+- `validation/drone-flight-estimate.mjs` (411 lines): the gate (VALIDATION).
+
+Changed (7 files):
+- `src/classes/drone/detail/inside-scene.js`: a flight mode: the air from `wake.js`'s particles at each rotor, the
+  three names, placed for the view and giving way where they meet, the drone together and solid, the reduced-motion
+  rule; See inside unchanged (its names' give-way rule is the same code, moved into `giveWay`).
+- `src/classes/drone/detail/DroneDetailPanel.jsx`: the switch between the two views; the Estimate flight side
+  (headline, range, slider, warnings, readouts, chart, notes); works out no figure.
+- `src/classes/drone/detail/inside-plan.js`: `DETAIL_MODES` names the second view.
+- `validation/drone-detail.mjs`: the panel's import list allows Recharts and `./flight-plan.js`, the scene's
+  `./wake.js`; it names the new gate. No check added or removed.
+- `package.json`: `drone-flight-estimate` in `npm test`, after `drone-detail`, and as `test:drone-flight`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+- `validation/chart-markers.mjs`: draws the new chart. The Build tab's panel opens on See inside, so the gate renders
+  the tab a second time with the panel opened on Estimate flight (a patch in its list of opened states) and keeps
+  that render's detail-panel charts. No check added or removed.
+
+### BEFORE
+
+- The "Drone in detail" panel had one view, See inside. No page showed how long the drone as built hovers with
+  weight added, what it then draws from its battery and its motors, or the air through its rotors.
+
+### AFTER
+
+- A switch at the top of the panel: See inside, Estimate flight. Estimate flight shows, for the drone as built with
+  the weight on its slider added: "Hovers about N min" and the likely range; the conditions (still air, the design's
+  altitude, 85 % of the stored energy used, the packs as sized); the warnings; eight readouts; the chart of minutes
+  against extra weight; and in 3D the drone with the air through each rotor and three names.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The view reads the design; nothing the sizing reads changes.
+- **Gates:** one new gate, `drone-flight-estimate` (44 checks); `npm test` runs 167 gates (was 166). No other gate
+  gains or loses a check.
+- **The app's first download: 2,207.99 → 2,208.00 kB** (gzip 706.23, unchanged), against CHG-097's build. The
+  drone studio's chunk grows 772.89 → 787.35 kB (gzip 225.58 → 230.43), for the flight view's plan, the panel and
+  the chart; the panel's scene grows 7.19 → 10.27 kB (gzip 3.49 → 4.63), for the airflow lines and the names. Three
+  other chunks differ by 0.01 kB gzip only (`hangar-scene`, `turbofan-scene`, `turboprop-scene`), from the chunk
+  layout only. 1,195 modules (was 1,193: `wake.js`, `flight-plan.js`).
+- **`npm test`:** the new gate's 44 checks join the chain (5,229 before). The full run is made on the snapshot after
+  this record is written; its count is in the commit message.
+
+### FORMULA / SOURCE
+
+- **Every hover figure is the sizer's own:** `sizing.js` `evaluateAtMass` and `maxThrustPerRotorN`, `battery.js`
+  `usableEnergyWh`, `enduranceMin` and `dischargeLimitStatus`, `power-module.js` `powerModuleStatus`. No new
+  formula enters the sizing.
+- **The airflow lines,** a picture: NDARC Theory manual (NASA TP-2015-218751), section 11-4.1, the ideal induced
+  velocity in hover v_i = sqrt(T / (2 rho A)); section 11-8, vortex theory for hover, the velocity along the wake
+  v(z) = v_i [1 + (z/R) / sqrt(1 + (z/R)^2)], zero far above and 2 v_i far below (far wake factor 2). The radius
+  r(z) = r0 sqrt(v_i / v(z)) follows from the same flow at every depth, giving the far wake's R / sqrt 2. `NOTICE`
+  already credits the NDARC Theory manual; it is not changed.
+
+### LIMITS
+
+- **Hover only, in still air,** at the design's altitude and a standard day; no climb, no forward flight, no wind.
+- **Heat in watts:** no temperature, for want of a thermal resistance in the catalogue.
+- **The airflow is a picture, not a flow solution:** no ground effect or ground jet, no interaction between rotors
+  (a coaxial pair's lower rotor is drawn in its own wake), no tip vortex, the speed slowed 40 times for the eye.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari. The 3D view needs WebGL; the gate checks the
+  plan, the wake and the scene's source in Node, and the drawing was checked by the Edge probe, which is not part of
+  `npm test`.
+- **The drone mode has no section in `docs/USER-GUIDE.md`,** as before; this change does not add one.
+
+### VALIDATION
+
+- **Edge probe** (`p98/t/flight-probe.mjs`, not part of `npm test`; a production build of this tree in Microsoft Edge
+  through Playwright, 1440 × 1100; `p98/probe.log`): **53 checks, all pass**, on the default quad on the dark SI page
+  and the light imperial page, with reduced motion, and on a hexa. Estimate flight opens from See inside; four streams
+  of seventy lines (six on the hexa); the drone together, the part names hidden; the air moves (two pictures 1.2 s
+  apart differ) and with reduced motion stands still (the same two pictures match); the three names shown, inside
+  the view and none over another, at no extra weight and at 1.5 kg, on the quad and the hexa; the headline, the range
+  and "Meets it"; the chart drawn, its name giving its figures in the page's units; at 1.5 kg extra "Hovers about 21
+  min" and every readout the gate's figure (682 W, 31.6 A, 9.3 A, 12.7 W, 21.6 W, 1.68 ×, 39 %, 7.4 m/s or 14.4 kt);
+  the slider's weight in the page's units, on one line, at 1.5 kg and at the slider's end; no figure in the other
+  system's units; past what it can carry the slider stops and says why; back to See inside the air and the names go;
+  no page or console error.
+  **It found three things on the way.** Its first run failed 6 checks (3 on each page): two were the probe's own
+  errors, fixed in the probe (the panel's `data-dd-scene` record is written when the panel changes, so its step count
+  could not show the air moving: the pictures are compared instead; the range line also holds the all-up weight); the
+  third was the panel's: the chart, one image to a screen reader, was named by its title alone, with no unit and no
+  figure. Its name now carries them (the gate checks it on both pages; mutants M34, M35). Looking at its screenshots
+  then showed two more: the three names stacked over the pack (each was on its group's first part, which from a
+  quad's opening view sits behind the pack), and the slider's weight broken over two lines. Five checks were added
+  for them, which failed 9 times on that build (`p98/probe-prefix.log`) and pass on this one.
+- **Gate `drone-flight-estimate`** (44 checks, all pass, `p98r/rA/drone-flight-estimate.log`):
+  1. at no extra weight, on the default quad, a 4-in-1 board, a hexa, two packs and a coaxial octo: the minutes,
+     P10, P90, the hover point, the thrust to weight and the four limit checks are `sizeDrone`'s own;
+  2. as built, carrying more: every point keeps the sized packs at the sized mass plus the extra, in 0.1 kg steps;
+     the minutes are 60 × usable energy / cell power, recomputed, and fall with every step; P10 ≤ minutes ≤ P90; at
+     1 kg extra on two packs the point is `evaluateAtMass` with two packs, where re-sizing would book a third;
+  3. where it stops: at the sizer's first refusal, with its reason, or at 10 kg, and the page says so; every point
+     before it has a thrust to weight of at least 1; the slider runs to the last hover weight;
+  4. the warnings at every weight of eight designs (with derated copies of a motor and a speed controller, the only
+     way to reach those limits) are exactly those the point's figures call for, in order; every kind is reached;
+  5. the readouts and the 3D names recomputed, on both pages; the headline and range; the conditions; the chart's
+     points, mission line, slider point and axes, and its name for a screen reader, on both pages;
+  6. the wake: v_i, the speed along the wake and its limits, the far wake's radius, where a line starts, how it moves
+     and ends, how it is drawn;
+  7. the panel rendered in flight mode on both pages, the chart named as planned; the scene draws `wake.js`'s
+     particles and no wake of its own, the drone together and solid, reduced motion still; the plan reads only its
+     listed fields and keeps its sweep per sized result; the sizing left as it was; no thermal resistance in the
+     catalogue.
+- **Gate `drone-detail`** (36 checks, all pass, `p98r/rA/drone-detail.log`): See inside as it was, with the wider
+  import lists.
+- **Gate `chart-markers`** (187 checks, all pass): the new chart is one of the 73 it draws, and its text is read at
+  420 and 340 px. It failed twice on the way, as it should: before its case was added, section 1 named the chart as
+  one no case draws; then, with the T/W name always on the left of its line, section 11 found it leaving the chart by
+  81 px (92 px at 340) and overprinting the top tick, "40". The name now goes on the side with more room.
+- **Mutants** (`p98/t/mutants98.py`, each one replacement in a scratch copy, the whole gate run; `p98r/mut3.txt`, on
+  this tree): all thirty-five were killed, M1-M31 and M33-M35 by `drone-flight-estimate`, M32 by `drone-detail`. M6 is
+  killed by the plan throwing, not by a check: with no hover test the sweep runs to 10 kg and the plan reads the
+  checks of a point that has none.
+
+  | Mutant | Checks failed |
+  |---|---|
+  | M1 the extra weight not added to the mass | packs and mass, minutes fall, two packs at 1 kg, every flag reached, chart (5) |
+  | M2 the pack count left to the sizer's default | the sizer's own at 0, two packs at 1 kg, where it stops (3) |
+  | M3 P10 taken from the better end | the sizer's own at 0, P10 ≤ minutes ≤ P90 (2) |
+  | M4 one pack's energy on a two-pack design | the sizer's own at 0, minutes recomputed (2) |
+  | M5 thrust to weight at the sized mass, not the carried one | every flag reached, chart (2) |
+  | M6 weights it cannot hover with kept in the sweep | the gate stops in section 3: the plan throws on the 10 kg point, which has no hover point and no checks (a TypeError the page would show too) |
+  | M7 the short-mission warning never shown | the flags (1) |
+  | M8 the worse case taken from the better end | the flags (1) |
+  | M9 the all-clear shown beside warnings | the flags (1) |
+  | M10 the power-module flag dropped | the flags, every flag reached (2) |
+  | M11 the motor's heat without its no-load loss | readouts (1) |
+  | M12 the disc's area from the diameter | readouts, labels, 3D names, imperial page, v_i (5) |
+  | M13 the far wake not doubled in the 3D name | 3D names (1) |
+  | M14 air speeds in m/s on the imperial page | imperial page (1) |
+  | M15 the energy left counted against the usable, not the stored, energy | readouts (1) |
+  | M16 the stop without the sizer's reason | the page says where it stops (1) |
+  | M17 the slider rounds down | a weight between two steps (1) |
+  | M18 the plan reads a field outside its list | fields read (1) |
+  | M19 one sweep kept for every design | where it stops, the slider's end, the flags, every flag reached, the motor flag, the cache (6) |
+  | M20 the thrust-to-weight flag against 1, not the design's figure | the flags, every flag reached (2) |
+  | M21 a wake with the right limits and the wrong shape | along the wake, the far radius, how a line is drawn (3) |
+  | M22 the wake narrowed by speed, not by area | the far radius (1) |
+  | M23 the lines bunched at the hub | where a line starts (1) |
+  | M24 every line at the disc's speed | how a line moves (1) |
+  | M25 the air drawn flowing up | how a line is drawn (1) |
+  | M26 the drone pulled apart and see-through in Estimate flight | together and solid (1) |
+  | M27 reduced motion ignored | together and solid, reduced motion (1) |
+  | M28 the scene never told the slider's weight | the panel hands the scene the plan's flow (1) |
+  | M29 a flag's kind by colour alone | a word for each flag (1) |
+  | M30 Estimate flight left out of the switch | the switch (1) |
+  | M31 a motor in the catalogue given a thermal resistance | the heat note's claim (1) |
+  | M32 `drone-detail`'s scene list without `./wake.js` | the imports (1), in `drone-detail` |
+  | M33 the T/W name put on the side of its line with less room | chart (1) |
+  | M34 the chart named by its title alone, as first built | the chart's points, units and name (1) |
+  | M35 the panel naming the chart by a fixed title, not the plan's | the panel's text as planned (1) |
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (170): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-live-flight`, `drone-motor`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`,
+  `rotor-group`, `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`,
+  `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

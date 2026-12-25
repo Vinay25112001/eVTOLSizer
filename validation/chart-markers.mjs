@@ -142,6 +142,7 @@ const OPEN = [
   { file: "src/classes/drone/TradePanel.jsx", from: "setStudy(s);", to: "globalThis.__tradeOut = s; setStudy(s);" },
   { file: "src/classes/drone/TradePanel.jsx", from: "maxCandidates: 6000", to: "maxCandidates: 400" },
   { file: "src/classes/drone/FlightPanel.jsx", from: "const FlightTraces = memo(", to: "export const FlightTraces = memo(" },
+  { file: "src/classes/drone/detail/DroneDetailPanel.jsx", from: "const [mode, setMode] = useState(initialMode);", to: "const [mode, setMode] = useState(globalThis.__ddMode ?? initialMode);" },
   { file: "src/panels/SectionFlowPanel.jsx", from: 'const [run, setRun] = useState({ state: "idle" });', to: 'const [run, setRun] = useState(globalThis.__sf ?? { state: "idle" });' },
 ];
 const fileOf = new Map();
@@ -519,6 +520,13 @@ async function droneCharts(M, onlyTab = null) {
         globalThis.__trade = globalThis.__tradeOut;
       }
       all.push(...render(React.createElement(m.DroneStudio), `drone ${t}`).charts);
+      /* The Build tab's "Drone in detail" panel opens on See inside; its Estimate flight chart (CHG-098) is drawn
+         from a second render of the tab with the panel opened on that view. */
+      if (t === "build") {
+        globalThis.__ddMode = "flight";
+        try { all.push(...render(React.createElement(m.DroneStudio), `drone ${t}, Estimate flight`).charts.filter((c) => c.site.startsWith("src/classes/drone/detail/"))); }
+        finally { globalThis.__ddMode = undefined; }
+      }
     } catch (e) { out.push(`drone ${t}: threw ${e.message.slice(0, 120)}`); }
     globalThis.__trade = null;
   }

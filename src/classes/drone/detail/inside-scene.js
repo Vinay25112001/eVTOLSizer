@@ -14,6 +14,16 @@
    ends; the scene only places the lines at each rotor and colours them by
    speed. When the browser asks for reduced motion, the lines stand still.
 
+   BUILD IT (CHG-099). The same drone put together on the bench one step
+   of the plan (build-plan.js) at a time: the parts of earlier steps
+   stand in place, this step's parts come in from where See inside pulls
+   them apart to (or from above, for a part that does not move there),
+   and the camera moves to what the step works on. A soldering iron is
+   drawn at the steps that solder; at the motor check the motors' bells
+   turn the way ArduPilot says, and each motor carries its number and its
+   way of turning. Reduced motion places everything at once and turns
+   nothing.
+
    THE SCENE OWNS NO NUMBER AND NO PHYSICS. Its own choices are drawing
    ones: the camera's opening direction, the lights, the floor, the lines'
    colours, and which names give way when two would overlap.
@@ -27,6 +37,7 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import { buildDrone, disposeGroup } from "../build-fly/drone-parts.js";
 import { isShell, seeThroughOpacity, pullApartOffset, PULL_APART_UNITS, groupsOf, INSIDE_DEFAULTS } from "./inside-plan.js";
 import { spawnParticle, stepParticle, particleTrail, FLOW_PARTICLES } from "./wake.js";
+import { stepOfItem, capSpinSign, SPIN_PART, BUILD_TIMING } from "./build-plan.js";
 
 const STAGE = Object.freeze({
   light: { bg: "#e8edf2", ink: "#1f2b36", chip: "rgba(255,255,255,0.88)", edge: "rgba(31,43,54,0.22)", accent: 0xe8a020, shadow: 0.2,
@@ -68,8 +79,10 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   /* Estimate flight: the plan's flow (null in See inside), the lines' particles, the rotors' centres. */
   let flow = null, flowTags = [], flowParts = [], flowCentres = [], flowLine = null, flowTagObjs = [], flowSteps = 0, lastNow = 0;
   const still = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  /* In Estimate flight the drone is put together and solid, whatever the sliders say. */
-  const apart = () => (flow ? 0 : pullApart), through = () => (flow ? 0 : seeThrough);
+  /* Build it: the plan (null outside it), its step, the parts coming in, the camera's move, the bells, the iron, the tags. */
+  let build = null, buildStep = 0, bringIn = null, fly = null, caps = [], spinOn = false, iron = null, buildTags = [], liftM = 0.05;
+  /* In Estimate flight and Build it the drone is put together and solid, whatever the sliders say. */
+  const apart = () => (flow || build ? 0 : pullApart), through = () => (flow || build ? 0 : seeThrough);
 
   function frameCamera() {
     const box = new THREE.Box3().setFromObject(drone.group), c = box.getCenter(new THREE.Vector3());
@@ -96,8 +109,14 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     parts = drone.items.map((it) => {
       const box = new THREE.Box3().setFromObject(it), c = box.getCenter(new THREE.Vector3());
       const o = pullApartOffset(it.userData.groupKey, c, ctx);
-      return { it, home: it.position.clone(), off: new THREE.Vector3(o.x, o.y, o.z), minY: box.min.y };
+      return { it, home: it.position.clone(), off: new THREE.Vector3(o.x, o.y, o.z), minY: box.min.y, box, step: -1 };
     });
+    liftM = 0.5 * PULL_APART_UNITS.vertical * ctx.heightM;
+    caps = [];
+    for (const it of drone.groups.find((g) => g.key === "motors")?.items ?? []) {
+      const cap = it.getObjectByName(SPIN_PART), r = af.rotors.find((q) => q.motor === it.userData.motorNumber);
+      if (cap && r) caps.push({ cap, motor: r.motor, sign: capSpinSign(r.rotation, Math.abs(it.rotation.x) > 1) });
+    }
     shells = [];
     for (const it of drone.items) it.traverse((m) => {
       if (!m.isMesh || !isShell(it.userData.groupKey, m.name)) return;
@@ -120,6 +139,102 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     }
     frameCamera(); apply(); tint();
     if (flow) setFlight(flow, flowTags);
+    if (build) setBuild(build);
+  }
+
+  /* ── Build it ── */
+  function clearBuild() {
+    for (const o of buildTags) { o.element.remove(); o.parent?.remove(o); }
+    buildTags = [];
+    if (iron) { scene.remove(iron.group); disposeGroup(iron.group); iron = null; }
+    bringIn = null; fly = null; spinOn = false;
+    for (const c of caps) c.cap.rotation.y = 0;
+    for (const p of parts) { p.it.visible = true; p.step = -1; }
+  }
+  function setBuild(b) {
+    const was = !!build;
+    clearBuild();
+    build = b ?? null;
+    if (build && flow) { flow = null; flowTags = []; clearFlight(); }
+    if (build) for (const p of parts) p.step = stepOfItem(build.steps, p.it.userData.groupKey, p.it.name);
+    apply();
+    if (build) goStep(buildStep, false); else if (was) frameCamera();
+  }
+  /* The box the camera moves to: the step's focus groups (or what it brings in), as far as they are fitted; for a
+     step on one part, the first of the first group and the nearest of each other one. */
+  function focusBox(st) {
+    const box = new THREE.Box3(), keys = st.focus.length ? st.focus : st.adds.map((a) => a.group);
+    const fitted = (k) => parts.filter((p) => p.it.userData.groupKey === k && p.it.visible);
+    if (st.one && keys.length) {
+      const first = fitted(keys[0])[0];
+      if (first) {
+        box.copy(first.box);
+        const c = first.box.getCenter(new THREE.Vector3()), d = (p) => p.box.getCenter(new THREE.Vector3()).distanceTo(c);
+        for (const k of keys.slice(1)) { const near = fitted(k).sort((a, b) => d(a) - d(b))[0]; if (near) box.union(near.box); }
+      }
+    } else for (const k of keys) for (const p of fitted(k)) box.union(p.box);
+    if (box.isEmpty()) for (const p of parts) if (p.it.visible) box.union(p.box);
+    return box;
+  }
+  function goStep(i, animate) {
+    const steps = build.steps;
+    buildStep = Math.max(0, Math.min(steps.length - 1, i | 0));
+    const st = steps[buildStep], moving = animate && !still;
+    for (const o of buildTags) { o.element.remove(); o.parent?.remove(o); }
+    buildTags = [];
+    if (iron) { scene.remove(iron.group); disposeGroup(iron.group); iron = null; }
+    const coming = [];
+    for (const p of parts) {
+      p.it.visible = p.step >= 0 && p.step <= buildStep;
+      p.it.position.copy(p.home);
+      if (p.step === buildStep && moving) coming.push({ p, from: p.off.lengthSq() > 1e-8 ? p.off.clone() : new THREE.Vector3(0, liftM, 0) });
+    }
+    bringIn = coming.length ? { t0: null, parts: coming } : null;
+    for (const p of coming) p.p.it.position.add(p.from);
+    spinOn = !!st.spin;
+    if (!spinOn) for (const c of caps) c.cap.rotation.y = 0;
+    /* The camera keeps the direction the reader turned it to and moves to the step's parts. */
+    const box = focusBox(st), c = box.getCenter(new THREE.Vector3()), r = Math.max(0.03, box.getBoundingSphere(new THREE.Sphere()).radius);
+    const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), th = tv * Math.max(camera.aspect, 0.3);
+    const dist = Math.min(baseDist, Math.max(0.42 * baseDist, (1.3 * r) / Math.min(tv, th)));
+    const dir = camera.position.clone().sub(controls.target).normalize(), pos = c.clone().addScaledVector(dir, dist);
+    if (moving) fly = { t0: null, from: [controls.target.clone(), camera.position.clone()], to: [c, pos] };
+    else { fly = null; controls.target.copy(c); camera.position.copy(pos); }
+    if (st.solder) {
+      const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+      if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+      iron = makeIron(new THREE.Vector3(c.x, box.max.y + 0.002, c.z), right.normalize().multiplyScalar(-0.6).add(new THREE.Vector3(0, 0.8, 0)).normalize());
+      scene.add(iron.group);
+    }
+    if (st.tags && css) for (const t of build.motorTags ?? []) {
+      const it = drone.groups.find((g) => g.key === "motors")?.items.find((m) => m.userData.motorNumber === t.motor);
+      if (!it) continue;
+      const bx = new THREE.Box3().setFromObject(it), el = document.createElement("div");
+      el.textContent = t.text; el.dataset.ddBuildTag = String(t.motor);
+      Object.assign(el.style, { font: "600 11px/1.3 'IBM Plex Sans', system-ui, sans-serif", color: pal.ink, background: pal.chip,
+        border: `1px solid ${pal.edge}`, borderRadius: "4px", padding: "1px 6px", whiteSpace: "nowrap", pointerEvents: "none" });
+      const o = new CSS2DObject(el);
+      o.position.copy(it.worldToLocal(new THREE.Vector3((bx.min.x + bx.max.x) / 2, Math.max(bx.max.y, bx.min.y) + 0.012, (bx.min.z + bx.max.z) / 2)));
+      o.center.set(0.5, 1);
+      it.add(o); buildTags.push(o);
+    }
+    tidy = true;
+  }
+  /* A soldering iron, drawn to an ordinary size: its tip at the joint, its grip up and to the left of the view. */
+  function makeIron(tip, axis) {
+    const g = new THREE.Group(); g.name = "soldering-iron";
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb8bec6, metalness: 0.9, roughness: 0.3 });
+    const grip = new THREE.MeshStandardMaterial({ color: 0x2a323c, roughness: 0.7 });
+    const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; g.add(m); return m; };
+    add(new THREE.ConeGeometry(0.0025, 0.012, 16), metal, 0.006).rotation.x = Math.PI;
+    add(new THREE.CylinderGeometry(0.0025, 0.0025, 0.058, 16), metal, 0.041);
+    add(new THREE.CylinderGeometry(0.010, 0.012, 0.10, 24), grip, 0.12);
+    const hot = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 2 }));
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.35, depthWrite: false }));
+    g.add(hot, halo);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    g.position.copy(tip);
+    return { group: g, halo };
   }
 
   /* The lines: FLOW_PARTICLES per rotor, each a two-point segment, coloured by speed and faded at the ends. */
@@ -198,7 +313,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
       const o = s.base * op, see = s.wasTransparent || o < 0.999;
       s.m.material.opacity = o; s.m.material.transparent = see; s.m.material.depthWrite = !see; s.m.castShadow = !see; s.m.material.needsUpdate = true;
     }
-    for (const o of nameObjs) o.visible = namesOn && !flow;
+    for (const o of nameObjs) o.visible = namesOn && !flow && !build;
     tidy = true;
   }
 
@@ -215,6 +330,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   function declutter() {
     if (!css) return;
     if (flow) { giveWay(flowTagObjs); return; }
+    if (build) { giveWay(buildTags); return; }
     if (!namesOn) return;
     giveWay([...nameObjs].sort((a, b) => {
       const ka = a.element.dataset.ddName, kb = b.element.dataset.ddName, la = lit.includes(ka) ? 0 : 1, lb = lit.includes(kb) ? 0 : 1;
@@ -237,7 +353,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   let down = null;
   const onDown = (e) => { down = [e.clientX, e.clientY]; };
   const onUp = (e) => {
-    if (flow || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }
+    if (flow || build || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }
     down = null;
     const r = canvas.getBoundingClientRect();
     ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -270,8 +386,32 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     /* The air moves on its own: in Estimate flight every frame is drawn, unless the browser asks for reduced motion. */
     const dt = Math.min(0.05, Math.max(0, (now - (lastNow || now)) / 1000)); lastNow = now;
     if (flow && !still && dt > 0) { for (const q of flowParts) stepParticle(q.p, dt, flow); flowSteps++; drawFlow(); dirty = Math.max(dirty, 1); }
+    if (build) buildFrame(now, dt);
     if (moving || dirty > 0) { renderer.render(scene, camera); css?.render(scene, camera); tidy = true; if (dirty > 0) dirty--; }
     if (tidy && now - lastTidy > 150) { lastTidy = now; tidy = false; declutter(); }
+  }
+
+  /* Build it moves only while a step's parts come in, the camera moves, the motors turn or the iron glows. */
+  const ease = (k) => 1 - (1 - k) ** 3;
+  let spun = 0;
+  function buildFrame(now, dt) {
+    if (bringIn) {
+      if (bringIn.t0 == null) bringIn.t0 = now;
+      const k = Math.min(1, (now - bringIn.t0) / (1000 * BUILD_TIMING.bringInS)), e = ease(k);
+      for (const q of bringIn.parts) q.p.it.position.copy(q.p.home).addScaledVector(q.from, 1 - e);
+      if (k >= 1) bringIn = null;
+      dirty = Math.max(dirty, 1);
+    }
+    if (fly) {
+      if (fly.t0 == null) fly.t0 = now;
+      const k = Math.min(1, (now - fly.t0) / (1000 * BUILD_TIMING.flyS)), e = ease(k);
+      controls.target.lerpVectors(fly.from[0], fly.to[0], e); camera.position.lerpVectors(fly.from[1], fly.to[1], e);
+      if (k >= 1) fly = null;
+      dirty = Math.max(dirty, 1);
+    }
+    if (still || dt <= 0) return;
+    if (spinOn) { for (const c of caps) c.cap.rotation.y += c.sign * 2 * Math.PI * BUILD_TIMING.spinRevS * dt; spun += dt; dirty = Math.max(dirty, 1); }
+    if (iron) { iron.halo.material.opacity = 0.3 + 0.15 * Math.sin(now / 160); dirty = Math.max(dirty, 1); }
   }
 
   resize(); setDesign(airframe, kit, labels);
@@ -289,15 +429,19 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     setNames: (on) => { namesOn = !!on; apply(); },
     /* The plan's flow (flight-plan.js) to show the air, or null for See inside. */
     setFlight: (f, tags) => {
+      if (f && build) { clearBuild(); build = null; frameCamera(); }
       const d = camera.position.distanceTo(controls.target), was = baseDist * (1 + PULL_APART_UNITS.cameraBack * apart());
       setFlight(f, tags);
       const want = (d / was) * baseDist * (1 + PULL_APART_UNITS.cameraBack * apart());
       camera.position.sub(controls.target).setLength(want).add(controls.target);
     },
+    /* The build plan (build-plan.js) to put the drone together step by step, or null; then the step to show. */
+    setBuild: (b) => setBuild(b),
+    setBuildStep: (i) => { if (build) goStep(i, true); },
     select: (k) => { lit = groupsOf(k); tint(); tidy = true; },
     setDark(d) {
       pal = STAGE[d ? "dark" : "light"]; scene.background = new THREE.Color(pal.bg); floor.material.opacity = pal.shadow; drawFlow();
-      for (const o of [...nameObjs, ...flowTagObjs]) Object.assign(o.element.style, { color: pal.ink, background: pal.chip, border: `1px solid ${pal.edge}` });
+      for (const o of [...nameObjs, ...flowTagObjs, ...buildTags]) Object.assign(o.element.style, { color: pal.ink, background: pal.chip, border: `1px solid ${pal.edge}` });
       tint();
     },
     resize: () => { resize(); },
@@ -307,12 +451,17 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
       shells: shells.length, shellOpacity: shells.length ? +shells[0].m.material.opacity.toFixed(3) : null,
       moved: +Math.max(0, ...parts.map((p) => p.it.position.distanceTo(p.home))).toFixed(4),
       lit: [...lit], names: nameObjs.filter((o) => o.visible).length,
-      mode: flow ? "flight" : "inside", flowRotors: flowCentres.length, flowLines: flowParts.length, flowSteps, still,
+      mode: flow ? "flight" : build ? "build" : "inside", flowRotors: flowCentres.length, flowLines: flowParts.length, flowSteps, still,
       flowTags: flowTagObjs.map((o) => o.element.dataset.ddFlowTag),
+      buildStep: build ? buildStep : null, items: parts.length, shown: parts.filter((p) => p.it.visible).length,
+      shownGroups: [...new Set(parts.filter((p) => p.it.visible).map((p) => p.it.userData.groupKey))],
+      unplaced: build ? parts.filter((p) => p.step < 0).length : null, coming: bringIn ? bringIn.parts.length : 0,
+      spinning: spinOn ? caps.length : 0, spinSigns: caps.map((c) => c.sign), spun: +spun.toFixed(2), iron: !!iron,
+      buildTags: buildTags.map((o) => o.element.dataset.ddBuildTag),
     }),
     dispose() {
       alive = false; cancelAnimationFrame(raf); io?.disconnect(); controls.removeEventListener("change", wake); controls.dispose();
-      clearFlight();
+      clearFlight(); clearBuild();
       canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointerup", onUp);
       nameObjs.forEach((o) => o.element.remove());
       disposeGroup(scene); env.dispose(); renderer.dispose(); renderer.forceContextLoss?.();

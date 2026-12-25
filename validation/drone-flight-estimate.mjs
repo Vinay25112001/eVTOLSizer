@@ -353,7 +353,7 @@ const KIND_WORD = { w: "Warning.", c: "Caution.", i: "Note.", g: "Meets it." };
 const flagHtml = [...si.html.matchAll(/data-dd-flag="([a-z])"[^>]*><b>([^<]*)<\/b>/g)].map((m) => [m[1], m[2]]);
 check("each flag says its kind in a word, not by colour alone", flagHtml.length === P0.warnings.length && flagHtml.every(([k, w], i) => k === P0.warnings[i][0] && w === KIND_WORD[k]),
   flagHtml.map(([k, w]) => `${k} ${w}`).join(", "));
-check("two views in the switch, Estimate flight selected; the slider runs 0 to the last hover weight in 0.1 kg steps",
+check("See inside and Estimate flight in the switch, Estimate flight selected; the slider runs 0 to the last hover weight in 0.1 kg steps",
   /data-dd-mode="inside" aria-selected="false"/.test(si.html) && /data-dd-mode="flight" aria-selected="true"/.test(si.html)
   && ((s) => s.includes('type="range"') && s.includes('min="0"') && s.includes(`max="${P0.maxExtraKg}"`) && s.includes('step="0.1"') && s.includes('value="0"'))
     ((si.html.match(/<input[^>]*data-dd-extra=""[^>]*>/) ?? [""])[0]), `0 to ${P0.maxExtraKg} kg`);
@@ -373,9 +373,9 @@ check("the scene draws the plan's air: wake.js's particles, no wake formula of i
   /import \{ spawnParticle, stepParticle, particleTrail, FLOW_PARTICLES \} from "\.\/wake\.js";/.test(scene)
   && /spawnParticle\(/.test(scene) && /stepParticle\(/.test(scene) && /particleTrail\(/.test(scene) && !/Math\.sqrt|wakeSpeed|wakeRadius|inducedVelocity/.test(scene));
 check("in Estimate flight the drone is together and solid, a tap picks nothing, and reduced motion stands the air still",
-  /const apart = \(\) => \(flow \? 0 : pullApart\), through = \(\) => \(flow \? 0 : seeThrough\);/.test(scene) && /seeThroughOpacity\(through\(\)\)/.test(scene)
+  /const apart = \(\) => \(flow \|\| build \? 0 : pullApart\), through = \(\) => \(flow \|\| build \? 0 : seeThrough\);/.test(scene) && /seeThroughOpacity\(through\(\)\)/.test(scene)
   && /const f = apart\(\);\n\s+for \(const p of parts\) \{ p\.it\.position\.copy\(p\.home\)\.addScaledVector\(p\.off, f\)/.test(scene)
-  && /if \(flow \|\| !down/.test(scene) && /prefers-reduced-motion: reduce/.test(scene) && /if \(flow && !still && dt > 0\)/.test(scene));
+  && /if \(flow \|\| build \|\| !down/.test(scene) && /prefers-reduced-motion: reduce/.test(scene) && /if \(flow && !still && dt > 0\)/.test(scene));
 check("the panel hands the scene the plan's flow and names, and shows the plan's slowdown", /setFlight\(flight\?\.flow \?\? null, flight\?\.tags \?\? \[\]\)/.test(panel)
   && /flight\.flow\.slowLabel/.test(panel) && /flightPlan\(design, airframe, system, extra\)/.test(panel));
 {

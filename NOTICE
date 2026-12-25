@@ -103,6 +103,18 @@ none is cited. No code, page, figure or table of the paper is reproduced;
 the directions and offsets are this tool's own.
 
 --------------------------------------------------------------------------
+DRONE IN DETAIL · BUILD IT — PUBLISHED BUILD GUIDES
+
+src/classes/drone/detail/build-plan.js writes the drone's build order in
+its own words from practice described in the ArduPilot Copter wiki pages
+"Archived: DJI F330 FlameWheel QuadCopter Assembly" and "Connect ESCs and
+Motors"; the PX4 User Guide pages "Actuator Configuration and Testing",
+"Mounting the Flight Controller" and "Mounting a Compass (or GNSS/Compass)"
+(the PX4 User Guide is published under CC BY 4.0); and the Duckiedrone
+Operation Manual, Motors and ESCs, "Checkpoint". Each step names the
+guides it follows. No text, figure or table of these pages is reproduced.
+
+--------------------------------------------------------------------------
 SECTION POLAR — mfoil (MIT LICENCE)
 
 src/engine/section-flow is a JavaScript port of mfoil.m (version string

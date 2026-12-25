@@ -17042,3 +17042,287 @@ Changed (7 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-099 — The "Drone in detail" panel's third view, Build it: the sized drone put together one step at a time, each step with what to do, its tools, what to watch and the published guides it follows, while the 3D view brings that step's parts in
+
+**Findings:** none new. N-202, N-214, N-215 and N-216 are unchanged and OPEN; the distribution board's step says
+that the sizing books no part and no mass for it (N-214). N-31 is unchanged: the three gates' lists of three.js
+users already name the panel's scene, which this change extends, so each still fails on the same two aircraft files
+and nothing else.
+**Decision:** the user, 2026-12-24: the "Drone in detail" panel's views in the order See inside, Estimate flight,
+Build it, Load a part ("Inside, flight, build, load (Recommended)"); the look of this view is the drone detail
+prototype the user approved on 2026-12-23 (a step-by-step build guide: each step's text, tools, cautions and notes,
+Back, Play and Next with a scrub, the list of steps, every tool the build needs; in 3D the step's parts coming in, a
+soldering iron at the soldering steps, the motors turning at the motor check, the propellers last). Committed by
+Claude without a commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it
+yourself").
+**Choices made while building it, by Claude** (any of them can be changed in a later change):
+- **The steps are the sized design's,** written from its frame, its airframe and its parts, not a fixed list:
+  fifteen for the default quad (fourteen with no payload). The order: the standoffs on the bottom plate, the arms,
+  the motors, the speed controllers, their motor leads, the power leads, the power module, the top plate, the flight
+  controller with the GPS and receiver, the signal leads, the landing gear, the pack, the payload, the motor check
+  with the propellers off, and the propellers last. The prototype's seventeen steps are not kept one for one: it had
+  no power-module step and drew steps for parts the sizer does not pick in more detail than the sizer knows them.
+- **A 4-in-1 speed controller** changes the steps: the board is screwed into the stack, the motor leads are soldered
+  to its pads, its battery leads go to the power module red to + and black to −, and there is no distribution board.
+  **A coaxial frame** gets two motors and two speed controllers to each arm; ArduPilot's motor table gives each motor
+  its place and its way of turning but not which of the two is on top, and the step says so and says the view draws
+  the lower number on top (as `drone-parts.js` draws it). **Two packs:** the pack step straps both and says the view
+  draws one.
+- **Practice is taken only from published guides** (below), said in this tool's own words; every step names the
+  guides it follows in a "From" line. Practice found only on hobby pages was left out: a smoke stopper for the first
+  power-up, a propeller wrench, a warning that carbon tubes crack when crushed, turning the bell by hand, keeping the
+  iron off the cells, the receiver's antennas at right angles.
+- **Parts the app does not pick are drawn and said to be:** the plates, standoffs, flight controller, GPS, receiver,
+  distribution board and landing gear; their steps say "Drawn only" and how the sizing counts their mass. **The power
+  module has a step but no 3D shape:** the step says it is not drawn.
+- **The makers' own text is quoted as printed** (the speed controller's and the power module's connectors, the
+  motor's hole pattern), on both pages; a part with no connector in the catalogue gets "The parts catalogue records
+  no connector for …", never an invented one. **The design's own figures** (the arm length, the payload) are in the
+  page's units.
+- **The motor numbers, places, directions and test order** are ArduPilot's frame table as the app records it: the
+  signal step names each motor by number and place ("1 front right, 2 back left, 3 front left and 4 back right" on
+  the default quad; a side word within 18° of one of the eight, else the angle from the nose), the motor check says
+  the Mission Planner motor test runs them A to D as motors 1, 4, 2 and 3 and which turn which way seen from above,
+  and the propeller step fits each motor's propeller by the same directions.
+- **Tools:** eight, in one list (`BUILD_TOOLS`): small metric hex drivers, blue removable thread locker, cable ties,
+  an adjustable soldering iron, rosin-core solder and flux, liquid electrical tape or silicone, a multimeter, a laptop
+  with the ground-station software. Each step shows its own ("No tools" when it needs none); "Every tool the build
+  needs" lists what the steps use.
+- **The 3D view in Build it:** the drone together and solid (the See inside sliders do not apply), the part names
+  hidden, a tap picks nothing. The parts of earlier steps stand in place; the step's parts come in over 1.5 s from
+  where See inside pulls them apart to, or from above for a part that does not move there; the camera keeps the
+  direction the reader turned it to and moves in on what the step works on (0.9 s). A soldering iron is drawn at the
+  steps that solder, its glowing tip on what the step works on. At the motor check the top of each motor's bell turns
+  the way the table says seen from above, at half a turn a second (the bell's top has six windows, and a faster turn would strobe
+  and seem to run backwards), and each motor carries its number and its way of turning, as at the propeller step;
+  tags that would overlap give way, as the part names do. **Play** holds each step 3.2 s after its parts are in and
+  stops at the last step; the arrow keys step back and on. **Reduced motion** places everything at once and turns
+  nothing.
+
+### Files
+
+New (2 files):
+- `src/classes/drone/detail/build-plan.js` (304 lines): the plan, pure: the steps for the sized design, the
+  tools, the guides, the motor words, which step brings each drawn part in (`stepOfItem`), which way a bell turns
+  (`capSpinSign`), the fields of the design it reads (`BUILD_FIELDS`).
+- `validation/drone-build-guide.mjs` (333 lines): the gate (VALIDATION).
+
+Changed (8 files):
+- `src/classes/drone/detail/inside-scene.js`: a build mode: each drawn part shown from its step on, the step's parts
+  brought in, the camera moved to them, the iron, the turning bells and the motor tags, the reduced-motion rule; See
+  inside and Estimate flight unchanged.
+- `src/classes/drone/detail/DroneDetailPanel.jsx`: the third view in the switch; the Build it side (the step's
+  heading, title, text, cautions and notes, tools, guides; Back, Play, Next and the scrub; the list of steps; every
+  tool); works out no figure.
+- `src/classes/drone/detail/inside-plan.js`: `DETAIL_MODES` names the third view.
+- `validation/drone-detail.mjs`: the panel's and the scene's import lists allow `./build-plan.js`. No check added or
+  removed.
+- `validation/drone-flight-estimate.mjs`: its source checks read the scene's rules with Build it added (the drone
+  together and solid, a tap picking nothing, in Estimate flight or Build it); a check's name says which two views it
+  sees. No check added or removed.
+- `package.json`: `drone-build-guide` in `npm test`, after `drone-flight-estimate`, and as `test:drone-build-guide`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+- `NOTICE`: a section naming the guides the steps follow.
+
+### BEFORE
+
+- The "Drone in detail" panel had two views, See inside and Estimate flight. The Build tab's guided steps said what
+  to pick; no page said how to put the picked parts together, in what order, with what tools, or how to check the
+  motors before the propellers go on.
+
+### AFTER
+
+- A third view in the switch, Build it: "Step 1 of 15" and the step's title and text, its cautions and notes, its
+  tools and the guides it follows; Back, Play, Next and a scrub; the list of steps, the current one marked, the done
+  ones ticked; "Every tool the build needs (8)"; and in 3D the drone put together to that step.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The view reads the design; nothing the sizing reads changes.
+- **Gates:** one new gate, `drone-build-guide` (42 checks); `npm test` runs one more gate. No other gate gains
+  or loses a check.
+- **The app's first download: 2,208.00 kB, unchanged** (gzip 706.23 → 706.24), against CHG-098's build. The drone
+  studio's chunk grows 787.35 → 804.17 kB (gzip 230.43 → 236.11), for the build plan and the panel's Build it view;
+  the panel's scene grows 10.27 → 15.13 kB (gzip 4.63 → 6.41), for the build steps, the iron, the spin and the motor
+  tags. Two other chunks differ by 0.01 kB gzip only (`turbofan-scene`, `turboprop-scene`), from the chunk layout
+  only. 1,196 modules (was 1,195: `build-plan.js`).
+- **`npm test`:** the new gate's 42 checks join the chain (5,273 before). The full run is made on the snapshot
+  after this record is written; its count is in the commit message.
+
+### FORMULA / SOURCE
+
+- **No formula.** The view does no physics; it reads the design and the airframe.
+- **The guides the steps follow,** read for this change and said in this tool's own words: the ArduPilot Copter wiki,
+  "Archived: DJI F330 FlameWheel QuadCopter Assembly" (removable thread locker, sparingly on the frame screws and on
+  each motor screw; all screws in loosely, then tightened, an arm at a time in one sitting; the speed controllers tied
+  to the arms and their power leads soldered to the distribution board, pad and wire fluxed and heated, the iron hot
+  enough for a board that soaks up heat, the joints covered; the flight controller on a vibration mount; the
+  propellers right side up, printing on top, not fitted until the setup asks for them) and "Connect ESCs and Motors"
+  (the spin check with no propellers on; the Mission Planner motor test, Setup, Optional Hardware, Motor Test, and its
+  lettered order; a motor reversed by swapping two of its three leads; the blade's thicker leading edge moving the way
+  it turns); the PX4 User Guide (CC BY 4.0), "Actuator Configuration and Testing" (propellers off before outputs are
+  assigned or motors tested; which two leads are swapped does not matter), "Mounting the Flight Controller" (near the
+  centre of gravity, top side up, the arrow forward, the maker's vibration mounting) and "Mounting a Compass (or
+  GNSS/Compass)" (away from the motor and speed-controller power leads, on a mast on a multicopter, the marker
+  forward); the Duckiedrone Operation Manual, Motors and ESCs, "Checkpoint" (red leads on the + pads, black on the −
+  pads, no + pad joined to any − pad before a battery is first connected). `NOTICE` names them; no text, figure or
+  table of them is reproduced.
+- **The motors:** ArduPilot's motor table (`AP_MotorsMatrix.cpp`), as `src/data/drone-frames.js` records it: each
+  motor's number, angle, way of turning and test order. **The parts:** the parts catalogue (`src/data/drone-components.js`).
+
+### LIMITS
+
+- **A build order, not a manual:** the guides' practice for a multicopter of this layout, for the parts the sizer
+  picks. No torque figures (the catalogue holds none), no wire gauges or lengths beyond what the makers print, no
+  flight controller wiring beyond the power and signal leads, no radio binding, no calibration, no first flight.
+- **The parts the app does not pick** are drawn, not chosen: the steps for them say what any such part needs (a
+  vibration mount, a mast for the GPS), not which one to buy.
+- **The 3D view draws one speed controller to each arm on a coaxial frame and one pack on a two-pack design;** the
+  steps say so.
+- **At step 5 the camera's closer view leaves the motor nearest the viewer partly out of the picture** (the probe's
+  screenshot `dark-SI-05-leads-iron.png`); dragging or zooming brings it back.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari. The 3D view needs WebGL; the gate checks the
+  plan, the real 3D model and the scene's source in Node, and the drawing was checked by the Edge probe, which is not
+  part of `npm test`.
+- **The drone mode has no section in `docs/USER-GUIDE.md`,** as before; this change does not add one.
+
+### VALIDATION
+
+- **Edge probe** (`p99/t/build-probe.mjs`, not part of `npm test`; a production build of this tree in Microsoft Edge
+  through Playwright, 1440 × 1100; `p99/probe.log`): **46 checks, all pass**, on the default quad on the dark SI page
+  and the light imperial page (20 each), with reduced motion (3), and on a coaxial octo, OCTAQUAD X (3). Build it opens
+  from See inside at step 1, the tab pressed, every drawn part placed in a step (42 on the quad, 50 on the octo); step
+  1 shows the bottom plate and the standoffs only, in place, solid, with no part names, "Step 1 of 15", its title, its
+  two tools and its guides, Back and Play off; Next brings the arms in (moving at first, then home) and turns Back on;
+  the arm length in mm on the metric page and in inches on the imperial one; step 5 draws the iron, the camera closer
+  in, and quotes the maker's connectors; step 6 puts the distribution board in, draws the iron and gives the caution
+  to check + and − apart with a multimeter; the side holds its text (no sideways overflow); step 9 puts the iron away
+  and the flight controller, GPS and receiver in; at step 14 the four bells turn (two pictures 1 s apart differ), no
+  propellers yet, each motor tagged with ArduPilot's number and way of turning (1 and 2 anticlockwise, 3 and 4
+  clockwise), the tags that show inside the view and none over another, with the caution that the propellers stay
+  off; step 15 shows every part, nothing turns, the picture is still and Next is off; the arrow keys step back and
+  on, the scrub goes to a step, Play moves on after a step's bring-in and hold and Pause stops it; back to See inside
+  every part is shown, the names are back, no iron, no tags, nothing turning; with reduced motion a step's parts are
+  placed at once and the motor check turns nothing (the two pictures match); on the octo eight bells turn, four each
+  way as drawn (its lower four motors hang upside down, so their bells turn the other way in their own frame), each
+  tagged 1 to 8 with ArduPilot's way of turning; no page or console error.
+  **Its first run failed 8 checks (4 on each page), all the probe's own** (`p99/probe-1.log`): the step count is
+  drawn in capitals, and the probe read it as shown ("STEP 14 OF 15"); it now reads it as written. The screenshots
+  (`p99/shots/`, 19) were looked at: the plate and standoffs alone at step 1, the arms coming in, the iron's tip on a
+  motor's leads at step 5 and on the board between the plates at step 6, the tags beside their motors at step 14 on
+  both pages and on the octo (each coaxial pair's two tags one above the other, apart), the propellers on at step 15.
+  They show one thing no check covers, named under LIMITS.
+  **A read of the change before the probe found one fault, fixed:** on opening Build it the panel took its record of
+  the scene (`data-dd-scene`) while step 1's parts were still coming in, and not again, so the record said parts were
+  moving after they had stopped. It now records again once they are in, as it already did for every later step. The
+  three gates were run again and pass; mutants M28 to M33, on the panel, were run again and are all still killed.
+- **Gate `drone-build-guide`** (42 checks, all pass, `p99r/rA/drone-build-guide.log`):
+  1. the order on six designs the Build tab makes (the default quad, a quad on a 4-in-1 board, a hexa, a coaxial
+     octo, two packs, no payload): the frame first, the motors before their leads, the power leads before the top
+     plate covers them, the pack on the top plate, one motor check with the propellers off and a caution, the
+     propellers last with the battery unplugged; the separate speed controllers' and the 4-in-1 board's own steps;
+     two packs; the payload step only with a payload; the notice for an unsized design and a mismatched frame;
+  2. on the real 3D model (`drone-parts.js` `buildDrone`, in Node): every item of every group brought in by exactly
+     one step (42 items on the default quad, 50 on the hexa and on the coaxial octo), the two plates by name; no
+     step bringing in a part the model does not draw; the power module's step saying it is not drawn;
+  3. the motors: the place words at twelve angles; the signal leads, the test order, the directions, the propellers
+     and the tags recomputed from the frame table on all six designs; the coaxial note; and each bell turned by the
+     scene's rule measured on the model's own bell, turning anticlockwise seen from above exactly for the table's
+     anticlockwise motors, the coaxial octo's four lower motors (drawn upside down) included;
+  4. the words: no null, undefined, NaN or unfilled step number in any plan on either page; the makers' text quoted
+     as printed on both pages; a part with no connector saying so; the arm length and the payload converted on the
+     imperial page; the propeller named as the app names it; the tools from the one list; the iron exactly at the
+     steps that solder and the multimeter wherever + and − are checked apart; every step's guides; the motor check's
+     step number; the headings; the motor check slow enough not to strobe;
+  5. the panel rendered in build mode on both pages, as planned; the switch, Back, Play, the scrub and the marked
+     step; See inside unchanged; the plan's imports; the scene drawing the plan's steps and naming no part of the
+     model itself; the drone together and solid, the names off, a tap picking nothing, reduced motion; the panel's
+     Play timing; the plan reading only its listed fields and refusing any other; the sizing left as it was;
+     `NOTICE`.
+- **Gates `drone-detail` (36 checks) and `drone-flight-estimate` (44 checks),** all pass with their wider import lists
+  and source checks.
+- **Mutants** (`p99/t/mutants99.py`, each one replacement in a scratch copy, the whole gate run; `p99r/mut.txt`, on
+  this tree): all forty-one were killed, M1-M35 and M38-M41 by `drone-build-guide`, M36 by `drone-detail`, M37 by
+  `drone-flight-estimate`. M32 is killed partly by the panel throwing: with a flag's kind word gone, the side reads a
+  flag the plan no longer gives (a TypeError the page would show too), and by the check that each flag says its kind.
+
+  | Mutant | Checks failed |
+  |---|---|
+  | M1 both plates brought in by the first step | every item by exactly one step, the plates by name (2) |
+  | M2 the propellers fitted at the motor check | every item by exactly one step (1) |
+  | M3 the propellers' caution dropped | the propellers last, battery unplugged (1) |
+  | M4 the motor check's propellers-off caution dropped | one motor check with the propellers off (1) |
+  | M5 the + and − check before a battery dropped | separate speed controllers, the iron and the multimeter (2) |
+  | M6 the distribution board's unbooked mass not said | separate speed controllers (1) |
+  | M7 a 4-in-1 board built as separate speed controllers | the 4-in-1 board, no part the model does not draw (2) |
+  | M8 two packs strapped as one | two packs (1) |
+  | M9 a payload step with no payload | the payload step, no part the model does not draw (2) |
+  | M10 a side word stretched past 18° | a motor's place in words (1) |
+  | M11 left and right swapped | a motor's place in words (1) |
+  | M12 the motor test in motor-number order | the frame table recomputed, the default quad in full (2) |
+  | M13 the directions swapped | the frame table recomputed, the default quad in full (2) |
+  | M14 a lower motor's bell turned as if it were on top | each bell measured on the model (1) |
+  | M15 every bell turned the wrong way | each bell measured on the model (1) |
+  | M16 the turning part named wrong | each bell measured on the model (1) |
+  | M17 every motor tagged clockwise | the frame table recomputed (1) |
+  | M18 the maker's text not as printed | quoted as printed (1) |
+  | M19 the arm length in mm on the imperial page | the design's figures in the page's units (1) |
+  | M20 the payload in kg on the imperial page | the design's figures in the page's units (1) |
+  | M21 every tool listed whether a step uses it or not | the tools from the one list (1) |
+  | M22 no iron drawn at the board's soldering | the iron and the multimeter (1) |
+  | M23 a step's first guide left out of its From line | every step's guides (1) |
+  | M24 the motor check's step number off by one | the motor check's step number (1) |
+  | M25 the plan reads a field outside its list | fields read (1) |
+  | M26 the field list not enforced | fields read (1) |
+  | M27 every part shown from step 1 | a part shown when its step has come (1) |
+  | M28 reduced motion ignored in Build it | together, solid, names off, reduced motion (1) |
+  | M29 the part names left on in Build it | together, solid, names off, reduced motion (1) |
+  | M30 Play cutting each step's bring-in short | the panel's Play timing (1) |
+  | M31 the list not marking the step | the switch, Back, Play, the scrub, the marked step (1) |
+  | M32 a note with no kind word | the panel renders, step 1 as planned, each flag's kind word, the switch (4) |
+  | M33 Build it left out of the switch | the switch (1) |
+  | M34 `NOTICE` without the PX4 licence | `NOTICE` (1) |
+  | M35 the plates told apart by group only | the plates by name (1) |
+  | M36 the scene naming the model's part itself | the scene holds no rule of its own (1), in `drone-detail` |
+  | M37 the drone pulled apart in Build it | together and solid (1), in `drone-flight-estimate` |
+  | M38 the coaxial note dropped | the coaxial note (1) |
+  | M39 the signal leads without the motors' places | the frame table recomputed, the default quad in full (2) |
+  | M40 the power module's step not saying it is not drawn | the power module's step (1) |
+  | M41 parts that leave instead of coming in | a part shown when its step has come (1) |
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (171): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

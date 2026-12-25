@@ -270,9 +270,9 @@ const imports = (s) => [...s.matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((
 const ALLOW = {
   plan: ["../../../lib/units.js", "../build-fly/build-steps.js"],
   panel: ["react", "recharts", "../../../lib/theme.js", "../../../ui/tokens.js", "../../../ui/primitives.jsx", "../../../lib/unit-system.jsx", "./inside-plan.js",
-    "./flight-plan.js"],
+    "./flight-plan.js", "./build-plan.js"],
   scene: ["three", "three/addons/controls/OrbitControls.js", "three/addons/environments/RoomEnvironment.js", "three/addons/renderers/CSS2DRenderer.js",
-    "../build-fly/drone-parts.js", "./inside-plan.js", "./wake.js"],
+    "../build-fly/drone-parts.js", "./inside-plan.js", "./wake.js", "./build-plan.js"],
 };
 const offList = [["plan", plan], ["panel", panel], ["scene", scene]].flatMap(([k, s]) => imports(s).filter((x) => !ALLOW[k].includes(x)));
 check("the plan, the panel and the scene import only what they are allowed", offList.length === 0 && imports(scene).length === ALLOW.scene.length, offList.join(", ") || "all allowed");

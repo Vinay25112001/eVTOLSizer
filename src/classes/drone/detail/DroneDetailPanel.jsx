@@ -4,7 +4,7 @@
    One sized drone in views that go further than the build bench (the
    user's decision, 2026-12-24: a panel of its own below the guided steps,
    the views in the order See inside, Estimate flight, Build it, Load a
-   part). Two views so far:
+   part). Three views so far:
 
      SEE INSIDE       the drone in 3D: its shells see-through, its parts
                       pulled apart, each part named with its mass and
@@ -15,10 +15,13 @@
                       drain, the heat in the motors and speed controllers,
                       plain warnings, and the air through each rotor drawn
                       in the 3D view (CHG-098).
+     BUILD IT         the drone put together one step at a time: what to do,
+                      the tools, what to watch and where each step comes
+                      from, with the 3D view bringing that step's parts in
+                      (CHG-099).
 
-   Every number and sentence comes from inside-plan.js and flight-plan.js;
-   the 3D scene
-   (inside-scene.js) is fetched by one dynamic import when the panel first
+   Every number and sentence comes from inside-plan.js, flight-plan.js and
+   build-plan.js; the 3D scene (inside-scene.js) is fetched by one dynamic import when the panel first
    has a converged design to show. Analysis only: the sizing does not
    read this panel.
    ===================================================================== */
@@ -30,6 +33,7 @@ import { Panel } from "../../../ui/primitives.jsx";
 import { useUnitSystem } from "../../../lib/unit-system.jsx";
 import { insidePlan, DETAIL_TITLE, DETAIL_MODES, INSIDE_DEFAULTS } from "./inside-plan.js";
 import { flightPlan } from "./flight-plan.js";
+import { buildPlan, BUILD_TIMING } from "./build-plan.js";
 
 const COND = "'IBM Plex Sans Condensed','Arial Narrow',sans-serif";
 const ACC = "#F2B23A", ACC_INK = "#1A1405";
@@ -105,11 +109,11 @@ function MassList({ plan, picked, pick }) {
 }
 
 /* ── The 3D view: fetched once there is a design to show. ── */
-function DetailView({ plan, flight, airframe, kit, dark, see, apart, names, picked, pick }) {
+function DetailView({ plan, flight, build, buildStep, airframe, kit, dark, see, apart, names, picked, pick }) {
   const hostRef = useRef(null), labelRef = useRef(null), apiRef = useRef(null);
   const [state, setState] = useState("loading");
   const latest = useRef(null);
-  latest.current = { plan, flight, airframe, kit, dark, see, apart, names, picked, pick };
+  latest.current = { plan, flight, build, buildStep, airframe, kit, dark, see, apart, names, picked, pick };
   const record = () => { const api = apiRef.current; if (api && hostRef.current) hostRef.current.dataset.ddScene = JSON.stringify(api.state()); };
 
   useEffect(() => {
@@ -127,6 +131,7 @@ function DetailView({ plan, flight, airframe, kit, dark, see, apart, names, pick
           onPick: (k) => latest.current.pick(k) });
         api.setSeeThrough(L.see); api.setPullApart(L.apart); api.setNames(L.names); api.select(L.picked);
         api.setFlight(L.flight?.flow ?? null, L.flight?.tags ?? []);
+        api.setBuild(L.build ?? null); api.setBuildStep(L.buildStep);
         apiRef.current = api; setState("ready"); record();
       } catch (e) { setState(`unavailable: ${e.message}`); }
     }).catch((e) => setState(`unavailable: ${e.message}`));
@@ -144,6 +149,18 @@ function DetailView({ plan, flight, airframe, kit, dark, see, apart, names, pick
   useEffect(() => { apiRef.current?.setDark(dark); record(); }, [dark]);
   const flightKey = JSON.stringify(flight);
   useEffect(() => { apiRef.current?.setFlight(flight?.flow ?? null, flight?.tags ?? []); record(); }, [flightKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Build it: the plan's steps, then the step; the scene's record is taken again once the step's parts are in. */
+  const buildKey = JSON.stringify(build);
+  useEffect(() => {
+    apiRef.current?.setBuild(build ?? null); apiRef.current?.setBuildStep(buildStep); record();
+    const t = setTimeout(record, 1000 * BUILD_TIMING.bringInS + 200);
+    return () => clearTimeout(t);
+  }, [buildKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    apiRef.current?.setBuildStep(buildStep); record();
+    const t = setTimeout(record, 1000 * BUILD_TIMING.bringInS + 200);
+    return () => clearTimeout(t);
+  }, [buildStep]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={hostRef} data-dd-stage={state} style={{ position: "relative", height: 420, minWidth: 0, borderRadius: 10, overflow: "hidden",
@@ -155,7 +172,8 @@ function DetailView({ plan, flight, airframe, kit, dark, see, apart, names, pick
         </div>
       )}
       <div style={{ position: "absolute", left: 8, bottom: 8, fontSize: T.micro, color: SC.muted, background: SC.panel, border: `1px solid ${SC.border}`,
-        borderRadius: 4, padding: "2px 6px", pointerEvents: "none" }}>{flight ? `Drag to turn · scroll or pinch to zoom · ${flight.flow.slowLabel}` : "Drag to turn · scroll or pinch to zoom · tap a part"}</div>
+        borderRadius: 4, padding: "2px 6px", pointerEvents: "none" }}>{flight ? `Drag to turn · scroll or pinch to zoom · ${flight.flow.slowLabel}`
+          : build ? "Drag to turn · scroll or pinch to zoom" : "Drag to turn · scroll or pinch to zoom · tap a part"}</div>
     </div>
   );
 }
@@ -227,6 +245,67 @@ function FlightSide({ fp, setExtra }) {
   );
 }
 
+/* ── Build it: the side panel ── */
+function BuildSide({ bp, at, go, playing, setPlaying }) {
+  const note = { fontSize: T.micro, color: SC.muted, lineHeight: 1.5 };
+  if (!bp.ready) return <div data-dd-notice={bp.kind} style={{ fontSize: T.body, color: SC.muted, lineHeight: 1.6 }}>{bp.text}</div>;
+  const st = bp.steps[at], last = bp.count - 1;
+  const btn = (on) => ({ ...chip(on), minWidth: 64 });
+  const onKey = (e) => {
+    if (e.target?.type === "range") return;
+    if (e.key === "ArrowRight") { e.preventDefault(); setPlaying(false); go(at + 1); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); setPlaying(false); go(at - 1); }
+  };
+  return (
+    <div data-dd-build={st.key} onKeyDown={onKey} style={{ display: "flex", flexDirection: "column", gap: S.sm }}>
+      <div data-dd-step-of="" style={kicker()}>{bp.headings[at]}</div>
+      <div data-dd-step-title="" style={{ fontFamily: COND, fontSize: T.lead, fontWeight: 700, color: SC.text, lineHeight: 1.15 }}>{st.title}</div>
+      <div data-dd-step-text="" style={{ fontSize: T.body, color: SC.text, lineHeight: 1.55 }}>{st.text}</div>
+      {st.flags.length > 0 && (
+        <div role="list" aria-label="What to watch" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          {st.flags.map(([k, text], i) => (
+            <div key={i} role="listitem" data-dd-flag={k} style={{ borderLeft: `3px solid ${FLAG[k][1]}`, background: SC.inset, borderRadius: 4, padding: "4px 8px",
+              fontSize: T.label, color: SC.text, lineHeight: 1.45 }}><b>{FLAG[k][0]}.</b> {text}</div>
+          ))}
+        </div>
+      )}
+      <div data-dd-tools="" style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ ...kicker(), marginRight: 4 }}>Tools</span>
+        {st.toolNames.length ? st.toolNames.map((t) => <span key={t} data-dd-tool="" style={{ fontSize: T.micro, padding: "2px 8px", borderRadius: 10,
+          border: `1px solid ${SC.border}`, color: SC.text }}>{t}</span>) : <span data-dd-tool="none" style={{ fontSize: T.micro, color: SC.muted }}>No tools</span>}
+      </div>
+      <div data-dd-from="" style={note}>{st.fromText}</div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" data-dd-back="" disabled={at === 0} onClick={() => { setPlaying(false); go(at - 1); }} style={btn(false)}>Back</button>
+        <button type="button" data-dd-play={playing ? "on" : "off"} aria-pressed={playing} onClick={() => { if (!playing && at === last) go(0); setPlaying(!playing); }}
+          style={btn(playing)}>{playing ? "Pause" : "Play"}</button>
+        <button type="button" data-dd-next="" disabled={at === last} onClick={() => { setPlaying(false); go(at + 1); }} style={btn(false)}>Next</button>
+        <input id="dd-step" data-dd-scrub="" type="range" min={1} max={bp.count} step={1} value={at + 1} aria-label="Build step" aria-valuetext={`${bp.headings[at]}: ${st.title}`}
+          onChange={(e) => { setPlaying(false); go(Number(e.target.value) - 1); }} style={{ flex: "1 1 120px", accentColor: ACC }} />
+      </div>
+      <ol aria-label="The build, step by step" style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
+        {bp.steps.map((x, i) => (
+          <li key={x.key}>
+            <button type="button" data-dd-step={i < at ? "done" : i === at ? "now" : "next"} aria-current={i === at ? "step" : undefined}
+              onClick={() => { setPlaying(false); go(i); }}
+              style={{ width: "100%", display: "grid", gridTemplateColumns: "26px 1fr", gap: 6, textAlign: "left", padding: "2px 6px", cursor: "pointer",
+                background: i === at ? SC.inset : "transparent", border: `1px solid ${i === at ? ACC : "transparent"}`, borderRadius: 6,
+                fontFamily: SANS, fontSize: T.label, color: i < at ? SC.muted : SC.text }}>
+              <span style={{ fontFamily: MONO }}>{i < at ? "✓" : x.n}</span><span>{x.title}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <details data-dd-all-tools="">
+        <summary style={{ fontSize: T.label, color: SC.text, cursor: "pointer" }}>{bp.toolsHeading}</summary>
+        <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: T.label, color: SC.text, lineHeight: 1.6 }}>
+          {bp.tools.map((t) => <li key={t.key}>{t.name}</li>)}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
 export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DETAIL_MODES[0][0] }) {
   const { system } = useUnitSystem();
   const plan = useMemo(() => insidePlan(design, airframe, system), [design, airframe, system]);
@@ -238,6 +317,18 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
   const [extra, setExtra] = useState(0);
   const fp = useMemo(() => (mode === "flight" ? flightPlan(design, airframe, system, extra) : null), [mode, design, airframe, system, extra]);
   const flight = fp?.ready ? { flow: fp.flow, tags: fp.tags } : null;
+  const bp = useMemo(() => (mode === "build" ? buildPlan(design, airframe, system) : null), [mode, design, airframe, system]);
+  const [step, setStep] = useState(0), [playing, setPlaying] = useState(false);
+  const at = bp?.ready ? Math.max(0, Math.min(step, bp.count - 1)) : 0;
+  const build = bp?.ready ? { steps: bp.steps.map(({ key, adds, focus, one, spin, solder, tags }) => ({ key, adds, focus, one, spin, solder, tags })), motorTags: bp.motorTags } : null;
+  /* Play: each step's parts come in, the step holds, then the next; it stops at the last step and when the view changes. */
+  useEffect(() => {
+    if (!playing || !bp?.ready) return undefined;
+    if (at >= bp.count - 1) { setPlaying(false); return undefined; }
+    const t = setTimeout(() => setStep(at + 1), 1000 * (BUILD_TIMING.bringInS + BUILD_TIMING.holdS));
+    return () => clearTimeout(t);
+  }, [playing, at, bp?.ready, bp?.count]);
+  useEffect(() => { if (mode !== "build") setPlaying(false); }, [mode]);
 
   if (!plan.ready) return (
     <Panel title={DETAIL_TITLE} onSave={false}>
@@ -258,10 +349,12 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
         {mode === "inside" && <div data-dd-title="" style={{ fontFamily: COND, fontSize: T.lead, fontWeight: 700, color: SC.text, lineHeight: 1.15 }}>{plan.title}</div>}
         <div style={{ display: "flex", gap: S.md, flexWrap: "wrap", alignItems: "flex-start" }}>
           <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-            <DetailView plan={plan} flight={flight} airframe={airframe} kit={kit} dark={dark} see={see} apart={apart} names={names} picked={picked} pick={setPicked} />
+            <DetailView plan={plan} flight={flight} build={build} buildStep={at} airframe={airframe} kit={kit} dark={dark} see={see} apart={apart} names={names} picked={picked} pick={setPicked} />
           </div>
           {mode === "flight" ? (
           <div style={{ flex: "1 1 320px", minWidth: 0 }}><FlightSide fp={fp} setExtra={setExtra} /></div>
+          ) : mode === "build" ? (
+          <div style={{ flex: "1 1 320px", minWidth: 0 }}><BuildSide bp={bp} at={at} go={(i) => setStep(Math.max(0, Math.min(bp.count - 1, i)))} playing={playing} setPlaying={setPlaying} /></div>
           ) : (
           <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: S.sm }}>
             <Slider id="dd-see" label="See through" value={see} set={setSee} />
@@ -276,7 +369,7 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
           </div>
           )}
         </div>
-        <div data-dd-caveat="" role="note" style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.5 }}>{mode === "flight" && fp?.ready ? fp.caveat : plan.caveat}</div>
+        <div data-dd-caveat="" role="note" style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.5 }}>{mode === "flight" && fp?.ready ? fp.caveat : mode === "build" && bp?.ready ? bp.caveat : plan.caveat}</div>
       </div>
     </Panel>
   );

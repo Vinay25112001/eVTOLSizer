@@ -773,8 +773,12 @@ const count = (a, v) => { let c = 0; for (let n = 0; n < a.length; n++) if (a[n]
   send({ type: "pause" });
   await wait(40);
   const quietAfter = toItself; await wait(40);
+  /* the line printed under this check names the messages and no step count: how many steps a slice takes on a real
+     clock depends on the machine, and VALIDATION.md copies this line, which report:check compares byte for byte.
+     Printing the counts made the report fail its own check (N-217: 100 steps and 4 in the first slice in one run,
+     147 and 12 in the next, on the same commit). The check is the same as before. */
   check("the worker file answers ready, waits to be told to run, posts one field and waits for the page, stops when paused and starts again", ready && idle && one && two && stopped && got.length === 4 && got[3].m.total > got[2].m.total,
-    `${got.length} messages; ${got[3]?.m.total} steps in all, ${got[1]?.m.steps} in the first slice`);
+    `${got.length} messages: ${got.map((x) => x.m.type).join(", ")} (the step counts depend on the machine's speed, so none is printed)`);
   /* between slices the page's messages must be heard, so the loop goes back to the event queue each time; and it
      must not wait there (see the worker file) */
   const src = readFileSync(join(ROOT, "src/panels/flow-lbm-worker.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

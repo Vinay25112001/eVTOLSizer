@@ -17619,3 +17619,123 @@ Changed (9 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-101 — The wind-tunnel gate prints no step count that depends on the machine's speed, so a regenerated VALIDATION.md can pass its own check (N-217)
+
+**Findings:** one new, **N-217 MEDIUM**, recorded and fixed here: CLOSED. Under the check "the worker file answers
+ready, waits to be told to run, posts one field and waits for the page, stops when paused and starts again"
+(section 10 of `validation/flow-lbm.mjs`, CHG-091), the gate printed how many steps the solver's worker had taken on
+a real clock: "4 messages; 100 steps in all, 4 in the first slice". That count depends on how fast the machine is
+and how busy it is at that moment. `validation/report.mjs` copies every harness's printed lines into VALIDATION.md,
+and `report:check` (`node validation/report.mjs --check`, CI's step "Validation report is current" in
+`.github/workflows/verify.yml`) runs them again and compares the two byte for byte, with only times in ms, the
+commit, the branch line and the Python name normalised. So a VALIDATION.md with this gate in it could not pass its
+own check on a second run, here or on CI's runner. No result was wrong and the check itself was sound; the line
+under it was not repeatable. MEDIUM because it blocks the regenerated report and, once pushed, the deploy that
+waits on that step. N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is unchanged: this change adds no
+three.js.
+**How it was found:** regenerating VALIDATION.md after CHG-100, as the user decided (its own commit, after the
+drone detail views), in a checkout with LF line endings made for it (`git -c core.autocrlf=false worktree add`,
+as the memory note on CI's runner asks). `report.mjs` exit 0, all 124 harnesses green;
+`report.mjs --check` on the same tree straight after, exit 1 (the two runs 23:49 to 00:38), one line differing, line 4370: "100 steps in all, 4
+in the first slice" written, "147 steps in all, 12 in the first slice" on the second run.
+**Decision:** the user, 2026-12-26, asked when the check failed: "Fix the gate's line (Recommended)": record it
+as N-217 and change that one line to print only what does not depend on speed, with the check itself unchanged;
+then regenerate VALIDATION.md. Not chosen: blanking the counts in `report.mjs`, as it blanks times; committing the
+report as it is. Committed by Claude without a commit question, by the user's rule of 2026-12-24 ("dont ask me for
+the commit just do it yourself").
+**Choices made while building it, by Claude** (any of them can be changed in a later change):
+- **What the line prints instead:** the number of messages and their kinds in order, "4 messages: ready, field,
+  field, field", and why no count is printed. The step counts stay in the check, which still asks that each field
+  carries steps, that the second total is the first plus the second field's steps, and that the totals rise after
+  the pause; only the numbers are no longer printed.
+- **A comment above the check** says why, names N-217 and gives the two runs' numbers.
+
+### Files
+
+Changed (1 file):
+- `validation/flow-lbm.mjs`: the line printed under one check, and a four-line comment above it. No check added,
+  removed or changed.
+
+### BEFORE
+
+- The gate printed the step counts of a run on a real clock under one check, so two runs of the same commit
+  printed different lines, and VALIDATION.md, which copies them, failed `report:check` whenever it was run again.
+
+### AFTER
+
+- The line names the messages and their kinds, which a passing run always prints the same, so the gate's printed
+  output is the same run after run (below).
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** No source file changes, so no build; the site is the same.
+- **Gates:** none gains or loses a check; `flow-lbm` passes its 120 checks as before. The full `npm test`
+  count stays 5,347.
+
+### FORMULA / SOURCE
+
+- No formula.
+
+### LIMITS
+
+- **The check itself still runs on a real clock,** with waits of 40 to 120 ms between messages; on a much slower or
+  busier machine it could fail where nothing is wrong. It passed here in every run, including two copies of the gate
+  run at once (below), and was not changed. Whether it passes on CI's runner is not known: nothing after 2fdd013 has
+  been pushed.
+- **The other gates were looked at for the same fault, not proved free of it.** The gates that read the clock or
+  wait on it: `chart-markers` (prints a time only with `--time`, and its waits are replaced by a call at once),
+  `gallery` (a 5 ms wait whose length it does not print), `scope-check` (names the timer functions in a list),
+  and `flow-lbm`'s own `lap` (prints only with `GATE_TIMES` set). The first part of section 10 drives the worker
+  by hand, one slice at a time, so its counts (3, 9, 12, 15 steps) are fixed and checked exactly. The two runs of
+  all 124 harnesses above differed in this one line only, but both were on this machine.
+
+### VALIDATION
+
+- **The same gate run three times on each tree, two at once** (`p101/t/det.sh`; logs `p101/det/`, 05:05 to
+  05:13, every run exit 0, 120 passed), each log normalised as `report.mjs` normalises it, compared with
+  `p101/t/detcmp.py`:
+
+  | Tree | Runs | Printed the same | The line, run by run |
+  |---|---|---|---|
+  | HEAD (the old line) | 3 | no, 1 line differs | 51 steps in all, 2 in the first slice; 73, 3; 103, 4 |
+  | this change | 3 | yes | "4 messages: ready, field, field, field (...)" each time |
+
+  The old tree's runs failing the comparison is the mutant for this change: the test can fail, and fails on the
+  fault. The old and new logs differ in that one line only (line 161 of 234).
+- **VALIDATION.md is regenerated in the next commit,** not in this change, by `report.mjs` in an LF checkout of
+  this commit, and checked with `report.mjs --check`.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (172): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

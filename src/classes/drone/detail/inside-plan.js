@@ -43,8 +43,8 @@ import { convertDisplay, convertText } from "../../../lib/units.js";
 import { partFacts, isFourInOne } from "../build-fly/build-steps.js";
 
 export const DETAIL_TITLE = "Drone in detail";
-/* The panel's views, in the user's order (2026-12-24); Load a part follows. */
-export const DETAIL_MODES = Object.freeze([["inside", "See inside"], ["flight", "Estimate flight"], ["build", "Build it"]]);
+/* The panel's views, in the user's order (2026-12-24). */
+export const DETAIL_MODES = Object.freeze([["inside", "See inside"], ["flight", "Estimate flight"], ["build", "Build it"], ["load", "Load a part"]]);
 export const INSIDE_CAVEAT = "A drawing of the sized design: each part says what is drawn to its published size and what is "
   + "only drawn. The masses are the sizer's own. Nothing here changes the sizing.";
 export const INSIDE_LEGEND = "Solid bars are the makers' published masses; hatched bars are masses the design declares.";

@@ -373,9 +373,9 @@ check("the scene draws the plan's air: wake.js's particles, no wake formula of i
   /import \{ spawnParticle, stepParticle, particleTrail, FLOW_PARTICLES \} from "\.\/wake\.js";/.test(scene)
   && /spawnParticle\(/.test(scene) && /stepParticle\(/.test(scene) && /particleTrail\(/.test(scene) && !/Math\.sqrt|wakeSpeed|wakeRadius|inducedVelocity/.test(scene));
 check("in Estimate flight the drone is together and solid, a tap picks nothing, and reduced motion stands the air still",
-  /const apart = \(\) => \(flow \|\| build \? 0 : pullApart\), through = \(\) => \(flow \|\| build \? 0 : seeThrough\);/.test(scene) && /seeThroughOpacity\(through\(\)\)/.test(scene)
+  /const apart = \(\) => \(flow \|\| build \|\| load \? 0 : pullApart\), through = \(\) => \(flow \|\| build \|\| load \? 0 : seeThrough\);/.test(scene) && /seeThroughOpacity\(through\(\)\)/.test(scene)
   && /const f = apart\(\);\n\s+for \(const p of parts\) \{ p\.it\.position\.copy\(p\.home\)\.addScaledVector\(p\.off, f\)/.test(scene)
-  && /if \(flow \|\| build \|\| !down/.test(scene) && /prefers-reduced-motion: reduce/.test(scene) && /if \(flow && !still && dt > 0\)/.test(scene));
+  && /if \(flow \|\| build \|\| load \|\| !down/.test(scene) && /prefers-reduced-motion: reduce/.test(scene) && /if \(flow && !still && dt > 0\)/.test(scene));
 check("the panel hands the scene the plan's flow and names, and shows the plan's slowdown", /setFlight\(flight\?\.flow \?\? null, flight\?\.tags \?\? \[\]\)/.test(panel)
   && /flight\.flow\.slowLabel/.test(panel) && /flightPlan\(design, airframe, system, extra\)/.test(panel));
 {

@@ -115,6 +115,21 @@ Operation Manual, Motors and ESCs, "Checkpoint". Each step names the
 guides it follows. No text, figure or table of these pages is reproduced.
 
 --------------------------------------------------------------------------
+DRONE IN DETAIL · LOAD A PART — TUBE FIGURES AND BORROWED RULES
+
+src/classes/drone/detail/load-plan.js loads one arm of the sized drone as
+a carbon tube. Its strengths, moduli, density and diameter tolerances are
+the figures ACP Composites prints for its "Carbon Fiber Uni Roll Wrapped
+Tubes" (product data sheet, Revision B, December 2014), which ACP gives
+for comparison only, not as a specification; the 13 tube sizes are those
+ACP's product page lists. Its factor of safety, limit drop and share of
+rotor lift are borrowed from 14 CFR Part 27 (a work of the United States
+government), §§ 27.303, 27.725 and 27.473; § 27.305 is named as not
+checked. No text, drawing or table of the data sheet or the product page
+is reproduced: the view uses ACP's figures as facts and says they are for
+comparison only.
+
+--------------------------------------------------------------------------
 SECTION POLAR — mfoil (MIT LICENCE)
 
 src/engine/section-flow is a JavaScript port of mfoil.m (version string

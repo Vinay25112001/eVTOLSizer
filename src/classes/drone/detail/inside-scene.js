@@ -24,6 +24,12 @@
    way of turning. Reduced motion places everything at once and turns
    nothing.
 
+   LOAD A PART (CHG-100). The same drone, together and solid, with the
+   arm of motor 1 drawn as the plan's beam (load-plan.js): its tube bent
+   by beamAt() and coloured by fibreShare(), the parts on it moved with
+   it, an arrow for each load, and the weak point ringed on request. The
+   bend is drawn as many times larger as the plan says.
+
    THE SCENE OWNS NO NUMBER AND NO PHYSICS. Its own choices are drawing
    ones: the camera's opening direction, the lights, the floor, the lines'
    colours, and which names give way when two would overlap.
@@ -38,6 +44,7 @@ import { buildDrone, disposeGroup } from "../build-fly/drone-parts.js";
 import { isShell, seeThroughOpacity, pullApartOffset, PULL_APART_UNITS, groupsOf, INSIDE_DEFAULTS } from "./inside-plan.js";
 import { spawnParticle, stepParticle, particleTrail, FLOW_PARTICLES } from "./wake.js";
 import { stepOfItem, capSpinSign, SPIN_PART, BUILD_TIMING } from "./build-plan.js";
+import { beamAt, fibreShare, rampColour, LOAD_PARTS } from "./load-plan.js";
 
 const STAGE = Object.freeze({
   light: { bg: "#e8edf2", ink: "#1f2b36", chip: "rgba(255,255,255,0.88)", edge: "rgba(31,43,54,0.22)", accent: 0xe8a020, shadow: 0.2,
@@ -81,8 +88,10 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   const still = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   /* Build it: the plan (null outside it), its step, the parts coming in, the camera's move, the bells, the iron, the tags. */
   let build = null, buildStep = 0, bringIn = null, fly = null, caps = [], spinOn = false, iron = null, buildTags = [], liftM = 0.05;
-  /* In Estimate flight and Build it the drone is put together and solid, whatever the sliders say. */
-  const apart = () => (flow || build ? 0 : pullApart), through = () => (flow || build ? 0 : seeThrough);
+  /* Load a part: the plan's beam (null outside it) and what the scene drew for it. */
+  let load = null, beam = null;
+  /* In Estimate flight, Build it and Load a part the drone is put together and solid, whatever the sliders say. */
+  const apart = () => (flow || build || load ? 0 : pullApart), through = () => (flow || build || load ? 0 : seeThrough);
 
   function frameCamera() {
     const box = new THREE.Box3().setFromObject(drone.group), c = box.getCenter(new THREE.Vector3());
@@ -101,7 +110,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   }
 
   function setDesign(af, k, lab) {
-    if (drone) { clearFlight(); scene.remove(drone.group); disposeGroup(drone.group); nameObjs.forEach((o) => o.element.remove()); }
+    if (drone) { clearFlight(); clearLoad(); scene.remove(drone.group); disposeGroup(drone.group); nameObjs.forEach((o) => o.element.remove()); }
     airframe = af; kit = k; if (lab) labels = lab;
     drone = buildDrone(af, k);
     scene.add(drone.group); drone.group.updateMatrixWorld(true);
@@ -140,6 +149,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     frameCamera(); apply(); tint();
     if (flow) setFlight(flow, flowTags);
     if (build) setBuild(build);
+    if (load) { const l = load; load = null; setLoad(l); }
   }
 
   /* ── Build it ── */
@@ -156,6 +166,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     clearBuild();
     build = b ?? null;
     if (build && flow) { flow = null; flowTags = []; clearFlight(); }
+    if (build && load) { clearLoad(); load = null; }
     if (build) for (const p of parts) p.step = stepOfItem(build.steps, p.it.userData.groupKey, p.it.name);
     apply();
     if (build) goStep(buildStep, false); else if (was) frameCamera();
@@ -237,6 +248,146 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     return { group: g, halo };
   }
 
+  /* ── Load a part ── */
+  const LOAD_INK = { up: 0x1f8a70, down: 0xc0392b, ring: 0xb01c1c, held: 0x9aa6b2 };
+  const cLoad = new THREE.Color();
+  const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const groupItems = (key) => drone?.groups.find((g) => g.key === key)?.items ?? [];
+  function clearLoad() {
+    if (!beam) return;
+    for (const o of beam.tags) { o.element.remove(); o.parent?.remove(o); }
+    beam.arm.remove(beam.group); disposeGroup(beam.group);
+    beam.tube.visible = true;
+    for (const m of beam.moved) m.obj.position.copy(m.home);
+    for (const b of beam.bent) { b.mesh.geometry.dispose(); b.mesh.geometry = b.geo; }
+    beam = null;
+  }
+  function setLoad(l) {
+    const was = !!load;
+    clearLoad();
+    load = l ?? null;
+    if (load && flow) { flow = null; flowTags = []; clearFlight(); }
+    if (load && build) { clearBuild(); build = null; }
+    apply();
+    if (load && drone) { makeBeam(); if (!was) aimAtArm(); apply(); } else if (was) frameCamera();
+  }
+  function loadTag(parent, at, text, cy, key) {
+    if (!css) return null;
+    const el = document.createElement("div");
+    el.textContent = text; el.dataset.ddLoadTag = key;
+    Object.assign(el.style, { font: "600 11px/1.3 'IBM Plex Sans', system-ui, sans-serif", color: pal.ink, background: pal.chip,
+      border: `1px solid ${pal.edge}`, borderRadius: "4px", padding: "1px 6px", whiteSpace: "nowrap", pointerEvents: "none" });
+    const o = new CSS2DObject(el);
+    o.position.copy(at); o.center.set(0.5, cy);
+    parent.add(o); beam.tags.push(o);
+    return o;
+  }
+  /* The arm whose line is motor 1's; its tube swapped for the beam, the parts out on it moved with the bend. */
+  function makeBeam() {
+    const want = Math.PI / 2 - load.phi, arms = groupItems("arms");
+    const arm = arms.reduce((a, b) => (angleGap(b.rotation.y, want) < angleGap(a.rotation.y, want) ? b : a), arms[0]);
+    const tube = arm?.getObjectByName(LOAD_PARTS.tube);
+    if (!arm || !tube) return;
+    const r = tube.geometry.parameters.radiusTop, len = tube.geometry.parameters.height;
+    const x0 = tube.position.x - len / 2, x1 = tube.position.x + len / 2, edge = Math.min(Math.max(load.clampM, x0), x1);
+    const NH = 6, NF = 90, NR = 28, xs = [];
+    for (let i = 0; i <= NH; i++) xs.push(x0 + ((edge - x0) * i) / NH);
+    for (let i = 1; i <= NF; i++) xs.push(edge + ((x1 - edge) * i) / NF);
+    const pos = new Float32Array(xs.length * (NR + 1) * 3), col = new Float32Array(xs.length * (NR + 1) * 3), idx = [];
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    let shareMax = 0;
+    xs.forEach((x, i) => {
+      const p = beamAt(load, x);
+      for (let j = 0; j <= NR; j++) {
+        const t = (j / NR) * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t), k = (i * (NR + 1) + j) * 3;
+        pos[k] = x; pos[k + 1] = p.y * load.ex + r * cs; pos[k + 2] = p.z * load.ex + r * sn;
+        if (p.held) cLoad.setHex(LOAD_INK.held);
+        else { const f = fibreShare(load.ref, p.top, p.side, cs, sn), c = rampColour(f); shareMax = Math.max(shareMax, f); cLoad.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); }
+        col[k] = cLoad.r; col[k + 1] = cLoad.g; col[k + 2] = cLoad.b;
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(idx); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const group = new THREE.Group(); group.name = "load-beam";
+    const bent = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }));
+    bent.castShadow = true; group.add(bent);
+    tube.visible = false; arm.add(group);
+    beam = { arm, tube, group, tags: [], moved: [], bent: [], r, rings: xs.length, shareMax, ring: null, dot: null };
+    const at = (x) => { const p = beamAt(load, x); return new THREE.Vector3(0, p.y * load.ex, p.z * load.ex); };
+    const move = (obj, d) => { beam.moved.push({ obj, home: obj.position.clone(), d }); obj.position.add(d); };
+    for (const ch of [...arm.children]) if (ch !== tube && ch !== group && ch.position.x > load.clampM) move(ch, at(ch.position.x));
+    const toWorld = (v) => v.clone().applyQuaternion(arm.quaternion);
+    const tip = toWorld(at(load.tipM));
+    for (const key of ["motors", "props"]) for (const it of groupItems(key)) if (load.motors.includes(it.userData.motorNumber)) move(it, tip);
+    /* The speed controller and the wires along this arm bend with it, so nothing comes loose from the motor: each vertex
+       out past the plate edge moved as the tube is there. A speed controller on this arm bends whole; of the rest only
+       what lies along the tube (a 4-in-1 board's leads). Put back as they were on leaving. */
+    drone.group.updateMatrixWorld(true);
+    const armInv = arm.matrixWorld.clone().invert(), v = new THREE.Vector3();
+    for (const it of groupItems("escs")) {
+      const band = load.escM != null && angleGap(it.rotation.y, arm.rotation.y) < 1e-3 ? Infinity : 3 * r;
+      it.traverse((m) => {
+        if (!m.isMesh) return;
+        const toArm = new THREE.Matrix4().multiplyMatrices(armInv, m.matrixWorld), back = toArm.clone().invert();
+        const geo = m.geometry.clone(), p = geo.attributes.position;
+        let hit = false;
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(toArm);
+          if (v.x <= load.clampM || Math.abs(v.z) > band) continue;
+          v.add(at(v.x)).applyMatrix4(back); p.setXYZ(i, v.x, v.y, v.z); hit = true;
+        }
+        if (!hit) { geo.dispose(); return; }
+        geo.computeBoundingBox(); geo.computeBoundingSphere();
+        beam.bent.push({ mesh: m, geo: m.geometry }); m.geometry = geo;
+      });
+    }
+    /* Arrows: drawn to the largest load; a lift from above the propeller, a weight from under the tube. */
+    drone.group.updateMatrixWorld(true);
+    const props = new THREE.Box3();
+    for (const it of groupItems("props")) if (load.motors.includes(it.userData.motorNumber)) props.union(new THREE.Box3().setFromObject(it));
+    const propTop = props.isEmpty() ? 4 * r : arm.worldToLocal(new THREE.Vector3(0, props.max.y, 0)).y;
+    loadTag(group, new THREE.Vector3(load.clampM, r + 0.006, 0), load.clampText, 1, "clamp");
+    for (const a of load.arrows) {
+      const d = at(a.xM), len = load.spanM * (0.12 + 0.45 * a.rel);
+      const o = a.up ? new THREE.Vector3(a.xM, propTop + 0.004, d.z) : new THREE.Vector3(a.xM, d.y - r - 0.003, d.z);
+      group.add(new THREE.ArrowHelper(new THREE.Vector3(0, a.up ? 1 : -1, 0), o, len, a.up ? LOAD_INK.up : LOAD_INK.down, Math.min(0.022, 0.35 * len), Math.min(0.014, 0.22 * len)));
+      loadTag(group, new THREE.Vector3(a.xM, o.y + (a.up ? len + 0.004 : -len - 0.004), d.z), a.text, a.up ? 1 : 0, `arrow-${a.key}`);
+    }
+    /* The turning reaction: an arc under the motor, its head the way the arm is turned. */
+    if (load.couple) {
+      const R0 = 2.6 * r, d = at(load.tipM), y0 = d.y - r - 0.012, ink = new THREE.MeshBasicMaterial({ color: LOAD_INK.up });
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.0011, 8, 48, Math.PI * 1.5), ink);
+      arc.rotation.x = Math.PI / 2; arc.position.set(load.tipM, y0, d.z); group.add(arc);
+      /* The arc runs from +x towards +z, clockwise seen from above: its far end for a clockwise turn, its near end the other way. */
+      const cw = load.couple.sign < 0, end = cw ? new THREE.Vector3(0, 0, -R0) : new THREE.Vector3(R0, 0, 0), dir = cw ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, -1);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.011, 14), ink.clone());
+      head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); head.position.set(load.tipM, y0, d.z).add(end); group.add(head);
+      loadTag(group, new THREE.Vector3(load.tipM + R0, y0, d.z), load.couple.text, 0.5, "couple")?.center.set(0, 0.5);
+    }
+    /* The weak point: a ring round the tube and a dot on its most squeezed fibre. */
+    const w = load.weak, wd = at(w.xM);
+    beam.ring = new THREE.Mesh(new THREE.TorusGeometry(1.9 * r, 0.0012, 8, 40), new THREE.MeshBasicMaterial({ color: LOAD_INK.ring, transparent: true, opacity: 0.9, depthWrite: false }));
+    beam.ring.rotation.y = Math.PI / 2; beam.ring.position.set(w.xM + 0.002, wd.y, wd.z);
+    beam.dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.0015, 0.25 * r), 16, 12), new THREE.MeshBasicMaterial({ color: LOAD_INK.ring }));
+    beam.dot.position.set(w.xM + 0.002, wd.y + r * w.cos, wd.z + r * w.sin);
+    beam.ring.visible = beam.dot.visible = !!w.on; group.add(beam.ring, beam.dot);
+    if (w.on) loadTag(group, new THREE.Vector3(w.xM, wd.y + (w.cos >= 0 ? 1 : -1) * (1.9 * r + 0.006), wd.z), w.text, w.cos >= 0 ? 1 : 0, "weak");
+    tidy = true;
+  }
+  /* The camera looks at the arm from its side, a little above, on the side the reader is already looking from. */
+  function aimAtArm() {
+    if (!beam) return;
+    const box = new THREE.Box3().setFromObject(beam.arm);
+    for (const key of ["motors", "props"]) for (const it of groupItems(key)) if (load.motors.includes(it.userData.motorNumber)) box.union(new THREE.Box3().setFromObject(it));
+    const c = box.getCenter(new THREE.Vector3()), rad = Math.max(0.03, box.getBoundingSphere(new THREE.Sphere()).radius);
+    const along = new THREE.Vector3(1, 0, 0).applyQuaternion(beam.arm.quaternion), side = new THREE.Vector3(0, 0, 1).applyQuaternion(beam.arm.quaternion);
+    if (side.dot(camera.position.clone().sub(controls.target)) < 0) side.negate();
+    const dir = side.multiplyScalar(0.9).addScaledVector(along, 0.25).add(new THREE.Vector3(0, 0.38, 0)).normalize();
+    const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), th = tv * Math.max(camera.aspect, 0.3);
+    controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, (1.15 * rad) / Math.min(tv, th));
+  }
+
   /* The lines: FLOW_PARTICLES per rotor, each a two-point segment, coloured by speed and faded at the ends. */
   function clearFlight() {
     if (flowLine) { scene.remove(flowLine); flowLine.geometry.dispose(); flowLine.material.dispose(); flowLine = null; }
@@ -246,6 +397,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   function setFlight(f, tags = []) {
     flow = f ?? null; flowTags = flow ? tags : [];
     clearFlight();
+    if (flow && load) { clearLoad(); load = null; }
     apply();
     if (!flow || !drone) return;
     drone.group.updateMatrixWorld(true);
@@ -313,7 +465,8 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
       const o = s.base * op, see = s.wasTransparent || o < 0.999;
       s.m.material.opacity = o; s.m.material.transparent = see; s.m.material.depthWrite = !see; s.m.castShadow = !see; s.m.material.needsUpdate = true;
     }
-    for (const o of nameObjs) o.visible = namesOn && !flow && !build;
+    for (const o of nameObjs) o.visible = namesOn && !flow && !build && !load;
+    if (beam) for (const m of beam.moved) m.obj.position.copy(m.home).add(m.d);
     tidy = true;
   }
 
@@ -331,12 +484,14 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     if (!css) return;
     if (flow) { giveWay(flowTagObjs); return; }
     if (build) { giveWay(buildTags); return; }
+    if (load) { giveWay([...(beam?.tags ?? [])].sort((a, b) => LOAD_TAG_ORDER(a) - LOAD_TAG_ORDER(b))); return; }
     if (!namesOn) return;
     giveWay([...nameObjs].sort((a, b) => {
       const ka = a.element.dataset.ddName, kb = b.element.dataset.ddName, la = lit.includes(ka) ? 0 : 1, lb = lit.includes(kb) ? 0 : 1;
       return la - lb || NAME_ORDER.indexOf(ka) - NAME_ORDER.indexOf(kb);
     }));
   }
+  const LOAD_TAG_ORDER = (o) => ["weak", "clamp", "couple"].indexOf(o.element.dataset.ddLoadTag) + 1 || 9;
   function giveWay(order) {
     const placed = [];
     for (const o of order) {
@@ -353,7 +508,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
   let down = null;
   const onDown = (e) => { down = [e.clientX, e.clientY]; };
   const onUp = (e) => {
-    if (flow || build || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }
+    if (flow || build || load || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) { down = null; return; }
     down = null;
     const r = canvas.getBoundingClientRect();
     ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -387,6 +542,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     const dt = Math.min(0.05, Math.max(0, (now - (lastNow || now)) / 1000)); lastNow = now;
     if (flow && !still && dt > 0) { for (const q of flowParts) stepParticle(q.p, dt, flow); flowSteps++; drawFlow(); dirty = Math.max(dirty, 1); }
     if (build) buildFrame(now, dt);
+    if (beam?.ring?.visible && !still) { beam.ring.material.opacity = 0.55 + 0.4 * Math.sin(now / 160); dirty = Math.max(dirty, 1); }
     if (moving || dirty > 0) { renderer.render(scene, camera); css?.render(scene, camera); tidy = true; if (dirty > 0) dirty--; }
     if (tidy && now - lastTidy > 150) { lastTidy = now; tidy = false; declutter(); }
   }
@@ -430,6 +586,7 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     /* The plan's flow (flight-plan.js) to show the air, or null for See inside. */
     setFlight: (f, tags) => {
       if (f && build) { clearBuild(); build = null; frameCamera(); }
+      if (f && load) { clearLoad(); load = null; frameCamera(); }
       const d = camera.position.distanceTo(controls.target), was = baseDist * (1 + PULL_APART_UNITS.cameraBack * apart());
       setFlight(f, tags);
       const want = (d / was) * baseDist * (1 + PULL_APART_UNITS.cameraBack * apart());
@@ -438,10 +595,12 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
     /* The build plan (build-plan.js) to put the drone together step by step, or null; then the step to show. */
     setBuild: (b) => setBuild(b),
     setBuildStep: (i) => { if (build) goStep(i, true); },
+    /* The load plan's beam (load-plan.js) for the arm of motor 1, or null. */
+    setLoad: (l) => setLoad(l),
     select: (k) => { lit = groupsOf(k); tint(); tidy = true; },
     setDark(d) {
       pal = STAGE[d ? "dark" : "light"]; scene.background = new THREE.Color(pal.bg); floor.material.opacity = pal.shadow; drawFlow();
-      for (const o of [...nameObjs, ...flowTagObjs, ...buildTags]) Object.assign(o.element.style, { color: pal.ink, background: pal.chip, border: `1px solid ${pal.edge}` });
+      for (const o of [...nameObjs, ...flowTagObjs, ...buildTags, ...(beam?.tags ?? [])]) Object.assign(o.element.style, { color: pal.ink, background: pal.chip, border: `1px solid ${pal.edge}` });
       tint();
     },
     resize: () => { resize(); },
@@ -451,17 +610,20 @@ export function mountInside({ canvas, labelLayer = null, airframe, kit, labels =
       shells: shells.length, shellOpacity: shells.length ? +shells[0].m.material.opacity.toFixed(3) : null,
       moved: +Math.max(0, ...parts.map((p) => p.it.position.distanceTo(p.home))).toFixed(4),
       lit: [...lit], names: nameObjs.filter((o) => o.visible).length,
-      mode: flow ? "flight" : build ? "build" : "inside", flowRotors: flowCentres.length, flowLines: flowParts.length, flowSteps, still,
+      mode: flow ? "flight" : build ? "build" : load ? "load" : "inside", flowRotors: flowCentres.length, flowLines: flowParts.length, flowSteps, still,
       flowTags: flowTagObjs.map((o) => o.element.dataset.ddFlowTag),
       buildStep: build ? buildStep : null, items: parts.length, shown: parts.filter((p) => p.it.visible).length,
       shownGroups: [...new Set(parts.filter((p) => p.it.visible).map((p) => p.it.userData.groupKey))],
       unplaced: build ? parts.filter((p) => p.step < 0).length : null, coming: bringIn ? bringIn.parts.length : 0,
       spinning: spinOn ? caps.length : 0, spinSigns: caps.map((c) => c.sign), spun: +spun.toFixed(2), iron: !!iron,
       buildTags: buildTags.map((o) => o.element.dataset.ddBuildTag),
+      load: beam ? { ex: load.ex, rings: beam.rings, shareMax: +beam.shareMax.toFixed(3), moved: beam.moved.length, bent: beam.bent.length, tubeHidden: !beam.tube.visible,
+        tipMoved: +Math.max(0, ...beam.moved.filter((m) => m.obj.userData.groupKey === "motors").map((m) => m.obj.position.distanceTo(m.home))).toFixed(5),
+        arrows: load.arrows.length, couple: !!load.couple, weak: !!beam.ring?.visible, tags: beam.tags.map((o) => o.element.dataset.ddLoadTag) } : null,
     }),
     dispose() {
       alive = false; cancelAnimationFrame(raf); io?.disconnect(); controls.removeEventListener("change", wake); controls.dispose();
-      clearFlight(); clearBuild();
+      clearFlight(); clearBuild(); clearLoad();
       canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointerup", onUp);
       nameObjs.forEach((o) => o.element.remove());
       disposeGroup(scene); env.dispose(); renderer.dispose(); renderer.forceContextLoss?.();

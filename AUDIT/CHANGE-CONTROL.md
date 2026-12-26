@@ -17326,3 +17326,296 @@ Changed (8 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+---
+
+## CHG-100 — The "Drone in detail" panel's fourth view, Load a part: the arm motor 1 sits on as a carbon tube held at the plate edge, in a hover, a full-throttle climb or a hard landing, its stress on both faces against the tube maker's figures and a factor of safety borrowed from 14 CFR Part 27, while the 3D view bends and colours the arm
+
+**Findings:** none new. N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is unchanged: the three gates'
+lists of three.js users already name the panel's scene, which this change extends, so each still fails on the same
+two aircraft files and nothing else.
+**Decision:** the user, 2026-12-24: the panel's views in the order See inside, Estimate flight, Build it, Load a part
+("Inside, flight, build, load (Recommended)"); the look of this view is the drone detail prototype the user approved
+on 2026-12-23 (one arm held at the plates, the case buttons, the two big figures, the stress colours on both faces, the
+bend, the weak point). The user, 2026-12-25, on this view's three open questions: the tube is ACP Composites' "Carbon
+Fiber Uni Roll Wrapped Tubes", both faces checked ("ACP tube, both sides (Recommended)"); the hard landing is Part
+27's drop with a slider for how far the landing gear gives ("Part 27 drop, slider (Recommended)"); the factor of
+safety is Part 27's 1.5 ("1.5 from Part 27 (Recommended)"); and the downloads of the two tube data sheets read for
+the choice (Easy Composites' and ACP's). Committed by Claude without a commit question, by the user's rule of
+2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude** (any of them can be changed in a later change):
+- **The arm is the one motor 1 sits on** (on a coaxial frame, motors 1 and 6), held rigidly where it leaves the
+  plates: the plates' outline reaches 1.02 body radii along each arm in the drawing. Every arm of these frames is the
+  same length and carries the same parts, so the view says every arm carries the same, mirrored where its motor turns
+  the other way.
+- **The tube is the nearest of ACP's 13 listed sizes to the drawn tube** (the default quad's 19.6 mm arm takes 0.750
+  by 0.814 in), at its nominal diameters; the factor at the thinnest wall ACP's tolerances allow (outside 0.015 in
+  less, inside 0.010 in more) is shown beside it, with a caution if only that one falls below 1.5. The bend uses the
+  lower of ACP's two moduli (14.5 msi, compression).
+- **Both faces:** a round tube is stretched on one face as much as it is squeezed on the other, and ACP's compression
+  strength (132 ksi) is under half its tension strength (275 ksi), so the squeezed face sets the factor; the colours
+  show each face against its own strength.
+- **The hard landing:** § 27.725's limit drop of 13 in onto landing gear that gives a distance the reader sets, 3 to
+  50 mm, 10 mm to start (no part in the catalogue publishes it, and the view says so). With an ideal gear (a constant
+  force over the give) the parts weigh 1 + drop ÷ give times their weight, whatever the rotors lift; § 27.473 lets
+  up to two thirds of the weight be carried by the rotors, but lift pushes these arms up and eases them, so none is
+  taken. § 27.727's reserve drop is not modelled.
+- **The climb** is every motor at the sizer's thrust ceiling from a hover, the parts weighing the available thrust to
+  weight times their weight, each motor's turning reaction at that speed; **the hover** is the sizer's hover thrust
+  and shaft power at the sized mass.
+- **The motor's turning reaction** (its shaft power over its shaft speed) bends the arm sideways; on a coaxial arm the
+  two motors turn opposite ways and it cancels.
+- **Twisting is not checked:** ACP prints its torsional strength in a unit a strength cannot have. **§ 27.305** (no
+  permanent bend at the limit load) is not checked: ACP publishes no such limit. Both are said on the page.
+- **The bend drawn:** "True size" or "Enlarged ×N", N 1, 2 or 5 times a power of ten so the motor end moves 5 to 12 %
+  of the tube's free length (×20 for the default quad's landing, ×200 for its hover). The prototype's ×1, ×20 and
+  ×100 were for its stand-in tube; ACP's tube is far stiffer.
+- **The view opens on the hard landing**, as the prototype did; the colours open on the share of the case's own peak,
+  with the share of strength one press away.
+
+### Files
+
+New (2 files):
+- `src/classes/drone/detail/load-plan.js` (356 lines): the plan, pure: the drawn arm (`DRAWN_ARM`), ACP's figures
+  (`ACP_TUBE`) and Part 27's (`PART27`), the nearest tube and its section, one case's loads on the arm (`armLoad`),
+  the beam at any point (`beamAt`), a fibre's share (`fibreShare`), the stress colours, the bend factor, the page's
+  words in its units, the fields of the design it reads (`LOAD_FIELDS`).
+- `validation/drone-arm-load.mjs` (417 lines): the gate (VALIDATION).
+
+Changed (9 files):
+- `src/classes/drone/detail/inside-scene.js`: a load mode: the drone together and solid, motor 1's arm tube swapped
+  for the plan's bent and coloured tube, the parts on the arm moved with the bend and its speed controller and wires
+  bent with it, an arrow for each load, the turning reaction's arc, the weak point's ring, the camera beside the arm;
+  leaving the view puts every moved part and every bent shape back. See inside, Estimate flight and Build it
+  unchanged.
+- `src/classes/drone/detail/DroneDetailPanel.jsx`: the fourth view in the switch; the Load a part side (the title,
+  the case buttons, the landing gear's give, the two big figures, the flags, the reads, the weak point, the bend and
+  the colour choices, the colour key, the notes); works out no figure.
+- `src/classes/drone/detail/inside-plan.js`: `DETAIL_MODES` names the fourth view.
+- `validation/drone-detail.mjs`: the panel's and the scene's import lists allow `./load-plan.js`. No check added or
+  removed.
+- `validation/drone-flight-estimate.mjs`, `validation/drone-build-guide.mjs`: their source checks read the scene's
+  rules with Load a part added (the drone together and solid, the names off, a tap picking nothing); the build
+  guide's switch check expects four views. No check added or removed.
+- `package.json`: `drone-arm-load` in `npm test`, after `drone-build-guide`, and as `test:drone-arm-load`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+- `NOTICE`: a section naming ACP's data sheet and the Part 27 sections the view borrows.
+
+### BEFORE
+
+- The "Drone in detail" panel had three views, See inside, Estimate flight and Build it. No page said what an arm
+  carries, how hard it is stressed in flight or in a hard landing, or how far it bends.
+
+### AFTER
+
+- A fourth view in the switch, Load a part: "The front-right arm (motor 1), held at the plate edge"; Hover,
+  Full-throttle climb and Hard landing; for the default quad's hard landing at 10 mm, "7.9 %" of the squeezed face's
+  strength and a factor of "13" against the rule's 1.5, "Meets it", the load factor 34.0, the loads, 17.4 N·m at the
+  plate edge, 72.0 MPa, the motor end 0.71 mm down; in 3D the arm bent (enlarged ×20) and coloured, the loads'
+  arrows, the weak point on request.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The view reads the design; nothing the sizing reads changes.
+- **Gates:** one new gate, `drone-arm-load` (32 checks); `npm test` runs one more gate. No other gate gains or loses
+  a check.
+- **Build** (`vite build` of this tree into scratch, `p100/build.log`, against CHG-099's `p99/build.log`): 1,197 modules
+  (1,196 before); the drone studio's chunk 804.17 → 823.34 kB (236.11 → 242.70 kB gzipped) and the panel's scene
+  chunk 15.13 → 21.66 kB (6.41 → 8.77 kB gzipped); the main chunk 2,208.00 kB as before; no other chunk moves by
+  more than 0.01 kB gzipped. The one chunk-size warning is the one CHG-099's build gave.
+- **`npm test`:** the new gate's 32 checks join the chain (5,315 before). The full run is made on the snapshot after
+  this record is written; its count is in the commit message.
+
+### FORMULA / SOURCE
+
+- **The beam:** a straight cantilever held rigidly at the plate edge, the textbook closed forms for a point load and
+  a spread load (the deflection y = F x²(3a − x)/6EI out to the load and F a²(3x − a)/6EI past it; y = q x²(6s² −
+  4sx + x²)/24EI for the tube's own weight; the sideways bend −C x²/2EI under the motor's turning couple), stress M
+  c / I on a round tube, the two bending planes added as vectors. The gate checks these against each other (the
+  stress against the bend's curvature by numeric second differences), against the textbook free-end deflections,
+  and the bending at the plate edge against r × F in 3D from the drawn model's part positions. These formulas are not
+  in `FORMULA-REGISTER.md`; entering them is the holder's.
+- **The tube:** ACP Composites, "Carbon Fiber Uni Roll Wrapped Tubes", product data sheet, Revision B, December 2014
+  (read for this change from the downloaded PDF): tensile strength 275 ksi, compressive strength 132 ksi, tensile
+  modulus 17 msi, compressive modulus 14.5 msi, density 1.52 g/cm³, diameter tolerances ±0.015 in outside and
+  ±0.010 in inside; ACP gives the figures "for comparison only", not as a specification, and the view says so. The 13
+  sizes are those ACP's product page lists. Facts only; nothing of the sheet is reproduced.
+- **The rules:** 14 CFR Part 27 (read for this change at Cornell LII): § 27.303, the factor of safety 1.5; § 27.725,
+  the limit drop test, 13 in, and its load factor; § 27.473, up to two thirds of the weight on the rotors in the
+  drop; § 27.305, named as not checked. Borrowed from crewed rotorcraft: no small-drone rule sets a landing load or a
+  factor of safety, and the page says so.
+- **The units:** the app's own factors (`lib/units.js`, NIST SP 811): 1 in = 25.4 mm, 1 ksi = 6.894 757 MPa; the
+  gate checks them against NIST's exact values.
+- **Easy Composites' tube data sheet** was read for the choice and is not used: the user chose ACP's figures.
+
+### LIMITS
+
+- **One arm as a straight tube held rigidly at the plate edge:** the plates' own give, the clamps and the motor mount
+  are not modelled (they are drawn; the frame's mass is one declared figure), nor the thin wall's local buckling,
+  twisting, vibration and fatigue, heat or crash damage; the page lists them.
+- **ACP's figures are for comparison only,** and ACP says lots vary: a design value would be lower. Not checked
+  against a test.
+- **The rules are borrowed** from crewed rotorcraft; the ideal landing gear (a constant force over its give) is the
+  gentlest the give allows, so a real gear's peak is higher for the same give.
+- **The bend at the enlargement the view picks is slight on the screen:** the motor end moves 5 to 12 % of the tube's
+  free length (the default quad's hard landing: 14.2 mm drawn on a 177.5 mm free length), and the camera frames the
+  arm with its propeller and the loads' arrows, so the whole drone stays in the picture (the probe's screenshots
+  `dark-SI-01-landing.png`, `light-IMP-01-landing.png`). The colours carry the stress; the bend is the shape.
+- **On the coaxial octo the arrow for the motors and propellers starts under the tube, inside the lower motor**
+  (`dark-SI-octo-landing.png`): the arrow is drawn where the tube carries the load.
+- **The enlarged bend moves the parts on the arm, it does not tilt them:** the motor, its mount and the propeller
+  keep their angle while the tube's end slopes (6.8° as drawn at the default quad's hard landing, enlarged ×20; 0.34°
+  true size), and the motor wires' end stops about 2 mm short of the motor's move. The speed controller and the wires bend with the tube.
+- **Tested in Edge (Chromium) and in Node,** not in Firefox or Safari. The 3D view needs WebGL; the gate checks the
+  plan, the real 3D model and the scene's source in Node, and the drawing was checked by the Edge probe, which is not
+  part of `npm test`.
+- **The drone mode has no section in `docs/USER-GUIDE.md`,** as before; this change does not add one.
+
+### VALIDATION
+
+- **Edge probe** (`p100/t/load-probe.mjs`, not part of `npm test`; a production build of this tree in Microsoft Edge
+  through Playwright, 1440 × 1100; `p100/probe.log`): **38 checks, all pass**, on the default quad on the dark SI page
+  and the light imperial page (17 each), with reduced motion (2), and on a coaxial octo, OCTAQUAD X (2). Load a part
+  is the fourth view in the switch; opening it presses its tab, puts the scene in load mode, swaps motor 1's tube for
+  the bent one (97 rings), moves the four parts on the arm (the motor, the propeller, the mount and its clamp) and
+  bends the speed controller and its wires (8 shapes), the drone solid and no part names; the hard landing at 10 mm
+  gives the arm's title, the factor 13, the bend enlarged 20 times, two arrows down, no turning reaction, the weak
+  point off; the most squeezed fibre reaches the top of the colour scale; the metric page in N, N·m, MPa and mm and
+  the imperial page in lbf, lbf·ft, ksi and in; the tags that show sit inside the view, none over another; the side
+  holds its text; True size moves the motor end 1/20 as far; Find the weak point brings the ring and its tag on, the
+  side says where, and the ring pulses (two pictures differ); Share of strength drops the colours to the share the
+  factor says and the key gives ACP's strengths; the give at 3 mm drops the factor to 3.9; the hover draws thrust up,
+  the weights down and the turning reaction, the factor 178, the slider gone; the full-throttle climb gives 77; back
+  to See inside the load is gone, the names are back and every part is where it was; from Load a part to Estimate
+  flight the load goes and the air comes on, and to Build it the load goes and step 1 shows; with reduced motion the
+  ring holds still (the two pictures match); on the octo the arm is motors 1 and 6's, both rotors' thrust, their
+  turning reactions cancelling (no arc drawn), both motors and propellers moved and the speed controller and wires
+  bent; no page or console error. Of the screenshots (`p100/shots/`, 17), six were looked at (the dark page's hard
+  landing with and without the side, its weak point and its hover, the octo's landing, the light imperial page with
+  the side): the arm seen from its side, the
+  colours pale at the sides and strongest at the plate edge, the arrows and tags clear of each other, the weak point's
+  ring at the plate edge on the bottom of the tube in the landing and on the top in the hover, the turning
+  reaction's arc under the motor in the hover, the side panel's text whole on both pages. They show two things no
+  check covers, named under LIMITS.
+  **A read of the scene before the probe found one fault, fixed:** the speed controller and its wires were moved as
+  one piece with the bend, so at the enlarged landing the wires' end hung about 13 mm off the motor. Each of their
+  points out past the plate edge now moves as the tube does there (a 4-in-1 board's leads too); checked on the real
+  3D model in Node on the four designs (the wires' end now 1.8 to 2.1 mm short of the motor's move, nothing of
+  another arm bent), with two more mutants (M42, M43) and two more source checks in the gate; the four drone gates
+  were run again and pass.
+- **Gate `drone-arm-load`** (32 checks, all pass, `p100r/rA/drone-arm-load.log`):
+  1. ACP's strengths, moduli and density and the 13 in drop in SI by the app's own unit factors, against NIST SP
+     811's exact factors; the figures as the plan holds them; the nearest listed tube to five drawn diameters, its
+     second moment and area against a numeric ring sum, and the thinnest wall;
+  2. on the real 3D model (`drone-parts.js` `buildDrone`, in Node) of a quad, a quad on a 4-in-1 board, a hexa and a
+     coaxial octo: the tube's radius and start, the plates' edge along the arm (the bottom plate's furthest vertex
+     less its 0.35 mm bevel, within 0.05 mm), motor 1 (and the coaxial pair) at the end of the arm the scene picks,
+     the speed controller's body at its drawn place, the arm's own +z pointing clockwise seen from above; the arm's
+     place in words;
+  3. the bending at the plate edge, the peak stress and the factor recomputed as r × F in 3D from the model's part
+     positions and the sizer's masses, thrusts and shaft power (16 cases, within 0.02 %, no twist); the stress on the
+     top and the side fibre against −E c times the bend's curvature by numeric second differences (12 cases, 5
+     points each), the tube held at the plate edge, the motor end's move against the textbook cantilever;
+  4. the landing's load factor 1 + 330.2 mm ÷ give at four gives, the give held to 3 to 50 mm, no thrust in the
+     landing; the climb's load factor the sizer's available thrust to weight and its thrust the sizer's ceiling, the
+     hover's 1 and the sizer's hover thrust (four designs); the coaxial arm's two rotors, two motors' masses and
+     cancelling turning reactions; a single motor's reaction opposite to its propeller's turn; no speed controller
+     on the arm with a 4-in-1 board; the factor's 1.5 boundary (the parts' masses scaled to 1.49 and 1.51: a warning,
+     then "Meets it") and the thin-wall caution; the squeezed face named from the bend (the top in a hover, the
+     bottom in a landing, the clockwise or anticlockwise side when the motor's turn is all that is left); the
+     colours (the weak fibre exactly the case's peak, against strength the factor's share, the ramp's ends); the
+     enlarged bend (1, 2 or 5 times a power of ten, the motor end moving 5 to 12 % of the free length) on 12 cases;
+  5. each page in its own units, the imperial figures the shown SI figures converted (as the app converts them,
+     NIST SP 811 B.7.2), ACP's strengths as printed on the imperial page; the notes naming §§ 27.303, 27.725,
+     27.473 and 27.305 and ACP's comparison-only figures; the notice for an unsized design and a mismatched frame;
+     the plan reading only its listed fields and refusing any other; the sizing left as it was; the panel rendered in
+     Load a part on both pages with everything the plan says on the page, each flag's kind word, the four views and
+     the controls' starting states; See inside unchanged; the plan's imports; the scene drawing the plan's beam with
+     no formula and no part name of its own, the speed controller and the wires along the arm bent by the same beam,
+     the drone together and solid, the names off, a tap picking nothing, every moved part and bent shape put back; the panel handing the scene the beam and the caveat; `NOTICE`.
+- **Gates `drone-detail` (36 checks), `drone-flight-estimate` (44 checks) and `drone-build-guide` (42 checks),** all
+  pass with their wider import lists and source checks.
+- **Mutants** (`p100/t/mutants100.py`, each one replacement in a scratch copy of this tree, the whole gate run;
+  `p100/t/mutants100c.log`): all forty-three were killed by `drone-arm-load`. M28 is killed by the gate stopping with an
+  error, not by the check it was aimed at: the sizer's result is frozen, so a plan that writes to it throws; the
+  "sizing left as it was" check stands behind that.
+
+  | Mutant | Checks failed |
+  |---|---|
+  | M1 the ksi factor not the app's | the figures in SI, each page's units (2) |
+  | M2 the inch factor not the app's | the figures in SI, the tube, the statics, the landing, each page's units (5) |
+  | M3 a 12 in drop | the figures in SI, the figures as held, the statics, the landing (4) |
+  | M4 the plates' edge at 1.00 body radii | the drawn arm (1) |
+  | M5 the tube starting at 0.40 body radii | the drawn arm, the statics (2) |
+  | M6 the speed controller half-way along | the drawn arm, the statics (2) |
+  | M7 the farthest tube picked | the tube, the factor's boundary, the squeezed face, each page's units (4) |
+  | M8 the thin wall's inside made smaller | the tube, the factor's boundary (2) |
+  | M9 the second moment doubled | the tube, the statics (2) |
+  | M10 the turning reaction's sign flipped | a single motor's reaction, the squeezed face (2) |
+  | M11 the landing's load factor without the 1 | the statics, the landing (2) |
+  | M12 the climb's load factor one less | the statics, the climb (2) |
+  | M13 one motor's mass on a coaxial arm | the statics, the coaxial arm (2) |
+  | M14 the speed controller placed from the frame centre | the statics, the squeezed face (2) |
+  | M15 the tube's weight not scaled by the load factor | the statics (1) |
+  | M16 a point load's bend wrong | the bend and the stress (1) |
+  | M17 the spread load's bend wrong | the bend and the stress (1) |
+  | M18 the sideways bend's sign flipped | the bend and the stress (1) |
+  | M19 the top fibre's stress sign flipped | the bend and the stress, the squeezed face (2) |
+  | M20 the colours' strengths swapped | the colours (1) |
+  | M21 the factor taken on the stretched face | the factor's boundary (1) |
+  | M22 no thin-wall caution | the factor's boundary (1) |
+  | M23 clockwise and anticlockwise swapped | the squeezed face (1) |
+  | M24 the bend enlarged to 30 % | the enlarged bend (1) |
+  | M25 the give down to 2 mm | the landing, the starting states (2) |
+  | M26 ACP's strengths converted on the imperial page | each page's units (1) |
+  | M27 the plan reads a field outside its list | fields read (1) |
+  | M28 the plan writes to the sizer's result | the gate stops with an error (see above) |
+  | M29 the climb's turning reaction at the hover speed | the statics (1) |
+  | M30 the place words turned by one | the place in words (1) |
+  | M31 one rotor to each arm | the drawn arm, the place in words, the coaxial arm (3) |
+  | M32 a 4-in-1 board's controller on the arm | the statics, the 4-in-1 board (2) |
+  | M33 the hover thrust 1 % high | the statics, the climb and hover (2) |
+  | M34 the drone pulled apart in Load a part | together and solid (1) |
+  | M35 the scene colouring by its own rule | the scene draws the plan's beam (1) |
+  | M36 the arm's tube not put back | together and solid, every part put back (1) |
+  | M37 the panel without this view's caveat | everything on the page, the caveat (2) |
+  | M38 the "not counted" note left off | everything on the page (1) |
+  | M39 the give slider from 0 | the starting states (1) |
+  | M40 Load a part left out of the switch | the four views (1) |
+  | M41 `NOTICE` without § 27.473 | `NOTICE` (1) |
+  | M42 the wires left straight on the bent arm | the scene draws the plan's beam (1) |
+  | M43 the wires' shapes not put back | every part put back (1) |
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (172): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

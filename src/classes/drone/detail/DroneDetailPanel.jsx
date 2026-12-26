@@ -4,7 +4,7 @@
    One sized drone in views that go further than the build bench (the
    user's decision, 2026-12-24: a panel of its own below the guided steps,
    the views in the order See inside, Estimate flight, Build it, Load a
-   part). Three views so far:
+   part). Four views:
 
      SEE INSIDE       the drone in 3D: its shells see-through, its parts
                       pulled apart, each part named with its mass and
@@ -19,9 +19,15 @@
                       the tools, what to watch and where each step comes
                       from, with the 3D view bringing that step's parts in
                       (CHG-099).
+     LOAD A PART      one arm as a carbon tube held at the plate edge, in a
+                      hover, a full-throttle climb or a hard landing: its
+                      stress on both faces against the tube maker's figures,
+                      the factor of safety, the bend, and the weak point,
+                      with the 3D view bending and colouring the arm
+                      (CHG-100).
 
-   Every number and sentence comes from inside-plan.js, flight-plan.js and
-   build-plan.js; the 3D scene (inside-scene.js) is fetched by one dynamic import when the panel first
+   Every number and sentence comes from inside-plan.js, flight-plan.js,
+   build-plan.js and load-plan.js; the 3D scene (inside-scene.js) is fetched by one dynamic import when the panel first
    has a converged design to show. Analysis only: the sizing does not
    read this panel.
    ===================================================================== */
@@ -34,6 +40,7 @@ import { useUnitSystem } from "../../../lib/unit-system.jsx";
 import { insidePlan, DETAIL_TITLE, DETAIL_MODES, INSIDE_DEFAULTS } from "./inside-plan.js";
 import { flightPlan } from "./flight-plan.js";
 import { buildPlan, BUILD_TIMING } from "./build-plan.js";
+import { loadPlan, LOAD_DEFAULTS } from "./load-plan.js";
 
 const COND = "'IBM Plex Sans Condensed','Arial Narrow',sans-serif";
 const ACC = "#F2B23A", ACC_INK = "#1A1405";
@@ -109,11 +116,11 @@ function MassList({ plan, picked, pick }) {
 }
 
 /* ── The 3D view: fetched once there is a design to show. ── */
-function DetailView({ plan, flight, build, buildStep, airframe, kit, dark, see, apart, names, picked, pick }) {
+function DetailView({ plan, flight, build, buildStep, load, airframe, kit, dark, see, apart, names, picked, pick }) {
   const hostRef = useRef(null), labelRef = useRef(null), apiRef = useRef(null);
   const [state, setState] = useState("loading");
   const latest = useRef(null);
-  latest.current = { plan, flight, build, buildStep, airframe, kit, dark, see, apart, names, picked, pick };
+  latest.current = { plan, flight, build, buildStep, load, airframe, kit, dark, see, apart, names, picked, pick };
   const record = () => { const api = apiRef.current; if (api && hostRef.current) hostRef.current.dataset.ddScene = JSON.stringify(api.state()); };
 
   useEffect(() => {
@@ -131,7 +138,7 @@ function DetailView({ plan, flight, build, buildStep, airframe, kit, dark, see, 
           onPick: (k) => latest.current.pick(k) });
         api.setSeeThrough(L.see); api.setPullApart(L.apart); api.setNames(L.names); api.select(L.picked);
         api.setFlight(L.flight?.flow ?? null, L.flight?.tags ?? []);
-        api.setBuild(L.build ?? null); api.setBuildStep(L.buildStep);
+        api.setBuild(L.build ?? null); api.setBuildStep(L.buildStep); api.setLoad(L.load ?? null);
         apiRef.current = api; setState("ready"); record();
       } catch (e) { setState(`unavailable: ${e.message}`); }
     }).catch((e) => setState(`unavailable: ${e.message}`));
@@ -161,6 +168,9 @@ function DetailView({ plan, flight, build, buildStep, airframe, kit, dark, see, 
     const t = setTimeout(record, 1000 * BUILD_TIMING.bringInS + 200);
     return () => clearTimeout(t);
   }, [buildStep]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Load a part: the plan's beam for the scene to bend and colour. */
+  const loadKey = JSON.stringify(load);
+  useEffect(() => { apiRef.current?.setLoad(load ?? null); record(); }, [loadKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={hostRef} data-dd-stage={state} style={{ position: "relative", height: 420, minWidth: 0, borderRadius: 10, overflow: "hidden",
@@ -173,7 +183,7 @@ function DetailView({ plan, flight, build, buildStep, airframe, kit, dark, see, 
       )}
       <div style={{ position: "absolute", left: 8, bottom: 8, fontSize: T.micro, color: SC.muted, background: SC.panel, border: `1px solid ${SC.border}`,
         borderRadius: 4, padding: "2px 6px", pointerEvents: "none" }}>{flight ? `Drag to turn · scroll or pinch to zoom · ${flight.flow.slowLabel}`
-          : build ? "Drag to turn · scroll or pinch to zoom" : "Drag to turn · scroll or pinch to zoom · tap a part"}</div>
+          : build || load ? "Drag to turn · scroll or pinch to zoom" : "Drag to turn · scroll or pinch to zoom · tap a part"}</div>
     </div>
   );
 }
@@ -306,6 +316,68 @@ function BuildSide({ bp, at, go, playing, setPlaying }) {
   );
 }
 
+/* ── Load a part: the side panel ── */
+function LoadSide({ lp, set }) {
+  const note = { fontSize: T.micro, color: SC.muted, lineHeight: 1.5 };
+  if (!lp.ready) return <div data-dd-notice={lp.kind} style={{ fontSize: T.body, color: SC.muted, lineHeight: 1.6 }}>{lp.text}</div>;
+  const big = { fontFamily: COND, fontSize: T.lead, fontWeight: 700, color: SC.text, lineHeight: 1.1, display: "block" };
+  return (
+    <div data-dd-load={lp.caseKey} style={{ display: "flex", flexDirection: "column", gap: S.sm }}>
+      <div data-dd-load-title="" style={{ fontFamily: COND, fontSize: T.lead, fontWeight: 700, color: SC.text, lineHeight: 1.15 }}>{lp.title}</div>
+      <div data-dd-load-sub="" style={note}>{lp.sub}</div>
+      <div role="group" aria-label="Load case" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        {lp.cases.map(([k, name]) => <button key={k} type="button" data-dd-case={k} aria-pressed={lp.caseKey === k} onClick={() => set.caseKey(k)} style={chip(lp.caseKey === k)}>{name}</button>)}
+      </div>
+      <div data-dd-case-note="" style={{ fontSize: T.label, color: SC.text, lineHeight: 1.5 }}>{lp.caseNote}</div>
+      {lp.gear && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "118px 1fr 70px", alignItems: "center", gap: S.sm }}>
+            <label htmlFor="dd-give" style={{ fontSize: T.label, color: SC.text }}>Landing gear give</label>
+            <input id="dd-give" data-dd-give="" type="range" min={lp.gear.min} max={lp.gear.max} step={lp.gear.step} value={lp.gear.value} aria-valuetext={lp.gear.label}
+              onChange={(e) => set.gearGiveMm(Number(e.target.value))} style={{ width: "100%", accentColor: ACC }} />
+            <output htmlFor="dd-give" style={{ fontSize: T.label, fontFamily: MONO, color: SC.muted, textAlign: "right", whiteSpace: "nowrap" }}>{lp.gear.label}</output>
+          </div>
+          <div data-dd-give-note="" style={note}>{lp.gear.note}</div>
+        </div>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: S.sm }}>
+        <div data-dd-big="share" style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.4 }}><strong style={big}>{lp.bigShare}</strong>{lp.bigShareLabel}</div>
+        <div data-dd-big="factor" data-dd-meets={lp.meets ? "yes" : "no"} style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.4 }}><strong style={big}>{lp.bigFactor}</strong>{lp.bigFactorLabel}</div>
+      </div>
+      <div role="list" aria-label="What the check says" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {lp.flags.map(([k, text], i) => (
+          <div key={i} role="listitem" data-dd-flag={k} style={{ borderLeft: `3px solid ${FLAG[k][1]}`, background: SC.inset, borderRadius: 4, padding: "4px 8px",
+            fontSize: T.label, color: SC.text, lineHeight: 1.45 }}><b>{FLAG[k][0]}.</b> {text}</div>
+        ))}
+      </div>
+      <dl data-dd-reads="" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "3px 10px", margin: 0, fontSize: T.label }}>
+        {lp.reads.map((r) => [
+          <dt key={`v-${r.key}`} data-dd-read={r.key} style={{ fontFamily: MONO, fontWeight: 700, color: SC.text, textAlign: "right" }}>{r.value}</dt>,
+          <dd key={`l-${r.key}`} style={{ margin: 0, color: SC.muted }}>{r.label}</dd>,
+        ])}
+      </dl>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" data-dd-weak={lp.weakOn ? "on" : "off"} aria-pressed={lp.weakOn} onClick={() => set.weak(!lp.weakOn)} style={chip(lp.weakOn)}>Find the weak point</button>
+        <span style={{ ...kicker(), marginLeft: 4 }}>Bend shown</span>
+        <div role="group" aria-label="Bend shown" style={{ display: "flex", gap: 4 }}>
+          {lp.bendChoices.map(([k, name]) => <button key={k} type="button" data-dd-bend={k} aria-pressed={lp.bend === k} onClick={() => set.bend(k)} style={chip(lp.bend === k)}>{name}</button>)}
+        </div>
+      </div>
+      {lp.weakOn && <div data-dd-weak-text="" style={{ fontSize: T.label, color: SC.text }}>{lp.weakText}</div>}
+      <div style={kicker()}>Stress colours</div>
+      <div role="group" aria-label="Stress colours" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        {lp.colourChoices.map(([k, name]) => <button key={k} type="button" data-dd-colour={k} aria-pressed={lp.colour === k} onClick={() => set.colour(k)} style={chip(lp.colour === k)}>{name}</button>)}
+      </div>
+      <div data-dd-ramp="" aria-hidden="true" style={{ height: 10, borderRadius: 4, background: lp.rampCss, border: `1px solid ${SC.border}` }} />
+      <div style={{ ...note, display: "flex", justifyContent: "space-between", gap: S.sm }}><span>{lp.rampLow}</span><span data-dd-ramp-high="">{lp.rampHigh}</span></div>
+      <div data-dd-faces="" style={note}>{lp.faces}</div>
+      <div data-dd-tube-note="" style={note}>{lp.tubeNote}</div>
+      <div data-dd-rules-note="" style={note}>{lp.rulesNote}</div>
+      <div data-dd-not-counted="" style={note}>{lp.notCounted}</div>
+    </div>
+  );
+}
+
 export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DETAIL_MODES[0][0] }) {
   const { system } = useUnitSystem();
   const plan = useMemo(() => insidePlan(design, airframe, system), [design, airframe, system]);
@@ -329,6 +401,11 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
     return () => clearTimeout(t);
   }, [playing, at, bp?.ready, bp?.count]);
   useEffect(() => { if (mode !== "build") setPlaying(false); }, [mode]);
+  const [lcase, setLcase] = useState(LOAD_DEFAULTS.caseKey), [give, setGive] = useState(LOAD_DEFAULTS.gearGiveMm);
+  const [bend, setBend] = useState(LOAD_DEFAULTS.bend), [colour, setColour] = useState(LOAD_DEFAULTS.colour), [weak, setWeak] = useState(LOAD_DEFAULTS.weak);
+  const lp = useMemo(() => (mode === "load" ? loadPlan(design, airframe, system, { caseKey: lcase, gearGiveMm: give, bend, colour, weak }) : null),
+    [mode, design, airframe, system, lcase, give, bend, colour, weak]);
+  const load = lp?.ready ? lp.scene : null;
 
   if (!plan.ready) return (
     <Panel title={DETAIL_TITLE} onSave={false}>
@@ -349,12 +426,14 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
         {mode === "inside" && <div data-dd-title="" style={{ fontFamily: COND, fontSize: T.lead, fontWeight: 700, color: SC.text, lineHeight: 1.15 }}>{plan.title}</div>}
         <div style={{ display: "flex", gap: S.md, flexWrap: "wrap", alignItems: "flex-start" }}>
           <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-            <DetailView plan={plan} flight={flight} build={build} buildStep={at} airframe={airframe} kit={kit} dark={dark} see={see} apart={apart} names={names} picked={picked} pick={setPicked} />
+            <DetailView plan={plan} flight={flight} build={build} buildStep={at} load={load} airframe={airframe} kit={kit} dark={dark} see={see} apart={apart} names={names} picked={picked} pick={setPicked} />
           </div>
           {mode === "flight" ? (
           <div style={{ flex: "1 1 320px", minWidth: 0 }}><FlightSide fp={fp} setExtra={setExtra} /></div>
           ) : mode === "build" ? (
           <div style={{ flex: "1 1 320px", minWidth: 0 }}><BuildSide bp={bp} at={at} go={(i) => setStep(Math.max(0, Math.min(bp.count - 1, i)))} playing={playing} setPlaying={setPlaying} /></div>
+          ) : mode === "load" ? (
+          <div style={{ flex: "1 1 320px", minWidth: 0 }}><LoadSide lp={lp} set={{ caseKey: setLcase, gearGiveMm: setGive, bend: setBend, colour: setColour, weak: setWeak }} /></div>
           ) : (
           <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: S.sm }}>
             <Slider id="dd-see" label="See through" value={see} set={setSee} />
@@ -369,7 +448,7 @@ export function DroneDetailPanel({ design, airframe, kit, dark, initialMode = DE
           </div>
           )}
         </div>
-        <div data-dd-caveat="" role="note" style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.5 }}>{mode === "flight" && fp?.ready ? fp.caveat : mode === "build" && bp?.ready ? bp.caveat : plan.caveat}</div>
+        <div data-dd-caveat="" role="note" style={{ fontSize: T.micro, color: SC.muted, lineHeight: 1.5 }}>{mode === "flight" && fp?.ready ? fp.caveat : mode === "build" && bp?.ready ? bp.caveat : mode === "load" && lp?.ready ? lp.caveat : plan.caveat}</div>
       </div>
     </Panel>
   );

@@ -279,8 +279,8 @@ const flagHtml = [...si.html.matchAll(/data-dd-flag="([a-z])"[^>]*><b>([^<]*)<\/
 check("each flag says its kind in a word, not by colour alone", flagHtml.length === P0.steps[0].flags.length && flagHtml.every(([k, w]) => w === KIND_WORD[k]),
   flagHtml.map(([k, w]) => `${k} ${w}`).join(", "));
 const scrub = (si.html.match(/<input[^>]*data-dd-scrub=""[^>]*>/) ?? [""])[0];
-check("three views in the switch in the user's order, Build it selected; Back off at step 1, Play off, the scrub 1 to N at 1, the list marks the step",
-  DETAIL_MODES.map(([k]) => k).join() === "inside,flight,build" && /data-dd-mode="inside" aria-selected="false"/.test(si.html) && /data-dd-mode="build" aria-selected="true"/.test(si.html)
+check("four views in the switch in the user's order, Build it selected; Back off at step 1, Play off, the scrub 1 to N at 1, the list marks the step",
+  DETAIL_MODES.map(([k]) => k).join() === "inside,flight,build,load" && /data-dd-mode="inside" aria-selected="false"/.test(si.html) && /data-dd-mode="build" aria-selected="true"/.test(si.html)
   && /<button[^>]*data-dd-back=""[^>]*disabled=""/.test(si.html) && /data-dd-play="off" aria-pressed="false"/.test(si.html)
   && scrub.includes('min="1"') && scrub.includes(`max="${P0.count}"`) && scrub.includes('value="1"')
   && (si.html.match(/aria-current="step"/g) || []).length === 1 && /data-dd-step="now" aria-current="step"/.test(si.html) && (si.html.match(/data-dd-step="next"/g) || []).length === P0.count - 1,
@@ -299,8 +299,8 @@ check("the scene draws the plan's steps: it finds each part's step, the bell and
   /import \{ stepOfItem, capSpinSign, SPIN_PART, BUILD_TIMING \} from "\.\/build-plan\.js";/.test(scene) && /stepOfItem\(build\.steps, p\.it\.userData\.groupKey, p\.it\.name\)/.test(scene)
   && /getObjectByName\(SPIN_PART\)/.test(scene) && /capSpinSign\(r\.rotation, /.test(scene) && !/"bell"|"bell-cap"|"motor-base"|"top-plate"|"bottom-plate"/.test(scene));
 check("in Build it the drone is together and solid, the names are off, a tap picks nothing, and reduced motion places everything at once and turns nothing",
-  /const apart = \(\) => \(flow \|\| build \? 0 : pullApart\), through = \(\) => \(flow \|\| build \? 0 : seeThrough\);/.test(scene)
-  && /o\.visible = namesOn && !flow && !build;/.test(scene) && /if \(flow \|\| build \|\| !down/.test(scene)
+  /const apart = \(\) => \(flow \|\| build \|\| load \? 0 : pullApart\), through = \(\) => \(flow \|\| build \|\| load \? 0 : seeThrough\);/.test(scene)
+  && /o\.visible = namesOn && !flow && !build && !load;/.test(scene) && /if \(flow \|\| build \|\| load \|\| !down/.test(scene)
   && /const st = steps\[buildStep\], moving = animate && !still;/.test(scene) && /if \(still \|\| dt <= 0\) return;\n\s+if \(spinOn\)/.test(scene));
 check("a part is shown exactly when its step has come, at its own place once in",
   /p\.it\.visible = p\.step >= 0 && p\.step <= buildStep;/.test(scene) && /q\.p\.it\.position\.copy\(q\.p\.home\)\.addScaledVector\(q\.from, 1 - e\)/.test(scene));

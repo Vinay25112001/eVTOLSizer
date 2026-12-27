@@ -17739,3 +17739,163 @@ Changed (1 file):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-102 — N-218 recorded: the BEM Rotor tab's hover solver settles on almost no inflow, so it shows a figure of merit above 1 (4.25 on the default design) and about a quarter of the least power momentum theory allows
+
+**Findings:** N-218 found here, not fixed (HIGH, VERIFIED, OPEN). Nothing else opened or closed.
+**Decision:** the user, 2026-12-26. Surveying the code for WT-3 (the propeller designer), the fault was put to them with
+the question "How should I handle it?", and they answered: "Record now, fix in WT-3 (Recommended)". The option read:
+"CHG-102 records N-218 only (no code change). WT-3 then replaces the solver with a tested module, and closes N-218
+there."
+- The same set of questions settled WT-3's first change, which is not acted on here: "eVTOL rotors first
+  (Recommended)", and section data "Computed per station (Recommended)". For the UIUC Propeller Data Site the user
+  wrote their own answer: "We got the permission just cite it".
+- Recorded in a record-only change, as N-194 (CHG-070), N-202 (CHG-084) and N-214 and N-215 (CHG-095) were.
+- Numbering: no earlier record names a CHG-102 or an N-218.
+**Files:** none outside this record. No source, gate or snapshot changes.
+
+### BEFORE
+
+- Reading `src/panels/BEMPanel.jsx` for WT-3, which is to replace its solver, its hover answer was run on the default
+  design. The figure of merit came out at 4.25, and no rotor can have one above 1.
+
+### AFTER
+
+### N-218 — The BEM Rotor tab's hover solver settles on almost no inflow: on the default design it shows a figure of merit of 4.25, marks it "well-designed", and needs a quarter of the least power momentum theory allows — HIGH — VERIFIED, OPEN
+
+**What the tab shows** (`p102r/measure.mjs`, output `p102r/measure.out`):
+- The setup:
+  - The design is the default, sized as `src/App.jsx` sizes it (`runSizing(engineInputs(DEFAULT_PARAMS))`): 12 rotors,
+    2.370 m diameter, 1351 rpm, a tip speed of 167.6 m/s, MTOW 2,428.5 kg.
+  - The blade is the panel's own default (l.53-59): 3 blades, −8°/R twist, c/R 0.08, collective 12° at 0.75R,
+    Clα 5.73 /rad, Cd₀ 0.011, hub cut-out 0.10.
+- The result: thrust 1,886.2 N against 1,984.6 N needed (95 %), 5.863 kW a rotor, figure of merit 4.2502.
+- What the reader is told:
+  - By l.371, with these values and SI units, the verdict reads "✓ T_BEM matches requirement. FM=4.2502 — typical
+    hover FM: 0.65–0.80 (well-designed)". It then sets "BEM: 70.4 kW" against "actuator disk: 436 kW (Δ-83.9%)"; the
+    powers are shown to three significant figures (`sig3`, `src/lib/display-units.js` l.35, l.83).
+  - The figure-of-merit tile is green, which it is from 0.75 up (l.356).
+  - The panel's only warning is "FM > 0.90 — model may be over-idealised (empirical polar only)" (l.275), which puts
+    the cause on the section polar.
+- Why the figure is impossible:
+  - In hover, momentum theory gives the least power any rotor needs for thrust T: T^1.5 / √(2ρA), with uniform inflow
+    and no profile drag.
+  - The figure of merit is that power over the rotor's power, so it cannot exceed 1.
+  - The panel computes it the same way (l.262-263).
+
+  | Collective (0.75R) | Panel: thrust | Panel: power a rotor | Panel: FM | Least power for the panel's thrust | Independent hover check, same blade and polar |
+  |---|---|---|---|---|---|
+  | 8° | 1,508.1 N | 4.548 kW | 3.9167 | 17.81 kW | 720.0 N, 9.345 kW, FM 0.6288 |
+  | 12° (default) | 1,886.2 N | 5.863 kW | 4.2502 | 24.92 kW | 1,226.7 N, 18.224 kW, FM 0.7171 |
+  | 16° | 1,792.8 N | 5.552 kW | 4.1593 | 23.09 kW | 1,766.0 N, 30.554 kW, FM 0.7388 |
+
+- Every station reports converged, and none takes the Buhl branch, at all three collectives.
+- The panel's thrust is lower at 16° than at 12°.
+
+**The answer misses its own momentum balance** (same script): the converged inflow at each station was put back into
+hover momentum for that annulus, dT/dr = 4πρF·vᵢ²·r.
+- At 12° this gives 0.43 N in all, against the blade-element thrust of 1,886.2 N from the same stations.
+- Every station misses by 99.94 % or more: the closest station is 99.97 % apart at 8°, 99.94 % at 12° and 99.95 %
+  at 16°.
+- At r/R 0.719 the inflow is 0.145 m/s; uniform inflow for the panel's own thrust would be 13.21 m/s.
+- With almost no inflow, each blade section's angle of attack is nearly its full pitch, and the rotor makes its thrust
+  at almost no induced power.
+
+**Why, read in the code** (4ceb5f8). l.157 and l.181 are word for word the same in each of the file's four commits,
+d8a7acf, 41da277, 548fcca and cb329f6:
+- What the momentum balance asks for:
+  - l.157: `CT_local = sigma_r * Cn * W2 / (4.0 * Math.max(F, 0.01) * Vtip * Vtip)`, where `sigma_r = B c / (2π r)`
+    (l.100) and the inflow is `vi = lam * Vtip` (l.113).
+  - Hover momentum on the annulus, dT = 4πρF·vᵢ²·r·dr, set equal to the blade element, dT = ½ρW²·B·c·Cn·dr, gives
+    vᵢ² = σ_r·Cn·W² / (4F).
+  - That is `lam² = CT_local`.
+- What the update does instead:
+  - l.175-178 solve "CT = 4·F·a·(1-a)" for a, that is a(1 − a) = CT_local / (4F). That relation belongs to a rotor
+    in an oncoming stream, with a as the fraction of that stream; a hovering rotor has no such stream.
+  - l.181 then sets `lam_new = a_new * r_R * Math.sqrt(W2) / Math.max(Vtip * (1.0 - a_new), 1e-6)`.
+  - So F and the 4 enter twice, and the update gives a value of the order of lam²: for small a, about
+    (r/R)²·CT_local / (4F).
+- The iteration converges, but to the wrong fixed point, and nothing the panel counts flags it.
+
+**Diagnostic** (`p102r/cause.mjs`, output `p102r/cause.out`). This is a scratch copy only, not the repair.
+- Change: the same run text with l.181 alone replaced by `lam_new = sqrt(CT_local)`.
+- Result at 12°: 1,230.1 N, 18.27 kW, FM 0.7183, and every station within 0.22 % of momentum balance.
+- Against the independent check: 1,226.7 N, 18.224 kW, FM 0.7171, which is within 0.3 % in thrust and power.
+
+**The independent check** (in `p102r/measure.mjs`):
+- Inputs: hover blade-element momentum on the panel's own 40 stations, its polar, and its Prandtl tip-and-root factor.
+- Method: at each station, the inflow is found by bisection where the blade-element thrust equals the momentum thrust,
+  with exact angles and no swirl. Power is the blade-element torque times Ω.
+- Cross-check against a second form, derived in the script from the same two relations with linear lift and small
+  angles (λ = (σClα / 16F)(√(1 + 32Fθr / (σClα)) − 1), iterated in F):
+
+  | Collective | Second form | Exact-angle check | Largest angle of attack |
+  |---|---|---|---|
+  | 8° | 718.6 N, 9.305 kW | 720.0 N, 9.345 kW | 4.72° |
+  | 12° | 1,221.9 N, 18.089 kW | 1,226.7 N, 18.224 kW | 7.28° |
+
+- These are the measured values of a scratch check, not published results.
+
+**What reads the panel:** nothing.
+- `BEMPanel` takes `params`, `SR`, `SC` and `U` (l.20) and keeps its result in its own state (`setResults`, l.279).
+- No sized number, check, report section or export reads it. A case-blind search of `src/` for "bem" finds:
+  - the panel, and its import and render in `src/App.jsx`;
+  - the tab's name and index;
+  - comments, and words in the AI assistant's hints;
+  - the report's D12 section id and contents labels (below);
+  - provenance notes;
+  - words that only contain the letters (`tubeMass`, `describeModelError`).
+- The tab, index 20 "BEM Rotor", is shown for every layout: `src/lib/tabvisibility.js` l.51-71 hide only Wing & Aero,
+  V-n and the tail tab.
+- The gate `chart-markers` renders the panel to check its chart markers, not its physics.
+
+**Seen while measuring, not graded:**
+- The blade the panel opens with cannot lift the default design.
+  - From 2° to 30° collective the independent check's largest thrust is 1,861.9 N, at 18.50°; 1,984.6 N is needed.
+  - The panel's default chord gives a solidity of 0.0764; the sizer's `solidityUsed` is 0.1793. The panel does not
+    start from the sized rotor's blade.
+- The panel uses ρ = 1.225 (l.69), not the hover density the sizer and the report's D12 use (`SR.rhoHov`, 1.22321
+  kg/m³ on the default design, so the difference is small there).
+- The report's contents call D12 "BEM Rotor Analysis" and its list of figures "BEM Rotor & Motor Sizing"
+  (`src/export/report.js` l.604, l.633). D12 itself is the "Rotor Momentum-Theory Check" and uses none of the panel's
+  numbers.
+- The panel's reference list (l.50) cites "Ning, S.A. (2013) Wind Energy 17(7), 1199-1210". It is not checked here;
+  WT-3's reading of the sources will check it.
+
+**Grade:** HIGH, on the audit's scale: a significant numerical or physical error.
+- On every case run the tab shows a figure of merit that no rotor can have, and marks it good.
+- Its comparison line sets 70.4 kW against an actuator-disk figure of 436 kW (−83.9 %). Read at face value, the
+  default design would hover on 70.4 kW, a seventh of the sizer's own 489.4 kW. A reader who believed the tab would
+  undersize hover power several-fold.
+- Not CRITICAL: no sized number, check or report section reads it.
+
+**Not repaired here.** By the user's decision, WT-3's first change replaces the solver with a tested module and closes
+N-218.
+
+### MOVED NUMBERS
+
+None. No source, gate or snapshot changes; this record is the only file.
+
+### FORMULA / SOURCE
+
+- The code lines cited above, read at 4ceb5f8.
+- Hover momentum on an annulus and for the whole disk: the relation the panel itself uses for its ideal power
+  (l.262).
+
+### VALIDATION
+
+- The measurements are `p102r/measure.mjs` and `p102r/cause.mjs`, outputs `p102r/measure.out` and `p102r/cause.out`.
+  - Both read `BEMPanel.jsx` with `git show HEAD:` and import the committed modules. They read files only and write
+    nothing in the repo.
+  - They run the panel's `runBEM` text as committed. `measure.mjs` changes that text only to add unrounded copies of
+    four station values next to the rounded ones the panel stores. `cause.mjs` also replaces l.181.
+- The station momentum test can fail: it gives 100.00 % on the committed text and 0.22 % on the one-line diagnostic.
+- - Gates run on this tree, all exit 0 (51): `acoustics`, `aircraft-polar`, `api`, `certification-climb`,
+  `certification-view`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `constants`,
+  `convergence-history`, `cost-model`, `deploy-env`, `economics`, `formula-register`, `golden-master`,
+  `harness-manifest`, `identities`, `load-cases`, `load-factor-source`, `monte-carlo-text`, `noise-map`,
+  `noise-view`, `paper-claims`, `phase2-ledger`, `provenance-drift`, `reg-applicability`, `release`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-out-view`, `round1-seed`, `scope-check`, `studio-render`, `studio-units`, `tab-registry`,
+  `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
+  `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
+- The full `npm test` was run on the snapshot.

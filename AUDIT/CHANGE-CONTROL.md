@@ -17899,3 +17899,208 @@ None. No source, gate or snapshot changes; this record is the only file.
   `tab-render`, `tab-visibility`, `test-flight`, `unit-system`, `units`, `unverified-leverage`,
   `unverified-triage`, `validate`, `validation-domain`, `vsp-tab`, `wb-plan`, `wing-borne-display`.
 - The full `npm test` was run on the snapshot.
+## CHG-103 — The BEM Rotor tab solves each blade station with Ning's bracketed one-equation method and starts from the sized rotor: figure of merit 0.7243 on the default design, not 4.25 (N-218 fixed)
+
+**Findings:** N-218 HIGH (recorded in CHG-102) is fixed here: CLOSED. No new finding. N-202, N-214, N-215 and N-216
+are unchanged and OPEN. N-31 is unchanged: this change adds no three.js.
+**Decision:** the user, 2026-12-26, in the questions that recorded N-218: "Record now, fix in WT-3 (Recommended)";
+for WT-3's first change "eVTOL rotors first (Recommended)": replace the tab's solver with a tested module (Ning's
+always-converging method, tip and root loss) that analyses the sized rotor's blade, with drone and aircraft
+propellers as their own changes; for section data "Computed per station (Recommended)", which is the next change,
+not this one (choice (a) below). The user's "ok continue, and dont wait for me" (2026-12-26) was also the yes to the
+three downloads used: Ning's preprint and NACA TN-626 and TN-2318. Committed by Claude without a commit question,
+by the user's rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) Two changes, not one.** This change is the solver, its gate and the tab running it, with the tab's own
+  empirical polar unchanged. The polars computed per station (CHG-090's section solver at each station's Reynolds
+  and Mach number) are CHG-104: they need the section solver run off the page's thread, as the Wing & Aero tab runs
+  it, and a cache, and they are easier to judge on a solver already shown to be right.
+- **(b) The tab starts from the sized rotor:** blade count `SR.Nbld`; a constant chord c/R = σπ/B from the sized
+  solidity `SR.solidityUsed`; the hover density `SR.rhoHov`; the thrust each lifting rotor carries in hover as the
+  sizing books it, MTOW·g/(1 − `SR.downloadFraction`)/`nPropHover`, which is weight plus download. Without a sizing
+  it falls back to the old values (3 blades, c/R 0.08, ρ 1.225).
+- **(c) The collective is trimmed to that thrust by default** (a check box turns it off, and the slider sets it). If
+  the blade cannot give the thrust, the tab says so in red with the most it can give and the collective near it, and
+  shows the result at the slider's collective.
+- **(d) Linear twist kept,** −8°/R about 0.75R by default. Ideal twist was not used: it is singular at the root.
+- **(e) Hub cut-out stays 0.10.** The c/R slider runs 0.03 to 0.30 in steps of 0.001 (it stopped at 0.18, below the
+  sized 0.1878). A "Use the sized rotor" button puts back the blade count, chord and trim.
+- **(f) Hover only in the tab.** The module also solves axial climb, gated in section 7, for the propeller changes
+  to come; descent is refused, not solved.
+- **(g) Citations:** the tab's header cited Ning, Wind Energy 17(7) 2013, Xu & Sankar, a Buhl thrust-coefficient
+  trigger and a "2-equation" solution, none of which was checked against its source; they are removed. It cites
+  Ning 2021 and NACA TN-626, both read for this change.
+- **(h) The second chart** shows the inflow ratio λ = u/ΩR and the loss factor F. It showed the axial and tangential
+  induction factors: a = u/V∞ is not defined in hover, and the tangential one is zero there (Ning Sec. 3.2).
+- **(i) The tab shows the worst station's momentum mismatch,** and refuses to show any numbers if it is above 1e-6
+  or the figure of merit is above 1.
+- **(j) One isolated rotor:** when the sizing applies a coaxial or overlapping-pair factor to hover power
+  (`SR.coaxKappa` or `SR.twinKappa` not 1), the tab says the rotor it solves has none. The default design has none.
+- **(k) No swirl in hover,** as Ning's hover form has none (Sec. 3.2: "If Vx = 0, then there is no induced velocity
+  in the tangential direction").
+- **(l) Two results replaced.** The tile "T_BEM/T_req" became the collective (marked trimmed or slider), since a
+  trimmed rotor always reads 100 %. The comparison with "actuator disk" power became the sizing's own hover power,
+  which comes from its assumed figure of merit (`p.etaHov`), so the reader sees what the BEM says about that
+  assumption.
+
+### Files
+
+New (3 files):
+- `src/engine/rotor-bem.js`: the solver. Brent's method; Prandtl's tip and hub loss (Ning eq. 3); the axial and
+  tangential induction (Ning Alg. 1 and 2, Buhl's branch included); one station solved for its inflow angle with the
+  root bracketed first (Ning eq. 71 in climb, eq. 63 in hover, Tables 1 and 3 for where to look); a whole rotor
+  summed over equal annuli; a collective trim.
+- `src/lib/bem-panel.js`: the tab's computation, so the gate runs what the tab runs: the tab's polar as it was, the
+  sized rotor, one run, and the refusal rule.
+- `validation/rotor-bem.mjs`: the gate, 42 checks in 13 sections.
+
+Changed (3 files):
+- `src/panels/BEMPanel.jsx`: the solver (about 210 lines of fixed-point iteration) removed; the run calls
+  `runTabBEM`; header, defaults, trim box, reset button, "From sizing" line, one tile, insight and validity text,
+  second chart and table columns. The three strings `validation/chart-markers.mjs` patches, its four chart margins,
+  the Cd×10 series and the ±10° lines are unchanged.
+- `package.json`: `node validation/rotor-bem.mjs` in `test`, after `flow-lbm`.
+- `validation/harness-manifest.mjs`: the gate's entry, in the same place.
+
+### BEFORE
+
+- On the default design the tab showed thrust 1,886.2 N a rotor, 5.863 kW a rotor and a figure of merit of 4.2502,
+  marked "well-designed" (CHG-102). Its iteration stopped on almost no inflow, and nothing checked it against
+  momentum. It ran its own blade (c/R 0.08) at 1.225 kg/m³ against a thrust without the download.
+
+### AFTER
+
+- Every station is solved for its one unknown, the inflow angle, inside a bracket, so it converges every time and
+  its blade-element and momentum thrust agree (to 8.1e-15 on the default design).
+- On the default design the tab starts from the sized rotor and trims to its thrust:
+
+  | Default design, one rotor | Before (CHG-102) | After |
+  |---|---|---|
+  | Blade | c/R 0.08 (the tab's own) | c/R 0.1878, from the sized σ 0.1793 |
+  | Density | 1.225 kg/m³ | 1.22321 kg/m³ (`SR.rhoHov`) |
+  | Thrust wanted | 1,984.6 N (weight only) | 2,142.1 N (weight plus 7.35 % download) |
+  | Collective | 12° (slider) | 12.28° (trimmed) |
+  | Thrust | 1,886.2 N | 2,142.1 N |
+  | Power | 5.863 kW | 41.667 kW |
+  | Figure of merit | 4.2502 | 0.7243 |
+  | Twelve rotors | 70.4 kW | 500.0 kW, against the sizing's 489.4 kW at its assumed 0.74: 2.2 % more |
+
+- The tab's old blade under the new solver, at the old density: 1,226.8 N, 18.225 kW, figure of merit 0.7172.
+  CHG-102 solved the same blade independently and got 1,226.7 N, 18.224 kW, 0.7171. The old tab's thrust was 54 %
+  high and its power 68 % low. That blade cannot carry the sized thrust: at most 1,859.4 N, near 18.5°, at the hover
+  density, and the tab now says so.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The tab is analysis only: nothing it computes goes back to the sizing, and no engine
+  file changes.
+- **The BEM Rotor tab:** every number it shows, as in the table above.
+- **Gates:** one new, `rotor-bem`, 42 checks. The full `npm test` count is given under VALIDATION.
+
+### FORMULA / SOURCE
+
+- A. Ning, "Using Blade Element Momentum Methods with Gradient-Based Design Optimization", Structural and
+  Multidisciplinary Optimization (2021); preprint Ning2020.pdf, downloaded with the user's yes, read in full:
+  - eq. 3, Prandtl's tip and hub loss, the hub term over R_hub;
+  - Alg. 1 and 2, the axial and tangential induction, with Buhl's branch below κ = −2/3;
+  - eq. 71, the one residual in climb; Sec. 3.4.1 and eq. 63, hover (R = sign φ − κ, u = sign φ κ Vy tan φ, v = 0);
+  - Tables 1 and 3, the order the quadrants are searched in; Sec. 4, bracket then Brent's method, ε = 1e-6 from
+    φ = 0 and ±π.
+  - Written from the paper, not from CCBlade.jl or any other code. Brent's method is the one Ning's Sec. 4 names
+    (Brent's 1973 book, his ref. [7], was not read here); gate section 1 checks it on two equations with known roots.
+- NACA TN-626, Knight & Hefner (1937), downloaded with the user's yes: Tables I to IV (thrust and torque of four
+  rotors in hover, 2 to 5 blades) and the text for the rotors (R = 30 in, NACA 0015, untwisted, chord 2 in, faired to
+  0.25 in at r = 1.5 in, hub 3 in, 960 rpm), the coefficients (T = (ρ/2)πR²(ΩR)²C_T, twice the usual), the lift
+  slope 5.75 /rad and the drag rule c_d = c_d0 + 0.75α².
+- NACA TN-2318 (Harrington, 1951), downloaded with the user's yes: read, not used. Its measurements are in figures
+  only, and rotor 1's blade is given as a figure.
+- The small-angle closed form in gate section 4, λ = (σa/16)(√(1 + 32θx/(σa)) − 1), is derived in the gate from the
+  same two thrusts, small angles and no losses.
+
+### LIMITS
+
+- **The polar is still the tab's empirical one,** a straight line to 10°, blended to 0.90 at 18°, with
+  c_d = c_d0 + 0.012c_l², the same at every Reynolds and Mach number. CHG-104 replaces it.
+- **Against the tunnel the torque is low:** at TN-626's measured thrust the solver gives 2.7 to 13.6 % less torque
+  than measured, over all 20 points from 4° to 12°, so its figure of merit is up to 0.075 above the measured one. Part
+  of it is the drag rule: Knight & Hefner found their own 0.75α² gave too little torque and 1.25α² matched. The tab
+  prints the band. The tunnel rotors are small (R 0.76 m, tip Reynolds number 242,000), untwisted and slow; the
+  sized rotor is 2.37 m across at tip Mach 0.50. The comparison tests the method, not the sized rotor's numbers.
+- **No swirl in hover.** Ning's climbing form with swirl does not tend to his hover form as the climb speed goes to
+  zero: on section 7's rotor at 1e-6 of tip speed it gives 2.2 % less thrust and 2.0 % less power than hover (both
+  measured in scratch, not gated). The tab's hover numbers leave that swirl out.
+- **No wake contraction, compressibility, unsteady or tip-relief effects;** the tab warns above tip Mach 0.70.
+- **Constant chord and linear twist:** the sizing has no chord or twist distribution to give it.
+- **One isolated rotor:** no interference, and no download from the airframe beyond the thrust it is trimmed to.
+- **The trim** looks for the collective from −2° to 30° in 0.5° steps and takes the first crossing; the "most thrust"
+  it reports is the largest it met on that grid, not a refined maximum.
+- **The record before this one:** CHG-102's record reads "- - Gates run on this tree" (a list marker doubled by its
+  draft). Records are not edited once appended, so it stays; this record writes the marker once.
+
+### VALIDATION
+
+- **The new gate, 42 checks** (`node validation/rotor-bem.mjs`, exit 0), section by section:
+  1. Brent: cos x = x and Wallis's x³ − 2x − 5 = 0 to 1e-12 in 8 and 7 steps; an interval without a sign change
+     refused.
+  2. Prandtl by hand: hub F = (2/π)acos(e^−1) = 0.760168, and not 0.713781 as the hub term over r would give; tip by
+     hand; F in [0, 1].
+  3. One hover station against an induced velocity found in the gate by bisection on the dimensional balance of the
+     two thrusts: to 1e-10. No swirl in hover.
+  4. The small-angle closed form at 0.5°: worst station 0.0024 %.
+  5. Ideal twist: figure of merit √(1 − x_hub²) to 3.5e-6 (hub 0.1) and 1.7e-5 (hub 0.05).
+  6. 300 seeded rotors (2 to 6 blades, c/R 0.03 to 0.30, collective 1° to 25°, 159 with the tab's polar): all
+     solved, momentum to 3.1e-11, highest figure of merit 0.8466.
+  7. Climb at 5 and 15 m/s: thrust and torque against momentum to 2e-14; efficiency 0.296 and 0.661. Climbing at
+     1e-6 of tip speed without swirl gives hover's thrust to 5.7e-6.
+  8. Refusals: descent, a rotor not turning, a station off the blade.
+  9. TN-626: the band above; thrust at the measured collective, 8° and up, within 7.2 % at all 12 points.
+  10. The sized rotor with 40 stations against 320: thrust 0.28 %, power 0.29 %.
+  11. Trim to 1e-9; a thrust out of reach refused, with the most found.
+  12. The default design as in the AFTER table, and the old blade against CHG-102's independent solution.
+  13. The tab: the sized rotor it starts from, its fallbacks, the refusal rule (4.2502 refused), its polar unchanged,
+     no trace of the old iteration, and the tab rendered before and after Run, whose output is exactly
+     `runTabBEM`'s.
+- **Every check can fail:** 35 mutants of the solver, the tab's computation and the tab, run one at a time
+  (`p103/t/mutate.py`, log `p103/t/mutate.log`), and every one fails at least one check: among them the hub term
+  over r, F left out of κ, the momentum factor halved, Brent reduced to bisection, stations off the middle of their
+  annuli, the figure of merit's factor 2, swirl in hover, the download left out, the chord without π, sea-level
+  density, the refusal rule removed, the tab's polar changed, the printed band changed, and the tab run with a fixed
+  chord or with trim off. One survived the first run (the tunnel sentence on the page with a word added); the check
+  now reads the whole sentence, and the rerun kills it.
+- The gates below were run on this tree, in four lanes two at a time, 00:24 to 00:45 on 2026-12-27 (logs `p103r/rA` to
+  `p103r/rD`, 176 gates). The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (173): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -115,6 +115,15 @@ check: it changes nothing in the design. The lattice is inviscid and the wing
 flat and thin, so Howe's Oswald factor, which also carries the profile drag
 that grows with lift, should come out below the lattice's span efficiency.
 
+On the **Stability** tab, under the CG and neutral-point charts, **Fuselage
+on Slender-Body Theory** checks the fuselage's pitching moment, which moves
+the neutral point forward.
+The sizing takes Munk's moment for a very long body; Munk's NACA Report 184
+scales it by k2 - k1 for the ellipsoid of the same length and volume, read
+from his Table I. The panel sets the two side by side with the static margin
+each gives. It is a check: it changes nothing in the design. The long-body
+moment is the larger, so the margin the sizing reports is on the safe side.
+
 The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
 section, computed in the browser as you watch. Turn the section, change it,
 or switch on speed, pressure or vorticity colours. It is a two-dimensional

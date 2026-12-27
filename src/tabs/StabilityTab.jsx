@@ -23,6 +23,7 @@ import { capabilitiesFor } from "../engine/configuration.js";
 import { staticMarginCriterion } from "../engine/cg.js";
 import { smBandText } from "../lib/wing-borne.js";
 import { MTOWPie } from "../panels/charts.jsx";
+import { FuselageMomentPanel } from "../panels/FuselageMomentPanel.jsx";
 
 /* weight groups the engine has no display name for */
 const GROUP_NAME = { packSystems: "Pack Systems", cruisePropulsion: "Cruise Prop" };
@@ -255,6 +256,8 @@ export function StabilityTab(ctx) {
                     ))}
                   </div>
                 </Panel>
+                {/* ──── The fuselage on slender-body theory (CHG-106): Munk's k2 - k1 against the sizer's long-body moment ──── */}
+                <FuselageMomentPanel SR={SR} params={params} U={U}/>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
                   <Panel title="MTOW Composition" ht={235}>
                     <MTOWPie SR={SR} params={params} SC={SC} TTP={TTP} U={U}/>

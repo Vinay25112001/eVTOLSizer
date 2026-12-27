@@ -18505,3 +18505,204 @@ Changed (4 files):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-106 — The Stability tab sets Munk's slender-body fuselage moment for the sized fuselage's length beside the sizer's long-body moment (WT-4 part 2)
+
+**Findings:** one new, **N-219 (LOW, OPEN)**, found by this change's browser check and recorded here, not repaired (see
+N-219 below). N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is unchanged: this change adds no three.js.
+**Decision:** the user, 2026-12-22, for the wind-tunnel programme (WT-4: a three-dimensional vortex lattice, slender
+body and actuator disks); the user, 2026-12-27, for its downloads ("TN D-6142 (Recommended), NACA Report 921
+(Recommended), NACA Report 184 (Recommended), NASA SP-405, Download all the required resoures"), under which NACA
+Report 184 was downloaded into its own directory with the others listed in CHG-105. Only Report 184 is used in this
+change. The user's "ok continue, and dont wait for me" (2026-12-26) covers the choices below. Committed by Claude
+without a commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) On the Stability tab, under the CG and neutral-point charts, not on the Wing & Aero tab.** The number checked is
+  the fuselage's term in the neutral point, and the Stability tab is where the sizer reports the neutral point and the
+  static margin. The panel was first put at the foot of the tab, after the MTOW and feasibility cards; the browser
+  check found the feasibility card's tiles drawn across it (N-219), so it was moved up, beside the numbers it checks.
+- **(b) No actuator disks in this change.** The sizer's hover power is already actuator-disk (momentum) theory with a
+  figure of merit, and the BEM Rotor tab checks the rotor blade by blade; a disk's slipstream is a picture of the
+  flow, so it goes into the three-dimensional flow-element view, a later change.
+- **(c) Munk's Table I as printed, read in straight lines in length over diameter, and refused outside 1 to 9.97
+  diameters.** H. Lamb's closed forms for the ellipsoid's coefficients were written from memory, not read in a source
+  the project holds, so they are used only in the gate, to check the table; the page never computes them.
+- **(d) The body is the sizer's own:** the sized length SR.fusLen, the diameter of equal area for an elliptic section,
+  and the prismatic volume or the one typed in, each as `engine.js` takes it; the ellipsoid is the one of the same
+  length and volume, Munk's rule on p. 12 of the report.
+- **(e) Analysis only.** Nothing the panel computes goes back to the sizing.
+
+### Files
+
+New (3 files):
+- `src/lib/slender-body.js`: Munk's Table I; k2 − k1 at a length, in straight lines between the printed rows; the
+  sizer's body, its ellipsoid of equal length and volume, the two moments, the two neutral-point shifts and the two
+  static margins; the refusals.
+- `src/panels/FuselageMomentPanel.jsx`: the panel "Fuselage on Slender-Body Theory — Check of the Sizer's Fuselage
+  Moment": the body in words, the three-row table, the sentence that reads it, the chart of Table I with the design
+  marked, the method and limits notes, and the three refusals.
+- `validation/slender-body.mjs`: the gate, 23 checks in 4 sections, about 5 s.
+
+Changed (4 files):
+- `src/tabs/StabilityTab.jsx`: the panel under the CG / NP / AC positions card, above the MTOW and feasibility cards.
+- `docs/USER-GUIDE.md`: a paragraph on the panel, after the vortex-lattice one.
+- `package.json`: `node validation/slender-body.mjs` in `test`, after `wing-lattice`.
+- `validation/harness-manifest.mjs`: the gate's entry, in the same place.
+
+### BEFORE
+
+- The sizer takes the fuselage's pitching moment as Munk's for a very long body, Cm_α = 2 Vol / (S c) per radian, which
+  moves the neutral point forward by Cm_α c / CL_α (`engine.js`, the check row "Fuselage pitch moment in NP"). Nothing
+  in the app said how far that long-body value is from Munk's for a body of the sized fuselage's length.
+
+### AFTER
+
+- On the default design (fuselage 8.613 m long and 1.65 m across, prismatic 0.60, so 11.05 m³; wing 17.37 m², MAC
+  1.456 m, CL_α 5.040 per radian, static margin 15.0 % MAC) the ellipsoid of the same length and volume is 1.565 m
+  across, 5.50 diameters long, and Table I gives k2 − k1 = 0.855 there. The panel prints:
+
+  | | Munk, this length | sizer, long body | sizer against Munk |
+  |---|---|---|---|
+  | fuselage Cm_α, per radian (destabilising) | 0.747 | 0.874 | +17.0 % |
+  | neutral point moved forward by the fuselage | 0.216 m (14.8 % MAC) | 0.252 m (17.3 % MAC) | +2.5 % MAC |
+  | static margin at the sized wing station | 17.5 % MAC | 15.0 % MAC | −2.5 % MAC |
+
+- Read: k2 − k1 is below 1 for every body in the table, so the sizer's moment is always the larger and the margin it
+  reports is on the safe side, here by 2.5 % MAC. On other designs: lift + cruise 15.0 → 16.4 % MAC (Cm_α 0.485 against
+  Munk's 0.415), tiltrotor 15.0 → 18.1 % (1.087 against 0.929), an elliptic section 1.65 × 1.4 m (5.97 diameters,
+  k2 − k1 0.872) 15.0 → 16.9 %, prismatic 0.75 (4.92 diameters) 15.0 → 18.6 %, and a fuselage set to 4 m, sized to
+  5.52 m (3.53 diameters, k2 − k1 0.733), 14.9 → 18.2 %.
+- A body outside the table (shorter than its own diameter, or longer than 9.97 diameters) is named and not corrected;
+  a layout with no wing gets the body and no margin; no fuselage, no panel figures.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The panel is analysis only and no engine file changes.
+- **The Stability tab:** a new panel under the CG and neutral-point charts; the MTOW and feasibility cards below it move
+  down by its height. No figure on the tab changes.
+- **Gates:** one new, `slender-body`, 23 checks. The full `npm test` was run on the snapshot.
+
+### FORMULA / SOURCE
+
+- M. M. Munk, "The Aerodynamic Forces on Airship Hulls", NACA Report No. 184, 1924 (NTRS 19930091249), read on
+  rendered page images: the transverse force on each slice of a slender body in a perfect fluid, q sin 2α dS/dx (eq.
+  23, printed p. 14), which integrates to no lift and a couple of q·Vol·sin 2α, the sizer's 2 Vol / (S c) per radian
+  for small α; the correction of that moment by k2 − k1, taken from the ellipsoid of the same length and volume
+  (printed p. 12); Fig. 1 and the comparison with tests (printed p. 16); and Table I, the coefficients k1, k2, k2 − k1
+  and k′ of ellipsoids of revolution from 1 to 9.97 diameters, which the report takes from H. Lamb (its ref. 5)
+  (printed p. 20). Table I was read on a page image rendered at 3.5 times.
+- The sizer's side as `engine.js` writes it (lines 1841–1849 at this change, cited there as Munk slender-body and
+  Caughey M&AE 5070 eq. 2.33); `engine.js` is not changed.
+- In the gate only: Lamb's coefficients of a prolate ellipsoid in closed form, with e = √(1 − 1/f²),
+  α0 = 2(1 − e²)/e³ (½ ln((1 + e)/(1 − e)) − e), β0 = 1/e² − (1 − e²)/(2e³) ln((1 + e)/(1 − e)), k1 = α0/(2 − α0),
+  k2 = β0/(2 − β0) and k′ = e⁴(β0 − α0)/((2 − e²)(2e² − (2 − e²)(β0 − α0))), written from memory and held only by
+  their agreement with the printed table (VALIDATION, section 1).
+
+### LIMITS
+
+- **A perfect fluid.** Munk's tests on bare hulls gave about 70 % of the perfect-fluid moment, from vortices shed near
+  the stern; hulls with fins came nearer the perfect fluid (printed p. 16). The panel says so; it does not apply a
+  factor.
+- **The sizer's equivalent body,** a prismatic share of a cylinder, made into the ellipsoid of the same length and
+  volume. The real fuselage's shape, nose and tail cone, and the wing's upwash on the forebody and downwash on the
+  afterbody, are not in the figure; nor are the tail, the rotors or the wing–body carry-over.
+- **The table read in straight lines:** from Lamb's curve by up to 0.0025 from 4 to 10 diameters, 0.0066 from 3 and
+  0.013 from 1.5 (gate section 2); below 1.5 diameters by more.
+- **The table's length column is rounded:** at the printed lengths Lamb's coefficients agree with all 44 entries
+  within 0.0025; with one length per row, within 0.04 of the printed one, ten rows agree to the printed digit and the
+  row at 2.00 diameters by 1.7e-3 at best.
+- **The PDF's text layer misreads Table I:** it gives k2 = .821 at 1.50 diameters; the page image shows .621, and the
+  printed k2 − k1 of .316 agrees with the image.
+- **Incompressible,** as the report is; the sizer's cruise Mach numbers are low.
+
+### VALIDATION
+
+- **The new gate, 23 checks** (`node validation/slender-body.mjs`, exit 0), section by section:
+  1. Munk's Table I: twelve rows, lengths and k2 − k1 increasing; the k2 − k1 column equal to k2 less k1 in every row;
+     Lamb's coefficients against all 44 entries at the printed lengths (worst 0.0023) and, with one length per row,
+     ten rows to the printed digit; the sphere's 1/2 and the long body's 1.
+  2. The reading: the printed value at every printed length exactly; the mean of two rows halfway between them;
+     nothing below 1 or above 9.97 diameters, or for a value that is not a number; the straight lines against Lamb's
+     curve, as in LIMITS.
+  3. The sizer's body: for nine designs (the default, an elliptic section 1.65 × 1.4 m, prismatic 0.75, 0.2 and 1.3
+     as the engine holds them, a typed volume of 14 m³, lift + cruise, tiltrotor, and a 4 m fixed fuselage) the
+     sizer's Cm_α to the engine's three decimals, the neutral-point shift in m and % MAC and the volume to the engine's
+     printed figures; the ellipsoid of equal length and volume; Munk's moment k2 − k1 times the sizer's and the margin
+     moved by (1 − (k2 − k1)) Cm_α / CL_α; the default design pinned to 1e-5 (5.50236 diameters, k2 − k1 0.85459,
+     11.05003 m³, Cm_α 0.87384 and 0.74677, margin 0.15 and 0.17521); the sizing result and inputs not changed; the
+     refusals (multicopter: no wing; no diameter, also with a volume typed in, no length, no result: no body; 25.9
+     and 0.9 diameters: outside).
+  4. The tab, rendered: the panel on the Stability tab once, after the CG / NP / AC positions and before the MTOW and
+     feasibility cards; the body in words and the
+     three rows in SI and imperial (feet and cubic feet); the sentence that reads it; the chart and its key; the method
+     and limits notes; no NaN, undefined or Infinity for the nine designs in either system; the three refusals without
+     a table.
+- **Every check can fail:** 38 mutants of the lib, the panel and the tab, run one at a time
+  (`p106/t/mut/mutate106.py`, logs `p106/t/mut/run1.log`, `run2.log` and, after the move, `run3.log`), and every one fails the gate: a table entry
+  misread (k2 − k1 or k′ at 4.99 diameters), a row shifted consistently, the text layer's k2 at 1.50, two rows out of
+  order, the table's top one row early; a step instead of straight lines, the k2 column read, a reading below the
+  sphere; the cylinder of equal volume instead of the ellipsoid, the length over the fuselage diameter, k2 − k1 left
+  out, the margin moved the wrong way, the shift without the chord, the prismatic default 0.65, held at 0.2, not held
+  at 1, the section's height ignored, a typed volume ignored, the typed length instead of the sized one, the no-wing,
+  outside and no-diameter refusals dropped, the sizing result written into; the volume not converted or converted as
+  an area, the lengths not converted, Munk's and the sizer's figures swapped, either difference reversed, Munk's shift
+  in % MAC from the sizer's, the reading's gain given as the margin, "as typed in" always, the three refusal notes
+  dropped, the bare-hull figure changed, and the panel off the tab. Three of them (the refusal notes dropped) are
+  caught by the gate stopping with an error rather than by a failed check. In the first run one survived: the
+  no-diameter refusal dropped, because a body with no diameter and no typed volume is refused anyway for its zero
+  volume. The refusal was kept, since a fuselage of no diameter is outside the inputs' range (0.8 to 2.5 m) and the
+  sizing's own static margin is not a number there; a check of it with a volume typed in was added, and the second
+  run caught all 38. The chart is not held by this gate (the server render draws no chart); `chart-markers` draws
+  it with the Stability tab's eight designs: it found 75 charts in 33 files (74 in 32 before), every one drawn with
+  data, 1,328 marks at their values (1,312 before: the long-body line and the design's dot on each design) and
+  12,098 texts inside their charts and clear of each other (11,994 before), 187 checks, exit 0.
+- **In the browser:** a production build of this tree in Edge (`p106/t/sb-probe.mjs`, 5 of 5): the Stability tab
+  opens with the panel; its three rows are those `fuselageMoment` gives in node for the default design ("0.747 0.874
+  +17.0 %", "0.216 m (14.8 % MAC) 0.252 m (17.3 % MAC) +2.5 % MAC", "17.5 % MAC 15.0 % MAC −2.5 % MAC"); the chart
+  draws the Table I line with its 12 dots, the design's dot and the long-body line on an axis from 0 to 10; nothing
+  else on the tab is drawn on the panel (every element outside it whose box meets its box, leaving out the app's fixed
+  and sticky bars); no page or console error. That overlap check was added after the first screenshot showed the
+  feasibility card's tiles through the panel at the foot of the tab: on that first build it fails (73 elements on the
+  panel), on this one it passes. The gate's placement check and the 38 mutants were run again after the move (23 of
+  23, 38 killed, `run3.log`), and the screenshot is clean.
+- **N-219 (LOW, OPEN; found here, not repaired):** the Stability tab's Feasibility Checks card is fixed in height
+  (`<Panel title="Feasibility Checks" ht={235}>` in `src/tabs/StabilityTab.jsx`, 233 px inside its border in Edge),
+  and on the default design its 44 check tiles need 2,183 px, so nearly all of them are drawn below the card's bottom
+  edge, outside its background. Until now no card followed it, so the tiles hung past the end of the tab, where nothing
+  else is. This change leaves the card as it is; the repair (let the card grow, or scroll inside it) changes how the
+  tab looks and is the user's to decide.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (176): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -1,5 +1,5 @@
 import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip, legend as chartLegend } from "../ui/chart.js";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   AreaChart,
   Area,
@@ -16,7 +16,9 @@ import {
 import { SC } from "../lib/theme.js";
 import { numberAxis } from "../ui/axis-ticks.js";
 import { KPI } from "../ui/primitives.jsx";
-import { sizedRotorOf, runTabBEM, LINEAR_LIMIT_DEG, TN626_TORQUE_BAND } from "../lib/bem-panel.js";
+import { sizedRotorOf, runTabBEM, tabRotorOf, LINEAR_LIMIT_DEG, TN626_TORQUE_BAND, TN626_COMPUTED_TORQUE_BAND, TN626_COMPUTED_THRUST_BAND } from "../lib/bem-panel.js";
+import { stationJobs, stationSet, jobKey, STATION_FRACTIONS } from "../lib/station-polars.js";
+import { nacaDigits, AIR_CHOICES, DEFAULT_AIR } from "../lib/section-polar.js";
 
 export function BEMPanel({ params, SR, SC, U }) {
   /* ───────────────────────────────────────────────────────────────────────
@@ -32,8 +34,10 @@ export function BEMPanel({ params, SR, SC, U }) {
    *
    *    The computation is lib/bem-panel.js, so the gate runs what the tab runs.
    *    It starts from the sized rotor and trims the collective to the thrust
-   *    each rotor carries in hover. The section polar is the tab's own,
-   *    unchanged: empirical, not Re- or Mach-dependent.
+   *    each rotor carries in hover. The section polar is either the tab's
+   *    own empirical one or (CHG-104) polars that the section solver computes
+   *    at six stations along the blade (lib/station-polars.js), each run off
+   *    the main thread by panels/section-flow-worker.js, two at a time.
    *
    *  THE OLD ITERATION (N-218) updated the inflow from an induction factor
    *  that did not satisfy momentum, settled on almost no inflow, and showed a
@@ -53,19 +57,78 @@ export function BEMPanel({ params, SR, SC, U }) {
   const [trim,    setTrim]    = useState(true);  // trim the collective to the required thrust
   const [results, setResults] = useState(null);
   const [warning, setWarning] = useState('');
+  const [polarKind, setPolarKind] = useState('empirical');   // 'empirical' | 'computed'
+  const [naca,    setNaca]    = useState('0012');            // the computed polars' section
+  const [airId,   setAirId]   = useState(DEFAULT_AIR);       // the computed polars' Ncrit
+  const [stRun,   setStRun]   = useState({ state: 'idle' }); // idle | running | done | failed
+  const cache = useRef(new Map());                            // jobKey -> computed polar
+  const workers = useRef([]);
+  const stopWorkers = () => { for (const w of workers.current) w.terminate(); workers.current = []; };
+  useEffect(() => stopWorkers, []);
+
+  /* The station jobs for the blade as it stands. A set computed for other jobs (another radius,
+     rpm, chord, hub, section or air) is not used: `sig` names the jobs it was computed for. */
+  const digits = nacaDigits(naca);
+  const ncrit = (AIR_CHOICES.find((c) => c.id === airId) ?? AIR_CHOICES.find((c) => c.id === DEFAULT_AIR)).ncrit;
+  const jobs = digits.ok ? stationJobs(tabRotorOf(SR, params, { chord_r, hubR }), sized.air, { naca: digits.digits }, ncrit) : [];
+  const sig = jobs.map((j) => jobKey(j.job)).join(';');
+  const stationsReady = stRun.state === 'done' && stRun.sig === sig && !!stRun.set?.ok;
+
+  const computeStations = () => {
+    stopWorkers();
+    setWarning((w) => (w.startsWith('⚠ Compute the station polars') ? '' : w));   // that request is being answered
+    if (!digits.ok) { setStRun({ state: 'failed', message: digits.error }); return; }
+    const want = jobs, got = new Array(want.length).fill(null), mySig = sig, label = digits.label;
+    let next = 0, finished = 0, failed = null;
+    const report = () => {
+      if (failed) { stopWorkers(); setStRun({ state: 'failed', message: failed }); return; }
+      if (finished < want.length) { setStRun({ state: 'running', done: finished, total: want.length, sig: mySig }); return; }
+      stopWorkers();
+      setStRun({ state: 'done', sig: mySig, label, ncrit, set: stationSet(want.map((j, i) => ({ ...j, polar: got[i] }))) });
+    };
+    const startNext = () => {
+      while (next < want.length && cache.current.has(jobKey(want[next].job))) { got[next] = cache.current.get(jobKey(want[next].job)); next++; finished++; }
+      if (next >= want.length || failed) return;
+      const i = next++, job = want[i].job;
+      let w;
+      try { w = new Worker(new URL("./section-flow-worker.js", import.meta.url), { type: "module" }); }
+      catch (e) { failed = `The section solver could not start: ${e.message}`; return; }
+      workers.current.push(w);
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === 'point') return;
+        w.terminate(); workers.current = workers.current.filter((x) => x !== w);
+        if (m.type === 'done') { got[i] = m.polar; cache.current.set(jobKey(job), m.polar); finished++; startNext(); }
+        else failed = `The section solver stopped at r/R ${want[i].x.toFixed(3)}: ${m.message}`;
+        report();
+      };
+      w.onerror = (e) => { failed = e.message || 'The section solver stopped with an error.'; report(); };
+      w.postMessage({ job });
+    };
+    startNext(); startNext();            // two stations at a time
+    report();
+  };
+  const stationStatus =
+    stRun.state === 'running' ? `Computing: ${stRun.done} of ${stRun.total} stations done (two at a time; each takes about 10–30 s).`
+    : stRun.state === 'failed' ? `Not computed: ${stRun.message}`
+    : stRun.state === 'done' && stRun.sig !== sig ? 'The blade, section or air has changed since these were computed: compute them again.'
+    : stRun.state === 'done' && !stRun.set?.ok ? `Computed, but not usable: ${stRun.set?.reason}.`
+    : stRun.state === 'done' ? `Ready: ${STATION_FRACTIONS.length} stations of ${stRun.label}, Ncrit ${stRun.ncrit}.`
+    : 'Not computed yet. Each station takes about 10–30 s; two run at a time.';
 
   const useSized = () => { setNbld(sized.B); setChordR(sizedChordR); setTrim(true); };
 
   const runBEM = () => {
     setWarning('');
-    const out = runTabBEM(SR, params, { twist, chord_r, Nbld, theta0, Clalpha, Cd0, hubR, trim });
+    if (polarKind === 'computed' && !stationsReady) { setResults(null); setWarning('⚠ Compute the station polars for this blade first (under Section polar): they depend on the radius, rpm, chord, hub cutout, section and air.'); return; }
+    const out = runTabBEM(SR, params, { twist, chord_r, Nbld, theta0, Clalpha, Cd0, hubR, trim, ...(polarKind === 'computed' ? { stations: stRun.set } : {}) });
     if (!out.ok) { setResults(null); setWarning('⚠ ' + out.fatal); return; }
     const warns = [];
     if (out.trimFail) warns.push(`The required ${out.T_req} N is more than this blade gives (at most ${out.trimFail.Tmax.toFixed(0)} N, near θ₀.₇₅ = ${out.trimFail.theta75AtTmax.toFixed(1)}°), so the result is at the collective slider's ${theta0}°. Raise c/R or the blade count.`);
-    if (out.pastLinear > 0) warns.push(`${out.pastLinear} of ${out.stations.length} stations are past ${LINEAR_LIMIT_DEG}° angle of attack, where the polar leaves its straight line`);
-    if (out.tipMach > 0.70) warns.push('Tip Mach above 0.70: compressibility is not modelled, so the results are approximate');
+    if (!out.computed && out.pastLinear > 0) warns.push(`${out.pastLinear} of ${out.stations.length} stations are past ${LINEAR_LIMIT_DEG}° angle of attack, where the polar leaves its straight line`);
+    if (!out.computed && out.tipMach > 0.70) warns.push('Tip Mach above 0.70: compressibility is not modelled, so the results are approximate');
     if (warns.length) setWarning('⚠ ' + warns.join(' | '));
-    setResults({ ...out });
+    setResults({ ...out, ...(out.computed ? { polarLabel: stRun.label, polarNcrit: stRun.ncrit } : {}) });
   };
 
   const S = { fontSize:10, fontFamily:"'IBM Plex Mono',monospace", color:SC.muted };
@@ -85,7 +148,7 @@ export function BEMPanel({ params, SR, SC, U }) {
           Each blade station is solved for its one unknown, the inflow angle, with the root bracketed first, so every station
           converges and its blade-element and momentum thrust agree (A. Ning, Structural and Multidisciplinary Optimization, 2021).
           Starts from the sized rotor: its radius, rpm, blade count and solidity, at the hover air density, with the collective
-          trimmed to the thrust each rotor carries in hover. Constant chord, linear twist. Empirical polar — not Re- or Mach-dependent.
+          trimmed to the thrust each rotor carries in hover. Constant chord, linear twist. Section polar: the empirical one (not Re- or Mach-dependent), or polars computed at six stations along the blade at their own Reynolds and Mach numbers.
           <strong style={{color:SC.amber}}> Valid: hover, M_tip {'<'} 0.7.</strong>
         </div>
       </div>
@@ -99,8 +162,8 @@ export function BEMPanel({ params, SR, SC, U }) {
             ['Linear Twist', twist, setTwist, -20, 0, 0.5, '°/R', 'Washout referenced to 0.75R. Typical: −6° to −14°.'],
             ['Chord/Radius c/R', chord_r, setChordR, 0.03, 0.30, 0.001, '', `Constant chord. Starts at ${sizedChordR}, the sized solidity σ = B·c/(πR).`],
             ['Blade Count B', Nbld, setNbld, 2, 8, 1, 'blades', 'More blades → smoother thrust, higher noise.'],
-            ['Lift Slope Clα', Clalpha, setClAlpha, 4.0, 7.0, 0.05, '/rad', 'Empirical approx. NACA 0012 ≈ 5.73. For accuracy use XFOIL polar.'],
-            ['Profile Drag Cd₀', Cd0, setCd0, 0.005, 0.030, 0.001, '', 'NACA 0012 at Re≈1M ≈ 0.011. Not Re-dependent here.'],
+            ['Lift Slope Clα', Clalpha, setClAlpha, 4.0, 7.0, 0.05, '/rad', 'Empirical polar only. NACA 0012 ≈ 5.73.'],
+            ['Profile Drag Cd₀', Cd0, setCd0, 0.005, 0.030, 0.001, '', 'Empirical polar only. NACA 0012 at Re≈1M ≈ 0.011.'],
             ['Hub Cutout r_hub/R', hubR, setHubR, 0.05, 0.25, 0.01, '', 'Eliminates hub singularity. Typical: 0.08–0.15.'],
           ].map(([label,val,setter,min,max,step,unit,tip]) => (
             <div key={label}>
@@ -113,6 +176,60 @@ export function BEMPanel({ params, SR, SC, U }) {
               <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace",marginTop:2,lineHeight:1.4}}>{tip}</div>
             </div>
           ))}
+        </div>
+        <div style={{marginTop:14,padding:'10px 12px',border:`1px solid ${SC.border}`,borderRadius:7}}>
+          <div style={{...S,textTransform:'uppercase',letterSpacing:'0.1em',marginBottom:8}}>Section polar</div>
+          <div style={{display:'flex',gap:18,flexWrap:'wrap',alignItems:'center'}}>
+            <label style={{...S,display:'flex',alignItems:'center',gap:6,cursor:'pointer'}}>
+              <input type="radio" name="bem-polar" checked={polarKind==='empirical'} onChange={()=>setPolarKind('empirical')}/>
+              Empirical (instant; the Clα and Cd₀ sliders)
+            </label>
+            <label style={{...S,display:'flex',alignItems:'center',gap:6,cursor:'pointer'}}>
+              <input type="radio" name="bem-polar" checked={polarKind==='computed'} onChange={()=>setPolarKind('computed')}/>
+              Computed at {STATION_FRACTIONS.length} stations along the blade
+            </label>
+          </div>
+          {polarKind==='computed'&&(
+            <div style={{marginTop:10}}>
+              <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
+                <label style={{...S,display:'flex',alignItems:'center',gap:6}}>NACA
+                  <input value={naca} onChange={evt=>setNaca(evt.target.value)} aria-label="NACA section digits"
+                    style={{width:70,background:SC.bg,border:`1px solid ${SC.border}`,borderRadius:4,color:SC.text,padding:'3px 6px',fontFamily:"'IBM Plex Mono',monospace",fontSize:10}}/>
+                </label>
+                <label style={{...S,display:'flex',alignItems:'center',gap:6}}>Air
+                  <select value={airId} onChange={evt=>setAirId(evt.target.value)} aria-label="Transition setting"
+                    style={{background:SC.bg,border:`1px solid ${SC.border}`,borderRadius:4,color:SC.text,padding:'3px 6px',fontFamily:"'IBM Plex Mono',monospace",fontSize:10}}>
+                    {AIR_CHOICES.map(c=><option key={c.id} value={c.id}>{c.label} (Ncrit {c.ncrit})</option>)}
+                  </select>
+                </label>
+                <button type="button" onClick={computeStations} disabled={stRun.state==='running'||!digits.ok}
+                  style={{padding:'7px 14px',background:'transparent',border:`1px solid ${SC.teal}`,borderRadius:7,color:SC.teal,fontSize:10,cursor:'pointer',fontFamily:"'IBM Plex Mono',monospace"}}>
+                  Compute the {STATION_FRACTIONS.length} station polars
+                </button>
+                <span style={{...S,color:stationsReady?SC.green:SC.amber}}>{stationStatus}</span>
+              </div>
+              {!digits.ok&&<div style={{...S,color:SC.amber,marginTop:6}}>{digits.error}</div>}
+              <div style={{fontSize:8,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace",marginTop:6,lineHeight:1.5,maxWidth:820}}>
+                Computed by the section solver of the Wing &amp; Aero tab (the mfoil method: K. Fidkowski, AIAA Journal 60(5), 2022), at each
+                station's own Reynolds and Mach number in the sizing's hover air. Only converged angles with the flow subsonic over the whole
+                section are used. Between stations cl and cd are interpolated in ln Re. Nothing is extrapolated: an annulus whose angle or
+                Reynolds number lies outside the computed ones is refused and named.
+              </div>
+              {stationsReady&&(
+                <table style={{marginTop:8,borderCollapse:'collapse',fontSize:9,fontFamily:"'IBM Plex Mono',monospace",color:SC.muted}}>
+                  <thead><tr>{['r/R','Re (million)','Mach','usable angles','left out'].map(h=><th key={h} style={{textAlign:'right',padding:'2px 10px',color:SC.text,fontWeight:600}}>{h}</th>)}</tr></thead>
+                  <tbody>{stRun.set.stations.map(s=>(
+                    <tr key={s.x}>
+                      <td style={{textAlign:'right',padding:'2px 10px'}}>{s.x.toFixed(3)}</td>
+                      <td style={{textAlign:'right',padding:'2px 10px'}}>{(s.Re/1e6).toFixed(3)}</td>
+                      <td style={{textAlign:'right',padding:'2px 10px'}}>{s.Ma.toFixed(3)}</td>
+                      <td style={{textAlign:'right',padding:'2px 10px'}}>{s.lo}° to {s.hi}°</td>
+                      <td style={{textAlign:'right',padding:'2px 10px'}}>{[s.sonic.length?`${s.sonic.length} supersonic somewhere`:'',s.lost.length?`${s.lost.length} without a solution`:''].filter(Boolean).join(', ')||'none'}</td>
+                    </tr>))}</tbody>
+                </table>
+              )}
+            </div>
+          )}
         </div>
         <div style={{marginTop:14,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
           <label style={{...S,display:'flex',alignItems:'center',gap:6,cursor:'pointer'}}>
@@ -167,12 +284,15 @@ export function BEMPanel({ params, SR, SC, U }) {
         {/* Validity / model notes box */}
         <div style={{padding:'10px 14px',background:`${SC.blue}08`,border:`1px solid ${SC.blue}33`,borderRadius:8,fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.8}}>
           <strong style={{color:SC.blue}}>Model assumptions & validity envelope:</strong>{' '}
-          Hover only (V∞=0) · Incompressible (M_tip {'<'} 0.7) · Constant chord · Linear twist about 0.75R ·
-          Cl straight to 10°, blended to 0.90 at 18° (empirical, not Re- or Mach-dependent) ·
-          Cd=Cd0+0.012·Cl² (empirical polar, k≈0.012) ·
+          Hover only (V∞=0) · {results.computed?'Compressibility as the section solver has it (Kármán–Tsien, subsonic flow only)':<>Incompressible (M_tip {'<'} 0.7)</>} · Constant chord · Linear twist about 0.75R ·{' '}
+          {results.computed
+            ? <>Section polars computed at {STATION_FRACTIONS.length} stations ({results.polarLabel}, Ncrit {results.polarNcrit}), interpolated in ln Re, nothing extrapolated ·</>
+            : <>Cl straight to 10°, blended to 0.90 at 18° (empirical, not Re- or Mach-dependent) · Cd=Cd0+0.012·Cl² (empirical polar, k≈0.012) ·</>}{' '}
           No swirl in hover (Ning Sec. 3.2) · Prandtl tip + hub loss (Ning eq. 3) ·
-          Hub cutout r_hub/R={hubR} · Rigid blade, no wake contraction ·
-          Against the NACA TN-626 hover tests (Knight & Hefner, 1937) this solver gives {TN626_TORQUE_BAND[0]}–{TN626_TORQUE_BAND[1]} % less torque than measured at the measured thrust, so its figure of merit reads high.
+          Hub cutout r_hub/R={hubR} · Rigid blade, no wake contraction ·{' '}
+          {results.computed
+            ? <>Against the NACA TN-626 hover tests (Knight & Hefner, 1937), with NACA 0015 polars computed at that rotor's Reynolds numbers (0.27 million and below), this solver gives {TN626_COMPUTED_TORQUE_BAND[0]} to +{TN626_COMPUTED_TORQUE_BAND[1]} % of the measured torque at the measured thrust, and {TN626_COMPUTED_THRUST_BAND[0]}–{TN626_COMPUTED_THRUST_BAND[1]} % more thrust than measured at the measured collective. No rotor test at the sized rotor's Reynolds numbers has been run, so these numbers are not validated there.</>
+            : <>Against the NACA TN-626 hover tests (Knight & Hefner, 1937) this solver gives {TN626_TORQUE_BAND[0]}–{TN626_TORQUE_BAND[1]} % less torque than measured at the measured thrust, so its figure of merit reads high.</>}
         </div>
 
         {/* Charts 2×2 */}

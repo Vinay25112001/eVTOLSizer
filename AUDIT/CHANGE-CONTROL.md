@@ -18104,3 +18104,204 @@ Changed (3 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-104 — The BEM Rotor tab can use section polars computed at six stations along the blade, each at its own Reynolds and Mach number, and refuses any annulus they cannot speak for (WT-3 part 2)
+
+**Findings:** none new. N-218 stays CLOSED (CHG-103). N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is
+unchanged: this change adds no three.js.
+**Decision:** the user, 2026-12-26, for WT-3's section data: "Computed per station (Recommended)". The user's "ok
+continue, and dont wait for me" (2026-12-26) covers the choices below. No download was made for this change.
+Committed by Claude without a commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do
+it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) Six stations, closer together at the tip:** x = x_hub + (1 − x_hub)f for f = 0, 1/4, 1/2, 3/4, 7/8 and 1. On
+  the default design, with the empirical polar's trimmed angles, three, five and nine evenly spaced stations and
+  these six were tried in scratch: three left 13 annuli past the computed angles, five left 3, these six left none,
+  and the power of the six is 0.03 % from that of nine (37.873 against 37.885 kW a rotor).
+- **(b) Between stations cl and cd are linear in ln Re.** At a fixed chord Re and Mach both scale with the local
+  speed, so one number places an annulus between its two stations. Within a station they are linear in angle
+  between computed rows.
+- **(c) Only the rows the section panel would use:** converged, with the flow subsonic everywhere on the section
+  (`readPolar`'s `usable`, CHG-090), and of those only the unbroken run of angles around 0° (the positive side if 0°
+  itself has no solution). Angles −2° to 12° by 1°.
+- **(d) Nothing is extrapolated.** Outside a station's usable angles, or outside the stations' Reynolds numbers, cl
+  and cd are held at the end value so that the solver's bracket search sees a continuous function; any solved
+  annulus whose angle lies outside the angles both of its stations have, or whose Reynolds number lies outside the
+  stations', is refused and named on the page, and no numbers are shown. The gate shows the held values do not
+  change an accepted result (section 4).
+- **(e) The empirical polar stays the default;** the computed polars are a choice in a new "Section polar" box,
+  computed on a button press. Six stations take about 85 to 100 s in node one after another, and 48 to 53 s in Edge with two
+  workers at a time; too long to run on every slider move.
+- **(f) NACA 0012 by default,** any 4- or 5-digit NACA section by its digits (the Wing & Aero tab's `nacaDigits`), and
+  the Wing & Aero tab's five air choices for the transition setting (Ncrit 13 to 6, average wind tunnel 9 by
+  default). The sizing has no rotor section, so the tab cannot take one from it.
+- **(g) Two stations at a time,** each in its own worker (`panels/section-flow-worker.js`, unchanged), and a cache by
+  job, so that computing again for a blade already computed costs nothing. A set computed for another radius, rpm,
+  chord, hub cut-out, section or air is not used: the page says so and asks for it again.
+- **(h) The air is the sizing's, rebuilt:** mission basis, then sizing day, then the hover point, as the engine forms
+  it, with the tree's viscosity law. Its density must equal the sizing's exactly (`SR.drv.rhoHov`), else the computed
+  route refuses ("size the design again").
+- **(i) The page's validity lines follow the polar used.** With the computed polars, the empirical polar's lines and
+  warnings (incompressible, straight to 10°, the tip-Mach warning) are not shown, and the TN-626 comparison printed
+  is the one measured with computed polars.
+- **(j) The results keep the section and air they were run with,** so computing another set after a run does not
+  relabel the numbers on the page.
+
+### Files
+
+New (2 files):
+- `src/lib/station-polars.js`: the station plan (`stationJobs`), the cache key, the usable run of a polar, the set
+  that interpolates between stations (`stationSet`), and the annuli it cannot speak for (`pastUsable`).
+- `validation/rotor-polars.mjs`: the gate, 50 checks in 6 sections; it computes twelve section polars (about two
+  minutes).
+
+Changed (4 files):
+- `src/lib/bem-panel.js`: the sizing's hover air rebuilt and matched (`hoverAirOf`, `airMatchesOf`), the tab's rotor
+  for the station jobs (`tabRotorOf`), the page's sentence for refused annuli (`pastSentence`), the two TN-626 bands
+  for the computed polars, and `runTabBEM` taking a station set. The empirical route is unchanged.
+- `src/panels/BEMPanel.jsx`: the "Section polar" box (choice, section, air, compute button, progress, the table of
+  stations), the workers and cache, the refusal before the polars are computed, and the validity text for each
+  polar. The strings `validation/rotor-bem.mjs` and `validation/chart-markers.mjs` patch are unchanged.
+- `package.json`: `node validation/rotor-polars.mjs` in `test`, after `rotor-bem`.
+- `validation/harness-manifest.mjs`: the gate's entry, in the same place.
+
+### BEFORE
+
+- The tab had one section polar, its own empirical one: a straight line to 10°, the same at every Reynolds and Mach
+  number (CHG-103's LIMITS). On the default design, trimmed: 500.0 kW for the twelve rotors, figure of merit 0.7243,
+  θ₀.₇₅ 12.28°.
+
+### AFTER
+
+- With the computed NACA 0012 polars (Ncrit 9) the six stations of the default design are:
+
+  | r/R | Re (million) | Mach | usable angles |
+  |---|---|---|---|
+  | 0.100 | 0.255 | 0.049 | −2° to 12° |
+  | 0.325 | 0.829 | 0.160 | −2° to 12° |
+  | 0.550 | 1.403 | 0.271 | −2° to 12° |
+  | 0.775 | 1.978 | 0.382 | −2° to 7° |
+  | 0.8875 | 2.265 | 0.437 | −2° to 6° |
+  | 1.000 | 2.552 | 0.493 | −2° to 4° |
+
+- Trimmed to the same 2,142.1 N, every annulus inside the computed angles: θ₀.₇₅ 11.52°, 37.874 kW a rotor, 454.5 kW
+  for the twelve, figure of merit 0.7968; 7.1 % below the sizing's 489.4 kW at its assumed 0.74, where the empirical
+  polar gives 2.2 % above.
+- At one and a half times the weight the tip annuli need 4.6° to 6.4°, past the computed angles there, and the run is
+  refused with those annuli named.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The tab is analysis only: nothing it computes goes back to the sizing, and no engine file
+  changes.
+- **The BEM Rotor tab:** none with the empirical polar, which stays the default. With the computed polars, the numbers
+  in the AFTER section.
+- **Gates:** one new, `rotor-polars`, 50 checks. The full `npm test` count is given under VALIDATION.
+
+### FORMULA / SOURCE
+
+- The section polars are the section solver's (CHG-090: a JavaScript port of mfoil, K. J. Fidkowski, MIT licence;
+  Fidkowski, AIAA Journal 60(5), 2022). Its compressibility is the Kármán–Tsien correction, which Fidkowski applies to
+  subcritical flow (Sec. VI); rows with supersonic flow anywhere on the section are not used.
+- Ning 2021 (CHG-103) gives the section polar as a function of angle, Reynolds number and Mach number (eq. 18), with
+  both formed from the speed without induction (eq. 17); `rotor-bem.js` already formed Re that way when given the
+  viscosity. The station set is placed by Re alone, so the tab passes the viscosity and not the speed of sound.
+- Re = ρΩrc/μ and M = Ωr/a at each station, with the sizing's hover density and temperature, μ from the tree's
+  viscosity law and a from the hover point (`atmosphere.js`).
+- NACA TN-626, Knight & Hefner (1937), downloaded for CHG-103: the same four rotors and 20 points as
+  `validation/rotor-bem.mjs` section 9, now with NACA 0015 polars computed at that rotor's own stations.
+
+### LIMITS
+
+- **The computed polars do not agree better with the tunnel than the empirical one did.** Against NACA TN-626 with
+  NACA 0015 polars computed at that rotor's Reynolds numbers (1,700 at the faired root to 266,000 at the tip, Ncrit 9),
+  the solver gives −16.6 % to +6.0 % of the measured torque at the measured thrust, and 15.0 % to 27.9 % more thrust
+  than measured at the measured collective. With the report's own polar it gave 2.7 % to 13.6 % low torque (CHG-103).
+  Those are low Reynolds numbers for a section solver, and this record makes no claim about how well its polars hold
+  there; the agreement says little either way about the sized rotor. The tab prints both bands.
+- **Not validated at the sized rotor's Reynolds numbers.** The default design runs at 0.26 to 2.55 million and Mach up
+  to 0.49. No rotor test at those numbers is on disk. A candidate is Caradonna & Tung (1981), NASA TM-81232, a NACA
+  0012 model rotor; downloading it needs the user's yes, which was asked for on 2026-12-27 and not yet answered.
+- **Six stations.** Between them the polar is interpolated; in scratch, against nine stations, the worst cd
+  difference was 16.6 % near the root (0.21 R), where the blade carries little, falling to 0.3 % at 0.89 R.
+- **Ncrit, not a measured turbulence level:** the air choices are the XFOIL primer's guide values, as in the Wing &
+  Aero tab.
+- **Reynolds and Mach number at the blade speed Ωr,** the induction left out, at the stations and at every annulus
+  alike (Ning eq. 17, as `rotor-bem.js` has it). At a constant chord the Reynolds number alone places an annulus, and
+  its Mach number is then the one paired with it at the stations; a tapered blade would break that pairing, and the
+  tab has no taper. In hover no annulus can lie outside the stations' Reynolds numbers, since the stations sit at the
+  hub and the tip.
+- **The tab's tip-Mach figure** stays Vtip/340, as CHG-103 had it; the computed route uses the sizing's own speed of
+  sound.
+- **Still one isolated rotor, constant chord, linear twist, no swirl in hover** (CHG-103's LIMITS).
+
+### VALIDATION
+
+- **The new gate, 50 checks** (`node validation/rotor-polars.mjs`, exit 0), section by section:
+  1. The stations: where they sit; Re and Mach against ρΩrc/μ and Ωr/a by hand, to 1e-14 (tip 2.552 million,
+     Mach 0.493); the jobs are `computePolar`'s; the cache key tells them apart.
+  2. The air: the rebuilt density equals the sizing's exactly in 7 cases (default, the three sizing days, the two
+     mission bases, ISA +20 K at a 1,500 m field); viscosity and speed of sound are the tree's; one part in a billion
+     off is a mismatch; inputs at ISA +15 K against a sizing at ISA are refused.
+  3. The interpolation, on made-up polars: the rows used (gaps and supersonic rows end the run); exact at computed
+     points; linear in angle; linear in ln Re (the plain average at the geometric mean); held, not extrapolated; the
+     order of stations does not matter; the usable angles of an annulus; the refused annuli and the page's sentences;
+     fewer than 5 usable angles refused.
+  4. The default design with six computed NACA 0012 polars, as in the AFTER section, pinned; the empirical polar
+     unchanged (500 kW, 0.7243); the held values changed (cl × 0.6, cd × 3) move the trimmed collective and power by
+     less than 1e-9; one and a half times the weight refused and named; a set without the tip station refused at the
+     outer annuli; an unusable set refused with its reason.
+  5. TN-626 with six computed NACA 0015 polars: all 20 points solved inside the computed angles; the two bands round
+     to the ones the tab prints, and are pinned.
+  6. The tab, rendered: the switch, the section and air, the refusal before computing; the compute button with a
+     stand-in worker (six workers, two at a time, each with its station's job, progress, the cache, a failure that
+     stops the run, names the station and ends every worker); the table of stations; Run giving exactly
+     `runTabBEM`'s result, with the section and air kept; the validity text for the computed polars and the TN-626
+     bands; a set for another section, air or chord not used; no empirical warning on a computed run; pressing compute clears
+     the page's request for the polars and no other warning (the browser run first showed that request left standing
+     beside "Ready").
+- **Every check can fail:** 57 mutants of the station plan, the interpolation, the tab's computation and the tab, run one at a time (`p104/t/mut/mutate104.py`, log `p104/t/mut/run3.log` for 55 and a second run for the two added after the browser check, the twelve section polars served from a cache of the unmutated run, with a mutant that moves a station job given the nearest cached polar), and every one fails at least one check: among them the stations spaced evenly, Re and Mach at a fixed viscosity or speed of sound, the cache key without the section or Ncrit, sonic rows used, gaps skipped, linear in Re, extrapolated in angle or Re, the union of two stations' angles, no Re bounds, unsorted stations, the air check loosened or removed, no mission basis or sizing day, the viscosity not passed, the refusal removed, both printed bands changed, one worker, no cache, a stale set used, the section, air or chord ignored, the workers left running after a failure, the empirical warnings or wording on a computed run, and the request for the polars left standing after compute or every warning cleared with it. The first run of the list found one that survived (the speed of sound passed to the solver, which the station set does not use: it is no longer passed), one that matched twice, and two killed only by a crash; the checks now fail on their own.
+- **In the browser** (`p104/t/bem-probe.mjs`, Edge, the production build, 12 checks, all passed): the tab opens on
+  the empirical polar; Run before computing is refused with what to do; the six NACA 0012 polars computed in two
+  workers in 53 s with progress shown; the table of stations (Reynolds and Mach numbers, usable angles) is the one node
+  gives; Run trims to figure of merit 0.7968 as in node; computing again is instant from the cache; another section
+  makes the set stale and typing the first back makes it ready again without recomputing; no page or console error.
+  The first browser run passed its 11 checks but its screenshot showed the request for the polars still standing
+  beside "Ready": fixed, and a check added in the gate and the probe.
+- Not changed, seen on the screenshots: the Run button's green label on its green gradient is hard to read. It is
+  older than this change and is left for a separate decision.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (174): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`,
+  `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

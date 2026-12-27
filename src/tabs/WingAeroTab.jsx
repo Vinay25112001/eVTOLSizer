@@ -18,6 +18,7 @@ import { zeroLiftAngleRad } from "../engine/naca.js";
 import { parsePastedPolar } from "../lib/custom-polar.js";
 import { isComputedSection } from "../lib/section-polar.js";
 import { SectionFlowPanel } from "../panels/SectionFlowPanel.jsx";
+import { WingLatticePanel } from "../panels/WingLatticePanel.jsx";
 import { useEffect, useState } from "react";
 
 /* Tab 2 — WingAero.
@@ -326,6 +327,8 @@ export function WingAeroTab(ctx) {
                     </svg>);
                   })()}
                 </Panel>
+                {/* ──── The same wing on a vortex lattice (CHG-105): a check of CLaW, eOsw, Xac and Schrenk's loading ──── */}
+                <WingLatticePanel SR={SR} U={U}/>
               </div>
             
   );

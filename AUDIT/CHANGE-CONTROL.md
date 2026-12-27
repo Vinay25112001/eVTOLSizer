@@ -18305,3 +18305,203 @@ Changed (4 files):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-105 — The Wing & Aero tab puts the sized wing on a vortex lattice and sets its lift-curve slope, span efficiency, aerodynamic centre and centre of lift beside the sizer's (WT-4 part 1)
+
+**Findings:** none new. N-202, N-214, N-215 and N-216 are unchanged and OPEN. N-31 is unchanged: this change adds no
+three.js.
+**Decision:** the user, 2026-12-22, for the wind-tunnel programme (WT-4: a three-dimensional vortex lattice, slender
+body and actuator disks); the user, 2026-12-27, for its downloads: "TN D-6142 (Recommended), NACA Report 921
+(Recommended), NACA Report 184 (Recommended), NASA SP-405, Download all the required resoures". Under that answer
+NASA TN D-6142, NACA Reports 921 and 184 and NASA TM-81232 were downloaded, each into its own directory; SP-405 is over
+10 MiB and was not fetched. Only TN D-6142 is used in this change. The user's "ok continue, and dont wait for me"
+(2026-12-26) covers the choices below. Committed by Claude without a commit question, by the user's rule of 2026-12-24
+("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) On the Wing & Aero tab, under the planform, not on the Wind tunnel tab.** The lattice gives numbers, and the
+  numbers it checks (the sizer's lift-curve slope, Oswald factor, aerodynamic centre, Schrenk loading) belong to the
+  wing; the Wind tunnel tab is a picture that prints no lift, drag or moment, and `validation/flow-lbm.mjs` holds it
+  to that.
+- **(b) A flat wing only: no dihedral, twist or camber.** The sizer's wing has no dihedral input (only the V-tail has
+  one), so the flat lattice is the sized wing. TN D-6142's sample case 1, a wing with dihedral at Mach 0.70, was tried
+  in scratch and NOT reproduced (see LIMITS); nothing of that attempt is in the app.
+- **(c) The lattice:** rows on each half spaced by half a cosine, y = (b/2) sin(i pi / 2N), closer at the tip; 4 panels
+  in each row (TN D-6142's lattice study asks for at least 4 on a simple planform); solved with N = 40 and N = 80. The
+  gate shows each number converging at first order, so the value printed is 2 v(80) − v(40), and the change from 40
+  to 80 rows is printed beside it. Both solutions take about 50 ms in node.
+- **(d) Span efficiency from a Glauert sine series** (odd terms, half as many as rows) fitted by least squares to each
+  row's average circulation, e = a1² / Σ n an². It cannot exceed 1. TN D-6142's far-field formula (eq. 60, a Multhopp
+  quadrature) is not used: the report says it should be used only as a guide for some wings, and for its own case 5
+  it prints CDi/CL² below 1/(πA), an efficiency above 1. The plain Trefftz-plane sum also gives above 1 on a coarse
+  lattice; the gate shows it closing on the fit as the rows double.
+- **(e) Refused at a cruise Mach number of 0.7 or more,** where the Prandtl-Glauert rule is not to be trusted (TN
+  D-6142's own sample cases go to Mach 0.70), and for a layout with no wing.
+- **(f) The lattice's wing is built from the sizing's area and span, and the taper of SR's chords.** SR rounds the
+  chords to the millimetre; building them back from area, span and taper keeps the area exact (the chords then differ
+  from SR's by under 1 mm).
+- **(g) Schrenk's centre of lift from the taper:** half of the planform's half-area centroid, (1 + 2λ)/(3(1 + λ)) of
+  the semi-span, and half of the ellipse's, 4/(3π). Not from SR.Ymac, which is rounded to the millimetre.
+- **(h) Analysis only.** Nothing the lattice computes goes back to the sizing.
+
+### Files
+
+New (4 files):
+- `src/engine/vlm/lattice.js`: the vortex lattice: the Biot–Savart segment, the semi-infinite trailing line and the
+  horseshoe; the solve of a flat symmetric wing on its right half with mirror images and Prandtl-Glauert; the linear
+  forces; the far-field span efficiency (sine-series fit) and the plain Trefftz sum as a check.
+- `src/lib/wing-lattice.js`: the sized wing from SR, the cosine rows, the two solutions and their extrapolation, the
+  four comparisons with the sizer's values, Schrenk's loading and centre, the chart's span loadings, the refusals.
+- `src/panels/WingLatticePanel.jsx`: the panel "Wing on a Vortex Lattice — Check of the Sizer's Wing Numbers": the
+  table, the sentence that reads it, the span-load chart (lattice, Schrenk, ellipse), the lattice and method notes.
+- `validation/wing-lattice.mjs`: the gate, 30 checks in 5 sections, about 4 s.
+
+Changed (4 files):
+- `src/tabs/WingAeroTab.jsx`: the panel under the planform.
+- `docs/USER-GUIDE.md`: a paragraph on the panel in the Wing & Aero part.
+- `package.json`: `node validation/wing-lattice.mjs` in `test`, after `rotor-polars`.
+- `validation/harness-manifest.mjs`: the gate's entry, in the same place.
+
+### BEFORE
+
+- The sizer took the wing's lift-curve slope, span efficiency, aerodynamic centre and spanwise loading from formulas,
+  and nothing in the app checked them on the sized planform.
+
+### AFTER
+
+- On the default design (hybrid, AR 9, taper 0.45, 17.37 m², span 12.5 m, leading-edge sweep 9.57°, cruise Mach
+  0.199) the panel prints:
+
+  | | vortex lattice | sizer | sizer against lattice |
+  |---|---|---|---|
+  | lift-curve slope, per radian | 4.943 | 5.040 (Raymer eq. 12.6 without sweep or Mach) | +2.0 % |
+  | span efficiency | 0.995 | 0.828 (Howe's Oswald factor, viscous part included) | −16.8 % |
+  | aerodynamic centre, aft of the root leading edge | 0.814 m | 0.824 m (quarter-MAC) | +0.7 % MAC |
+  | spanwise centre of lift, of the semi-span | 0.429 | 0.431 (Schrenk) | +0.3 % |
+
+  From 40 to 80 rows these moved −0.27 %, +0.26 %, −0.09 % and −0.19 %; 2 v(80) − v(40) and 2 v(160) − v(80) agree
+  within 0.03 % (gate section 3).
+- Read: the sizer's slope, used for the gust load factor, the polar and the downwash, is 2 % above the lattice's;
+  Howe's factor is below the inviscid span efficiency, as it must be; Schrenk's loading, which the wing box sizes to,
+  puts the centre of lift, and so the air load's root bending moment, 0.3 % outboard of the lattice's.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The panel is analysis only and no engine file changes.
+- **The Wing & Aero tab:** a new panel; nothing already on the tab moves.
+- **Gates:** one new, `wing-lattice`, 30 checks. The full `npm test` count is given under VALIDATION.
+
+### FORMULA / SOURCE
+
+- R. J. Margason and J. E. Lamar, "Vortex-Lattice FORTRAN Program for Estimating Subsonic Aerodynamic Characteristics
+  of Complex Planforms", NASA TN D-6142, 1971 (NTRS 19710007949), Parts I–III, read on rendered page images: one
+  horseshoe vortex a panel, bound on the panel's quarter-chord line with trailing legs along the free stream, the
+  tangency condition at the midspan of its three-quarter-chord line, symmetric loading, the Prandtl-Glauert rule
+  applied to x and the tangents of the sweep angles, and the lift-curve slope 2L/(βS). The induced velocity is the
+  Biot–Savart law in vector form (TN D-6142's eqs. 7–10 are the same law for its geometry). The sample cases are on
+  pp. 52–97; case 5 (configuration 15) on pp. 87–90.
+- The span efficiency: the Glauert sine series for a symmetric loading and Munk's far-field induced drag, e = a1² /
+  Σ n an², fitted to the rows' average circulations.
+- Schrenk's approximation as `src/engine/wingbox.js` writes it: the mean of the chord and the elliptic chord of equal
+  area and span. The sizer's slope is Raymer eq. 12.6 as `engine.js` writes it, without the sweep and Mach terms; the
+  Oswald factor Howe 2000 eq. 6.14a (`engine/wing.js`); the aerodynamic centre a quarter of the MAC.
+- No code was copied from any vortex-lattice program; AVL (GPL) was not read.
+
+### LIMITS
+
+- **A flat, thin wing alone:** no twist, camber, thickness, dihedral, fuselage, nacelles or rotors, and no viscosity
+  or stall. The loading is TN D-6142's additional loading, per radian of angle of attack.
+- **TN D-6142's sample case 1 (dihedral, Mach 0.70) is not reproduced.** The report prints a slope of 2.02242 per
+  radian. A scratch version with dihedral gave 2.12151 on the report's reference area, 2.19138 with the report's
+  second-order lift terms (its eqs. 24 and 28), and the same wing made flat gave 2.09516. Dihedral should lower the
+  slope, and the scratch version raised it, so its dihedral handling is wrong somewhere; it is not in the app, and the
+  app's lattice refuses nothing for dihedral because the sized wing has none.
+- **The panel table of case 5 to the printed digit or within one unit of it:** 114 of the 122 panel positions round to
+  the printed five decimals and the other 8 lie exactly on a half unit, which the report's single-precision arithmetic
+  rounded down; 20 of the 21 sweeps of the three tip rows round to the printed figure and the other is within one
+  unit. The slope, the centres of lift, the span loading and the areas round to every printed digit.
+- **First-order convergence:** the extrapolated value assumes it; the gate checks the ratio of successive changes
+  (1.8 to 2.3 on the default wing) and the agreement of two extrapolations.
+- **Compressibility by Prandtl-Glauert only,** refused from Mach 0.7.
+- **Solved on the page's main thread** each time the sized wing changes: both lattices take about 50 ms in node.
+- **SR's rounding:** area and span are SR's, rounded to 0.01; the taper is the ratio of chords rounded to the
+  millimetre. The lattice's wing differs from the engine's by under 0.05 % in any length.
+
+### VALIDATION
+
+- **The new gate, 30 checks** (`node validation/wing-lattice.mjs`, exit 0), section by section:
+  1. TN D-6142 sample case 5 (configuration 15, a cropped double delta at Mach 0.54, 61 horseshoes on the half): the
+     rows; every panel's quarter- and three-quarter-chord x and the three tip rows' sweeps, as in LIMITS; the true
+     area 355.25921, mean chord 15.56516 and aspect ratios 1.62443 and 1.46635; the slope 1.79879 per radian and
+     0.03139 per degree; the centre of lift −0.42796 of the semi-span and CM/CL −0.04886; the seven-row span loading
+     and its seven 2y/b, each rounded to the printed digits. One sweep was first read from a coarse page image as
+     74.75083; the page rendered at four times shows 74.79083, the figure the lattice gives.
+  2. The lattice: the half solved with mirror images equals the whole wing (122 horseshoes) solved without them, to
+     1e-14; Prandtl-Glauert as TN D-6142 states it, to 1e-12; the far-field fit gives 1 for an ellipse and 1/1.12 for
+     a1 = 1, a3 = 0.2; on rectangle, taper, delta and ellipse lattices it stays at or below 1, the ellipse within
+     0.1 % of 1 at 80 rows, and the plain Trefftz sum closes on it as the rows double; the solver pivots and refuses a
+     singular matrix.
+  3. Convergence on the default wing: first order from 20 to 160 rows; the two extrapolations agree; the page's
+     lattice is 40 and 80 rows of 4 panels; the cosine rows.
+  4. The sized wing: area, span, taper, chords, sweep, trailing edge and Mach are the sizing's; SR.Xac sits at the
+     quarter-MAC of this wing; Schrenk's loading is the wing box's formula and its centre the integral's to 1e-7; the
+     default design pinned (slope 4.94288, efficiency 0.99482, aerodynamic centre 0.81398 m, centre of lift 0.42948);
+     the four comparisons; SR not changed by the run; the four winged layouts solved, finite, efficiency at most 1 and
+     above Howe's; the refusals (no wing, Mach 0.7 and 0.85; 0.6999 run).
+  5. The tab, rendered: the panel under the planform; the four rows as `wingLattice` gives them, in SI and imperial
+     (the aerodynamic centre in feet); the sentence that reads the efficiencies, and its other branch; the lattice and
+     method notes; the two refusals without a table.
+- **Every check can fail:** 37 mutants of the lattice, the sized wing, the panel and the tab, run one at a time
+  (`p105/t/mut/mutate105.py`, logs `p105/t/mut/run1.log` and, after the legend move, `run2.log`), and every one fails the gate: among them the segment law's
+  sign, the trailing legs upstream, the legs swapped, the control point at the half chord, the bound vortex at 0.2,
+  no mirror image or an antisymmetric one, no Prandtl-Glauert, the slope over β² or without β, the lift on the
+  stretched span, the centre at the control points, no pivoting, the efficiency without the n weights, the series
+  integral's sign, one harmonic, the Trefftz sum with 4π, the span load on the half span, evenly spaced rows, two
+  panels a row, no extrapolation, a straight leading edge, SR's rounded chords, the Mach number ignored, Mach 0.7
+  run, the ellipse's centre 0.4, Schrenk's centre from the planform only, his load not halved, the two differences
+  reversed, a wingless layout accepted, the sentence reversed, the sizer's figure shown as the lattice's, the centre
+  not converted to feet, either refusal dropped and the panel off the tab. Three of them (a wingless layout accepted,
+  either refusal dropped) are caught by the gate stopping with an error rather than by a failed check.
+- The first run of the gate found one fault of the panel, fixed before the mutants: the aerodynamic centre's row was
+  labelled "m aft of the root leading edge" on the imperial page as well.
+- **In the browser:** a production build of this tree in Edge (`p105/t/wl-probe.mjs`, 4 of 4): the Wing & Aero tab
+  opens with the panel; its four rows are those `wingLattice` gives in node for the default design ("4.943 5.040
+  +2.0 %", "0.995 0.828 −16.8 %", "0.814 m 0.824 m +0.7 % MAC", "0.429 0.431 +0.3 %"); the span-load chart draws its
+  three curves with their legend; no page or console error. The first screenshot showed the axis label "y / (b/2)"
+  printed over the legend; the legend was moved above the plot, the gate and the 37 mutants were run again (30 of 30,
+  37 killed) and the new screenshot is clean. Switching the layout to multicopter with the tab open leaves the tab for
+  Overview without a render error.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (175): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `spin-arrangement`, `stowage`, `strut`,
+  `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

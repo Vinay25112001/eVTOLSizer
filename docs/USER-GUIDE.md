@@ -107,6 +107,14 @@ Database by name or description; then answer the questions and press
 UIUC coordinates are used with permission and are not covered by this
 project's licence (see NOTICE).
 
+Below the planform, **Wing on a Vortex Lattice** puts the sized wing on a
+vortex lattice (the method of NASA TN D-6142) at the cruise Mach number and
+sets its lift-curve slope, span efficiency, aerodynamic centre and spanwise
+centre of lift beside the values the sizing takes from formulas. It is a
+check: it changes nothing in the design. The lattice is inviscid and the wing
+flat and thin, so Howe's Oswald factor, which also carries the profile drag
+that grows with lift, should come out below the lattice's span efficiency.
+
 The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
 section, computed in the browser as you watch. Turn the section, change it,
 or switch on speed, pressure or vorticity colours. It is a two-dimensional

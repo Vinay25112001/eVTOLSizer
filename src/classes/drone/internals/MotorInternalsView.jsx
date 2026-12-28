@@ -1,8 +1,9 @@
 /* =====================================================================
    DRONE MOTOR INTERNALS — the panel (drone Build tab, below the power path)
    =====================================================================
-   The sized motor cut open: across, its stator's teeth with copper on
-   them and the bell of magnets turning outside them; along, the stack,
+   The sized motor cut open: across, its stator's teeth with their coils,
+   coloured by the phase the star of slots puts each on (derived: no maker
+   publishes it), and the bell of magnets turning outside them; along, the stack,
    the magnets beside it, the bell, the shaft and its bearings. Each part
    says whether it is drawn to a published size or only drawn. Below it,
    where the motor's electrical power goes at the sized hover or the
@@ -13,7 +14,7 @@
    Analysis only: the sizing does not change.
    ===================================================================== */
 import { useEffect, useMemo, useState } from "react";
-import { SC } from "../../../lib/theme.js";
+import { SC, PHC } from "../../../lib/theme.js";
 import { T, S, MONO, SANS } from "../../../ui/tokens.js";
 import { Panel } from "../../../ui/primitives.jsx";
 import { useUnitSystem } from "../../../lib/unit-system.jsx";
@@ -22,6 +23,12 @@ import { motorInternalsPlan, MOTOR_TITLE, MOTOR_CHOICES, MOTOR_DEFAULTS } from "
 const COND = "'IBM Plex Sans Condensed','Arial Narrow',sans-serif";
 const ACC = "#F2B23A", ACC_INK = "#1A1405";
 const COPPER_FILL = "#c8783a", IRON = "#8d96a3", BELL = "#4a515c", NORTH = "#d9574a", SOUTH = "#4e8fd9";
+/* The three phases' coils: three of the theme's categorical colours (lib/theme.js PHC, which follows the theme),
+   orange, teal and violet. Of the theme's triples these keep every pair apart in both themes, to normal and to
+   colour-blind eyes (the CHG-114 record); gold and teal come too close in the light theme. Read at render, because
+   the theme swaps PHC in place. */
+const PHASE_SLOT = Object.freeze({ A: 0, B: 2, C: 4 });
+const phaseHue = (ph) => PHC[PHASE_SLOT[ph]];
 /* The heat bar's segments, in a fixed order (the power path's loss colours). */
 const HEAT_COLOURS = { shaft: "#54c7a8", copper: "#f2a33c", noload: "#9b8cff", closure: "#8a8f98" };
 
@@ -85,7 +92,7 @@ function Sections({ plan, moving }) {
   const ct0 = g.rHub + 0.15 * (g.rs - g.rHub), ct1 = g.rHub + 0.85 * (g.rs - g.rHub);
   return (
     <svg viewBox="0 0 1000 312" width="100%" role="img" data-mi-sections="" style={{ display: "block" }}
-      aria-label={`${plan.motor.label} cut open: across, ${g.slots} stator teeth with copper on them and ${g.poles} magnets in the bell outside them; along, the ${plan.dims.stack} stack in a ${plan.dims.length} motor; the tables below give the figures`}>
+      aria-label={`${plan.motor.label} cut open: across, ${g.slots} stator teeth with their coils${plan.winding ? ", coloured by phase," : ""} and ${g.poles} magnets in the bell outside them; along, the ${plan.dims.stack} stack in a ${plan.dims.length} motor; the tables below give the figures`}>
       <style>{"@keyframes mispin { to { transform: rotate(360deg); } }"}</style>
       {/* ACROSS */}
       <g transform={`translate(${cx} ${cy})`} data-mi-across="">
@@ -104,9 +111,9 @@ function Sections({ plan, moving }) {
         {g.teeth.map((t) => {
           const d = tooth(t.deg);
           return (
-            <g key={t.i} data-mi-tooth={t.i}>
+            <g key={t.i} data-mi-tooth={t.i} data-mi-coil={t.label ?? ""}>
               <path d={d.stem} fill={IRON} /><path d={d.tip} fill={IRON} />
-              <path d={coil(t.deg, -1)} fill={COPPER_FILL} /><path d={coil(t.deg, 1)} fill={COPPER_FILL} />
+              <path d={coil(t.deg, -1)} fill={t.phase ? phaseHue(t.phase) : COPPER_FILL} /><path d={coil(t.deg, 1)} fill={t.phase ? phaseHue(t.phase) : COPPER_FILL} />
             </g>
           );
         })}
@@ -134,10 +141,41 @@ function Sections({ plan, moving }) {
       {/* What each part of the cut along rests on, in a column beside it, so no label sits on another. */}
       {[[`bell ${plan.dims.bell} across · ${g.basis.bell}`, SC.text], [`motor ${plan.dims.length} long · ${g.basis.length}`, SC.text],
         [`stator ${plan.dims.stator} across, ${plan.dims.stack} stack · source`, SC.text], [`shaft ${plan.dims.shaft} · source`, SC.text],
-        ["magnets, gap and wall thickness · drawn", SC.muted], ["copper on each tooth, bearings · drawn", SC.muted]].map(([s, c], i) => (
+        ["magnets, gap and wall thickness · drawn", SC.muted], [`coils' size, bearings · drawn${plan.winding ? "; phases · derived" : ""}`, SC.muted]].map(([s, c], i) => (
         <Label key={s} x={X(g.rBell) + 18} y={70 + 22 * i} a="start" size={11} c={c}>{s}</Label>
       ))}
     </svg>
+  );
+}
+
+/* The coils tooth by tooth, one repeat of the winding: its phase by colour AND by letter, its sense by a prime AND a
+   hatched bar, so neither rests on colour alone. */
+function Winding({ w }) {
+  return (
+    <div data-mi-winding="" style={{ marginTop: S.sm }}>
+      <div style={{ fontSize: T.micro, color: SC.muted, marginBottom: 4, display: "flex", flexWrap: "wrap", gap: "2px 12px" }} data-mi-winding-key="">
+        <span>The coils tooth by tooth · derived by the star of slots (Meier 2008); no maker publishes them</span>
+        {["A", "B", "C"].map((ph) => (
+          <span key={ph} style={{ color: SC.text }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: phaseHue(ph), marginRight: 4, verticalAlign: -1 }} />{`phase ${ph}`}</span>
+        ))}
+        <span style={{ color: SC.text }}>′ and a hatched bar: wound the other way round</span>
+      </div>
+      <div role="list" aria-label={`The coils of teeth 1 to ${w.unit.length}: ${w.unit.map((c) => c.label).join(", ")}; ${w.repeats > 1 ? `the same ${w.repeats} times round` : "once round"}`}
+        style={{ display: "flex", flexWrap: "wrap", gap: 3, alignItems: "center" }}>
+        {w.unit.map((c) => (
+          <div role="listitem" key={c.tooth} data-mi-unit={c.label} title={`Tooth ${c.tooth}: phase ${c.phase}${c.sign < 0 ? ", wound the other way round" : ""}`}
+            style={{ width: 32, textAlign: "center", background: SC.panel, border: `1px solid ${SC.border}`, borderRadius: 4, overflow: "hidden" }}>
+            <div data-mi-bar={c.sign > 0 ? "solid" : "hatched"} style={{ height: 6, background: c.sign > 0 ? phaseHue(c.phase)
+              : `repeating-linear-gradient(135deg, ${phaseHue(c.phase)} 0 3px, transparent 3px 6px)` }} />
+            <div style={{ fontFamily: MONO, fontSize: T.label, color: SC.text, paddingTop: 2 }}>{c.label}</div>
+            <div style={{ fontSize: T.micro, color: SC.muted, paddingBottom: 2 }}>{c.tooth}</div>
+          </div>
+        ))}
+        <span style={{ fontFamily: MONO, fontSize: T.label, color: SC.text, marginLeft: 6 }} data-mi-repeats={w.repeats}>
+          {w.repeats > 1 ? `× ${w.repeats} round the stator` : "once round the stator"}</span>
+        <span style={{ fontFamily: MONO, fontSize: T.label, color: SC.text, marginLeft: 12 }} data-mi-kw1={w.kw1}>{`kw1 ${w.kw1}`}</span>
+      </div>
+    </div>
   );
 }
 
@@ -177,6 +215,7 @@ export function MotorInternalsView({ design }) {
           {head(`${plan.motor.label} · ${plan.motor.configuration}${plan.motor.topology ? ` · ${plan.motor.topology}` : ""}`)}
           <div style={{ overflowX: "auto" }}><div style={{ minWidth: 760 }}><Sections plan={plan} moving={moving} /></div></div>
           <div style={{ fontSize: T.micro, color: SC.muted, fontFamily: MONO, marginTop: 4 }} data-mi-spin="">{`${plan.point.rpm} · ${plan.spin.text}`}</div>
+          {plan.winding && <Winding w={plan.winding} />}
         </div>
         <div style={box} data-mi-heat="">
           {head("Where the motor's electrical power goes")}

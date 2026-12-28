@@ -19986,3 +19986,249 @@ request):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-114 — The drone Build tab's motor cut open shows which coil is on which phase: the winding derived by Meier's star of slots, with its winding factor beside his Table 3.3 (drone motor internals, part 2)
+
+**Findings:** none opened or closed. N-31 is unchanged: the panel is SVG and imports no three.js. N-214, N-215,
+N-216, N-219 and N-220 are unchanged and OPEN.
+
+**Decision:** the user, 2026-12-14, choosing what the drone views should show ("Power path (Recommended), Motor
+internals (Recommended), Flight electronics, Coaxial pair aero, each and every detailes of the drones"). CHG-110 drew
+the motor's coils alike, in copper, and left which coil is on which phase to a part 2 whose source had to be
+downloaded. The user said yes to that download. This is part 2, next in the user's WT order. Also the standing commit
+rule (2026-12-24), and, from 2026-12-28, "what ever feels best and efficenct for you do it and dont wait for me".
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) The method.** No catalogue entry here publishes a motor's winding, so the layout is derived from the slot and
+  pole counts by the star of slots of F. Meier's KTH thesis (2008), appendix B.2.
+  - Each phase takes two opposite 60° sectors of the slots' EMF phasors.
+  - The sectors are laid as appendix B.1 (Cros' method) lays them, from the first slot's phasor, so the first tooth's
+    coil is A.
+  - It is the double-layer tooth winding (one coil on every tooth), the one Meier's Table 3.3 gives the winding factor
+    for. For 24 slots and 28 poles it is Meier's own worked example, tooth for tooth.
+- **(b) Said to be derived.** Everywhere it shows, the layout is called derived, not published:
+  - the drawing's legend ("phases · derived");
+  - the strip's key;
+  - the two facts (basis "derived");
+  - a note saying a maker may wind it otherwise, single-layer or in another order. The sizing reads none of it,
+    because the published Kv already holds the winding the maker chose.
+- **(c) The colours.** Phase A is orange, B teal and C violet: three of the theme's categorical colours (PHC slots 0,
+  2 and 4). They are read at render, so they follow the theme.
+  - The dataviz skill's palette validator is not on this machine. The choice rests instead on an informal check
+    computed here: OKLab ΔE×100, and colour-blind views simulated with the Machado-Oliveira-Fernandes (2009)
+    severity-1 matrices as recalled, not re-read from the paper.
+  - Orange, teal and violet keep every pair at least 25 apart in normal vision and at least 9.3 (dark) and 10.3
+    (light) in the simulated views, in both themes.
+  - The first choice, gold for A (slot 1), fell to 14.3 against teal in the light theme. That is below the dataviz
+    floor of 15 for normal vision, and no triple with the light gold passes both tests.
+  - Cost: the light theme's orange is about 8 from the magnets' north red in normal vision. The coils sit on the
+    stator's teeth and the magnets on the bell, the two are different shapes, and the key names both.
+- **(d) Not by colour alone.** Under the drawing, a strip gives one repeat of the winding tooth by tooth:
+  - each tooth's letter, with ′ for a coil wound the other way;
+  - its number;
+  - a bar in the phase's colour, solid one way and hatched the other;
+  - "× N round the stator" and kw1.
+  - The key names each phase beside its colour and says what the prime means. Each tooth's title gives it in words.
+- **(e) Table 3.3.** 97 cells were read off a 260-dpi render of the page (rows 6 to 36).
+  - **92 are reproduced** within half a unit of their last printed digit.
+  - **Five are not:** 15 slots with 8, 22 or 38 poles (printed 0.621, here 0.711), and 18 slots with 10 or 26 poles
+    (printed 0.647, here 0.735). They are white cells below 0.866, with q = 5/8 or 3/5.
+  - Cros' method with its ones spread evenly gives this module's values. Over every balanced spreading, 18/10 can
+    reach 0.647 but 15/8 never reaches 0.621.
+  - The module names the five. A plan for one of them says the layout does not reproduce the table's figure. No
+    finding is opened: no motor here has those counts, and the cells are below the 0.866 the drone motors use.
+- **(f) Beyond the table.** For 36 slots and 42 poles (the "36N42P" in the catalogue), the table stops at 40 poles.
+  The winding is the 12-slot, 14-pole one three times round, and the fact says so, citing the table's 0.933 for that
+  cell.
+- **(g) No balanced winding.** For counts such as 12 slots and 12 poles, the module refuses with its reason. The
+  coils stay copper, and there is no strip and no kw1.
+- **(h) The part-1 gate.** `drone-motor-internals` gained two allowances:
+  - the plan's fourth import (the new module);
+  - a list's label is not counted as a control's name.
+  - Its 34 checks are otherwise as they were.
+
+### Files
+
+- `src/classes/drone/internals/winding-layout.js` (new): the star of slots and the winding factor (eqs. 3.1-3.3).
+  - `windingLayout(slots, poles)`: each tooth's phase and sense, the vector S, the three phases' phasor sums, kw1, kp,
+    kd, q, and the repeats. Or a refusal with its reason.
+  - `layoutText`.
+  - Meier's Table 3.3 as read, and the five cells it does not reproduce.
+  - It imports nothing.
+- `src/classes/drone/internals/motor-internals-plan.js`:
+  - the drawing's teeth carry their phase, sense and label; `basis.phases`;
+  - the "layout" fact (now derived) and a new "kw1" fact;
+  - the note;
+  - the panel's opening caveat (the phases are now derived, not drawn) and the wire fact (how the coils are drawn);
+  - `winding` (one repeat, the repeats, kw1) for the panel.
+- `src/classes/drone/internals/MotorInternalsView.jsx`:
+  - each coil in its phase's colour, with `data-mi-coil`;
+  - the strip (`Winding`) and its key;
+  - the drawing's label and legend.
+- `validation/drone-winding-layout.mjs` (new): 30 checks.
+- `validation/drone-motor-internals.mjs`: the two allowances in (h).
+- `validation/harness-manifest.mjs`, `package.json`: the new gate in `npm test`, `test:drone-winding-layout`.
+
+### BEFORE
+
+- The motor cut open (CHG-110) drew every coil alike, in copper.
+- Its "Which coil is on which phase" fact read "not published", basis drawn, and its caveat listed the phases among
+  what is only drawn.
+
+### AFTER
+
+- **The default drone's KDE4213XF-360 (24 slots, 28 poles):** teeth 1 to 12 carry A A′ C′ C B B′ A′ A C C′ B′ B,
+  twice round.
+  - Each coil is drawn in its phase's colour.
+  - The strip under the drawing gives the same in letters, numbers and bars: "× 2 round the stator", "kw1 0.933".
+  - The facts:
+    - "Which coil is on which phase: A A′ C′ C B B′ A′ A C C′ B′ B, ×2", with how it is derived: 210° electrical
+      between teeth, Meier's own layout.
+    - "Fundamental winding factor kw1: 0.933", with q = 2/7 and "Meier's Table 3.3 prints 0.933 for 24 slots and 28
+      poles".
+- **The KDE4014XF-380 (18 slots, 24 poles):** A C B six times round, every coil wound one way, kw1 0.866 (the
+  table's 0.866, q = 1/4).
+- **Every motor in the catalogue the panel can draw (six)** gets a balanced layout.
+
+### MOVED NUMBERS
+
+- **Sized designs, flights, reports, every other panel: none.** Nothing outside the motor panel reads the new module.
+- **Gates:**
+  - `drone-winding-layout` is new, 30 checks.
+  - `drone-motor-internals`: 34 checks, as before.
+  - report-manifest: runner 180 (was 179).
+
+### FORMULA / SOURCE
+
+- **F. Meier, "Permanent-Magnet Synchronous Machines with Non-Overlapping Concentrated Windings for Low-Speed
+  Direct-Drive Applications", PhD thesis, KTH, TRITA-EE 2008:041** (the official copy on KTH DiVA, downloaded with
+  the user's yes). Read off rendered page images; the text layer was used only to find the pages.
+  - **§3.2.3.1 (printed p. 23):**
+    - the vector S lists the slots holding phase A's coil sides, both layers, minus for A′;
+    - p is the number of poles;
+    - worked example 24 slots, 28 poles: S = [1 −2 −2 3 −7 8 8 −9 13 −14 −14 15 −19 20 20 −21] (eq. 3.1).
+  - **Printed p. 24:**
+    - E_i = sign(S_i)·exp(jπp/Qs·|S_i|) (eq. 3.2);
+    - kw1 = |Σ E_i| / (n_l·Qs/3), with n_l = 2 layers (eq. 3.3);
+    - kw1 = 0.933 for the example.
+  - **Appendix B.1 (Cros' method; appendix B is printed pp. 149-150):**
+    - q = n_u/d in lowest terms;
+    - d − n_u zeros and n_u ones, the ones "as regularly as possible", repeated Qs/n_u times against the q = 1
+      distributed winding A C′ B A′ C B′;
+    - the conductors at the ones are one layer, their returns the other;
+    - Figure B.1 gives the 24S28P layout, the same S.
+  - **Appendix B.2 (the star of slots, after Bianchi):** πp/Qs electrical radians between
+    neighbouring slots; two opposite sectors of π/m per phase.
+  - **Table 3.3 (printed p. 25):** the double-layer kw1 by slots and poles, read as in (e).
+- **Here:**
+  - tooth k's coil has its sides in slots k (+) and k + 1 (−);
+  - its phasor angle is k·πp/Qs, rounded to 1e-9° so that a phasor exactly on a sector's edge is not pushed across
+    it by floating point (33 slots, 32 poles needs this);
+  - kp = |sin(πp/(2Qs))| and kd = kw1/kp. For 24S28P both are cos 15°, so kw1 = cos²15° = 0.9330127.
+
+### LIMITS
+
+- **The layout is one a designer would choose, not the maker's.**
+  - It is the double-layer tooth winding the star of slots gives for the counts. A maker may wind single-layer, in
+    another order, or in parallel paths. Nothing here knows the turns or the connection.
+  - The sizing reads none of it: it uses the published Kv.
+- **Five of Table 3.3's cells are not reproduced** (see (e)). No motor here has those counts.
+- **Only the phase and sense of each coil are drawn.** The end turns, the turns per coil and the star or delta
+  connection are not (the catalogue's "Delta Wound" stays in the resistance fact of part 1).
+
+### VALIDATION
+
+- **The gate, 30 checks** (`node validation/drone-winding-layout.mjs`, exit 0, about 3 s):
+  - **Meier's example:** his S slot by slot and sign by sign; his layout twice round; kw1 = cos²15° and 0.933; kp and
+    kd each cos 15°.
+  - **Table 3.3:** every one of the 97 cells read, within half a unit of its last printed digit, but the five named.
+    Those five are shown to be Cros' method with its ones spread evenly, and to differ by more than the table's
+    precision.
+  - **Cros' method coded apart** in the gate, as the thesis words it: its conductors are the module's coils, tooth by
+    tooth, for all 100 combinations (the table's cells and the catalogue's).
+  - **Balance:** a third of the coils on each phase, and B and C summing to A's sum turned by 120°, for all 100.
+  - **Refusals:** 10 slots, 12S12P and odd poles, each with its reason.
+  - **Repeats:** 36S42P is 12S14P three times round; 18S24P is A C B six times.
+  - **Every drawable catalogue motor** gets a balanced layout.
+  - **The plan:** the caveat and the wire fact; the layout and kw1 facts for 24S28P, 18S24P, 36S42P (beyond the table), 18S10P (a cell not
+    reproduced) and 12S12P (none); the note; the strip's data.
+  - **The panel rendered:**
+    - every coil's two sides in its phase's colour, in the dark and the light theme;
+    - the colours apart from each other, the magnets and the copper;
+    - the strip's letters, numbers, bars (solid or hatched by sense), titles, repeats and kw1;
+    - the key; the drawing's label and legend;
+    - 12S12P all copper and with no strip;
+    - the KDE4014XF-380's 18 teeth.
+  - **Source:** the module imports nothing, cites the thesis, and only the plan imports it.
+- **Every check can fail:** 68 mutants of the module, the table, the plan and the panel, run one at a time on a
+  scratch copy and restored.
+  - Result: all 68 killed by a failing check (the last three were added with the caveat and wire-fact check).
+  - The first run left two alive (the strip's letters removed, the letters in the phase colour): the gate read the
+    strip's data attributes and not what is shown. It now reads each tooth's letter, number, colours and title.
+  - Two more were killed only by a crash:
+    - the angle rounding removed (33 slots, 32 poles goes unbalanced and the balance check read a refusal's sums);
+    - an import into the module.
+    The balance check now counts a refusal as a failure, and the import mutant now trips the source check.
+  - Three gaps found while writing the mutants were closed before the run:
+    - kp·kd checked only against itself;
+    - the bars' hatching unchecked;
+    - no plan for a cell the table does not reproduce.
+- **The tab's own gates on the scratch tree:**
+  - drone-motor-internals 34.
+  - harness-manifest exit 0.
+  - report-manifest 16: runner 180, report 135.
+  - formula-register 14: 2,429 formulas, 0 differences.
+  - scope-check PASS.
+  - chart-markers 187.
+  - studio-units 31.
+- **In Edge:** 14 of 14 checks on a production build of the scratch tree (a Playwright probe, not in the repo), dark
+  theme in SI and light theme in US units, on the drone Build tab.
+  - All 24 coils painted in the theme's phase colours, tooth by tooth in Meier's order.
+  - The strip: teeth 1 to 12 by letter and number, the primed ones hatched, on one row inside the panel; "× 2 round
+    the stator", kw1 0.933, the key.
+  - The layout and kw1 facts.
+  - The drawing's longer legend inside the drawing, with no label over another.
+  - Switching to day on the page repaints the coils in the light theme's colours at once.
+  - At 820 px the strip wraps inside the panel and the page does not scroll sideways. There are no page errors.
+  - The screenshots were looked at. They showed two older texts left wrong by this change: the caveat listed "which
+    phase each coil is on" among what is only drawn, and the wire fact said "drawn as copper on each tooth". Both now
+    say what is drawn and what is derived; the gate checks them, and the probe was rerun on the rebuilt tree.
+  - **The probe can fail:** on a build whose colours are copied when the panel loads, the first probe passed 13 of
+    13, because the app applies a ?theme= before the panel loads. The on-page switch was added; that build fails it
+    (all 24 coils keep the dark orange), and the real build passes.
+
+- Gates run on this tree, all exit 0 (183): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`,
+  `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`, `drone-motor-internals`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`, `evtol-cabin-view`,
+  `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-elements`, `flow-lbm`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

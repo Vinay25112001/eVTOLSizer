@@ -275,8 +275,9 @@ check("each page in its own units: no imperial figure on the SI page, no metric 
   `${siOther?.[0] ?? "—"} · ${impOther?.[0] ?? "—"}`);
 const pp = render(MOD.PowerPathView, D, "SI");
 /* A control's name: its aria-label, or a button's text. An option chip is named inside its group, as the power path's
-   are, so the panel's own names are its labels and its stand-alone buttons, and each chip must sit in a group of its own. */
-const names = (html, chips) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((x) => x[1])
+   are, so the panel's own names are its labels and its stand-alone buttons, and each chip must sit in a group of its own.
+   A list's label (the winding strip, CHG-114) names no control, so it is not counted. */
+const names = (html, chips) => [...html.matchAll(/<\w+([^>]*?)aria-label="([^"]+)"/g)].filter((x) => !/role="list"/.test(x[1])).map((x) => x[2])
   .concat([...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].filter((x) => chips || !/data-mi-choice=/.test(x[1])).map((x) => x[2]));
 const ppNames = new Set(names(pp.html, true)), ownNames = [...new Set(names(si.html, false))];
 const groups = [...si.html.matchAll(/<div role="group" aria-label="([^"]+)"[^>]*>(.*?)<\/div>/g)];
@@ -290,9 +291,9 @@ check("the panel's controls have names of their own, not the power path's, and e
 console.log("\n4. Source");
 const plan = read("src/classes/drone/internals/motor-internals-plan.js"), view = read("src/classes/drone/internals/MotorInternalsView.jsx");
 const imports = (s) => [...s.matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((x) => x[1]);
-const PLAN_OK = ["../motor.js", "./power-path-plan.js", "../../../lib/units.js"];
+const PLAN_OK = ["../motor.js", "./power-path-plan.js", "../../../lib/units.js", "./winding-layout.js"];
 const VIEW_OK = ["react", "../../../lib/theme.js", "../../../ui/tokens.js", "../../../ui/primitives.jsx", "../../../lib/unit-system.jsx", "./motor-internals-plan.js"];
-check("the plan and the panel import only what they are allowed", imports(plan).length === 3 && imports(plan).every((x) => PLAN_OK.includes(x))
+check("the plan and the panel import only what they are allowed", imports(plan).length === 4 && imports(plan).every((x) => PLAN_OK.includes(x))
   && imports(view).every((x) => VIEW_OK.includes(x)),
   [...imports(plan).filter((x) => !PLAN_OK.includes(x)).map((x) => `plan: ${x}`), ...imports(view).filter((x) => !VIEW_OK.includes(x)).map((x) => `view: ${x}`)]
     .join(", ") || "all allowed");

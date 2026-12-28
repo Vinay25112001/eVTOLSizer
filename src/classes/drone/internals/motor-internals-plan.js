@@ -28,7 +28,10 @@
    catalogue entry here publishes is drawn and says so: the air gap, the
    magnets' thickness, the bell's wall, the teeth's shape, the copper on
    each tooth, the bearings. WHICH PHASE EACH COIL BELONGS TO is not
-   published either, so the coils are drawn all alike, in copper.
+   published either: winding-layout.js derives it by Meier's star of slots
+   (KTH thesis, 2008, appendix B), and the drawing colours each coil by its
+   phase, labelled "derived", with the fundamental winding factor kw1 that
+   layout gives beside Meier's Table 3.3.
 
    THE POWER INSIDE. The operating points are the power path's own
    (rotorPoint: the sizer's hover point, and the ceiling worked through the
@@ -53,10 +56,11 @@
 import { motorConstants, motorPoint, constantsSelfConsistency } from "../motor.js";
 import { rotorPoint, droneSized, polesOf, COPPER, fixed, tempLabel } from "./power-path-plan.js";
 import { convertDisplay, convertText, annotateText } from "../../../lib/units.js";
+import { windingLayout, layoutText, tableKw1, TABLE_3_3_NOT_REPRODUCED } from "./winding-layout.js";
 
 export const MOTOR_TITLE = "Inside the motor — the sized motor drawn from its datasheet, and where its power goes";
 export const MOTOR_CAVEAT = "Analysis only. The motor is drawn to the sizes its maker publishes; what no maker publishes "
-  + "(which phase each coil is on, the magnets' size, the air gap, the bearings) is only drawn, and says so. The sizer takes "
+  + "(the magnets' size, the air gap, the bearings) is only drawn, and which phase each coil is on is derived; each says so. The sizer takes "
   + "the winding cold: the temperature switch shows what the printed resistance would become, and changes no sized figure.";
 
 /* Outside sizes and parts the catalogue publishes only in an entry's notes. Each quote is the catalogue's own words
@@ -110,17 +114,21 @@ export function motorDrawing(motor) {
   const rRoot = rs * (1 - DRAWN.slotDepth), rTip = rs * (1 - DRAWN.tipDepth), rHub = rs * DRAWN.hubShare;
   const pitch = 360 / pl.slots;
   const stemMm = DRAWN.toothWidth * (2 * Math.PI * rRoot / pl.slots);
+  const wl = windingLayout(pl.slots, pl.poles);
   return {
     slots: pl.slots, poles: pl.poles, pairs: pl.pairs,
     rs, rGap, rMag, rBell, rRoot, rTip, rHub, rShaft: ds / 2, stackMm: hs,
     lengthMm: out ? out.lengthMm : hs * DRAWN.lengthIfUnpublished,
     pitchDeg: pitch, tipDeg: DRAWN.tipShare * pitch, stemMm,
-    teeth: Object.freeze(Array.from({ length: pl.slots }, (_, i) => Object.freeze({ i, deg: i * pitch }))),
+    winding: wl,
+    /* Tooth i carries the coil the star of slots puts on it (null when no balanced winding exists). */
+    teeth: Object.freeze(Array.from({ length: pl.slots }, (_, i) => Object.freeze({ i, deg: i * pitch,
+      phase: wl.ok ? wl.coils[i].phase : null, sign: wl.ok ? wl.coils[i].sign : 0, label: wl.ok ? wl.coils[i].label : null }))),
     /* AN885: alternate north and south poles. */
     magnets: Object.freeze(Array.from({ length: pl.poles }, (_, i) => Object.freeze({ i, deg: (i * 360) / pl.poles, pole: i % 2 ? "S" : "N" }))),
     outsidePublished: !!out,
     basis: Object.freeze({ stator: "source", teeth: "source", magnets: "source", shaft: "source", bell: out ? "source" : "drawn",
-      length: out ? "source" : "drawn", gap: "drawn", coils: "drawn", bearings: "drawn" }),
+      length: out ? "source" : "drawn", gap: "drawn", coils: "drawn", phases: wl.ok ? "derived" : "drawn", bearings: "drawn" }),
   };
 }
 
@@ -186,9 +194,28 @@ export function motorInternalsPlan(design, settings = {}, system = "SI") {
     `× (1 + α (t − ${tempLabel(20, system)})), α = ${alphaText} for standard annealed copper (NBS Handbook 100, pp. 3-4); the printed value taken at ${tempLabel(20, system)} (assumed: no vendor states it)`, st.tempC === 20 ? "source" : "derived");
   fact("i0", "No-load current", `${fixed(mc.i0A, 2)} A at ${fixed(mc.i0RefV, 0)} V`, "the catalogue; used at every voltage, as the sizer does (motor.js)", "source");
   fact("bearings", "Bearings", out?.bearings ? out.bearings.replace(/^Bearings /, "") : "not published", out?.bearings ? "the catalogue's notes:" : "drawn as two ball bearings", out?.bearings ? "source" : "drawn", out?.bearings ?? null);
-  fact("wire", "Winding wire", out?.wire ? out.wire.replace(/ wire$/, "") : "not published", out?.wire ? "the catalogue's notes:" : "drawn as copper on each tooth", out?.wire ? "source" : "drawn", out?.wire ?? null);
+  fact("wire", "Winding wire", out?.wire ? out.wire.replace(/ wire$/, "") : "not published", out?.wire ? "the catalogue's notes:" : g.winding.ok ? "drawn on each tooth, in its phase's colour across and in copper along the axis" : "drawn as copper on each tooth", out?.wire ? "source" : "drawn", out?.wire ?? null);
   fact("thermal", "Thermal class", out?.thermalC != null ? tempLabel(out.thermalC, system) : "not published", out?.thermal ? "the catalogue's notes:" : "the vendor publishes none", "source", out?.thermal ?? null);
-  fact("layout", "Which coil is on which phase", "not published", "no catalogue entry gives the winding layout, so the coils are drawn alike", "drawn");
+  const wl = g.winding, lt = layoutText(wl), printed = wl.ok ? tableKw1(g.slots, g.poles) : null;
+  const base = wl.ok && wl.repeats > 1 ? tableKw1(g.slots / wl.repeats, g.poles / wl.repeats) : null;
+  if (wl.ok) {
+    fact("layout", "Which coil is on which phase", `${lt.unit}${lt.repeats > 1 ? `, ×${lt.repeats}` : ""}`,
+      `tooth by tooth from the first; ′ is a coil wound the other way. No catalogue entry gives it: it is derived by the star of slots `
+      + `(Meier 2008, appendix B.2), the teeth's EMF phasors ${fixed(wl.stepDeg % 360, 0)}° electrical apart, each phase taking two opposite 60° sectors`
+      + (g.slots === 24 && g.poles === 28 ? "; for 24 slots and 28 poles it is Meier's own layout (Figure B.1, eq. 3.1)" : ""), "derived");
+    const q = `${wl.q.num}/${wl.q.den}`;
+    fact("kw1", "Fundamental winding factor kw1", fixed(wl.kw1, 3),
+      `the share of the coils' EMF that adds up in a phase: |Σ ±e^(jπp/Qs·|S|)| over phase A's ${2 * g.slots / 3} coil sides ÷ ${2 * g.slots / 3} `
+      + `(Meier 2008, eqs. 3.1-3.3); q = ${q} slots per pole per phase; `
+      + (printed != null ? `Meier's Table 3.3 prints ${fixed(printed, 3)} for ${g.slots} slots and ${g.poles} poles`
+          + (TABLE_3_3_NOT_REPRODUCED.includes(`${g.slots}/${g.poles}`)
+            ? "; this layout, Cros' method with its coils spread evenly, does not reproduce that figure" : "")
+        : base != null ? `Meier's Table 3.3 has no cell for ${g.slots} slots and ${g.poles} poles; this winding is the one for `
+          + `${g.slots / wl.repeats} slots and ${g.poles / wl.repeats} poles ${wl.repeats} times round, for which it prints ${fixed(base, 3)}`
+        : `Meier's Table 3.3, as read here, has no cell for ${g.slots} slots and ${g.poles} poles`), "derived");
+  } else {
+    fact("layout", "Which coil is on which phase", "not derived", `${wl.reason}, so the coils are drawn alike`, "drawn");
+  }
 
   const rows = [
     { key: "torque", label: "Torque at the shaft", value: f(m.torqueNm, 3, "N·m"), how: `shaft power ${f(p.shaftW, 1, "W")} ÷ ω`, basis: p.basis },
@@ -211,6 +238,9 @@ export function motorInternalsPlan(design, settings = {}, system = "SI") {
     ...(pastPack ? [`A ${tempLabel(st.tempC, system)} winding needs ${fixed(m.voltageV, 2)} V here and the pack gives ${fixed(V, 2)} V: an ESC steps down, never up, so this speed could not be reached and the ceiling would fall. This view does not re-solve the ceiling.`] : []),
     "The no-load loss is the sizer's I0 term: it holds the iron's loss, the bearings' friction and the air's drag together, because no vendor here separates them.",
     `The rotor turns once every ${DRAWN.revSeconds} s on the screen; the real motor turns ${fixed(revS, 1)} times a second${ceiling ? " at the ceiling" : " in hover"}.`,
+    ...(wl.ok ? [`The coils' phases are derived, not published: the double-layer tooth winding Meier's star of slots gives `
+      + `for ${g.slots} slots and ${g.poles} poles. A maker may wind it otherwise, single-layer or in another order; `
+      + `the sizing reads none of it, because the published Kv already holds the winding the maker chose.`] : []),
     "Nothing here changes the sizing: it reads the sized design and draws it.",
   ];
   const conv = (x) => ({ ...x, label: T(x.label), value: T(x.value),
@@ -219,7 +249,8 @@ export function motorInternalsPlan(design, settings = {}, system = "SI") {
     ready: true, system, settings: st, title: MOTOR_TITLE, caveat: MOTOR_CAVEAT, headline: T(headline), ceiling,
     tempChoices: MOTOR_CHOICES.tempC.map((t) => [t, tempLabel(t, system)]),
     motor: { label: motor.model, configuration: motor.pole_configuration, topology: topo },
-    drawing: g,
+    drawing: g, winding: wl.ok ? { unit: g.teeth.slice(0, wl.unitTeeth).map((t) => ({ tooth: t.i + 1, phase: t.phase, sign: t.sign, label: t.label })),
+      repeats: wl.repeats, kw1: fixed(wl.kw1, 3) } : null,
     dims: { stator: f(g.rs * 2, 1, "mm"), stack: f(g.stackMm, 1, "mm"), bell: f(g.rBell * 2, 1, "mm"), length: f(g.lengthMm, 1, "mm"), shaft: f(g.rShaft * 2, 1, "mm") },
     spin: { seconds: DRAWN.revSeconds, realRevS: revS, text: `slowed: really ${fixed(revS, 1)} turns a second` },
     point: { rpm: `${fixed(p.rpm, 0)} rpm`, basis: p.basis },

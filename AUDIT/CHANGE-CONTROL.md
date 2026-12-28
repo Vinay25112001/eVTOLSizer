@@ -19736,3 +19736,253 @@ side by side.
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-113 — Airframe materials by material index: which of eight handbook materials makes the lightest part for a job
+
+**Findings:** none opened. N-31 is unchanged.
+
+**Decision:** the user's WT order (WT-6, materials with Ashby indices, after WT-5), with its sources set by the user:
+MIL-HDBK-5J, NCAMP and the Wood Handbook (FPL-GTR-282, chapter 5), and not MatWeb or ASM. Also the standing commit
+rule (2026-12-24), and, from 2026-12-28, "what ever feels best and efficenct for you do it and dont wait for me".
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) Eight materials:**
+  - five metals from MIL-HDBK-5J: 2024-T3, 6061-T6 and 7075-T6 sheet, Ti-6Al-4V annealed sheet, and AISI 4130
+    normalized and tempered;
+  - two carbon/epoxy systems from NCAMP: Hexcel 8552 IM7 unidirectional tape and 8552S AS4 3K plain weave;
+  - Sitka spruce from the Wood Handbook.
+  - Balsa is left out. Its row gives specific gravity on GREEN volume only, and its density at 12 % moisture needs
+    the shrinkage, which chapter 5 does not print.
+- **(b) Strength is the lower of tension and compression,** where a part loaded both ways first gives:
+  - yield for the metals (Fty and Fcy, L direction);
+  - unnotched failure for the laminates (UNT and UNC);
+  - compression parallel to grain for the spruce. Tension parallel to grain is not in Table 5-3a.
+  - E is the tension modulus throughout.
+- **(c) Laminates are the 25/50/25 lay-up:**
+  - 25 % 0°, 50 % ±45° and 25 % 90°, so quasi-isotropic in the plane, and so comparable with a metal sheet;
+  - NCAMP's Table 2-2 means, room temperature, dry, normalized to the cured ply thickness.
+- **(d) The bases are not alike, and the card says so:**
+  - The metals are A-basis allowables, except 4130, which is S-basis. These sit below the mean by design.
+  - The laminates and the spruce are means, so the ranking favours them.
+  - The table names each value's basis, and the note says which way it leans.
+- **(e) The spruce gets the handbook's two corrections:**
+  - The MOE is raised 10 % for shear deflection. Footnote c of Table 5-3a allows this, because the MOE was measured on
+    a centre-loaded beam at span/depth 14. This gives 11.88 GPa.
+  - The density at 12 % moisture is SG × 1000 × 1.12 = 448 kg/m³. Footnote b defines SG on ovendry weight and volume
+    at 12 %.
+  - That density takes moisture content on the ovendry-weight basis. This is the handbook's convention, but it is
+    defined in chapter 4, which was not read for this change.
+- **(f) Three jobs, two limits each, and an index for each pair:**
+  - a tie, or a thin tube of set diameter: E/ρ and σ/ρ;
+  - a beam free in size: E^½/ρ and σ^⅔/ρ;
+  - a panel of set width and span: E^⅓/ρ and σ^½/ρ.
+  - The exponents are derived in the source from the job, not transcribed from Ashby. The gate checks them by sizing
+    each part.
+- **(g) Its place: a card at the end of the drone Components tab,** beside the parts catalogue.
+  - The aircraft wing's own MATERIALS in `wing-structure.js` are untouched; 52 register rows pin that file.
+  - So the two lists are not merged.
+- **(h) MIL-HDBK-5J is cancelled and superseded by MMPDS.** MMPDS was not consulted, so the values are as of 5J, and
+  the card's source line says so.
+
+### Files
+
+- `src/data/structural-materials.js` (new): what each material's source prints, and where.
+  - **Metals:**
+    - in ksi, 10³ ksi and lb/in³, L direction, with the table and printed page;
+    - 2024-T3: Table 3.2.3.0(b1), p. 3-71;
+    - 6061-T6: Table 3.6.2.0(b1), p. 3-264;
+    - 7075-T6: Table 3.7.6.0(b1), p. 3-371;
+    - Ti-6Al-4V: Table 5.4.1.0(b), p. 5-53;
+    - 4130: Table 2.3.1.0(c1).
+  - **Laminates:** ksi, Msi, g/cm³.
+  - **Spruce:** kPa, MPa, SG.
+  - It also holds the exact conversions (lbf, lb and in as defined) and the SI values derived from the printed ones.
+- `src/lib/ashby.js` (new):
+  - the three jobs and their exponents, with the derivation in the header;
+  - the index; the ranking, with each part's mass relative to the lightest;
+  - the slope of the guide line.
+- `src/classes/drone/MaterialsCard.jsx` (new): the card.
+  - Buttons for the job and the limit.
+  - A log-log chart of the property against density: one colour per family, each point named, a hover text per point
+    on a wider target, and the dashed line of equal index through the lightest.
+  - Labels placed so none covers another or a dot. The three aluminium alloys sit within a few pixels of each other,
+    so a label takes the first free place beside its dot, or further out with a leader line, inside the plot.
+  - The ranked table and the notes.
+  - On the US page, figures are in Msi, ksi and lb/in³, converted in the card, because Card's text pass knows neither
+    GPa nor a density.
+  - The product form and the source cell are marked as-stated: the handbook's thickness range is part of the form's
+    name.
+- `src/classes/drone/DroneStudio.jsx`: imports the card and shows it after the motors card on the Components tab.
+  Nothing else changes.
+- `validation/materials-ashby.mjs` (new, 46 checks).
+- `package.json`: in `npm test` and as `test:materials-ashby`.
+- `validation/harness-manifest.mjs`: one entry.
+- `validation/studio-units.mjs`: the card's two as-stated markers pinned, with their reason. That gate refuses an
+  unpinned marker.
+
+### BEFORE
+
+- The drone Components tab showed the parts catalogue and the motors.
+- No material comparison anywhere in the app.
+- `drone-components.js` lists carbon tube and plate stock by supplier, and nothing reads it.
+
+### AFTER
+
+- **On the Components tab, after the motors,** "Materials — which one makes the lightest part for the job".
+  - It opens on a beam free in size, stiff enough. Sitka spruce makes the lightest part. The mass multiples against
+    it are:
+    - IM7/8552 1.60;
+    - AS4 PW 1.77;
+    - 2024-T3 2.50;
+    - 6061-T6 2.53;
+    - 7075-T6 2.55;
+    - Ti-6Al-4V 3.24;
+    - 4130 4.26.
+- **A tie or thin tube, stiff enough:** IM7/8552 is lightest. The others are 1.24 (AS4 PW) to 1.47 (Ti-6Al-4V); every
+  metal and the spruce lie within 1.38 to 1.47, because E/ρ is nearly the same for all of them.
+- **Strong enough:**
+  - IM7/8552 is lightest for every job, with AS4 PW within 3 %.
+  - 4130 is heaviest for every job: 5.34 to 5.75 times.
+  - Spruce comes third for a beam (1.76) and for a panel (1.12), and seventh for a tie (4.40).
+- **The SI values:**
+  - 2024-T3: E 72.4 GPa, strength 269 MPa (compression yield governs), 2,768 kg/m³.
+  - IM7/8552: E 57.8 GPa, 600 MPa (UNC governs), 1,580 kg/m³.
+  - Spruce: 11.9 GPa, 38.7 MPa, 448 kg/m³.
+- **US page:** 2024-T3 reads 10.5 Msi, 39 ksi and 0.100 lb/in³, the handbook's own figures. The chart's ticks are at
+  round US values.
+
+### MOVED NUMBERS
+
+- **Sized designs, flights, reports, every other card: none.** The card is new, and nothing else reads its data.
+- **Gates:**
+  - `materials-ashby` is new, 46 checks, in `npm test` and the harness manifest.
+  - `studio-units` pins two more as-stated markers. It scans the card on both pages: 31 checks, as before.
+
+### FORMULA / SOURCE
+
+- **Values, read off rendered page images.** The text layer was used only to find the pages.
+  - **MIL-HDBK-5J (31 Jan 2003):**
+    - 2024-T3 sheet 0.010-0.128 in, A: Ftu 64, Fty 47, Fcy 39 ksi, E 10.5 Msi, ω 0.100 lb/in³;
+    - 6061-T6 sheet 0.010-0.249 in: Ftu 42, Fty 36, Fcy 35, E 9.9, ω 0.098;
+    - 7075-T6 sheet 0.040-0.125 in: Ftu 78, Fty 70, Fcy 69, E 10.3, ω 0.101;
+    - Ti-6Al-4V annealed sheet ≤ 0.1875 in: Ftu 134, Fty 126, Fcy 133, E 16.0, ω 0.160;
+    - 4130 ≤ 0.188 in, S: Ftu 95, Fty 75, Fcy 75, E 29.0, ω 0.283.
+  - **NCAMP CAM-RP-2009-015 Rev B, Table 2-2, 25/50/25 RTD normalized means:** IM7/8552 UNT 104.69 ksi at 8.39 Msi, UNC
+    87.05 ksi. Composite density 1.58 g/cm³ on the LT test sheet.
+  - **NCAMP 8552S AS4 PW, Table 2-2:** UNT 83.82 ksi at 6.75 Msi, UNC 90.57 ksi; 1.57 g/cm³ on the warp-tension sheet.
+  - **Wood Handbook Table 5-3a, Sitka spruce at 12 %:** SG 0.40, MOE 10,800 MPa, MOR 70,000 kPa, compression parallel
+    38,700 kPa, and footnotes b and c.
+- **Formulas (new, in `ashby.js`):** for a part sized to just do its job, mass = constants × ρ / Pⁿ, so the lightest
+  material maximises Pⁿ/ρ.
+  - **Tie:** k = EA/L, F = σA, m = ρAL. So n = 1 and 1.
+  - **Thin tube of set radius r, free wall t:** I ≈ πr³t, m = 2πrtLρ. So n = 1 and 1.
+  - **Square beam b × b:** k ∝ Eb⁴, M = σb³/6, m = ρb²L. So n = ½ and ⅔.
+  - **Panel of set width w, free thickness t:** k ∝ Ewt³, M = σwt²/6, m = ρwtL. So n = ⅓ and ½.
+  - The guide line's slope on log P against log ρ is 1/n.
+- **Not registered:** FORMULA-REGISTER rows are the holder's to add. The register gate counts 2,429 as before.
+
+### LIMITS
+
+- **The index ranks materials for one idealised job.** It leaves out:
+  - buckling of a thin wall or panel (a tube's wall cannot thin without limit);
+  - joints, fatigue, damage, temperature, moisture and cost;
+  - a laminate's loss of strength at a hole: OHT is 59.00 and OHC 49.37 ksi for IM7 25/50/25, against 104.69 and 87.05
+    unnotched.
+- **Bases differ:** A- and S-basis metals against mean laminates and wood, as in choice (d).
+- **Laminates in-plane only,** one lay-up, room temperature, dry.
+- **Spruce:** clear, straight-grained, small specimens. The handbook's own adjustments for a real member (grade, size,
+  duration of load) are not applied.
+- **MIL-HDBK-5J, not MMPDS,** as in choice (h).
+- **Eight materials,** not a database. More can be added only from sources of the same standing.
+
+### VALIDATION
+
+- **The gate, 46 checks** (`node validation/materials-ashby.mjs`, exit 0, about 3 s):
+  - every printed value, material by material;
+  - the conversions; the strength rule and which side governs; the spruce's corrections;
+  - the US page's figures coming back to the printed ones.
+  - **The index, by sizing:** each of the eight jobs (tie, thin tube, square beam and panel, each for stiffness and
+    strength) is sized by bisection for every material.
+    - The masses come out in the index's ratios to 1e-9.
+    - The tube, sized with its exact second moment, matches to 1e-5, as the thin-wall limit it is.
+  - the six rankings;
+  - the exponents;
+  - the guide line through the lightest point, at slope 1/n, in every job;
+  - the ticks at round values in the unit shown;
+  - one colour per family;
+  - the labels as drawn, in every job: inside the plot, on no other label or dot, a far one with a leader from its dot
+    to its near edge;
+  - the density labels, centred on their ticks, fit inside the drawing on both pages;
+  - the hover texts and their wider targets;
+  - the notes;
+  - the as-stated markers;
+  - the card's place;
+  - that only the card reads the new data.
+- **Every check can fail:** 54 mutants of the data, the index, the card and DroneStudio, run one at a time on a
+  scratch copy and restored.
+  - Result: all 54 killed by a failing check.
+  - The first run left two alive: the US page's ticks drawn at SI values, and a guide line of the wrong slope through
+    the right point. The gate gained the US page's tick labels and the line's slope on the log axes.
+  - The label placer came after the first Edge probe, which found the aluminium labels piled up and 4130's cut off
+    at the right edge. Its seven mutants left one alive at first: a leader drawn to the label's far edge. The gate now
+    requires the near edge.
+  - The second Edge probe found "10,000 kg/m³" clipped at the right edge; the right margin grew from 16 to 28 px and the
+    gate and probe now check every tick label is inside the drawing.
+- **The tab's own gates on the scratch tree:**
+  - studio-units 31: PASS after the two markers were pinned; it failed before that, as it should.
+  - chart-markers 187.
+  - drone-playback exit 0.
+  - drone-build-fly 59, plus the known N-31 failure.
+  - harness-manifest exit 0.
+  - report-manifest 16: runner 179, report 134.
+  - formula-register 14.
+  - scope-check PASS.
+- **In Edge:** 16 of 16 checks on a production build of the scratch tree (a Playwright probe, not in the repo), dark
+  theme in SI and light theme in US units, on the drone Components tab.
+  - Eight rows with Sitka spruce lightest for a beam in stiffness, and the page's units throughout.
+  - Panel strength reorders the table, with IM7/8552 lightest and σ½ / ρ shown.
+  - In all six views, measured in the browser, no label covers another label or a dot, and no label or tick label leaves
+    the drawing.
+  - A pointer 7 px off a dot still hits it. There are no page errors.
+  - The screenshots were looked at: the three aluminium alloys are labelled clear of each other, with a
+    leader where needed; the "10,000" label is whole.
+  - The two laminates' dots coincide in the tie-strength view (1,580 against 1,570 kg/m³, 600 against 578 MPa): both are
+    labelled, and the table separates them.
+  - The same probe on a build with the old 16 px right margin fails the drawing-bounds check three times on the SI page
+    ("10,000" cut).
+
+- Gates run on this tree, all exit 0 (182): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`,
+  `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`, `drone-motor-internals`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`,
+  `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`,
+  `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`,
+  `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`,
+  `import-resolution`, `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`,
+  `loading-diagram`, `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`,
+  `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`, `paper-claims`, `pavement`,
+  `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

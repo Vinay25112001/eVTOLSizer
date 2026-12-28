@@ -59,6 +59,7 @@ import AutopilotPanel from "./AutopilotPanel.jsx";
 import { useDroneDesign, DESIGN_DEFAULTS } from "./design-state.js";
 import { rotorMismatch } from "./build-fly/build-steps.js";
 import RotorMismatch from "./RotorMismatch.jsx";
+import MaterialsCard from "./MaterialsCard.jsx";
 import BuildTab from "./build-fly/BuildTab.jsx";
 import FlyTab from "./build-fly/FlyTab.jsx";
 
@@ -416,6 +417,7 @@ export default function DroneStudio() {
                 24 V across this survey, so there is no safe default to fall back on.
               </p>
             </Card>
+            <MaterialsCard />
           </div>
         )}
 

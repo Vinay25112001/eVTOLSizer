@@ -846,6 +846,8 @@ const AS_STATED = {
     + "the same threshold in the page's units"],
   "src/classes/drone/AvionicsPanel.jsx": [2, "a radio vendor's power convention and range conditions, quoted; the computed "
     + "and stated ranges beside them convert"],
+  "src/classes/drone/MaterialsCard.jsx": [2, "each material's product form as its handbook designates it (MIL-HDBK-5J's "
+    + "thickness ranges are part of the form's name), and the source's own table and page; the figures in the card convert"],
 };
 /* A quotation, as printed with the page's units in brackets (CHG-056). Marked where it is written, so pinned here. */
 const AS_PRINTED = {

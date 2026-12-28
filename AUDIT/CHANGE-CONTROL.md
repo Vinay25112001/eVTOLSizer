@@ -19432,3 +19432,163 @@ On the app's default design (4 rotors, KDE4213XF-360, APC 14×7; every figure be
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-111 — The drone Fly tab flies in wind: MIL-F-8785C's low-altitude mean wind and Dryden turbulence, on the airframe's drag
+
+**Findings:** none opened or closed. N-31 is unchanged (`drone-build-fly` still fails only its three.js allowlist check).
+F-101 (drag per body axis, not along the velocity) now also shapes how the wind pushes the drone; it is unchanged and
+the Fly tab still prints it.
+
+**Decision:** the user's WT-5 order (USSA76, then "Dryden gusts into the sims", then the failure explorer), the
+download of MIL-F-8785C ("yes download both, dont wait for me", 2026-12-27), the standing commit rule (2026-12-24) and
+"what ever feels best and efficenct for you do it and dont wait for me" (2026-12-28), given in answer to the two open
+questions: the sizer's viscosity and what the failure explorer is.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) The live Fly tab first, the scripted Flight sim not yet.** `simulate()` lives in `dynamics.js`, whose 113
+  FORMULA-REGISTER rows pin its lines; putting wind into it moves those lines, which is the holder's edit. The Fly tab
+  steps the same physics through `live-flight.js`, which has no register rows.
+- **(b) The low-altitude model (3.7.3) and the Dryden form (3.7.1.2).** The Fly tab stays below 400 m, inside the
+  model's 1,000 ft; 3.7.1 prefers von Karman where feasible and permits Dryden, and only Dryden has a finite-state
+  realisation.
+- **(c) Figure 9's three arrows read off the plot,** about 15, 30 and 45 kt for light, moderate and severe: graph
+  readings, labelled so on the tab and in the code.
+- **(d) The flight phase picks the roughness:** "Take-off, hover, landing" uses 0.15 ft (Category C, the default),
+  "Other flight" 2.0 ft (3.7.3.2's two values).
+- **(e) The frozen field is swept at the airspeed against the mean wind,** the gusts lie along the mean wind, across
+  it to the right and down, and the random draws are seeded (a restart meets the same gusts).
+- **(f) The wind changes in flight without a restart:** the filter states are kept at unit variance, so a new u20,
+  bearing or phase only rescales them.
+- **(g) The sizer's viscosity stays the power law (FORMULA-ATM-008).** Sutherland's law is already in
+  `src/engine/ussa76.js` (CHG-108); switching the sizer would move sized numbers and a register row.
+- **(h) The failure explorer** (only its name was ever recorded) is taken to be the drone Flight sim run once per
+  failed motor, with every outcome in one table. It is its own change, next.
+
+### Files
+
+- `src/classes/drone/gusts.js` (new): the profile, the intensities and scales, the derived Dryden processes generated
+  exactly at the step, `makeWind`, `setWind`, `windStep`, and `rk4Wind`, which is `dynamics.js`'s RK4 with the drag fed
+  the velocity relative to the air. Imports only `derivative` from `dynamics.js`.
+- `src/classes/drone/live-flight.js`: `createFlight` takes an optional `wind`; each step takes the wind at the drone
+  and integrates with `rk4Wind`, otherwise with `rk4` itself; rows carry the wind, its mean and the airspeed when a wind
+  is given. The header says so.
+- `src/classes/drone/build-fly/FlyTab.jsx`: a Wind card (Calm, Light, Moderate, Severe with u20 in the page's units;
+  the bearing it blows from; the turbulence switch; the flight phase), a HUD line, the wind in "What you are flying",
+  and "Not modelled" now names wind on the rotors.
+- `validation/drone-gusts.mjs` (new, 34 checks); `package.json` (in `npm test` and `test:drone-gusts`);
+  `validation/harness-manifest.mjs` (its entry).
+- `validation/drone-live-flight.mjs`: its import allowlist adds `./gusts.js`. `validation/drone-build-fly.mjs`: the
+  obstacle check reads the `createFlight` call with its new `wind` argument. Neither check is loosened otherwise.
+
+### BEFORE
+
+The Fly tab flew in still air and said so ("Not modelled. Wind and gusts; ..."). No simulation in the drone studio had
+wind.
+
+### AFTER
+
+- **The Wind card:** Calm (the default), Light 7.7 m/s, Moderate 15.4 m/s and Severe 23.2 m/s on the SI page (15, 30
+  and 45 kt on the US page), from 270 by default on the arena's heading scale, turbulence on, take-off/hover/landing
+  roughness.
+- **At the 2 m start in Severe:** the mean wind is 17.8 m/s by the log law (45 kt × ln(6.56/0.15)/ln(20/0.15)); with
+  "Other flight" 11.9 m/s. The HUD reads, for example, "WIND 270° 18.0 m/s gust 8.9 · AIR 18.6"; Loiter holds the
+  spot with the ground speed under 1 m/s, leaning about 7° into the wind.
+- **Steady wind, no turbulence, 6 m/s at 20 ft, from 270, 10 m up (6.607 m/s there):** in Stabilize a level drone
+  drifts east and its speed approaches the wind's as the drag law says, 1.4443 m/s short after 120 s; in Loiter it
+  holds within a millimetre and rolls 1.150° west, the drag to weight angle.
+- **Calm:** the flight is the still-air flight, every row equal.
+
+### MOVED NUMBERS
+
+- **Sized designs, the reports, every other tab: none.** Nothing outside the Fly tab imports `gusts.js`; the formula
+  register gate passes with 0 differences (`dynamics.js` unchanged).
+- **The Fly tab with the wind left at Calm: none.** The wind-aware RK4 with a zero wind is `rk4` bit for bit (a gate
+  check on 650 numbers), and `drone-live-flight` still finds the live flight equal to `simulate()` row for row.
+- **Gates:** `drone-gusts` is new, 34 checks, in `npm test` and the harness manifest. `drone-live-flight` 30 checks,
+  `drone-build-fly` 59 passed and N-31: counts unchanged.
+
+### FORMULA / SOURCE
+
+- **MIL-F-8785C** (5 November 1980), read from the page images of the copy downloaded with the user's yes
+  (`$S/p108/dl-mil-f-8785c/MIL-F-8785C.pdf`, 95 pages, scanned); superseded by MIL-STD-1797, which the tab and the code
+  say. 3.7.1 (p45): von Karman where feasible, Dryden permissible. 3.7.1.2 (p47): the Dryden spectra. 3.7.3 (p51): the
+  low-altitude model; 3.7.3.1 and figure 9 (p52): u20; 3.7.3.2: u_w = u20 ln(h/z0)/ln(20/z0), z0 = 0.15 ft for
+  Category C, 2.0 ft for other phases; 3.7.3.4 (p53): sigma_w = 0.1 u20, sigma_u and sigma_v from figure 11, the scales
+  from figure 10. Figure 10 (p55): L_u = L_v = h/(0.177 + 0.000823 h)^1.2 for 10 < h < 1000 ft, L_w = h (a plotted
+  line); the scan prints the exponent "12", and the curve fixes it at 1.2 (725.8 ft at 200 ft against the curve's
+  about 750). Figure 11 (p56): sigma_u/sigma_w = sigma_v/sigma_w = 1/(0.177 + 0.000823 h)^0.4.
+- **Derived, not transcribed:** the standard prints spectra, not filters. exp(-xi/L) and (1 - xi/2L) exp(-xi/L) are the
+  correlations whose one-sided transforms are its Phi_u and Phi_v (checked by quadrature); u is generated as a
+  first-order Gauss-Markov sequence and v and w through two lags in series with the output sqrt(3) y1 + (1 - sqrt(3)) y2,
+  each stepped exactly (transition exp(A h), noise covariance P - Phi P Phi^T) with the time constant L/V.
+- **The coupling:** `dynamics.js` `derivative` reads the velocity only for the airframe drag, so it is handed the
+  velocity relative to the air and its position rates are put back to the ground velocity.
+
+### LIMITS
+
+- **The rotors do not feel the wind:** no inflow, flapping or thrust change; only the airframe drag sees it. The tab
+  says so.
+- **F-101 applies to the wind too:** the drag is per body axis, as before.
+- **Not from the standard yet:** the discrete gusts of 3.7.3.5 (their magnitudes are figure 8, a plot not read), the
+  vector shear of 3.7.3.3, the medium/high-altitude model of 3.7.2.
+- **The gust is one value for the whole airframe** (no variation across the rotors) and held over each 2 ms step.
+- **Heights below 10 ft use the 10 ft scales and intensities;** the mean wind is zero below z0, where the log law
+  reaches zero.
+- **The scripted Flight sim tab has no wind** (choice (a)). The HUD's wind figures are in m/s on both pages, as the
+  rest of the HUD is.
+- **A click on the Wind card pauses the flight,** as any click outside the arena does (N-204); the change is applied,
+  and shows when the flight resumes.
+
+### VALIDATION
+
+- **The gate, 34 checks** (`node validation/drone-gusts.mjs`, exit 0, about 3 s): the standard's laws at hand-worked
+  numbers (44.118 kt at 200 ft, 60.000 kt with 2.0 ft roughness, 725.8 ft, 1.963, both ends of the printed range and
+  outside it); the transforms; the lateral filter's correlation at every lag to 7e-15 and its stationary covariance;
+  a seeded 300,000-step run within 6 % of each intensity and 0.04 of each correlation; the lateral states' covariance
+  at a step of two scale lengths; the gust axes; `rk4Wind` equal to `rk4` bit for bit; calm equal to still air; the
+  drift law and the Loiter lean; moderate turbulence flown; seeds; the in-flight change; the tab's controls, HUD and
+  notes; the imports.
+- **Every check can fail:** 43 mutants of `gusts.js`, `live-flight.js` and the Fly tab, run one at a time on a scratch
+  copy and restored: 43 killed, 42 by a failing check and 1 by a crash. The first run left three alive (the cross-wind
+  sign, the noise factor's cross term, the in-flight change cut off); the gate gained the axis check, the covariance
+  check at a long step and the whole effect line, and the rerun killed all 43.
+- **In Edge** (`p111/t/fly-probe.mjs`, Playwright's msedge, a production build of the tree, dark/SI and light/US):
+  22 of 22, the chips in each page's units, the HUD's wind line, 17.8 and 11.9 m/s, Loiter holding, calm removing the
+  line, no page errors. A build with the in-flight change cut off fails 6 of them.
+- **The other gates on this tree:** `drone-live-flight` 30/30, `drone-build-fly` 59 and N-31, `studio-units` 31,
+  `formula-register` 14 (0 differences), `scope-check`, `harness-manifest` and `report-manifest` (16) pass.
+
+- Gates run on this tree, all exit 0 (180): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

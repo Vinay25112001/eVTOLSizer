@@ -39,8 +39,15 @@
      ArduPilot's mixer is not: ArduPilot's lost-motor handling (thrust
      boost, six motors or more) is the only thing that reacts (N-200).
 
-   WHAT IT DOES NOT ADD: no wind, no voltage sag, no ground effect and no
-   take-off from the ground. The Fly tab prints these beside the flight.
+   - Wind, when the caller gives one (gusts.js: MIL-F-8785C's low-altitude
+     mean wind and Dryden turbulence). The drag then sees the velocity
+     relative to the air, through gusts.js rk4Wind, which is rk4's own
+     arithmetic; with no wind given, rk4 itself runs, so a windless
+     flight is the flight it was, bit for bit. The rotors do not feel the
+     wind: only the airframe's drag does.
+
+   WHAT IT DOES NOT ADD: no voltage sag, no ground effect and no take-off
+   from the ground. The Fly tab prints these beside the flight.
    ===================================================================== */
 import {
   makeController, controllerStep, buildMixer, allocateDegraded, rk4,
@@ -51,6 +58,7 @@ import {
 } from "./dynamics.js";
 import { packPoint } from "./flight-energy.js";
 import { signedDistance } from "./obstacles.js";
+import { makeWind, windStep, rk4Wind } from "./gusts.js";
 
 /* The integration step and the sampling interval `simulate` uses for
    every flight shorter than 240 s (dt = 2 ms, a row every 10 steps). */
@@ -62,6 +70,7 @@ const RAD = Math.PI / 180;
 export function createFlight({
   model, startAltitudeM = 2, initialAttitude = {}, failed = new Set(),
   energy = null, obstacles = [], dt = LIVE_DT_S, every = LIVE_SAMPLE_EVERY,
+  wind = null,
 }) {
   if (!model?.rotors?.length) throw new Error("live-flight: a dynamics model is required");
   const n = model.rotors.length;
@@ -86,6 +95,8 @@ export function createFlight({
     energyWh: 0,
     allocationFailed: 0,
     failedMotors: [...failed],
+    /* gusts.js makeWind settings, or null for still air. */
+    wind: wind ? makeWind(wind) : null,
     last: null,
     ended: null,
   };
@@ -136,6 +147,9 @@ export function stepFlight(f, target, collectiveFn = null) {
   /* simulate(): first-order lag on thrust. */
   f.thrusts = f.thrusts.map((x, i) => x + (cmd[i] - x) * Math.min(1, dt / model.motorTauS));
 
+  /* The wind for this step, held over it (gusts.js). */
+  const air = f.wind ? windStep(f.wind, { hM: -state[2], vNED: [state[3], state[4], state[5]], dt }) : null;
+
   let row = null;
   if (s % f.every === 0) {
     row = {
@@ -147,6 +161,11 @@ export function stepFlight(f, target, collectiveFn = null) {
       thrusts: [...f.thrusts], collective, tiltErrDeg: f.loss.errDeg,
       yawErrDeg: angErr[2] * 180 / Math.PI,
     };
+    if (air) {
+      row.windNED = air;
+      row.meanWindMps = f.wind.last.meanMps;
+      row.airspeedMps = Math.hypot(state[3] - air[0], state[4] - air[1], state[5] - air[2]);
+    }
     if (energy) {
       const driven = f.thrusts.map((x, i) => (geom[i].eta === 0 ? 0 : x));
       const pp = packPoint(energy, driven);
@@ -163,7 +182,7 @@ export function stepFlight(f, target, collectiveFn = null) {
     if (f.ended) return row;
   }
 
-  f.state = rk4(state, model, f.thrusts, dt);
+  f.state = air ? rk4Wind(state, model, f.thrusts, dt, air) : rk4(state, model, f.thrusts, dt);
   f.s = s + 1;
 
   /* simulate() with no impact model: the ground ends the flight. */

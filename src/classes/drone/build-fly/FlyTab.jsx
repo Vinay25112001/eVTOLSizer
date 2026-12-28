@@ -10,7 +10,9 @@
 
    Everything on the HUD is read from the flight's own state or from
    sizeDrone(); the notices under the arena say what is not modelled and
-   which audit findings bear on what you see.
+   which audit findings bear on what you see. The wind (gusts.js,
+   MIL-F-8785C's low-altitude model) is set under "Wind" and changes in
+   flight without a restart.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -23,6 +25,9 @@ import { DEFAULT_SCENE, DECLARED_IMPACT_INPUTS } from "../obstacles.js";
 import { createFlight, stepFlight, failMotor, sticksToTarget, initialSetpoint, STICK_DEFAULTS } from "../live-flight.js";
 import { rotorMismatch } from "./build-steps.js";
 import { arenaFocusOut } from "./arena-focus.js";
+import { setWind, U20_KT, KT_MPS, Z0_FT } from "../gusts.js";
+import { useUnitSystem } from "../../../lib/unit-system.jsx";
+import { convertText } from "../../../lib/units.js";
 
 const num = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -85,10 +90,17 @@ function drawMinimap(cv, { x, y, yawDeg }, trail, obstacles, failedCount) {
   ctx.fillText(`${2 * R} m`, 6, H - 6);
 }
 
-function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, payload, kit }) {
+/* The wind settings the Fly tab offers: figure 9's three arrows and calm. */
+const WIND_LEVELS = [["calm", "Calm", 0], ["light", "Light", U20_KT.light], ["moderate", "Moderate", U20_KT.moderate], ["severe", "Severe", U20_KT.severe]];
+function windSettings({ level, fromDeg, turbulence, surface }) {
+  const kt = WIND_LEVELS.find(([k]) => k === level)?.[2] ?? 0;
+  return { u20Mps: kt * KT_MPS, fromDeg, turbulence, z0Ft: Z0_FT[surface], seed: 1 };
+}
+
+function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, payload, kit, wind }) {
   const canvasRef = useRef(null), mapRef = useRef(null), stageRef = useRef(null), arenaRef = useRef(null), apiRef = useRef(null);
   const flightRef = useRef(null), spRef = useRef(null), keysRef = useRef(new Set()), padsRef = useRef({});
-  const trailRef = useRef([]), pausedRef = useRef(true), tiltRef = useRef(maxTiltDeg);
+  const trailRef = useRef([]), pausedRef = useRef(true), tiltRef = useRef(maxTiltDeg), windRef = useRef(wind);
   /* Loiter by default, as ArduPilot pilots usually fly; M or the chips
      switch. The switch takes effect on the next step, as a mode change
      does in ArduPilot (Loiter re-enters from where the drone is). */
@@ -102,9 +114,12 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
   const [run, setRun] = useState(0);
   const [narrow, setNarrow] = useState(false);
   tiltRef.current = maxTiltDeg;
+  windRef.current = wind;
+  /* A wind change applies in flight: the gust states carry on (gusts.js setWind). */
+  useEffect(() => { if (flightRef.current?.wind) setWind(flightRef.current.wind, wind); }, [wind]);
 
   const restart = () => {
-    flightRef.current = createFlight({ model, startAltitudeM: 2, energy, obstacles });
+    flightRef.current = createFlight({ model, startAltitudeM: 2, energy, obstacles, wind: windRef.current });
     spRef.current = initialSetpoint(flightRef.current);
     trailRef.current = [];
     setRun((r) => r + 1);
@@ -190,6 +205,8 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
             /* ArduPilot's own message when its thrust-loss check fires (N-200). */
             thrustLoss: f.loss.flagged.length ? { motor: model.rotors[f.loss.flagged[0].index].motor } : null,
             boost: f.loss.ratio,
+            wind: f.wind?.last && f.wind.u20Mps > 0
+              ? { from: f.wind.fromDeg, mean: f.wind.last.meanMps, gust: Math.hypot(...f.wind.last.gust), air: f.wind.last.airspeed } : null,
           });
         }
       }
@@ -247,6 +264,10 @@ function Arena({ model, airframe, energy, sizing, dark, obstacles, maxTiltDeg, p
             <div>ALT {num(hud.alt, 1)} m <span style={{ opacity: 0.6 }}>hold {num(hud.holdAlt, 1)}</span></div>
             <div>V/S {num(hud.vs, 1)} m/s</div>
             <div>G/S {num(hud.gs, 1)} m/s</div>
+            {hud.wind && (
+              <div data-hud="wind">WIND {String(Math.round(hud.wind.from) % 360).padStart(3, "0")}° {num(hud.wind.mean, 1)} m/s
+                <span style={{ opacity: 0.6 }}> gust {num(hud.wind.gust, 1)} · AIR {num(hud.wind.air, 1)}</span></div>
+            )}
             <div>HDG {String(Math.round(hud.hdg) % 360).padStart(3, "0")}°</div>
             <div>R {num(hud.roll, 0)}° · P {num(hud.pitch, 0)}°</div>
             <div style={{ opacity: 0.7 }}>T+ {clock(hud.t)}</div>
@@ -351,6 +372,15 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
   const [cd, setCd] = useState(typ("bodyDragCoefficient"));
   const [scenery, setScenery] = useState(true);
   const [maxTilt, setMaxTilt] = useState(STICK_DEFAULTS.maxTiltDeg);
+  const [windLevel, setWindLevel] = useState("calm");
+  const [windFrom, setWindFrom] = useState(270);
+  const [turbulence, setTurbulence] = useState(true);
+  const [surface, setSurface] = useState("terminal");
+  const wind = useMemo(() => windSettings({ level: windLevel, fromDeg: windFrom, turbulence, surface }),
+    [windLevel, windFrom, turbulence, surface]);
+  const { system } = useUnitSystem();
+  /* Figure 9's readings are in knots: kept as read on the US page, converted on the SI page. */
+  const speed = (kt) => convertText(`${kt} kt`, system);
 
   const airframe = useMemo(() => {
     if (!ok || !frame || mismatch) return null;
@@ -391,7 +421,7 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
           </div>
         </Card>
       ) : (
-        <Arena model={modelBuild.ok} airframe={airframe} energy={energy} sizing={result} dark={dark} obstacles={obstacles} maxTiltDeg={maxTilt} payload={v.payloadKg > 0} kit={kit} />
+        <Arena model={modelBuild.ok} airframe={airframe} energy={energy} sizing={result} dark={dark} obstacles={obstacles} maxTiltDeg={maxTilt} payload={v.payloadKg > 0} kit={kit} wind={wind} />
       )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: S.md, marginTop: S.md, alignItems: "flex-start" }}>
@@ -416,13 +446,45 @@ export default function FlyTab({ design, frame, dark, onBuild }) {
           </p>
         </Card>
 
+        <Card title="Wind">
+          <div data-wind="levels" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: S.sm }}>
+            {WIND_LEVELS.map(([k, label, kt]) => (
+              <button key={k} type="button" aria-pressed={windLevel === k} onClick={() => setWindLevel(k)} style={chip(windLevel === k)}>
+                {label}{kt ? ` · ${speed(kt)}` : ""}
+              </button>
+            ))}
+          </div>
+          <label style={{ display: "block", fontSize: T.label, color: SC.muted, marginBottom: S.sm }}>
+            From {String(windFrom).padStart(3, "0")}° (the arena's heading scale)
+            <input type="range" min={0} max={355} step={5} value={windFrom} onChange={(e) => setWindFrom(Number(e.target.value))} style={{ display: "block", width: 240 }} />
+          </label>
+          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: T.label, color: SC.text, marginBottom: S.sm }}>
+            <input type="checkbox" checked={turbulence} onChange={(e) => setTurbulence(e.target.checked)} /> Turbulence (Dryden), on top of the mean wind
+          </label>
+          <div data-wind="surface" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: S.sm }}>
+            {[["terminal", "Take-off, hover, landing"], ["other", "Other flight"]].map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={surface === k} onClick={() => setSurface(k)} style={chip(surface === k)}>{label}</button>
+            ))}
+          </div>
+          <p style={{ fontSize: T.micro, color: SC.subtle, lineHeight: 1.5, margin: 0, maxWidth: 340 }}>
+            The figure on each chip is u20, the wind {convertText("20 ft", system)} above the ground: MIL-F-8785C figure 9's light, moderate and
+            severe arrows, read off the plot. Higher up the wind grows by 3.7.3.2's log law, whose ground roughness depends on the flight phase (the
+            two buttons). It changes in flight; a restart meets the same gusts again.
+          </p>
+        </Card>
+
         <div style={{ flex: "1 1 420px", minWidth: 0 }}>
           <Card title="What you are flying">
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: T.label, color: SC.text, lineHeight: 1.6 }}>
               <li><b>Computed.</b> The Flight sim tab's 6-DOF (Bauersfeld &amp; Scaramuzza's equations, RK4 at 2 ms), its ArduPilot-gain attitude controller, its altitude loop, the motor lag and the pack chain, stepped live as you fly. validation/drone-live-flight.mjs proves the steps equal the Flight sim's, bit for bit.</li>
               <li><b>A motor you stop.</b> It gives no thrust from then on, and the mixer is not told, as ArduPilot's is not: a quad loses control, and a frame of six motors or more gets ArduPilot's thrust boost once its thrust-loss check has seen a second of descent at full throttle with attitude control.</li>
               <li><b>Mode: Loiter (the default) or Stabilize, both with altitude hold; M or the buttons switch.</b> Loiter is ArduPilot's own law at its Copter defaults: the stick asks for an acceleration (full stick = {num(loiterAngleMaxRad() * 180 / Math.PI, 0)}° of lean), a drag settles a held stick at a steady speed (full stick {ARDUPILOT_LOITER.speedMps} m/s), and letting go brakes the drone to a stop after {ARDUPILOT_LOITER.brakeDelayS} s and holds the spot. Stabilize: the sticks command an attitude; letting go levels the drone but does not stop it. Not ArduPilot's in either mode: the attitude loop does not shape its target through ATC_INPUT_TC, the altitude loop and the yaw and climb rates are this simulation's own, and there is no EKF (position and velocity are exact).</li>
-              <li><b>Not modelled.</b> Wind and gusts; voltage sag (the pack holds its nominal voltage); ground effect; take-off and ground contact (touching down ends the flight); impacts (touching an obstacle ends the flight).</li>
+              <li><b>Wind (MIL-F-8785C, 1980, since superseded by MIL-STD-1797), on the airframe's drag only.</b> The mean wind follows section 3.7.3.2's
+                log law from u20; the turbulence is the Dryden form of 3.7.1.2 with 3.7.3.4's intensities (the vertical one a tenth of u20) and
+                figures 10 and 11's scale lengths, generated exactly at the 2 ms step from seeded random draws, along the wind, across it and
+                vertically, swept past at the airspeed. The rotors do not feel it: thrust does not change with the wind. Not modelled from the
+                standard: its discrete gusts (3.7.3.5) and the wind turning with height (3.7.3.3).</li>
+              <li><b>Not modelled.</b> Wind on the rotors and the airframe's size in the gust; voltage sag (the pack holds its nominal voltage); ground effect; take-off and ground contact (touching down ends the flight); impacts (touching an obstacle ends the flight).</li>
               <li><b>Audit findings that bear on this flight.</b> F-101: drag is applied per body axis, not along the velocity, which makes forward-flight thrust and energy optimistic (thrust 0.89× and ideal power about 16 % low at <span data-units="as-printed">20 m/s</span> on the audited airframe). F-102 is fixed (CHG-083): the rate loop's output is ArduPilot's normalised command, turned into newton-metres by ArduPilot's own mixer factors, behind ArduPilot's sqrt limiter and with its integrator; the loop's rate filters, input shaping and quaternion attitude error are still not modelled.</li>
               <li><b>Drawn, not computed.</b> The drone is drawn from its parts: the propellers, the motors' stators, the ESC cases and the cells are at their published sizes, and the arms at the airframe builder's length; the frame plates, landing gear, wiring, flight controller and payload box are drawn. Also drawn: the propeller spin rate, the light, the shadows and the trail.</li>
             </ul>

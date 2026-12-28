@@ -20,8 +20,10 @@
         strike on simulate()'s own trace (within one 20 ms sample).
      4. A MOTOR FAILED IN FLIGHT stops being driven and its thrust decays
         at the declared motor time constant.
-     5. SOURCE. The module imports only dynamics.js, flight-energy.js and
-        obstacles.js, and defines no equations of motion of its own.
+     5. SOURCE. The module imports only dynamics.js, flight-energy.js,
+        obstacles.js and, since CHG-111, gusts.js (the wind, held by
+        validation/drone-gusts.mjs), and defines no equations of motion of
+        its own.
    ===================================================================== */
 import { readFileSync } from "node:fs";
 import {
@@ -328,8 +330,8 @@ console.log("\n5. Source");
 {
   const src = readFileSync(new URL("../src/classes/drone/live-flight.js", import.meta.url), "utf8");
   const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).sort();
-  check("live-flight.js imports only dynamics.js, flight-energy.js and obstacles.js",
-    same(imports, ["./dynamics.js", "./flight-energy.js", "./obstacles.js"]), imports.join(", "));
+  check("live-flight.js imports only dynamics.js, flight-energy.js, obstacles.js and gusts.js",
+    same(imports, ["./dynamics.js", "./flight-energy.js", "./gusts.js", "./obstacles.js"]), imports.join(", "));
   check("live-flight.js defines no equations of motion, integrator or controller of its own",
     !/function\s+(derivative|rk4|controllerStep|allocate\w*|buildMixer|packPoint)\b/.test(src)
     && !/qRotate|qMul|Jinv|cBody/.test(src));

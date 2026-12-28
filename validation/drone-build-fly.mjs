@@ -354,7 +354,7 @@ console.log("\n4. Source");
     /from "\.\.\/live-flight\.js"/.test(fly) && /stepFlight\(f, spRef\.current\)/.test(fly)
     && !/\b(rk4|derivative|controllerStep|buildMixer|allocateDegraded)\s*\(/.test(fly));
   check("the arena draws the same obstacles the flight is checked against",
-    /createFlight\(\{ model, startAltitudeM: 2, energy, obstacles \}\)/.test(fly)
+    /createFlight\(\{ model, startAltitudeM: 2, energy, obstacles, wind: windRef\.current \}\)/.test(fly)
     && /mountArena\(\{ canvas: canvasRef\.current, airframe, obstacles,/.test(fly)
     && /apiRef\.current\?\.setObstacles\(obstacles\)/.test(fly));
   const studio = read("src/classes/drone/DroneStudio.jsx");

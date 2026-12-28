@@ -18706,3 +18706,233 @@ Changed (4 files):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-107 — The Wind tunnel tab draws the sized aircraft in 3D as the flow elements the app's checks use: the wing as its vortex lattice, the fuselage as Munk's slender body, the rotors as actuator discs (WT-4 part 3)
+
+**Findings:** none new. N-202, N-214, N-215, N-216 and N-219 are unchanged and OPEN. N-31 is unchanged: this change adds
+one file that imports three.js (`src/panels/flow-elements/flow-scene.js`, fetched only when its panel scrolls into
+view); it is added to the three.js lists of `drone-build-fly`, `evtol-build-lab` and `mission-flight-3d`, so each of
+those gates still fails on that list's one known check and nothing else.
+**Decision:** the user, 2026-12-22, for the wind-tunnel programme (WT-4: a three-dimensional vortex lattice, slender
+body and actuator disks; "3D = both flow elements and a coarse 3D lattice", in later commits); the user, 2026-12-27,
+for its downloads ("TN D-6142 (Recommended), NACA Report 921 (Recommended), NACA Report 184 (Recommended), NASA SP-405,
+Download all the required resoures"), under which, with "ok continue, and dont wait for me" (2026-12-26), NASA CR-3082
+was downloaded from NTRS (19790013868, 13,471,203 bytes, 380 pages) into its own directory. For the rotor wake the user
+said "yes do it dont wait for me" (2026-12-27) to Landgrebe's USAAMRDL TR 71-24 from DTIC; DTIC showed "Under
+Maintenance" and refused the request, so the report was not obtained and is not used. Committed by Claude without a
+commit question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) A panel on the Wind tunnel tab, under the smoke tunnel.** The tab is where the user asked for the 3D view; the
+  panel draws the same aircraft as the Wing & Aero and Stability tabs' checks.
+- **(b) The slipstream drawn from momentum theory, the tube's shape in between as a picture.** The far wake's radius
+  is CR-3082 eq. 2.17 exactly; between the disc and 4 radii below it the tube follows continuity with the axial speed
+  on the axis of an uncontracted vortex cylinder (CR-3082 section 4.1), as if uniform across the tube. The panel says
+  that nothing in between is claimed.
+- **(c) No tip-vortex helix.** The prescribed-wake geometry that would place one (Landgrebe, TR 71-24) was not read;
+  NASA TM-81232's fig. 9 plots Kocurek and Tangler's formula against measurement but does not print it. The panel says
+  measured tip vortices contract less than 0.707 R and that no helix is drawn.
+- **(d) The body as Munk's ellipsoid of the same length and volume, with arrows for his cross-flow load,** q sin 2α
+  dS/dx per unit q sin 2α (NACA Report 184 eq. 23) scaled by the k2 − k1 of CHG-106, in cruise only; in hover the
+  body is drawn without a load, since the sizer books it in the downwash as download. Not a source line: Munk's
+  report gives the load, and the gate holds it to CHG-106's couple.
+- **(e) Two conditions, cruise and hover, out of ground effect.** Cruise: the sizer's cruise thrust T/W · W shared by
+  its cruise units (the pushers, and the tilting rotors that are not stopped), each disc in the stream at the cruise
+  speed, the tilting ones turned a quarter turn about their hinges. Hover: every lifting rotor at the sizer's hover disc
+  loading. A layout whose rotors fly edgewise in cruise (multicopter, side-by-side) gets no cruise slipstream, and the
+  panel says why.
+- **(f) A coarse lattice: 12 rows a side, 4 chordwise,** the Wing & Aero tab's solver at fewer rows, loaded to the
+  sizer's cruise CL. The tab's own check uses 40 and 80.
+- **(g) A picture only.** Nothing the panel works out goes back to the sizing, and no force is read from it; like
+  the rest of the tab it prints no lift, drag or moment figure.
+
+### Files
+
+New (4 files):
+- `src/lib/flow-elements.js`: the plan. The vortex cylinder's axial speed on its axis; momentum theory's induced
+  velocity at a disc in axial flow; the far wake (eq. 2.17); the tube's profile; and `flowPlan`, which places the
+  lattice, the body and the discs on the sized aircraft's geometry for one condition, with the notes the panel prints.
+- `src/panels/flow-elements/flow-scene.js`: the three.js scene on the shared cutaway kit (`../cutaway/kit.js`). It
+  draws the plan and works out nothing.
+- `src/panels/flow-elements/FlowElementsPanel.jsx`: the panel "Flow Elements in 3D — the Wing as a Vortex Lattice, the
+  Body as a Slender Body, the Rotors as Actuator Discs": the banner, cruise and hover, the 3D stage (fetched when the
+  panel scrolls into view), the rows, the notes, the limits and the sources.
+- `validation/flow-elements.mjs`: the gate, 41 checks in 8 sections, about 4 s.
+
+Changed (8 files):
+- `src/tabs/WindTunnelTab.jsx`: the panel under the smoke tunnel, and a line on it in the tab's header comment.
+- `docs/USER-GUIDE.md`: a paragraph on the panel, after the Wind tunnel one.
+- `package.json`: `node validation/flow-elements.mjs` in `test`, after `slender-body`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: the new
+  scene in their lists of the files allowed to import three.js.
+- `validation/flow-lbm.mjs`: its render of the Wind tunnel tab passes the display units, as App's `tabCtx` does (the
+  tab now uses them); one line and a comment.
+
+### BEFORE
+
+- The vortex lattice (CHG-105) and the slender body (CHG-106) were tables and charts on their tabs, and the sizer's
+  rotors were numbers; nothing in the app drew them on the aircraft or showed a rotor's slipstream.
+
+### AFTER
+
+- On the default design (hybrid, 12 rotors) in cruise at 67 m/s the panel draws the wing's lattice at CL 0.549, its
+  root strip at 32.1 m²/s and its tip leg at 5.68 m²/s; Munk's ellipsoid, 8.613 m long and 1.565 m across, on the
+  fuselage axis 0.636 m up, with 15 arrows of his load, k2 − k1 0.855 and the couple (k2 − k1) · volume = 9.443 m³ per
+  unit q sin 2α; and the 6 working discs of 12, each at 76.5 N/m², induced 0.51 m/s at the disc, V/v 131, the far
+  wake 0.9962 R, with the 6 stopped rotors drawn idle. In hover the 12 discs are at the sizer's 486 N/m², induced
+  14.1 m/s at the disc and 28.2 m/s far below, and the tube narrows to 0.7124 R at 4 radii (0.7071 R far off).
+- Those figures are the plan's and are held by the gate; the panel's rows print only what is drawn, its speeds (SI or
+  knots) and ratios: no lift, drag or moment figure, the rule the Wind tunnel tab has kept since CHG-091. The wing row
+  says the Wing & Aero tab prints the lattice's own check, and the body row that the Stability tab prints Munk's
+  moment.
+- No sizing result: the panel says there is nothing to draw.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** The panel is a picture and no engine file changes.
+- **The Wind tunnel tab:** a new panel under the smoke tunnel. No figure on the tab changes.
+- **Gates:** one new, `flow-elements`, 41 checks; three gates' three.js lists one file longer; `flow-lbm`'s render of
+  the tab given the display units. The full
+  `npm test` was run on the snapshot.
+
+### FORMULA / SOURCE
+
+- W. Z. Stepniewski, "Rotary-Wing Aerodynamics, Volume I: Basic Theories of Rotor Aerodynamics", NASA CR-3082, 1979
+  (NTRS 19790013868), read on rendered page images: eq. 2.17 (printed p. 55), the fully developed slipstream's radius
+  R_u / R = √((1 + V/v) / (2 + V/v)) in axial translation, 0.707 in hover, and eq. 2.17b, the same in V / v_h;
+  section 4.1 (printed pp. 154–156), the rotor with a single cylindrical wake, its eq. 4.19 for the induced velocity
+  from the solid angle, v at the disc and 2v far below; fig. 4.38 (printed p. 191), the measured contraction.
+- From eq. 4.19 with the solid angle of a circle seen along its axis, the axial speed s radii below the disc,
+  w / v = 1 + s / √(1 + s²); the gate checks it against Biot–Savart summed over the cylinder's rings.
+- Momentum theory for the disc in axial flow, T = 2ρAv(V + v); the gate checks that it gives back eq. 2.17b as
+  printed.
+- M. M. Munk, NACA Report 184 (1924), eq. 23 and Table I, as in CHG-106. R. J. Margason and J. E. Lamar, NASA TN D-6142
+  (1971), as in CHG-105. F. X. Caradonna and C. Tung, NASA TM-81232 (1981), fig. 9, for the measured wake geometry
+  (cited in the limits; no number is taken from it).
+
+### LIMITS
+
+- **The tube's shape between the disc and the far wake is a picture:** the cylinder's axial speed is for an
+  uncontracted wake and is taken as uniform across the tube. Its two ends are exact (the disc's radius; eq. 2.17).
+- **No tip-vortex helix; measured tip vortices contract less** than 0.707 R in hover (TM-81232 fig. 9; CR-3082 fig.
+  4.38).
+- **Out of ground effect;** axial flow only. An edgewise rotor is not drawn with a slipstream.
+- **The lattice is coarser** than the Wing & Aero tab's check, and drawn at the sizer's cruise CL, not solved for an
+  angle of attack.
+- **Munk's load is a perfect fluid's** on the equivalent ellipsoid; the real fuselage's shape is not in it (CHG-106).
+
+### VALIDATION
+
+- **The new gate, 41 checks** (`node validation/flow-elements.mjs`, exit 0), section by section:
+  1. The vortex cylinder: 1 + s / √(1 + s²) against Biot–Savart summed over 400,000 rings out to 10⁵ radii, to 1e-5
+     at the disc and 0.25 to 4 radii below; 1 at the disc, 2 far below, rising all the way.
+  2. Momentum theory: the induced velocity giving back T = 2ρAv(V + v) to 1e-12 of T on five cases, hover and axial;
+     √(T / 2ρA) in hover; eq. 2.17 with that velocity equal to eq. 2.17b as printed at V / v_h = 0 to 10; 0.707 in
+     hover and 0.995 at V / v_h = 10; no velocity for no thrust, density or area, or a negative speed.
+  3. The tube: the disc's radius at the disc and eq. 2.17's at 10⁶ radii for V / v = 0, 1, 8 and 100; continuity at
+     every drawn station; 33 stations an eighth of a radius apart to 4 radii, narrowing all the way, 0.7124 R at the
+     last in hover.
+  4. The wing: the lattice the Wing & Aero tab's solver at 12 rows and 4 chordwise, each circulation the solver's
+     times one factor; 2ρU ΣΓΔy over both halves equal to q S CL for the four winged layouts; each trailing leg the jump
+     in the strips' circulation, the tip's the last strip's and together the root strip's; every element on the sized
+     wing (root leading edge, straight trailing edge, legs to 1.2 semi-spans, the wing's height); no lattice in hover.
+  5. The body: the ellipsoid of CHG-106's length and volume; on the fuselage from nose to tail, on the centre line,
+     at the height of its fullest station; 15 arrows each exactly (k2 − k1) dS/dx at its station; summing to no force
+     and, by the midpoint rule, to the couple (k2 − k1) · volume within 0.44 to 0.5 %; that couple CHG-106's
+     Cm_α,Munk S c / 2; no load in hover or on a body the check refuses.
+  6. The discs on the six layouts as the app's configuration switch sets them: in hover one per lifting rotor at the
+     sizer's hover disc loading, together its hover thrust to 2e-4 (the loading is printed to 0.1 N/m²); the
+     geometry stopping every one of its 34 rotors that does not tilt and none that does; in cruise the working discs the sizer's cruise units (1, 6, 3, 6) sharing T/W · W; the 14 tilted discs a quarter turn
+     about their hinges, as far from them as in hover and ahead of them, facing forward; the pushers' streams aft and
+     hover's down; the multicopter and the side-by-side with no working disc; the default design pinned.
+  7. A fresh sizing result and its inputs not changed by drawing them; nothing drawn with no sizing result, an
+     empty one, or one with no mass (MTOW not a number, or 0) though the inputs alone draw an aircraft; an unknown
+     condition an error; three.js only in the lazy scene, whose imports are three and the kit and which uses no
+     sizing field, engine module or flow formula.
+  8. The tab, rendered: the panel once, under the smoke tunnel, in cruise first, its stage waiting to load; the
+     banner; the rows pinned in SI for both conditions and checked in imperial; the limits and the sources; the
+     multicopter's notes; the panel with no sizing result; no NaN, undefined or Infinity in any row or the tab, six
+     layouts in both conditions in both systems; and the rows, 48 of them on the six layouts in both conditions and
+     both systems, printing no lift, drag or moment figure (no coefficient, circulation, disc loading or couple), the
+     wing's and the body's naming the tab that prints their loads.
+- **Every check can fail:** 72 mutants of the plan, the panel, the scene and the tab, run one at a time
+  (`p107/t/mut/mutate107.py`, logs `p107/t/mut/run1.log` to `run4.log`, the last on the final tree), and every one fails the gate: the cylinder's
+  axis law without its square or as s / (1 + s); the induced velocity without its 2 or with −V for −V/2, a negative
+  speed let through; the far wake without its root or as (2 + V/v) / (3 + V/v); the tube without its root or at the far
+  wake at once, its stations short of the end, drawn to 5 radii or at 32 stations; the body at the floor line or
+  centred on the nose, its load's sign flipped, without k2 − k1, drawn in hover or on a refused body, sampled at the
+  left ends, the couple without k2 − k1, 16 arrows; the lift scale without its 4 or without the panels' widths, the
+  wing at the nose or on the ground, the tip leg zero, the legs at the rows' inboard edges, a chord long, or from the
+  leading edge, the largest circulation the tip's, 16 rows, CL 1 % high; the tilted discs a third of a turn or the wrong
+  way, the pusher blowing down, hover blowing up, the pusher drawn in hover, hover at the cruise density, cruise at the
+  hover density or in still air, cruise thrust in kilograms, the stopped rotors working, the tilting rotors left out;
+  the edgewise, no-wing and refused-body notes dropped; the sizing result written into; a result with no mass drawn;
+  an unknown condition drawn; the speeds not converted; the far-below speed equal to the disc's; the ratio to three
+  figures; the cruise CL, the root strip's circulation, the couple, or the cruise or hover disc loading printed in a
+  row, the Stability tab not named for the moment; every disc counted as working; the banner's "no force is read from it" dropped; the three notes' texts dropped; hover
+  first; three.js imported by the panel; the limits with a fixed row count; the lattice's source dropped; a helix
+  claimed; the scene importing the sizer or a flow formula; the panel off the tab or above the smoke tunnel. None is
+  caught by the gate stopping with an error. In the first run (69) four survived, and each showed a gap in the gate:
+  the tube's 33 stations were not pinned (now: an eighth of a radius apart); the cruise units' "and not stopped" could
+  never matter, since the geometry stops every rotor that does not tilt and none that does, so the term was removed
+  and the gate now checks that of the geometry's 34 rotors on the six layouts (the mutant was replaced by two: the
+  stopped rotors working, the tilting ones left out); the "nothing changed" check compared a sizing result already
+  drawn many times (now a fresh one); and a result with no mass but a geometry was not tried (now {}, MTOW NaN and
+  MTOW 0 with the default inputs). The second run caught all 70, and the third, after the two fixes the browser check
+  led to, all 70 again. The fourth, on the final tree after the lanes' fix below (four mutants of the unit conversions
+  of figures no longer printed replaced by six that print them again), caught all 72, none by the gate stopping with an error.
+- **Found by the gate lanes:** the first lane run (tree 58b7a5ef) failed `flow-lbm`, which renders the Wind tunnel tab
+  itself: it gave the tab no display units, which the tab had not needed before this change, and the new panel
+  stopped on them. With the units passed, `flow-lbm` then failed its check "the tab prints no lift, drag or moment
+  figure anywhere" on the new rows ("cruise CL 0.549"); the rows also printed the lattice's circulations, the disc
+  loadings and Munk's couple (k2 − k1) · volume. The tab's rule stands: the rows now print speeds and ratios only and
+  name the tabs that print the loads, a check of the new gate holds it on every layout's rows, and the build, the
+  browser check, the mutants and the lanes were run again on the final tree.
+- **In the browser:** a production build of this tree in Edge (`p107/t/fe-probe.mjs`, 28 of 28, in the light theme in SI and
+  the dark theme in US units): the Wind tunnel tab opens with the panel once, under the smoke tunnel, in cruise; the
+  3D stage loads when scrolled to, one WebGL canvas with its four tools; the rows are those `flowRows(flowPlan())`
+  gives in node for the default design, in both conditions and both systems; the cruise labels (the lattice, the tip
+  vortex, Munk's load, the disc, "Slipstream: 0.996 R far downstream") and the hover ones (Munk's body unloaded,
+  "Slipstream: 0.707 R far downstream", no lattice) all shown; cruise and hover drawn and different on the same
+  canvas; the Labels tool hides every label and shows them again; zoom, Frame and a drag change the picture; nothing
+  else on the tab is drawn on the panel; no page or console error. The first screenshots showed the nearest hover tube
+  cut off by the stage's bottom edge, and the limits text saying "4 radii below" the disc, which is wrong in cruise,
+  where the tube goes aft: the scene now frames with a margin and the text says "downstream of it"; the build and the
+  check were run again (28 of 28) and the mutants again (`run3.log`). After the lanes' fix the build and the check were
+  run once more on the final tree (28 of 28, `p107/probe4.log`), its rows the new ones: speeds and ratios, and the
+  tabs that print the loads.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (177): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-elements`,
+  `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `validate`, `validation-domain`, `vertical-cg`, `volocity`,
+  `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`,
+  `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -132,6 +132,20 @@ below flight, and it says so on the picture: no lift or drag is read from
 it. For the section's lift, drag and moment at the flight Reynolds number
 use the section polar in the **Wing & Aero** tab.
 
+Under the smoke picture, **Flow Elements in 3D** draws the sized aircraft as
+the flow elements the app's own checks use: the wing as the vortex lattice
+of the Wing & Aero tab, loaded to the cruise lift; the fuselage as Munk's
+slender body of the Stability tab, with arrows for his load along it; and
+each rotor or propeller as an actuator disc with its slipstream, the tube
+narrowing to the far-wake radius of momentum theory. Switch between cruise
+and hover, turn the picture with the mouse, and zoom. It is a picture: it
+changes nothing in the design and no force is read from it; like the rest of
+the tab it prints no lift, drag or moment figure, and its rows name the tab
+that does (Wing & Aero for the lattice, Stability for Munk's moment). The panel says
+what is drawn but not claimed (the tube's shape between the disc and the far
+wake, and no tip-vortex helix), and an edgewise rotor in cruise, such as a
+multicopter's, gets no slipstream.
+
 ## 5. Keeping a design
 
 - **SAVE** (or Ctrl+S) stores the design in your account (this needs sign-in

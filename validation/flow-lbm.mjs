@@ -88,6 +88,7 @@ import { TABS, TAB_GROUPS } from "../src/lib/tabs.js";
 import { TAB } from "../src/lib/tabvisibility.js";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { makeUnits } from "../src/lib/display-units.js";
 import { runSizing } from "../src/engine.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1053,7 +1054,8 @@ try {
   const mod = await import(pathToFileURL(outfile).href);
   const text = (html) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
   const SR = runSizing(engineInputs({ ...DEFAULT_PARAMS }, null));
-  const render = (sr) => { const html = renderToStaticMarkup(React.createElement(mod.WindTunnelTab, { SR: sr, params: DEFAULT_PARAMS, tab: 30 })); return { html, t: text(html) }; };
+  /* the tab gets what App gives it (tabCtx): the sizing, the inputs, the display units (SI here) and the tab number */
+  const render = (sr) => { const html = renderToStaticMarkup(React.createElement(mod.WindTunnelTab, { SR: sr, params: DEFAULT_PARAMS, U: makeUnits(false), tab: 30 })); return { html, t: text(html) }; };
   const r = render(SR), bare = render(null), own = /^NACA\s+(\d{4,5})$/i.exec(SR.selAF?.name ?? ""), startsWith = own ? `NACA ${own[1]}` : "NACA 2412";
   const part = (html, id) => (new RegExp(`data-wt="${id}"[^>]*>([\\s\\S]*?)</div>`).exec(html) ?? [])[1] ?? "";
   check("the sized wing has a Reynolds number and the picture's line names it beside its own", SR.Re_ > 1e5 && SR.Re_ < 1e8 && text(part(r.html, "banner")) === pictureBanner(1000, SR.Re_) && r.t.includes(`The sized wing flies at ${reynoldsWords(SR.Re_)}`)

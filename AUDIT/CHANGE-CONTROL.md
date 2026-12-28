@@ -19114,3 +19114,119 @@ Changed (5 files):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-109 — The unverified-output triage gate counts every file that names an output, because its expression no longer carries a start point from one file to the next (N-202)
+
+**Findings:** **N-202 MEDIUM CLOSED here** (VERIFIED; recorded in CHG-084). N-214, N-215, N-216 and N-219 are
+unchanged and OPEN. N-31 is unchanged: this change adds no three.js. No finding is opened: the same pattern was looked
+for across `src/` and `validation/` (below) and is not found elsewhere.
+**Decision:** the user, 2026-12-15, answering the question asked with the CHG-083 commit: "Record N-202, fix later
+(Recommended)", whose option read "Open it as N-202 (MEDIUM) in its own record-only change after CHG-083, then fix it
+in a small change of its own." This is that change. It comes now, in the user's order (WT-5, WT-6, the N-202 fix, ...),
+because the rest of WT-5 and all of WT-6 wait on the user (a download kept in the browser, a definition, and two
+downloads to approve). Committed by Claude without a commit question, by the user's rule of 2026-12-24 ("dont ask me
+for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) No `g` flag,** rather than resetting `lastIndex` before each file. CHG-084's record named both; they count the
+  same, and an expression without the flag carries no state, so nothing has to be remembered at the call.
+- **(b) Two checks, so the repair can fail:** N-202's case built in three small files, and the whole table against a
+  count made another way. The printed figures are not pinned: they move whenever a file is added that names an
+  output, which is what the table is for.
+
+### Files
+
+Changed (1 file):
+- `validation/unverified-triage.mjs`: the count of one output's reach moved into a function, `reachOf`, whose
+  expression has no `g` flag, with a comment naming N-202; two checks added in section 3. Nothing else in the gate
+  changes.
+
+### BEFORE
+
+- One expression with the `g` flag per output, tested against every file in turn. After a match at position p in one
+  file, the next file was searched only from p, so a file whose mentions all came before p counted as not naming the
+  output; a miss reset the start to 0. Every count could only come out short, and the figures moved when unrelated
+  files changed length (CHG-084's record: 961 printed against 1,044 at 74c7cda).
+
+### AFTER
+
+- Every file is searched from its start. On this tree (HEAD dbdd79e plus this change; `p109/before.out` and
+  `p109/after.out`, the gate's own printout before and after, compared by `p109` table parsing):
+  - the 84 printed totals sum to 1,077, where they summed to 993 (7.8 % short);
+  - 21 of the 84 outputs move, in 28 of the 336 output-by-bucket cells, and none falls;
+  - the largest: `checks` 163 → 189 (in gate files 90 → 110), `nPropHover` 94 → 113 (61 → 79), `propDiam` 84 → 101
+    (58 → 74);
+  - the ranking puts 32 of the 84 outputs in another place, the furthest `Sv_eff`, 9 places (46th → 37th).
+- Unchanged, as CHG-084 found: the 12 outputs named by no validation harness (the same 12 names), the 73 that leave
+  the tool or decide a check (the same set), and the check that every output is reached.
+
+### MOVED NUMBERS
+
+- **Sized designs, the app, the reports: none.** Only a gate's printout changes; its verdict was PASS before and is
+  PASS now. VALIDATION.md does not carry this gate's printout (it is not one of the harnesses `report.mjs` runs), so
+  nothing there moves.
+- **Gates:** `unverified-triage` has 2 more checks (5 → 7 PASS lines). The full `npm test` was run on the snapshot.
+
+### FORMULA / SOURCE
+
+- ECMA-262, `RegExp.prototype.test` through RegExpBuiltinExec: an expression with the global or sticky flag reads its
+  start from `lastIndex` and writes it back; without either flag it starts at 0. As in CHG-084, the specification was
+  not re-read for this record: the measurement and the mutants below show the effect directly.
+
+### LIMITS
+
+- The reach is still named use only: a file counts if it contains the output's name as a whole word, whatever the
+  word means there, as the gate's section 3 says.
+
+### VALIDATION
+
+- **The gate, 7 checks** (`node validation/unverified-triage.mjs`, exit 0); the two new ones:
+  1. Three files that each name `zeta` once, the second only before the point where the first file's match ends, the
+     third after a miss, count 3, two of them engine files and one UI file (the flagged expression counted 2).
+  2. Every output's total is the number of files naming it, each file searched with an expression made for it, so
+     nothing can carry from one file to the next (84 of 84).
+- **Every check can fail:** 9 mutants of the gate, run one at a time (`p109/t/mut/mutate109.py`, log
+  `p109/t/mut/run1.log`), and every one fails a check; none stops the gate with an error, which this runner reports
+  apart from a caught mutant. Among them N-202 itself (the `g` flag back: both checks fail, 21 outputs differ), the
+  sticky flag, and the bug written out by hand with no flag at all (a start point carried from file to file: both
+  checks fail, 21 differ), so the checks catch the behaviour and not the text of the flag; also the first file
+  skipped, counting stopped at the first file naming the output, the word boundaries dropped (13 outputs differ),
+  `.jsx` counted as engine, the table counted over gate files only, and one file counted twice.
+- **The same pattern elsewhere:** every expression with the `g` or `y` flag that is kept in a variable and used by
+  `test` or `exec` in `src/` and `validation/` (`p109` scan): three. This one; and two in `validation/tab-registry.mjs`
+  (l.116, l.123), each made fresh for one source text and read by a `while (exec)` loop over that text to its end,
+  which is the flag's intended use. Not a finding.
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (178): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-elements`,
+  `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

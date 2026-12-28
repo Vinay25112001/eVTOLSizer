@@ -150,12 +150,34 @@ const bucket = (f) =>
   : /\.jsx$/.test(f) ? "ui"
   : "engine";
 
-const reach = unvOut.map((k) => {
-  const re = new RegExp("\\b" + k + "\\b", "g");
+/* One output's reach: the files naming it, by bucket. The expression has no
+   `g` flag. With it, test() starts each file where the match in the file
+   before ended and misses any mention before that point, so every count
+   could only come out short and moved when unrelated files changed length
+   (N-202, fixed in CHG-109). */
+const reachOf = (k, files) => {
+  const re = new RegExp("\\b" + k + "\\b");
   const hit = { engine: 0, ui: 0, export: 0, gate: 0 };
-  for (const { f, t } of corpus) if (re.test(t)) hit[bucket(f)]++;
+  for (const { f, t } of files) if (re.test(t)) hit[bucket(f)]++;
   return { k, ...hit, tot: hit.engine + hit.ui + hit.export + hit.gate };
-});
+};
+/* N-202's case, built: the second file names the word only before the point
+   where the first file's match ends, and the third follows a miss. */
+const probe = reachOf("zeta", [
+  { f: "src/a.js", t: "x".repeat(40) + " zeta" },
+  { f: "src/b.js", t: "zeta" },
+  { f: "src/c.jsx", t: "zeta" },
+]);
+check(probe.tot === 3 && probe.engine === 2 && probe.ui === 1,
+  "each file is searched from its start (three files naming a word count 3)",
+  `counted ${probe.tot}`);
+const reach = unvOut.map((k) => reachOf(k, corpus));
+/* the table against a count made another way: a fresh expression for every
+   file, so nothing can carry from one file to the next */
+const off = reach.filter((r) => r.tot !== corpus.filter(({ t }) => new RegExp("\\b" + r.k + "\\b").test(t)).length);
+check(off.length === 0,
+  "every output's count is the number of files naming it, each file searched with a fresh expression",
+  off.length ? `${off.length} differ, e.g. ${off.slice(0, 3).map((r) => r.k).join(", ")}` : `${reach.length} outputs`);
 reach.sort((a, b) => b.tot - a.tot);
 console.log("\n3. Reach of each unverified output (files naming it):\n");
 console.log("   output                        eng   ui  exp gate  total");

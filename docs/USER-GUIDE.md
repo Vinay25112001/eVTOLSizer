@@ -98,6 +98,15 @@ The **Uncertainty** tab computes an error band on demand. It moves each
 input by an amount set by that input's provenance and re-sizes the aircraft.
 **Monte Carlo** samples ranges you enter.
 
+On the **Weather & Atmos** tab, under the city search, **U.S. Standard
+Atmosphere, 1976** gives the standard day at this design's vertiport, hover
+point and cruise altitude: temperature, pressure, density, speed of sound
+and both viscosities, from the document's seven layers and Sutherland's law,
+checked against the document's own tables. The last two columns say how far
+the sizer's own air is from it at each height; the sizer's viscosity is a
+power law, within 0.1 % of Sutherland's at the default design's heights. The
+panel is shown with or without a city and changes nothing in the design.
+
 The **Wing & Aero** tab can compute a wing section's lift, drag and
 pitching moment in the browser and offer the section to the sizing. Pick the
 section by its NACA digits, upload a coordinate file, or choose **From the

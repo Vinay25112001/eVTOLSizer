@@ -18936,3 +18936,181 @@ Changed (8 files):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-108 — One reference atmosphere for the app, the U.S. Standard Atmosphere, 1976 below 80 km, checked against the document's own tables and shown on the Weather tab at the design's heights (WT-5 part 1)
+
+**Findings:** none new. N-202, N-214, N-215, N-216 and N-219 are unchanged and OPEN. N-31 is unchanged: no file here
+imports three.js.
+**Decision:** the user, 2026-12-22, for the wind-tunnel programme, whose fifth part (WT-5) is "USSA76 + Sutherland
+unified atmosphere + Dryden gusts into the sims, failure explorer"; the user, 2026-12-27, for its two downloads ("yes
+download both, dont wait for me"), under which NASA TM-X-74335 (U.S. Standard Atmosphere, 1976) was downloaded from NTRS
+(19770009539, 18,101,069 bytes, 243 pages) into its own directory. The second, MIL-F-8785C, is for the gusts (a later
+part) and waits in the browser for the user to keep it. Committed by Claude without a commit question, by the user's
+rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) A reference atmosphere beside the sizer's, not in place of it.** The sizer's air (`makeISA`) agrees with the
+  1976 standard to 1.1e-6 up to 11 km, so there is nothing to correct in its temperature, pressure or density. Its
+  viscosity is a power law, μ₀ (T/T₀)^0.75, which is within 0.1 % of Sutherland's at the default design's heights and
+  1.5 % at worst over 0-6 km and ISA-30 to ISA+35; a Reynolds number moves by the same fraction and a skin-friction
+  coefficient by about a fifth of it. Changing it would change a registered formula (FORMULA-ATM-008, which the
+  formula-register gate holds to its text), and the Register is the holder's, so the sizer keeps its law and the panel
+  shows the difference. Whether to switch the sizer to Sutherland's law is the user's to decide.
+- **(b) Below 80 km, from -5 km.** Below 80 km the molecular weight is M₀ and the kinetic temperature is the
+  molecular-scale one; above it the document's Table 8 ratio would be needed, which no aircraft here reaches. The
+  module refuses heights outside that range.
+- **(c) One unit of the last printed figure as the tolerance against Table I.** The table's last figure is not rounded
+  the same way throughout: its pressures sit below the equations' by 0.06 to 0.96 of a unit on all seventeen rows (they
+  look truncated), while its densities, temperatures and heights fall either side. The module's equations are the
+  document's, so the tolerance is the table's own precision and no constant is moved to meet it.
+- **(d) S = 110.4 K.** Table 2 and p. 4 print Sutherland's temperature as "110 K"; the text under eq. (51) on p. 19
+  gives 110.4 K, and Table 10's sea-level viscosity 1.7894e-5 Pa·s is what 110.4 gives (110 gives 1.7912e-5). The gate
+  checks both.
+- **(e) The panel on the Weather & Atmos tab,** under the city search and shown with or without a city: the tab is the
+  one about the air. Its properties are in SI, as the document prints them and as the tab's other atmosphere panel
+  does; its heights follow the page's length unit. It reads the design's heights as geometric ones (the way a height
+  is flown); the sizer reads them as geopotential, and at these heights the two differ by centimetres.
+- **(f) WT-5 in parts.** This is part 1. The gusts (MIL-F-8785C's Dryden forms) come next, once the user has kept the
+  PDF; what the "failure explorer" should be is a question for the user.
+
+### Files
+
+New (4 files):
+- `src/engine/ussa76.js`: the standard atmosphere, from the document: its constants, Table 4's seven layers, eqs. (17)
+  to (19) for gravity and the two heights, (33a) and (33b) for pressure, the gas law for density, (50) to (52) for the
+  speed of sound and the two viscosities; `atGeopotential` and `atGeometric`.
+- `src/lib/standard-atmosphere.js`: the panel's plan: the module's air at the design's vertiport, hover point and
+  cruise altitude, the sizer's own air at the same heights, the sizing day when it is not the standard one, and the
+  layer table.
+- `src/panels/StandardAtmospherePanel.jsx`: the panel "U.S. Standard Atmosphere, 1976 — the Air at This Design's
+  Heights": the rows, the viscosity note, the sizing day's line, the seven layers, and a refusal for a height outside
+  the range.
+- `validation/ussa76.mjs`: the gate, 46 checks in 7 sections, about 3 s.
+
+Changed (5 files):
+- `src/tabs/WeatherTab.jsx`: the panel under the city search (an import and two lines).
+- `validation/weather-effects.mjs`: its render of the Weather tab passes App's display units (`makeUnits(false)`), as
+  App's `tabCtx` does, in place of a stand-in with speed and power only (the tab now prints heights through them).
+- `docs/USER-GUIDE.md`: a paragraph on the panel, before the Wing & Aero one.
+- `package.json`: `node validation/ussa76.mjs` in `test`, after `flow-elements`.
+- `validation/harness-manifest.mjs`: the gate's entry.
+
+### BEFORE
+
+- The app had five atmospheres (the sizer's `makeISA`, the jets' `makeJetISA`, the drone's `isaDensity`, the engine
+  cycle's flight condition on top of `makeJetISA`, and FLOPS's own Reynolds number for the jets), none checked against
+  a standard's tables, and the sizer's viscosity law had never been set beside Sutherland's.
+
+### AFTER
+
+- One reference atmosphere, the 1976 standard, with each of the others checked against it over the heights it is used
+  at: `makeISA` to 11 km′ (largest difference 1.06e-6), `makeJetISA` to 20 km′ (2.05e-6), `isaDensity` to 11 km′
+  (7.04e-7), the cycle's static temperature and pressure to 20 km′ (2.05e-6).
+- On the Weather & Atmos tab, for the default design: the vertiport at 0 m, 288.15 K, 101,325 Pa, 1.2250 kg/m³,
+  340.3 m/s, μ 1.789e-5 Pa·s, ν 1.461e-5 m²/s; the hover point at 15 m, 1.2232 kg/m³; the cruise at 1,000 m, 281.65 K,
+  89,876 Pa, 1.1117 kg/m³, 336.4 m/s, ν 1.581e-5 m²/s; the sizer's density within 0.002 % and its viscosity −0.021,
+  −0.020 and +0.045 % from Sutherland's at the three heights. On NASA's UAM day (5,000 ft, ISA+20) the panel adds that
+  the sizer flies the cruise at 298.24 K, where its viscosity is −0.102 % from Sutherland's.
+
+### MOVED NUMBERS
+
+- **Sized designs: none.** No engine file changes; the module is used by the panel only.
+- **The Weather & Atmos tab:** a new panel under the city search. No figure on the tab changes.
+- **Gates:** one new, `ussa76`, 46 checks; `weather-effects` renders the tab with App's display units. The full
+  `npm test` was run on the snapshot.
+
+### FORMULA / SOURCE
+
+- U.S. Standard Atmosphere, 1976, NOAA, NASA and U.S. Air Force, NASA TM-X-74335, October 1976 (NTRS 19770009539),
+  read on rendered page images (printed page N is PDF page N + 16): Table 2B and pp. 3-4 for the constants; Table 4
+  (p. 3) for the layers; eqs. (17), (18), (19) (pp. 8-9), (33a), (33b) (p. 12), (50) to (52) (pp. 18-19) and the text
+  under eq. (51) for S = 110.4 K; Table 10 (sea-level values); Table I (printed pp. 50-66) for the seventeen rows the
+  gate holds. The document's errata sheet (PDF p. 242, a letter from a member of the public) is not used and its
+  contact details are not copied.
+- Sutherland's law is the document's eq. (51); the sizer's power law is unchanged (FORMULA-ATM-008).
+
+### LIMITS
+
+- **80 km and down to -5 km only;** above 80 km the molecular weight falls and the kinetic temperature departs from the
+  molecular-scale one, which the module does not model.
+- **The standard day only.** An off-standard day is the caller's: the sizer's convention (every temperature raised by
+  the deviation, the pressure kept) is the one the panel's sizing-day line describes, and it is not part of the
+  standard.
+- **Dry air;** the Weather tab's moist-air density for a measured day is unchanged and separate.
+- **Not used by the sizing.** The sizer, the jets, the drone and the engine cycle keep their own atmospheres, which this
+  gate now holds to the standard; the sizer's viscosity law is the user's to change (choice (a)).
+
+### VALIDATION
+
+- **The new gate, 46 checks** (`node validation/ussa76.mjs`, exit 0), section by section:
+  1. Constants: the document's g₀, R*, M₀, P₀, T₀, r₀, β and γ; S = 110.4 K; Table 4's bases and gradients; each base
+     temperature from the one below.
+  2. Table I: seventeen rows read from the printed pages, geopotential and geometric, -5 to 75 km, at least one in
+     each layer: temperature, pressure, density and the other height each within one unit of the printed figure
+     (worst 0.96 of a unit, the pressure at 11 km geometric).
+  3. Table 10 at sea level: speed of sound 340.294 m/s, viscosity 1.7894e-5 Pa·s (and the same check failing with
+     110 K), kinematic viscosity 1.4607e-5 m²/s, density 1.2250 kg/m³, pressure scale height 8434.5 m; gravity by
+     eq. (17) and the heights by eqs. (18) and (19).
+  4. Limits: no height below -5 km or above 80 km, or not a number; both ends taken.
+  5. The other atmospheres, each against the module to 1e-5 over its heights, and the sizer's viscosity within 2 %
+     of Sutherland's over 0-6 km and ISA-30 to ISA+35 (1.509 % at worst, at 6 km and ISA-30).
+  6. The plan: the design's three heights, each row the module's air there, the last two columns the sizer's own
+     standard-day air against it, the layer table, NASA's UAM day (its heights, its line, the viscosity at its cruise
+     temperature), a height out of range refused.
+  7. The real Weather tab rendered without a city: the panel under the city search; the SI rows pinned and each in
+     the rendered row cell by cell; in imperial the heights in feet and the properties in SI; the sizing day's line
+     on NASA's day only; no NaN, undefined, Infinity or null in either system or on the sizing day; the refusal with
+     the range.
+- **Every check can fail:** 64 mutants of the module, the plan, the panel, the tab and the four other atmospheres,
+  run one at a time (`p108/t/mut/mutate108.py`, logs `p108/t/mut/run1.log` to `run4.log`, the last on the final tree),
+  and every one fails the gate on a failing check, none by the gate stopping with an error.
+- **Found while checking the mutants:** the first run scored all 63 mutants as caught, every one by the gate stopping
+  with an error, because the runner kept its backups by file name and two of its files are both `atmosphere.js`
+  (`src/engine/` and `src/classes/transport/`): its start-up restore wrote the first over the second, so the gate
+  could not load. `git status` showed the second file changed; it was restored from HEAD (its text was the first
+  file's byte for byte), the runner now keys backups by path, and the run was repeated. The second run stopped half
+  way on a print of a minus sign. The third caught all 64, one of them (the plan's range check removed) only by the
+  gate stopping, as the module then threw: the gate's two out-of-range checks now catch the error and fail. The
+  fourth, on the final tree, caught all 64 on failing checks.
+- **In the browser:** a production build of this tree in Edge (`p108/t/sa-probe.mjs`, 18 of 18; every request not to the
+  local server refused, so nothing was sent out), in the light theme in SI and the dark theme in imperial at 1,440 px
+  and the light theme in SI at 1,024 px: the Weather & Atmos tab opened with no city and the panel once, under the
+  city search and the 'No location selected' note; the rows those `atmosphereRows(standardAtmospherePlan())` gives
+  in node for the default design, cell by cell, heights in feet in imperial; the seven layers and the viscosity
+  note, and no sizing-day line on the standard day; nothing else on the tab drawn on the panel; the table inside its
+  card and the page not scrolling sideways at either width; no page or console error. The three screenshots were
+  looked at (`p108/shots`).
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (178): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-elements`,
+  `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

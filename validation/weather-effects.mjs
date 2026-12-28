@@ -35,6 +35,7 @@ import { runSizing, applySizingDay } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
 import { makeISA } from "../src/engine/atmosphere.js";
 import { R_GAS } from "../src/engine/constants.js";
+import { makeUnits } from "../src/lib/display-units.js";
 import {
   weatherEffects, measuredAtmosphere, moistAirDensity, saturationVapourPressurePa,
   windTriangle, RV_WATER,
@@ -236,9 +237,9 @@ const dir = mkdtempSync(join(process.cwd(), "node_modules", ".weather-"));
 const entry = join(dir, "entry.jsx");
 writeFileSync(entry, `export { WeatherTab } from ${JSON.stringify(join(process.cwd(), "src", "tabs", "WeatherTab.jsx").replace(/\\/g, "/"))};`);
 const outfile = join(dir, "bundle.mjs");
-const sig3 = (x) => (Math.abs(x) >= 100 ? Math.round(x) : +x.toPrecision(3));
-const nd_ = (fn) => (v) => (v == null || !isFinite(v) ? "—" : fn(v));
-const U = { speed: nd_((ms) => +ms.toFixed(1)), speedU: "m/s", power: nd_((kw) => sig3(kw)), powerU: "kW" };
+/* the tab gets what App gives it (tabCtx): the display units here are App's own, in SI (CHG-108: its standard-atmosphere
+   panel prints heights through U.len) */
+const U = makeUnits(false);
 const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\bnull\b/;
 const renderBad = [];
 let rendered = 0;

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
 import { measuredAtmosphere, weatherEffects } from "../lib/weather-effects.js";
+import { StandardAtmospherePanel } from "../panels/StandardAtmospherePanel.jsx";
 
 /* Tab 14 — Weather.
    Extracted from App.jsx. Receives the App context as a single `ctx`
@@ -204,6 +205,9 @@ export function WeatherTab(ctx) {
                     <div style={{fontSize:12,color:SC.muted}}>Search a city or click a preset above</div>
                   </div>
                 )}
+
+                {/* The standard day at this design's heights, with or without a city (CHG-108) */}
+                <StandardAtmospherePanel params={params} U={U}/>
               </div>
             
   );

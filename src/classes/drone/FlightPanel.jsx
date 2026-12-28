@@ -68,6 +68,7 @@ import {
 } from "./dynamics.js";
 import { DEFAULT_SCENE, firstContact, DECLARED_IMPACT_INPUTS } from "./obstacles.js";
 import { buildEnergyModel } from "./flight-energy.js";
+import FailureExplorerCard from "./FailureExplorerCard.jsx";
 
 const num = (v, d = 1) => (v == null || !isFinite(v) ? "—" : v.toFixed(d));
 
@@ -1666,6 +1667,9 @@ export default function FlightPanel({ design, frame }) {
           </div>
         </div>
       </Card>
+
+      <FailureExplorerCard model={model} declared={declared} failedKey={failedKey}
+        onFly={(motors) => setFailedMotors(new Set(motors))} />
 
       <Card title="Traces — the same states, plotted">
         <div style={{ position: "relative" }}>

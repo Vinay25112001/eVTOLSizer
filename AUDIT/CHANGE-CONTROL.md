@@ -19592,3 +19592,147 @@ wind.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-112 — The drone Flight sim's failure explorer: the same flight once per stopped motor, every outcome in one table
+
+**Findings:** N-220 opened, not repaired (the repair is the user's to decide). On the example hexacopter (HEXA X,
+KDE4213XF-360, APC 14x7, 6S3P), a hover at 30 m with any ONE motor stopped stays in the air but its attitude never
+settles: at 8 s the thrust axis is 11.5° to 36.9° off the command over the last second, and still 17.9° to 21.2° off
+at 20 s; with motor 1 or 2 stopped it sinks 14.5 m and tilts to 69.6° on the way. With two OPPOSITE motors stopped
+(1 + 2, 3 + 4, 5 + 6) it holds within 0.0°, and the example octocopter holds with any one motor stopped (0.4° to 0.5°
+at 8 s). Whether a real hexacopter flown by ArduPilot with the mixer not told behaves so, or the model's
+allocator and thrust boost do, has not been looked into; the explorer only made the result visible. N-31 is unchanged.
+
+**Decision:** the user's WT-5 order (the failure explorer after the gusts), the standing commit rule (2026-12-24) and,
+2026-12-28, "what ever feels best and efficenct for you do it and dont wait for me", given when asked what the
+failure explorer is: only its name had been recorded.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) What it is:** the Flight sim's own `simulate`, run once with each motor stopped and, on six and eight rotors,
+  once with each pair; one row per run. No new physics, no new model of a failure.
+- **(b) Its own flight, not the reader's scenario:** a level hover at 30 m for 8 s, the motors stopped from the start.
+  The reader's scenarios start at 2 to 6 m, where a drone that tips over meets the ground within a second and every
+  row would read the same; 30 m shows whether it holds, sinks or falls. 8 s was checked against 20 s on the example
+  hexa and octa: no verdict changes.
+- **(c) Pairs on six and eight rotors only.** In this model a quad reaches the ground with any one motor stopped, so
+  its pairs add nothing; ten and twelve rotors have 45 and 66 pairs, more flights than one click should start.
+- **(d) "Held" is the Flight sim's own test** (ATTITUDE_RECOVERY: within 6° of the command over the last 1 s) with
+  the drone still in the air; "attitude lost" stayed up without settling; "ground" reached it.
+- **(e) On request, in a worker:** a button starts it (22 flights on a hexa, 37 on an octa, one to two seconds), the
+  table clears when the airframe or the model's inputs change, and "Fly it" stops that row's motors in the Flight
+  sim above, which flies them in the reader's own scenario.
+
+### Files
+
+- `src/classes/drone/failure-explorer.js` (new): the explorer's flight, the cases, the summary of one run, the sweep.
+  Imports only `makeScenario` and `simulate` from `dynamics.js`.
+- `src/classes/drone/failure-worker.js` (new): runs the sweep off the main thread, a progress message after each
+  case, then the rows; an error is answered, not thrown.
+- `src/classes/drone/FailureExplorerCard.jsx` (new): the card, its button, status line, table, notes and "Fly it".
+- `src/classes/drone/FlightPanel.jsx`: imports the card and shows it under the Flight card, before the traces,
+  handing it the model, the model's declared inputs, the stopped motors and a way to set them. Nothing else changes.
+- `validation/drone-failure-explorer.mjs` (new, 37 checks); `package.json` (in `npm test` and
+  `test:drone-failure-explorer`); `validation/harness-manifest.mjs` (its entry).
+
+### BEFORE
+
+The Flight sim flew one set of stopped motors at a time, chosen by clicking rotors; nothing ran a frame's failures
+side by side.
+
+### AFTER
+
+- **Under the Flight card,** "Failure explorer — every motor stopped, one flight each", with "Run every failure".
+  While it runs: "flying 7 of 22…". Then a row per case: the motors stopped, the outcome, when it reached the ground,
+  the height lost, the worst tilt, how far off the command it ended, how long the thrust boost ran, the axes the
+  allocator dropped, and "fly it". The status line: "held 0 of 6 single failures, 3 of 15 pairs".
+- **The example quad (QUAD X):** with no motor stopped it holds (0.00 m, 0.0°); with any one motor stopped it reaches
+  the ground at 2.98 s, tilted to 97.6°; a quad has no boost ("not on this frame").
+- **The example hexa:** see N-220. The thrust boost runs 6.1 s to 6.6 s in each single case; the three opposite pairs
+  hold, losing 0.87 m; the other twelve pairs reach the ground.
+- **The example octa (OCTA +):** every single held, 0.45 m to 0.46 m lost, 10.5° to 12.3° at worst, no boost needed; 12 of 28
+  pairs held.
+- **US page:** heights in feet, through the card's conversion like every other figure in the panel.
+
+### MOVED NUMBERS
+
+- **Sized designs, the Flight sim's own flight, the reports, every other tab: none.** The explorer runs only on the
+  button; nothing in the sizing imports it (a gate check), `dynamics.js` is unchanged and the formula register gate
+  passes with 0 differences.
+- **Gates:** `drone-failure-explorer` is new, 37 checks, in `npm test` and the harness manifest. The gates that read
+  FlightPanel pass unchanged: `drone-flight-worker` 19, `drone-playback`, `chart-markers` 187, `drawing-datums` 52,
+  `drone-build-fly` 59 and N-31, `studio-units` 31.
+
+### FORMULA / SOURCE
+
+- **No new formula.** Every number in a row is `simulate`'s (`dynamics.js`): `crashed`, `hitGroundAtS`,
+  `attitudeRecovered` and `endTiltErrorDeg` (ATTITUDE_RECOVERY, CHG-083), `axesDropped`, and the ArduPilot thrust boost
+  (`thrustLoss`, N-200), or read off its trace: the height lost is 30 m less the lowest altitude, and the worst tilt is
+  the largest acos(cos roll × cos pitch), the angle of the body's thrust axis from vertical for a roll-pitch-yaw
+  attitude.
+
+### LIMITS
+
+- **One flight per case, in still air, level, from a hover;** a failure in forward flight, in a climb or in the wind
+  (CHG-111 is the Fly tab's) is not run. The reader's own scenario is flown through "Fly it".
+- **The motors are stopped from the first step, not mid-flight;** no windmilling, no partial loss, no ESC fault
+  model. As in the Flight sim the mixer is not told.
+- **No scenery, impacts or pack;** the energy a long recovery costs is not counted.
+- **Pairs only on six and eight rotors,** choice (c).
+- **The outcome is the model's,** with the limits the Flight sim already prints; N-220 is the case where that matters.
+
+### VALIDATION
+
+- **The gate, 37 checks** (`node validation/drone-failure-explorer.mjs`, exit 0, about 4 s): the cases for four, six,
+  eight, ten and twelve rotors; each hexa row equal to `simulate` with that motor failed, summarised; a pair as one
+  run; the height lost, the worst tilt, the carried verdicts and the outcome rule on built runs; the quad, hexa and
+  octa results above; the worker's rows equal to the inline rows, its progress and its error answer; the card's place,
+  its reset, its stale-answer guard, "Fly it", the notes and the imports.
+- **Every check can fail:** 39 mutants of the explorer, the worker, the card and FlightPanel, run one at a time on a
+  scratch copy and restored: 39 killed, 38 by a failing check and 1 by a crash. The first run left three alive (the
+  height loss unclamped, the yaw flag, the axes dropped): the built runs never climb or drop an axis. The gate gained a
+  climbing run and a run with dropped axes, the yaw flag (a copy of `axesDropped` including yaw) was removed from the
+  row, and the rerun killed all 39.
+- **In Edge:** 24 of 24 checks on a production build of the scratch tree (a Playwright probe, not in the repo), dark theme
+  in SI and light theme in US units, on the example quad.
+  - The card is under the Flight sim, not yet run; its flight is described in the page's units (30 m, or 98 ft).
+  - While it runs, the status counts the flights. Then there is one row per case, the reference holds, and the status
+    counts the singles held.
+  - Heights lost are in the page's units, and every outcome is one of the three.
+  - "Fly it" stops that motor in the Flight sim and marks its row; "all live" marks the reference again.
+  - A new drag coefficient clears the table. There are no page errors.
+  - The same probe on a build with the card's reset effect removed fails the clearing check in both themes (22 of 24).
+
+- Gates run on this tree, all exit 0 (181): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`,
+  `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`, `drone-motor-internals`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`,
+  `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`,
+  `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`,
+  `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`,
+  `import-resolution`, `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`,
+  `loading-diagram`, `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`,
+  `noise-view`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`,
+  `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

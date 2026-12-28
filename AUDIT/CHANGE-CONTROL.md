@@ -19230,3 +19230,205 @@ Changed (1 file):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-110 — The drone Build tab cuts the sized motor open: its teeth, copper and magnets drawn to its catalogue entry, and where its power goes with the winding cold or hot (drone motor internals, part 1)
+
+**Findings:** none opened or closed. N-31 is unchanged: the new panel is SVG and imports no three.js. N-214, N-215,
+N-216 and N-219 are unchanged and OPEN.
+**Decision:** the user, 2026-12-14, choosing what the drone views should show: "Power path (Recommended), Motor
+internals (Recommended), Flight electronics, Coaxial pair aero, each and every detailes of the drones", after the
+request of 2026-12-08 for "internal detailings very accuratly to show how accurate we are showing each and every
+components and electronics". The power path was CHG-078; this is the motor. It comes now in the user's order (WT-5,
+WT-6, the N-202 fix, the drone motor internals, 3D maps), because the rest of WT-5 and all of WT-6 wait on the user (a
+download kept in the browser, a definition, and two downloads to approve). Committed by Claude without a commit
+question, by the user's rule of 2026-12-24 ("dont ask me for the commit just do it yourself").
+**Choices made while building it, by Claude, under the user's "dont wait for me" (2026-12-26)** (any of them can be
+changed in a later change):
+- **(a) A panel below the power path** in the drone Build tab, as CHG-078 placed the power path, not a new tab.
+- **(b) Part 1 only.** Which coil sits on which phase is not drawn: no catalogue entry here publishes the winding
+  layout, and working it out from the slot and pole counts (the star of slots) needs a source not on this machine
+  (F. Meier, KTH thesis TRITA-EE 2008:041), whose download is asked of the user. The coils are drawn alike, in copper,
+  and the panel says so.
+- **(c) The winding at 20, 60 or 100 °C,** the power path's conductor temperatures. No vendor states the temperature
+  its resistance was measured at; this view assumes 20 °C, says so, and at 20 °C gives the sizer's own figures back.
+- **(d) The ceiling with a hot winding is not re-solved.** The view reports that the speed could not be reached and
+  that the ceiling would fall; changing the sizer's ceiling is not this panel's job.
+- **(e) What is not published is drawn to fixed proportions** (`DRAWN` in the plan: the air gap 0.6 mm, the magnets
+  0.55 of the space between the gap and the bell's outside, the slots 0.32 of the stator's radius deep, a tooth 0.55
+  of the slot pitch wide with its tip 0.84 of the pitch, the hub 0.42 of the stator's radius; where the outside is not
+  published, the bell 1.15 × the stator across and the motor 2.4 × the stack long), each part tagged "drawn".
+- **(f) The maker's words as printed:** a catalogue quote keeps its units on the imperial page, the page's units in
+  brackets (`annotateText`), by the user's rule of 2026-12-02.
+- **(g) One operating point for both panels:** `power-path-plan.js` exports its `rotorPoint` (one word), and the motor
+  panel reads its hover and ceiling from it, so the two can never disagree.
+
+### Files
+
+New (3 files):
+- `src/classes/drone/internals/motor-internals-plan.js`: the plan (pure). The catalogue's outside sizes, bearings,
+  wire and thermal class, quoted word for word from each motor's notes; the drawing in millimetres (`motorDrawing`);
+  the motor run through `motor.js`'s own model with the winding at the reader's temperature; the power split; the
+  facts with their basis tags; the notes.
+- `src/classes/drone/internals/MotorInternalsView.jsx`: the panel. The motor cut across (teeth, copper, magnets, bell,
+  shaft; the rotor turning once every 12 s, still for a reader who asks for reduced motion, with a stop button) and
+  cut along the axis (base, stack, end turns, magnets, bell wall, cap, shaft, bearings, to one scale); the heat bar;
+  the operating-point table; the facts and notes. It works out no number.
+- `validation/drone-motor-internals.mjs`: the gate, 34 checks.
+
+Changed (4 files):
+- `src/classes/drone/internals/power-path-plan.js`: `export` before `function rotorPoint`. Nothing else.
+- `src/classes/drone/build-fly/BuildTab.jsx`: the import, the mount below the power path, a paragraph in the header.
+- `package.json`: the gate in `test`, after `drone-power-path`; `test:drone-motor-internals`.
+- `validation/harness-manifest.mjs`: the gate's entry, before `drone-detail`.
+
+### BEFORE
+
+- The Build tab drew the power path down to the motor's three leads and showed the motor as one box: its current,
+  voltage and losses. Nothing showed what is inside a motor, and the winding was taken cold throughout
+  (`motor.js`, `assumesColdWinding`), with no way to see what a working temperature does to it.
+
+### AFTER
+
+On the app's default design (4 rotors, KDE4213XF-360, APC 14×7; every figure below is the panel's own, read from
+`p110/t/probe-out.txt` and the gate's printout):
+- **Cut across:** 24 teeth with copper on each, 28 magnets north and south in turn, the stator 42.0 mm and the bell
+  48.2 mm across, both to scale. In hover the real rotor turns 73.0 times a second; on the screen once every 12 s.
+- **Cut along the axis:** the 13.0 mm stack in the 34.0 mm motor, the end turns above and below it, the magnets, the
+  bell's wall and cap, the 4.0 mm shaft and two bearings, to one scale both ways.
+- **Hover, winding at 20 °C (the sizer's own point):** 86.8 W in, 78.1 W to the propeller (90.0 %); 3.77 W in the
+  copper, 4.87 W no-load, 0.08 W closure; 6.82 A, 12.17 V back-EMF, 12.73 V at the terminals, duty 0.607; 14
+  electrical cycles and 84 steps a turn, 1,023 Hz.
+- **Hover, winding at 100 °C:** 106.5 mΩ terminal to terminal (+31.4 %), the copper loss 4.95 W, the efficiency
+  88.7 % against 90.0 %, the same 6.82 A, 12.90 V at the terminals, duty 0.615.
+- **Thrust ceiling:** 6,520 rpm at duty 1.000 with the winding at 20 °C, the power path's own point: 297.4 W in,
+  270.8 W out (91.0 %), 15.36 A, 19.36 V. With the winding
+  at 60 °C the motor would need duty 1.010, at 100 °C 1.020: the panel says the speed could not be reached and the
+  ceiling would fall.
+- **What it rests on:** each fact with its basis. The KDE4213's catalogue entry publishes no bearings, wire or thermal
+  class, so they read "not published"; on a KDE4014XF-380 design they are its notes' "Bearings triple 685ZZ/625ZZ",
+  "15 AWG wire" and "thermal class 200 degC".
+- **Imperial page:** lbf·ft, hp, in and °F; Kt and Km in lbf·ft/A and lbf·ft/√W; the copper coefficient also per °F;
+  the maker's words as printed: "Motor diameter Phi48.2 mm, length 34 mm (1.34 in)", with the value beside it
+  "1.898 in across × 1.339 in long".
+
+### MOVED NUMBERS
+
+- **Sized designs, the app's other views, the reports: none.** Nothing in the sizing imports the panel (a gate check),
+  and the power path's gate passes as before (39 checks).
+- **Gates:** `drone-motor-internals` is new, 34 checks, in `npm test` and in the harness manifest (the runner's list
+  175 → 176, the report's 130 → 131, `report-manifest` passes). VALIDATION.md is not regenerated here; its
+  regeneration is owed as its own commit, as before.
+
+### FORMULA / SOURCE
+
+- **The KDE Direct catalogue entries** (`src/data/drone-components.js`): the stator's diameter and height, the pole
+  configuration ("24S28P (HE)", "18S24P"), the shaft, Kv, Kt, Km, the terminal-to-terminal resistance ("Rm (Phase to
+  Phase Resistance Delta Wound) = 0.081 Ohm"), I0 at 10 V; and in two motors' notes the outside size, quoted word for
+  word.
+- **Microchip AN885** (DS00885A, 2003), as read for CHG-078 (its text extract, `p76/txt/microchip-AN885.txt`; the PDF
+  is no longer on this machine): the stator is stacked steel laminations with the windings in its slots; the rotor is
+  permanent magnets with alternate north and south poles; one mechanical turn is as many electrical cycles as the
+  rotor has pole pairs, six steps each (p. 8).
+- **NBS Handbook 100,** pp. 3-4, as in CHG-078: standard annealed copper, 0.003 93 per °C at 20 °C; R(t) = R20 ×
+  (1 + 0.003 93 (t − 20 °C)).
+- **`motor.js`:** I = M ÷ Kt + I0; P_elec = M·ω + I²R + I0 × EMF + a closure residual, because Kt and Kv are
+  published apart. A hot winding changes R only: the current at the same torque is the same, the copper loss scales
+  with R, the terminal voltage rises.
+- **A delta of three equal windings,** worked out in the gate: between two terminals, one winding beside the other two
+  in series, R·2R ÷ 3R = 2R/3, so one winding is 1.5 × the terminal-to-terminal resistance; a wye's is 0.5 ×.
+
+### LIMITS
+
+- Which coil is on which phase is not drawn (part 2; its source is asked for).
+- The magnets' thickness, the air gap, the bell's wall, the teeth's shape, the end turns and the bearings are drawn to
+  the proportions above, not to a published size.
+- The printed resistance is taken at 20 °C: assumed.
+- The no-load loss is the sizer's I0 × EMF, with I0 printed at 10 V and used at every voltage (`motor.js`); it holds
+  the iron, the bearings and the air together.
+- With a hot winding the duty is worked against the pack voltage the sizer found for the cold winding's draw; a hot
+  winding draws more, so the pack sags a little further and the duty is a little higher than shown. The table says so.
+- The ceiling is not re-solved for a hot winding.
+- The shared `annotateText` brackets a figure only where it stands as a word, so in "Phi48.2 mm" the diameter gets
+  no inch figure in the quote; the fact's value gives it (1.898 in). `lib/units.js` is not changed here.
+- The KDE10218XF-105 does not size on the default design; its drawing (its outside not published) is checked on its
+  own.
+
+### VALIDATION
+
+- **The gate, 34 checks** (`node validation/drone-motor-internals.mjs`, exit 0):
+  1. The sources: every outside, bearing, wire and thermal-class quote is found word for word in that motor's notes,
+     and its numbers are the drawing's; each motor's slot and magnet counts are its printed "NNSmmP", the magnets
+     alternate, the teeth are evenly spaced; the copper coefficient typed in the gate (0.003 93) is the module's and
+     the hot winding follows it; one winding is 3/2 of the terminal resistance in delta and 1/2 in wye, worked out from
+     three equal windings.
+  2. The plan: both sized designs draw; at 20 °C hover is the sizer's hover point figure for figure (11 quantities,
+     exactly equal) and the ceiling is the power path's at duty 1; the power adds back at 12 points (2 motors × 2
+     points × 3 temperatures); a hot winding keeps the current and torque, raises the copper loss by exactly
+     1 + α(t − 20 °C), raises the terminal voltage and lowers the efficiency, in order; past the pack the note appears,
+     in hover it does not; one winding 121.5 mΩ, the 100 °C resistance 106.5 mΩ; 14 cycles and 84 steps, the
+     frequency rpm ÷ 60 × 14; the drawing to the published sizes with its radii in order; an unpublished outside drawn
+     and tagged so; the KDE4014's bearings, wire and thermal class from its notes; no drawing without a shaft or a
+     slot count; a notice for an unsized design; the quote as printed on the imperial page; planning every point and
+     temperature on both pages leaves the sizing result as it was.
+  3. The panel rendered (the real view, SI and imperial): no null, undefined or NaN; the caveat before the headline;
+     every row and fact with its value; 24 teeth and 28 magnets in turn; the cut across to scale (the teeth's tips and
+     the magnets' inner face at their radii over the bell's, to 1e-4); the cut along to one scale both ways; the
+     rotor's extent centred on the shaft and out to the bell, so it turns about the axis; the turn from the plan, and
+     reduced motion read; each page in its own units outside the maker's quotes; its controls named apart from the
+     power path's, each option chip in a group the panel names.
+  4. Source: allowlisted imports; the design read only through the power path's `droneSized` and `rotorPoint`; no
+     number worked out in the view; nothing in the sizing imports it; mounted once, right below the power path.
+- **Every check can fail:** 42 mutants of the plan, the panel, the Build tab and the power path's export, run one
+  at a time on a copy of this tree (`p110/t/mutants110.py`, log `p110/t/mutants110.out`): 42 killed, 40 by a failing
+  check and 2 by a crash (the sizing made never to converge, and `rotorPoint` left unexported), which the runner
+  counts apart. Among them a quote not the catalogue's, the magnets not alternating, the copper taken from 25 °C,
+  the delta factor 2/3, the hot winding moving the current, the past-pack note dropped, the closure left out, a tooth
+  missing, the teeth past the stator, the rotor's box off the axis, the stack drawn too tall along the axis, reduced
+  motion ignored, a control name shared with the power path, a number formatted in the view, the converter imported
+  by the view (the check's detail now names which file imports what), the panel mounted above the power path; and
+  one of `studio-units`: a figure in millimetres put in the panel's caption, which that gate catches on the imperial
+  page.
+- **In Edge** (`p110/t/motor-probe.mjs`, Playwright's msedge, on a production build of this tree served on
+  127.0.0.1:4878; dark SI, light imperial, reduced motion, 820 px wide): 18 checks pass. The panel is on the tab once, right after the power path; the
+  rotor turns about the shaft (its far edge stays at the bell's radius to 0.001 of a unit as it turns); every label
+  fits in the drawing and none overlaps another; the motor's own chips move it (the ceiling, then a hot winding past
+  the pack) and leave the power path as it was; the outside fact is in the page's units with the maker's words as
+  printed; the reader can stop the rotor; reduced motion keeps it still; at 820 px the page does not scroll sideways;
+  no page errors. Two faults this probe found were fixed before the record: the rotor wobbled by 1.2 units (its box
+  was set by its mark, not its bell: a circle at the bell's radius now bounds it, and a gate check holds it) and two
+  labels overlapped (they now sit in one column). Killing check: with that circle shrunk to nothing, a build of this
+  tree fails the rotor check (off by 1.6 to 2.6 units).
+- The gates below were run on this tree. The full `npm test` was run on the snapshot.
+- Gates run on this tree, all exit 0 (179): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

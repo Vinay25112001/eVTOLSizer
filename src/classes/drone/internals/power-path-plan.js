@@ -136,7 +136,7 @@ export function boardsOf(esc, rotors) {
 
 /* One rotor's electrical point: the sizer's own at hover; at the ceiling,
    the sizer's ceiling speed worked through the sizer's own models. */
-function rotorPoint(design, which) {
+export function rotorPoint(design, which) {
   const H = droneSized(design, "result", "hover"), TW = droneSized(design, "result", "thrustToWeight");
   const prop = droneSized(design, "selection", "propeller"), motor = droneSized(design, "selection", "motor");
   const escEntry = droneSized(design, "selection", "esc"), V = TW.packVoltageV;

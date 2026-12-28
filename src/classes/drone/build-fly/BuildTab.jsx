@@ -20,6 +20,11 @@
    its shells see-through and its parts pulled apart, each part with its
    mass and where that mass comes from (detail/DroneDetailPanel.jsx).
    Analysis only as well.
+
+   Below the power path (CHG-110), the motor cut open: its stator teeth,
+   copper and magnets drawn from its catalogue entry, and where its power
+   goes with the winding hot or cold (internals/MotorInternalsView.jsx).
+   Analysis only; the sizing does not read it.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -33,6 +38,7 @@ import { PROP_CHOICES } from "../design-state.js";
 import { buildAirframe } from "../geometry3d.js";
 import FrameDiagram from "../FrameDiagram.jsx";
 import { PowerPathView } from "../internals/PowerPathView.jsx";
+import { MotorInternalsView } from "../internals/MotorInternalsView.jsx";
 import { DroneDetailPanel } from "../detail/DroneDetailPanel.jsx";
 import { BUILD_STEPS, rotorMismatch, massLabelG, stepSummary, isFourInOne, stepNeeds, stepActions, billOfMaterials, partFacts } from "./build-steps.js";
 
@@ -655,6 +661,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
     </div>
     <div style={{ marginTop: S.md }}><DroneDetailPanel design={design} airframe={mismatch ? null : airframe} kit={kit} dark={dark} /></div>
     <div style={{ marginTop: S.md }}><PowerPathView design={design} /></div>
+    <div style={{ marginTop: S.md }}><MotorInternalsView design={design} /></div>
     </>
   );
 }

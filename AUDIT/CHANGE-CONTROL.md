@@ -20496,3 +20496,285 @@ request):
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-116 — The drone Build tab shows a coaxial pair from the side: the lower rotor in the upper rotor's wake by momentum theory, and the hover power the sizer leaves out by treating each pair as two isolated rotors, beside one measured pair (drone coaxial pair aero)
+
+**Findings:** N-221 opened, not repaired (the repair is the user's to decide). The eVTOL engine's coaxial factor,
+`coaxialInterference` in `src/engine/coaxial.js` (FORMULA-PROP-111 to 113), implements Yang et al. 2024 Eq. 39 as
+printed, (1 + (a/2)(√X − 1)) / (1 + a^1.5) with X = 1 + 4a(1 + a)². The printed equation carries an algebra slip:
+the third line of Eq. 38 has one factor a (T_lo/T_up) too many, which Eq. 39 inherits. Its first two lines simplify
+to (1/2)(√X − 1) P_up, which gives κ = (1 + √X) / (2(1 + a^1.5)). The same paper follows the corrected form and not
+the printed one in three places:
+- **Figure 5:** 1.00 at a = 0, a peak near 1.28 just past a = 1, about 1.22 at a = 2.5. The printed form gives 2.75 at
+  2.5.
+- **The sentence "the power of the contra system is 27% higher"** at a lower-rotor thrust of 80 %: corrected 1.2741,
+  printed 1.1359.
+- **The 28 % at equal thrust:** both forms give 1.2808 there.
+The printed form also falls below 1 for 0 < a < 0.54 (0.954 near a = 0.3), a pair that beats two rotors apart, which
+momentum theory cannot give. Two checks made apart from the paper agree with the corrected form:
+- a momentum and energy solve by bisection, in this change's gate;
+- Brazinskas et al. 2016's κ_int = 1.26 for the torque-balanced pair. The corrected form gives 1.2657 where the two
+  ideal powers are equal (a = 0.6956); the printed form gives 1.0731.
+Impact as at HEAD:
+- `src/engine.js:1036` sets `kCoax = coaxialInterference(p.coaxThrustRatio ?? 0.80)` for every coaxial eVTOL
+  multicopter, and line 1058 multiplies the hover power by it: × 1.136 where the corrected form gives × 1.274, so
+  coaxial hover power is about 11 % low.
+- The factor is shown as "Induced power x… (Yang Eq. 39)" (`src/App.jsx:1916`) and feeds the constraint diagram's
+  hover κ (`src/tabs/ConstraintDiagramTab.jsx:33`).
+- The header of `src/engine/coaxial.js` says the paper's sentence is wrong and the equation right; it is the other
+  way round.
+- The golden master holds coaxial results.
+The register rows are the holder's; this change does not touch the engine. N-31 is unchanged: the panel is SVG and
+imports no three.js. N-214, N-215, N-216, N-219 and N-220 are unchanged and OPEN.
+
+**Decision:** the user, 2026-12-14, choosing what the drone views should show ("Power path (Recommended), Motor
+internals (Recommended), Flight electronics, Coaxial pair aero, each and every detailes of the drones"). Coaxial pair
+aero is next in the user's WT order, after the flight electronics (CHG-115). Also the standing commit rule
+(2026-12-24), and, from 2026-12-28, "what ever feels best and efficenct for you do it and dont wait for me".
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) Analysis only.** The sizer keeps treating each pair as two isolated rotors. Risks keeps "coaxial-unmodelled"
+  (high), and the hover power, current and endurance everywhere else are unchanged. The panel estimates what that
+  leaves out and says so.
+- **(b) Coaxial frames only.** The eight OCTAQUADs and the two DODECAHEXAs. Other frames get a one-line notice that no
+  rotor works in another's wake, and so does an unconverged design or a frame whose motor count does not match the
+  sizing. The Build tab passes no airframe then, as it does for the drone in detail.
+- **(c) The thrust split.** The default is equal thrust, as the sizer has it. The other choice is equal power, the
+  torque balance of two like rotors at one speed (a(1 + a)² = 2, a = 0.6956), called assumed. Nobody publishes the
+  split for these frames. The pair's ratio against the sizer's reference hardly moves with it (1.280 to 1.288 from
+  a = 0.5 to 1.2), and the panel says so.
+- **(d) Where the extra power goes.** It is added to the ideal induced power alone, with the profile power unchanged:
+  (r − 1) × 2T^1.5/√(2ρA) a pair. This is the way both papers cite Leishman for applying an interference factor (the
+  book was not read for this change). As a share of the sizer's shaft power it is (r − 1) × FM, with FM the sizer's
+  own figure of merit at hover; the gate checks that to 0.2 percentage points.
+- **(e) The measured loss as a power ratio.** Brazinskas et al.'s Δη = 1 − FM_o/FM_i (their Eq. 6) has FM_o and FM_i
+  sharing one numerator (their Eqs. 5 and 7, the isolated rotors at half the thrust each). So their loss is exactly
+  the power ratio 1/(1 − Δη) against the sizer's reference: 22 % gives × 1.282 and 26 % gives × 1.351.
+- **(f) The corrected Eq. 39.** The printed form is not used anywhere in the panel. The engine's factor is not
+  imported, and the gate checks that (N-221).
+- **(g) The model as Yang words it.** The upper wake is fully contracted, to half the disc, at the lower disc,
+  whatever the spacing. At equal thrust the far wake then runs exactly at the inner core's speed (w = 2u_up + u_lo):
+  an identity of the model, checked as one, not a fault. The note says the measured loss was flat above z/D 0.25 and
+  where this frame's spacing falls.
+- **(h) The spacing.** The airframe builder's 0.7 R (z/D 0.35), called assumed, as `geometry3d.js` has it: no vendor
+  in its survey publishes one. A declared spacing would be read and called source; nothing in the app declares one
+  yet.
+- **(i) The colours, one meaning each in the panel.** The κ curve takes the theme's categorical slot 0 (orange), the
+  pair ratio slot 2 (teal), the upper rotor's wake in the drawing slot 4 (violet): the triple the CHG-114 record found
+  apart in both themes and for colour-blind readers. The lower disc's outer ring (still air), the far wake and the
+  measured lines are in muted ink, and every word is in a text colour. Both drawings carry a key.
+- **(j) No download.** Both papers were read as pages on mdpi.com in Chrome on 2026-12-28, with the equations
+  rendered (both CC BY). Two NASA reports that would add measured coaxial data (Coleman 1997, TP-3675; Harrington
+  1951, TN 2318) were not downloaded; whether to is with the user.
+
+### Files
+
+- `src/classes/drone/internals/coaxial-pair.js` (new): the plan. Pure: no React, no DOM; imports only `lib/units.js`.
+  - `lowerInflowRatio(a)` (Eq. 37), `lowerPowerRatio(a)` (Eq. 38, lines 1 and 2), `kappaInt(a)` (Eq. 39 corrected),
+    `pairPowerRatio(a)` (against two isolated rotors sharing the thrust equally), `equalPowerRatio()` (bisection).
+  - `pairFlow(Tpair, a, rho, A)`: both thrusts, u_up, u_lo, the far wake w (Eq. 34), the mass flow, both powers, the
+    core and outer flows at the lower disc, the far wake's area.
+  - `MEASURED`, `lossToPowerRatio`, `SOURCES`, `pairsOf(airframe)` (the rotors grouped by arm with their rotations).
+  - `coaxialPairPlan(design, airframe, settings, system)`: the headline, 16 facts with their bases, 5 notes, the
+    pair, the flow, the curve from 0 to 2.5 with each point's hover text, the markers, the measured lines, the axes,
+    the keys and every label, already written in the page's units. Quoted figures stay as printed with the page's
+    units beside them. It reads the design only through `droneSized()`, which refuses any field it does not name.
+- `src/classes/drone/internals/CoaxialPairView.jsx` (new): the panel.
+  - The split choice.
+  - One arm from the side, to scale: the two discs at the spacing, the upper wake contracting to R/√2 at the lower
+    disc, the combined far wake, and arrows whose lengths are the velocities. The labels sit in a column, each on a
+    leader from its arrow, moved apart where they would crowd.
+  - The two curves against the split on one axis, with legend and direct labels, the two splits marked, the measured
+    lines dashed, and a crosshair with the values on hover.
+  - The facts table and the notes. It works out no number.
+- `src/classes/drone/build-fly/BuildTab.jsx`: mounts the panel once, below the flight electronics, with the tab's
+  design and its airframe unless the rotors mismatch; a header paragraph.
+- `validation/drone-coaxial-pair.mjs` (new): the gate, 43 checks.
+- `package.json`: the gate in `test`, after `drone-flight-electronics`, and `test:drone-coaxial-pair`.
+- `validation/harness-manifest.mjs`: the gate's line.
+
+### BEFORE
+
+- The drone Build tab warned on a coaxial frame that its rotors are coaxial and not modelled (the frame step and
+  Risks), and said nothing of how much that leaves out.
+
+### AFTER
+
+- **The default design on OCTAQUAD X** (8 rotors, APC 14 x 7, 6.47 N and 41.6 W a rotor at hover, FM 0.803,
+  ρ 1.225):
+  - 4 contra-rotating pairs, the spacing 124 mm (z/D 0.35, assumed).
+  - At equal thrust: u_up 5.16 m/s, u_lo 2.90 m/s (0.562 u_up), the inner core 13.21 m/s, the far wake 13.21 m/s over
+    61 % of a disc.
+  - κ = the ratio = × 1.281.
+  - 18.7 W more ideal power a pair over the sizer's 83.1 W (+22.5 %); 75 W for the drone, 408 W against 333 W.
+  - The measured pair: × 1.28 above z/D 0.25, × 1.35 at 0.05.
+- **Equal power:** a = 0.696, the upper rotor 7.63 N and the lower 5.31 N, κ 1.266, the ratio 1.281, +22.6 %.
+- **OCTAQUAD X_COR:** co-rotating, the same estimate; the co-rotation fact says the measured pair did 4 % worse and
+  that momentum theory has no swirl.
+- **DODECAHEXA X** (12 rotors): 6 pairs, +22.3 %, 85 W on 380 W.
+- **Imperial:** lbf, kt, in and hp; the paper's "8 N and 15 N" stays as printed with lbf beside it.
+- **A coplanar frame:** the notice only.
+
+### MOVED NUMBERS
+
+- **Sized designs, flights, reports, every other panel: none.** Nothing outside the new panel reads the new module.
+- **Gates:**
+  - `drone-coaxial-pair` is new, 43 checks.
+  - `drone-flight-electronics` 52, `drone-motor-internals` 34, `drone-power-path` 39: as before (the mount the
+    electronics gate checks is unchanged; the new panel goes below it).
+  - `drone-build-fly` 59 passed with its one N-31 failure, as before.
+  - report-manifest: runner 182 (was 181).
+
+### FORMULA / SOURCE
+
+- **Yang et al., "Sizing of Multicopter Air Taxis - Weight, Endurance, and Range", Aerospace 2024, 11(3), 200,
+  doi 10.3390/aerospace11030200 (CC BY 4.0), section 2.2.** Read on mdpi.com on 2026-12-28 with the equations
+  rendered. What it gives:
+  - Eq. 29: T = 2ρA u_up².
+  - Eqs. 30 and 31: momentum and energy across the pair, the inner half of the lower disc in the upper wake at 2u_up.
+  - Eq. 34: the far wake.
+  - Eq. 37: u_lo/u_up = (−1 − 2a + √(4a³ + 8a² + 4a + 1))/(2a).
+  - Eq. 38 lines 1 and 2: P_lo = a(1 + u_lo/u_up) P_up. Its line 3 and Eq. 39 carry the slip described under N-221.
+  - Figure 5, and the prose's 27 % at 80 % and 28 % at equal thrust.
+- **Brazinskas, Prior and Scanlan, "An Empirical Study of Overlapping Rotor Interference for a Small Unmanned
+  Aircraft Propulsion System", Aerospace 2016, 3(4), 32, doi 10.3390/aerospace3040032 (CC BY).** Read on mdpi.com on
+  2026-12-28. What it gives:
+  - One T-Motor 16 x 5.4 pair (0.4064 m), torque balanced by the lower rotor's speed, at 8 N and 15 N in all,
+    z/D 0.05 to 0.85.
+  - Eqs. 4 to 7, the figures of merit and Δη.
+  - About 22 % for z/D above 0.25, and 26 % at z/D 0.05 (Conclusions; 27 % in the abstract).
+  - The upper rotor carried more thrust at every spacing.
+  - A co-rotating pair was about 4 % worse.
+  - Their theoretical κ_int = 1.26 for the torque-balanced pair (Case 4b).
+- **The frames:** `src/data/drone-frames.js` (ArduPilot's AP_MotorsMatrix), each motor's arm and rotation, and
+  `src/classes/drone/geometry3d.js`'s 0.7 R spacing; both unchanged.
+- **Here:**
+  - κ = (1 + √X) / (2(1 + a^1.5)) and r = (1 + √X) / (√2 (1 + a)^1.5), X = 1 + 4a(1 + a)². r is least, 1.27995, at
+    a = 0.843.
+  - The extra ideal power is (r − 1) × 2T^1.5/√(2ρA) a pair; the measured loss as a power ratio is 1/(1 − loss).
+  - The far wake fills (u_up + u_lo)/w of a disc.
+
+### LIMITS
+
+- **Momentum theory:** ideal, uniform inflow, no swirl, no tip losses. The upper wake is taken as fully contracted at
+  the lower disc whatever the spacing. The measured pair says the loss rises below z/D 0.25 and is flat above.
+- **Ideal power only.** The extra is ideal induced power; a real rotor's induced losses (non-uniform inflow, tip
+  losses) would add to it, and the profile power is taken as unchanged.
+- **One measured pair,** one propeller family, 8 N and 15 N in all; this drone's pairs carry 12.9 N.
+- **The thrust split** of a real pair is set by its controller and propellers; the panel offers two and shows the
+  curve.
+- **Co-rotation:** momentum theory gives the same for co- and contra-rotating pairs. The panel quotes the measured
+  4 % and does not add it.
+- **Analysis only.** The sizing reads none of it.
+
+### VALIDATION
+
+- **The gate, 43 checks** (`node validation/drone-coaxial-pair.mjs`, exit 0, about 5 s):
+  - **The model apart from the module:** momentum and energy across the pair solved by bisection, sharing no closed
+    form with the module. At 50 splits from 0.05 to 2.5, the module's Eq. 37, κ and pair ratio agree to 1e-9, and
+    Eq. 38's lines agree. At a = 0: κ 1, the ratio √2, no inflow.
+  - **The paper:** 28 % at equal thrust, where the printed form agrees; 27 % at 0.8, where the printed form gives
+    14 %; Figure 5's peak near 1.28 just past 1 and 1.2228 at 2.5, where the printed form gives 2.75. κ is never below
+    1, while the printed form is 0.954 near 0.3. The module differs from the printed form everywhere but equal thrust.
+  - **The measured pair:** the equal-power root, a(1 + a)² = 2 to 1e-12; κ there within 0.01 of 1.26; their figures
+    as read; the loss as 1/(1 − loss).
+  - **The flow:** for five pairs, thrust, Eq. 29, momentum, energy, the mass flow through both zones and the far
+    wake's area close to 1e-9. The far wake is narrower than a disc and faster than 2u_up. The core identity holds at
+    equal thrust and not at 0.5.
+  - **The ratio:** its least 1.27995 near 0.843; 1.2808, 1.2810, 1.2876, 1.2834 at 1, 0.696, 0.5, 1.2.
+  - **The plan:**
+    - the ten coaxial frames found by the airframe builder;
+    - the default design converging on 8 and 12 rotors;
+    - the four notices (coplanar, unsized, no airframe, three to an arm);
+    - every coaxial frame with both splits: the pairs, their turn, z/D, the split, the estimate, (r − 1) × FM, the 16
+      facts in order with their bases, the headline, the curve inside its axis, the filled markers, the measured
+      lines, the notes;
+    - the default octocopter's figures;
+    - the fallbacks;
+    - `droneSized()` refusing an unnamed field;
+    - the design unchanged after planning every split and unit system;
+    - a frame whose pairs turn both ways read as "mixed";
+    - a declared spacing at z/D 0.05 and 0.90 named source and placed by the note;
+    - the imperial page converted, with the quoted figures kept.
+  - **The panel rendered** (104 drawings: the ten frames and OCTAQUAD X declared at z/D 0.02, 0.05 and 0.85, both
+    splits, SI and imperial, dark and light):
+    - nothing undefined;
+    - the order caveat, headline, split, pair, curves, facts, notes, and each key above its drawing, outside the drawing's scroll box;
+    - to scale: the disc 340 px, the core zone covering half the disc's area to 0.2 %, the spacing at z/D, both
+      tubes' ends, the arrows in the ratios of the velocities;
+    - the wake's six labels and the curves' four line ends a line apart and inside the figure, the two split names
+      on opposite sides of their lines;
+    - the colours as (i), with no theme colour in both drawings and every word in a text colour;
+    - both keys and both direct labels;
+    - the notice alone for a quad and a mismatch.
+  - **Source:**
+    - the imports;
+    - the engine's coaxial factor not used;
+    - the design read only through `droneSized()`;
+    - no number worked out in the panel;
+    - nothing in the sizing imports it;
+    - mounted once, right below the flight electronics, with the mismatch guard;
+    - the header paragraph.
+- **Every check can fail:** 61 mutants of the plan, the panel and the mount, run on a copy of the tree, all 61 killed by a failing check (none by a crash), and each of the 43 checks fails under at least one of them. Gaps found while writing the checks and the mutants, closed before the run:
+  - the design-unchanged check took its copy after other plans had already read the design;
+  - the turn was never tested on a frame whose pairs turn both ways (every catalogue frame turns one way throughout);
+  - at every spacing drawn the labels were already apart, so moving them apart was never tested (z/D 0.02 added);
+  - two faults in the plan, found by the declared-spacing check: a spacing declared as 0.05 D came back as
+    0.0499… and was called outside the measured range, and z/D 0.90 was called "in the flat region" though past the
+    measured 0.85.
+- **Found by looking at the renders**, before the probe:
+  - at z/D 0.05 the u_up arrow ran through the lower disc and its leader crossed u_lo's. u_up is now drawn as the
+    inflow arriving at the upper disc from above;
+  - each of the theme's two curve colours also coloured part of the drawing, so a colour meant two things in one
+    panel. The wake took slot 4 and the outer ring muted ink, and the gate checks it;
+  - the drawing had no key for its colours; it has one now.
+- **The tab's own gates on the scratch tree:**
+  - drone-flight-electronics 52, drone-motor-internals 34, drone-power-path 39;
+  - drone-build-fly 59 with its one N-31 failure;
+  - report-manifest: runner 182;
+  - scope-check PASS, citations PASS, constants 23;
+  - import-resolution needs a git tree and ran in the lanes.
+- **The Edge probe** (a production build of this tree served locally, Edge at 1440 px, `?mode=drone&dtab=build`): 18 checks, all pass.
+  - OCTAQUAD X in both themes: the headline (× 1.281, 75 W, +22.5 %, the measured +28 %), contra-rotating pairs, the curves and the wake in the theme's slots 0, 2 and 4, the equal-thrust markers filled.
+  - Every label inside its drawing and clear of the others, of the lines and of the bars, with the text boxes the browser lays out.
+  - The hover at a split of 1.5 shows κ × 1.270 and pair × 1.289.
+  - Equal power picked: +22.6 % and its markers filled. The day switch on the page recolours at once.
+  - OCTAQUAD X_COR co-rotating, with the measured 4 % said; DODECAHEXA X in imperial units (6 pairs, 0.114 hp); a QUAD X shows the notice alone.
+  - No page errors. At 820 px the page does not scroll sideways and the text stays inside the panel.
+  - The probe's first run found a fault at 820 px: the curves' key sat inside the drawing's 760 px scroll box and ran 30 px past the panel. It now sits above the box, as the wake's key does. The gate's order check now also checks that both keys sit outside their scroll boxes (the two mutants that move a key back are killed), and the probe passed on the rebuilt tree. The screenshots (both themes, both splits, X_COR, imperial dodeca, narrow) were looked at.
+
+- Gates run on this tree, all exit 0 (185): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

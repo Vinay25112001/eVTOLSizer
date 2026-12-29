@@ -30,6 +30,12 @@
    to a flight controller the reader picks, and the throttle command at the
    sized hover as it goes down the wire, a DShot frame bit by bit or a PWM
    pulse (internals/FlightElectronicsView.jsx). Analysis only as well.
+
+   Below the electronics (CHG-116), a coaxial pair from the side: the lower
+   rotor in the upper rotor's contracted wake under momentum theory, the
+   hover power the sizer leaves out by treating the pair as two isolated
+   rotors, and one measured pair beside it (internals/CoaxialPairView.jsx).
+   Coaxial frames only; analysis only as well.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SC } from "../../../lib/theme.js";
@@ -45,6 +51,7 @@ import FrameDiagram from "../FrameDiagram.jsx";
 import { PowerPathView } from "../internals/PowerPathView.jsx";
 import { MotorInternalsView } from "../internals/MotorInternalsView.jsx";
 import { FlightElectronicsView } from "../internals/FlightElectronicsView.jsx";
+import { CoaxialPairView } from "../internals/CoaxialPairView.jsx";
 import { DroneDetailPanel } from "../detail/DroneDetailPanel.jsx";
 import { BUILD_STEPS, rotorMismatch, massLabelG, stepSummary, isFourInOne, stepNeeds, stepActions, billOfMaterials, partFacts } from "./build-steps.js";
 
@@ -669,6 +676,7 @@ export default function BuildTab({ design, frame, pickFrame, onFly, dark, initia
     <div style={{ marginTop: S.md }}><PowerPathView design={design} /></div>
     <div style={{ marginTop: S.md }}><MotorInternalsView design={design} /></div>
     <div style={{ marginTop: S.md }}><FlightElectronicsView design={design} /></div>
+    <div style={{ marginTop: S.md }}><CoaxialPairView design={design} airframe={mismatch ? null : airframe} /></div>
     </>
   );
 }

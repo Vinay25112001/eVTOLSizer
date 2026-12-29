@@ -344,7 +344,7 @@ try {
   console.log("\n-- mutants: each defect put back must fail --");
   const MUTANTS = [
     { label: "the shear moments' rate turned round", file: SOLVER, edit: (s) => s.replace("const g = 0.25 * (cr - om)", "const g = 0.25 * (om - cr)"), want: "rule" },
-    { label: "one population's shear share of the wrong sign", file: SOLVER, edit: (s) => s.replace("b1[n] = e1 + ch * (p1 - e1) + A;", "b1[n] = e1 + ch * (p1 - e1) - A;"), want: "rule" },
+    { label: "one population's shear share of the wrong sign", file: SOLVER, edit: (s) => s.replace("G[9 * n + 1] = e1 + ch * (p1 - e1) + A;", "G[9 * n + 1] = e1 + ch * (p1 - e1) - A;"), want: "rule" },
     { label: "the rule never used", file: SOLVER, edit: (s) => s.replace("if (calmOn && calmAt[n] === 1) {", "if (false) {"), want: "rule" },
     { label: "the rate always 1", file: SOLVER, edit: (s) => s.replace("cr = S.calmRate, ch = 1 - cr;", "cr = S.calmRate, ch = 0;"), want: "rule" },
     { label: "the box not widened to the west", file: SOLVER, edit: (s) => s.replace("x < x0 - m ||", "x < x0 ||"), want: "zone" },

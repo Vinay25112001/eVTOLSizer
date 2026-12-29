@@ -39,6 +39,12 @@
      the four moments go to their equilibrium and the bulk viscosity is 1/6. The rule is used outside the box that
      holds the body's cells widened on every side, so that the air next to the body, and the force on it, are the
      single relaxation time's; the gate (validation/flow-calm.mjs) measures both viscosities and those forces.
+   - The speed (CHG-121). A cell's nine populations sit side by side in one array, cell n's at 9 n to 9 n + 8, so the
+     step reads and writes two arrays and not eighteen; the equilibrium is multiplied by 1/9 and 1/36 where it was
+     divided by 9 and 36; and the departures f - f_eq the eddy viscosity sums are worked out once and used again by
+     the collision. The physics is unchanged: the gate (validation/flow-speed.mjs) runs this solver beside a copy of
+     CHG-120's, kept for the purpose in validation/lib, and finds the same populations to rounding, the reciprocals
+     being the only change that moves a bit, and more steps a second.
 
    Everything is in lattice units: one cell, one step, density near 1. A caller turns a Reynolds number into tau with
    tauFor(). Nothing here knows about wings: it moves a fluid past whatever cells are marked solid. */
@@ -94,8 +100,9 @@ export function eastPressure(p, rho) {
 export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "pressure", farSpeed = 0.05, smagorinsky = 0, sponge = 0, spongeTau = 1, calm = -1, calmRate = 1, plain = false }) {
   const N = nx * ny;
   const solid = new Uint8Array(N);
-  let cur = Array.from({ length: 9 }, () => new Float64Array(N));
-  let nxt = Array.from({ length: 9 }, () => new Float64Array(N));
+  /* The populations before (cur) and after (nxt) a step: cell n's population i at 9 n + i. */
+  let cur = new Float64Array(9 * N);
+  let nxt = new Float64Array(9 * N);
   const rho = new Float64Array(N), ux = new Float64Array(N), uy = new Float64Array(N);
   /* The stream's x velocity on the inlet plane, at every half row: inlet[2 y] at row y, inlet[2 y + 1] half a row above. */
   const inlet = new Float64Array(2 * ny + 1).fill(farSpeed);
@@ -148,7 +155,7 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
       equilibrium(1, inlet[2 * y], 0, feq);
       for (let x = 0; x < nx; x++) {
         const n = y * nx + x, s = solid[n] !== FLUID;
-        for (let i = 0; i < 9; i++) cur[i][n] = nxt[i][n] = s ? WEIGHT[i] : feq[i];
+        for (let i = 0; i < 9; i++) cur[9 * n + i] = nxt[9 * n + i] = s ? WEIGHT[i] : feq[i];
         rho[n] = 1; ux[n] = s ? 0 : inlet[2 * y]; uy[n] = 0;
       }
     }
@@ -162,7 +169,7 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
       const was = solid[n], now = was === WALL ? WALL : next[n] ? BODY : FLUID;
       if (now === was) continue;
       solid[n] = now;
-      if (now === FLUID) for (let i = 0; i < 9; i++) cur[i][n] = WEIGHT[i];
+      if (now === FLUID) for (let i = 0; i < 9; i++) cur[9 * n + i] = WEIGHT[i];
       rho[n] = 1; ux[n] = 0; uy[n] = 0;
     }
     prepare();
@@ -176,8 +183,7 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
   };
 
   S.step = () => {
-    const a0 = cur[0], a1 = cur[1], a2 = cur[2], a3 = cur[3], a4 = cur[4], a5 = cur[5], a6 = cur[6], a7 = cur[7], a8 = cur[8];
-    const b0 = nxt[0], b1 = nxt[1], b2 = nxt[2], b3 = nxt[3], b4 = nxt[4], b5 = nxt[5], b6 = nxt[6], b7 = nxt[7], b8 = nxt[8];
+    const F = cur, G = nxt;
     const kS = 18 * Math.SQRT2 * S.smagorinsky, carry = S.outlet === "carry", slip = S.sides === "slip";
     const calmOn = S.calm >= 0, cr = S.calmRate, ch = 1 - cr;
     const lastX = nx - 1, lastY = ny - 1;
@@ -188,10 +194,10 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
       for (let x = 0; x < nx; x++) {
         const n = y * nx + x, kd = kind[n];
         if (kd === 0) continue;
-        const p0 = a0[n];
+        const p0 = F[9 * n + 0];
         if (kd === 1) {
-          p1 = a1[n - 1]; p3 = a3[n + 1]; p2 = a2[n - nx]; p4 = a4[n + nx];
-          p5 = a5[n - nx - 1]; p6 = a6[n - nx + 1]; p7 = a7[n + nx + 1]; p8 = a8[n + nx - 1];
+          p1 = F[9 * (n - 1) + 1]; p3 = F[9 * (n + 1) + 3]; p2 = F[9 * (n - nx) + 2]; p4 = F[9 * (n + nx) + 4];
+          p5 = F[9 * (n - nx - 1) + 5]; p6 = F[9 * (n - nx + 1) + 6]; p7 = F[9 * (n + nx + 1) + 7]; p8 = F[9 * (n + nx - 1) + 8];
         } else {
           const hasW = x > 0, hasE = x < lastX;
           /* Each population arrives from the node it left, n - c. From a solid node it is the one this node sent that
@@ -201,21 +207,21 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
              neighbour along the wall sent towards the wall. In a corner of the west column the mirror image is itself
              a link from the inlet, so it is turned back with the stream's momentum added, the stream's speed there
              taken as the row's own. */
-          if (hasW) { t = solid[n - 1]; if (t) { v = a3[n]; if (t === BODY) fx -= 2 * v; } else v = a1[n - 1]; } else v = a3[n] + (2 / 3) * inlet[2 * y];
+          if (hasW) { t = solid[n - 1]; if (t) { v = F[9 * n + 3]; if (t === BODY) fx -= 2 * v; } else v = F[9 * (n - 1) + 1]; } else v = F[9 * n + 3] + (2 / 3) * inlet[2 * y];
           p1 = v;
-          if (hasE) { t = solid[n + 1]; if (t) { v = a1[n]; if (t === BODY) fx += 2 * v; } else v = a3[n + 1]; } else v = carry ? a3[n] : 0;
+          if (hasE) { t = solid[n + 1]; if (t) { v = F[9 * n + 1]; if (t === BODY) fx += 2 * v; } else v = F[9 * (n + 1) + 3]; } else v = carry ? F[9 * n + 3] : 0;
           p3 = v;
-          if (hasS) { t = solid[n - nx]; if (t) { v = a4[n]; if (t === BODY) fy -= 2 * v; } else v = a2[n - nx]; } else v = slip ? a4[n] : far[2];
+          if (hasS) { t = solid[n - nx]; if (t) { v = F[9 * n + 4]; if (t === BODY) fy -= 2 * v; } else v = F[9 * (n - nx) + 2]; } else v = slip ? F[9 * n + 4] : far[2];
           p2 = v;
-          if (hasN) { t = solid[n + nx]; if (t) { v = a2[n]; if (t === BODY) fy += 2 * v; } else v = a4[n + nx]; } else v = slip ? a2[n] : far[4];
+          if (hasN) { t = solid[n + nx]; if (t) { v = F[9 * n + 2]; if (t === BODY) fy += 2 * v; } else v = F[9 * (n + nx) + 4]; } else v = slip ? F[9 * n + 2] : far[4];
           p4 = v;
-          if (hasW && hasS) { t = solid[n - nx - 1]; if (t) { v = a7[n]; if (t === BODY) { fx -= 2 * v; fy -= 2 * v; } } else v = a5[n - nx - 1]; } else v = hasS ? a7[n] + inlet[2 * y - 1] / 6 : !slip ? far[5] : !hasW ? a7[n] + inlet[2 * y] / 6 : solid[n - 1] ? a7[n] : a8[n - 1];
+          if (hasW && hasS) { t = solid[n - nx - 1]; if (t) { v = F[9 * n + 7]; if (t === BODY) { fx -= 2 * v; fy -= 2 * v; } } else v = F[9 * (n - nx - 1) + 5]; } else v = hasS ? F[9 * n + 7] + inlet[2 * y - 1] / 6 : !slip ? far[5] : !hasW ? F[9 * n + 7] + inlet[2 * y] / 6 : solid[n - 1] ? F[9 * n + 7] : F[9 * (n - 1) + 8];
           p5 = v;
-          if (hasE && hasS) { t = solid[n - nx + 1]; if (t) { v = a8[n]; if (t === BODY) { fx += 2 * v; fy -= 2 * v; } } else v = a6[n - nx + 1]; } else v = !hasE ? (carry ? a6[n] : far[6]) : slip ? (solid[n + 1] ? a8[n] : a7[n + 1]) : far[6];
+          if (hasE && hasS) { t = solid[n - nx + 1]; if (t) { v = F[9 * n + 8]; if (t === BODY) { fx += 2 * v; fy -= 2 * v; } } else v = F[9 * (n - nx + 1) + 6]; } else v = !hasE ? (carry ? F[9 * n + 6] : far[6]) : slip ? (solid[n + 1] ? F[9 * n + 8] : F[9 * (n + 1) + 7]) : far[6];
           p6 = v;
-          if (hasE && hasN) { t = solid[n + nx + 1]; if (t) { v = a5[n]; if (t === BODY) { fx += 2 * v; fy += 2 * v; } } else v = a7[n + nx + 1]; } else v = !hasE ? (carry ? a7[n] : far[7]) : slip ? (solid[n + 1] ? a5[n] : a6[n + 1]) : far[7];
+          if (hasE && hasN) { t = solid[n + nx + 1]; if (t) { v = F[9 * n + 5]; if (t === BODY) { fx += 2 * v; fy += 2 * v; } } else v = F[9 * (n + nx + 1) + 7]; } else v = !hasE ? (carry ? F[9 * n + 7] : far[7]) : slip ? (solid[n + 1] ? F[9 * n + 5] : F[9 * (n + 1) + 6]) : far[7];
           p7 = v;
-          if (hasW && hasN) { t = solid[n + nx - 1]; if (t) { v = a6[n]; if (t === BODY) { fx -= 2 * v; fy += 2 * v; } } else v = a8[n + nx - 1]; } else v = hasN ? a6[n] + inlet[2 * y + 1] / 6 : !slip ? far[8] : !hasW ? a6[n] + inlet[2 * y] / 6 : solid[n - 1] ? a6[n] : a5[n - 1];
+          if (hasW && hasN) { t = solid[n + nx - 1]; if (t) { v = F[9 * n + 6]; if (t === BODY) { fx -= 2 * v; fy += 2 * v; } } else v = F[9 * (n + nx - 1) + 8]; } else v = hasN ? F[9 * n + 6] + inlet[2 * y + 1] / 6 : !slip ? far[8] : !hasW ? F[9 * n + 6] + inlet[2 * y] / 6 : solid[n - 1] ? F[9 * n + 6] : F[9 * (n - 1) + 5];
           p8 = v;
           if (!hasE && !carry) {
             p[0] = p0; p[1] = p1; p[2] = p2; p[4] = p4; p[5] = p5; p[8] = p8;
@@ -228,14 +234,15 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
         rho[n] = r; ux[n] = u; uy[n] = w;
         const base = r - 1.5 * (u * u + w * w), d1 = u + w, d2 = u - w;
         const e0 = (4 / 9) * base;
-        const e1 = (base + 3 * u + 4.5 * u * u) / 9, e3 = (base - 3 * u + 4.5 * u * u) / 9;
-        const e2 = (base + 3 * w + 4.5 * w * w) / 9, e4 = (base - 3 * w + 4.5 * w * w) / 9;
-        const e5 = (base + 3 * d1 + 4.5 * d1 * d1) / 36, e7 = (base - 3 * d1 + 4.5 * d1 * d1) / 36;
-        const e8 = (base + 3 * d2 + 4.5 * d2 * d2) / 36, e6 = (base - 3 * d2 + 4.5 * d2 * d2) / 36;
+        const e1 = (base + 3 * u + 4.5 * u * u) * (1 / 9), e3 = (base - 3 * u + 4.5 * u * u) * (1 / 9);
+        const e2 = (base + 3 * w + 4.5 * w * w) * (1 / 9), e4 = (base - 3 * w + 4.5 * w * w) * (1 / 9);
+        const e5 = (base + 3 * d1 + 4.5 * d1 * d1) * (1 / 36), e7 = (base - 3 * d1 + 4.5 * d1 * d1) * (1 / 36);
+        const e8 = (base + 3 * d2 + 4.5 * d2 * d2) * (1 / 36), e6 = (base - 3 * d2 + 4.5 * d2 * d2) * (1 / 36);
         const tau0 = tauAt[x];
         let om = 1 / tau0;
+        /* The departures from equilibrium, which the eddy viscosity sums and the collision relaxes. */
+        const n0 = p0 - e0, n1 = p1 - e1, n2 = p2 - e2, n3 = p3 - e3, n4 = p4 - e4, n5 = p5 - e5, n6 = p6 - e6, n7 = p7 - e7, n8 = p8 - e8;
         if (kS > 0) {
-          const n1 = p1 - e1, n2 = p2 - e2, n3 = p3 - e3, n4 = p4 - e4, n5 = p5 - e5, n6 = p6 - e6, n7 = p7 - e7, n8 = p8 - e8;
           const pxx = n1 + n3 + n5 + n6 + n7 + n8, pyy = n2 + n4 + n5 + n6 + n7 + n8, pxy = n5 - n6 + n7 - n8;
           om = 2 / (tau0 + Math.sqrt(tau0 * tau0 + kS * Math.sqrt(pxx * pxx + pyy * pyy + 2 * pxy * pxy)));
         }
@@ -243,14 +250,15 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
           /* The calm rule: the two shear moments relax at om as before, the energy, its square and the two energy
              fluxes at cr; mass and momentum are kept. */
           const g = 0.25 * (cr - om), A = g * (p1 - e1 - p2 + e2 + p3 - e3 - p4 + e4), B = g * (p5 - e5 - p6 + e6 + p7 - e7 - p8 + e8);
-          b0[n] = e0 + ch * (p0 - e0); b1[n] = e1 + ch * (p1 - e1) + A; b2[n] = e2 + ch * (p2 - e2) - A;
-          b3[n] = e3 + ch * (p3 - e3) + A; b4[n] = e4 + ch * (p4 - e4) - A; b5[n] = e5 + ch * (p5 - e5) + B;
-          b6[n] = e6 + ch * (p6 - e6) - B; b7[n] = e7 + ch * (p7 - e7) + B; b8[n] = e8 + ch * (p8 - e8) - B;
+          G[9 * n + 0] = e0 + ch * (p0 - e0); G[9 * n + 1] = e1 + ch * (p1 - e1) + A; G[9 * n + 2] = e2 + ch * (p2 - e2) - A;
+          G[9 * n + 3] = e3 + ch * (p3 - e3) + A; G[9 * n + 4] = e4 + ch * (p4 - e4) - A; G[9 * n + 5] = e5 + ch * (p5 - e5) + B;
+          G[9 * n + 6] = e6 + ch * (p6 - e6) - B; G[9 * n + 7] = e7 + ch * (p7 - e7) + B; G[9 * n + 8] = e8 + ch * (p8 - e8) - B;
           continue;
         }
-        b0[n] = p0 + om * (e0 - p0); b1[n] = p1 + om * (e1 - p1); b2[n] = p2 + om * (e2 - p2);
-        b3[n] = p3 + om * (e3 - p3); b4[n] = p4 + om * (e4 - p4); b5[n] = p5 + om * (e5 - p5);
-        b6[n] = p6 + om * (e6 - p6); b7[n] = p7 + om * (e7 - p7); b8[n] = p8 + om * (e8 - p8);
+        /* p - om n is p + om (e - p) to the bit: e - p is -(p - e) exactly, and so are the product and the sum. */
+        const o = 9 * n;
+        G[o] = p0 - om * n0; G[o + 1] = p1 - om * n1; G[o + 2] = p2 - om * n2; G[o + 3] = p3 - om * n3; G[o + 4] = p4 - om * n4;
+        G[o + 5] = p5 - om * n5; G[o + 6] = p6 - om * n6; G[o + 7] = p7 - om * n7; G[o + 8] = p8 - om * n8;
       }
     }
     const swap = cur; cur = nxt; nxt = swap;
@@ -258,8 +266,8 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
   };
 
   /* The populations at a node as they stand between steps (after the collision), for tests. */
-  S.populations = (n) => Array.from({ length: 9 }, (_, i) => cur[i][n]);
+  S.populations = (n) => Array.from({ length: 9 }, (_, i) => cur[9 * n + i]);
   /* For tests: a node's populations set to the equilibrium of a density and a velocity. */
-  S.place = (n, r, u, v) => { equilibrium(r, u, v, feq); for (let i = 0; i < 9; i++) cur[i][n] = feq[i]; rho[n] = r; ux[n] = u; uy[n] = v; };
+  S.place = (n, r, u, v) => { equilibrium(r, u, v, feq); for (let i = 0; i < 9; i++) cur[9 * n + i] = feq[i]; rho[n] = r; ux[n] = u; uy[n] = v; };
   return S;
 }

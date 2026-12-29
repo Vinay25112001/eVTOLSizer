@@ -21627,3 +21627,182 @@ request):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-121 — The Wind tunnel tab's solver runs faster: a cell's populations side by side, the equilibrium's divisions made multiplications, the departures from equilibrium worked out once
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the next wind tunnel change owed, in the order the user decided: the solver speed-up. Also the user's
+"ok continue, dont wait for me" (2026-12-29) and the standing commit rule (2026-12-24).
+
+**The fault, measured.** In Edge the page's lattices ran at about 210, 110 and 57 steps a second (CHG-091's comment
+in `src/lib/wind-tunnel.js`): a chord of travel in 4, 10 and 25 seconds, so on the finest lattice the stream takes
+half a minute to pass the section once.
+
+**Research** (read as HTML; no PDF was downloaded):
+- M. Lehmann, M. J. Krause, G. Amati, M. Sega, J. Harting and S. Gekle, "Accuracy and performance of the lattice
+  Boltzmann method with 64-bit, 32-bit, and customized 16-bit number formats", arXiv 2112.08926 (Phys. Rev. E 106,
+  015308, 2022). Sections 2.2 to 2.3 and 4.1 to 4.6 read: 32-bit storage of the populations, shifted by their
+  weights (Skordos's proposal, Section 2.2), matched 64-bit storage in every case tested there. Section 5's
+  performance figures were not read word for word; none is quoted.
+- M. Wittmann, T. Zeiser, G. Hager and G. Wellein, "Comparison of different propagation steps for the lattice
+  Boltzmann method", arXiv 1111.0922 (Comput. Math. Appl. 65, 924, 2013): the abstract only (the HTML rendering
+  failed). It compares the ways of streaming by the memory transfers each needs per node update. Nothing else of it
+  is used.
+
+**What was tried, measured** (node, on the page's start: 288 by 120 and 512 by 208, NACA 2412 at 6 degrees,
+Reynolds number 1,000, the calm rule and the eddy viscosity on; each variant against the last in alternating rounds,
+while another project's tests were running on the machine, so single rounds varied by about 10 %):
+- **Divisions by 9 and 36 made multiplications by 1/9 and 1/36:** about 1.1 times the steps a second. The
+  populations move by rounding only (2e-14 after 1,500 steps).
+- **32-bit storage of the populations** (unshifted, for the speed alone), on top of the multiplications: slower on
+  the coarsest lattice (836 steps a second against 898) and no faster on the finest (235 against 235). Dropped, so
+  Lehmann et al.'s shifting was not needed.
+- **Not storing the density and the two momenta every step:** no gain measured. Dropped.
+- **The eddy viscosity left out** (to see its cost, not to keep): about a quarter of the step's time.
+- **A cell's nine populations side by side in one array**, cell n's at 9 n to 9 n + 8, so that the step reads and
+  writes two arrays and not eighteen: with the multiplications, 1.22 to 1.25 times CHG-120's.
+- **The departures f - f_eq worked out once**, for the eddy viscosity and again for the collision: a little more. The
+  collision p - om n is p + om (e - p) to the bit.
+- **The equilibrium in pairs** (e1 and e3 from a common part plus and minus an odd one): no gain over the last within
+  the noise, and it moves more bits. Dropped.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) The last three kept, the rest dropped**, on the measurements above.
+- **(b) A copy of CHG-120's solver kept in `validation/lib`** as the gate's reference, pinned by its SHA-256, so that
+  the gate can show the same flow and the speed against it on any machine.
+- **(c) The gate's speed bound 1.1.** Measured: 1.31 to 1.33 on the coarsest lattice and 1.33 to 1.46 on the finest
+  (medians of rounds in turn); CHG-120's solver against itself, eight times, 0.98 to 1.04. The bound leaves room for
+  a slower machine (the deploy runs `npm test` on GitHub's).
+- **(d) One thread still.** Several workers sharing the lattice need SharedArrayBuffer, which needs the page served
+  cross-origin isolated; GitHub Pages, where the site is served (DEPLOY.md), cannot send those headers. Workers that
+  pass the edge columns by message are possible and would be a change of their own.
+
+### Files
+
+- `src/engine/flow-lbm/d2q9.js`: the populations in one array per step side (`cur`, `nxt`, cell n's population i at
+  9 n + i), in the step and in `reset`, `remask`, `populations` and `place`; the equilibrium multiplied by 1/9 and
+  1/36; the departures from equilibrium worked out once. The header says what was changed and that nothing else is.
+- `validation/lib/d2q9-chg120.js` (new): the solver as CHG-120 left it, under a two-line note. Nothing in the app
+  imports it.
+- `validation/flow-speed.mjs` (new): the gate, 11 checks, 9 mutants.
+- `validation/flow-calm.mjs`: one mutant's text follows the solver's new array (`G[9 * n + 1]` for `b1[n]`).
+- `src/lib/wind-tunnel.js`: the comment on the lattices' speed gives the new Edge figures, and CHG-120's
+  build's beside them, timed in turn.
+- `validation/harness-manifest.mjs`, `package.json`: the gate is registered and in `npm test`, after `flow-calm`.
+
+### BEFORE
+
+- In node, on the page's start: 694 to 781 steps a second on 288 by 120 and 217 to 227 on 512 by 208 (the medians
+  of five and of three runs; the machine shared).
+- In Edge, CHG-120's build, timed in turn with this one (below): 230 to 277, 106 to 133 and 66 to 72 steps a second on
+  the three lattices, smoke across the tunnel: a chord of travel in about 3, 9 and 22 seconds.
+
+### AFTER
+
+- The same, in rounds in turn: 1.31 to 1.33 times CHG-120's steps a second on 288 by 120 and 1.33 to 1.46 on 512 by
+  208.
+- In Edge, timed in turn with CHG-120's build: 309 to 511, 195 to 216 and 117 to 133 steps a second, the medians of the
+  three pairs' ratios 1.84, 1.70 and 1.95: a chord of travel in about 2, 6 and 11 seconds.
+
+### MOVED NUMBERS
+
+- **No number of the design moves**, and no number of the picture's beyond rounding: after 1,000 steps of the page's
+  start the populations, the density and the momenta are within 4e-14 of CHG-120's on every lattice.
+- **Gates:** `flow-speed`, new, 11 checks. `report-manifest`: the runner names 186 harnesses (was 185)
+  and the report 141 (was 140); 45 run in the runner only, as before.
+
+### FORMULA / SOURCE
+
+- No formula changes. The equilibrium is the same expression, Zou and He's Eq. 10, multiplied by the weights' own
+  reciprocal fractions where it was divided; the collision is the same single relaxation (with the calm rule where it
+  is on).
+- The measure of a scheme by its memory transfers per node update: Wittmann et al., abstract. The storage-format
+  results considered and not used: Lehmann et al., Sections 2.2 and 4.
+
+### LIMITS
+
+- **One thread.** The finest lattice is still the slow one (a chord of travel in about 11 seconds in Edge). More
+  threads would need the page served cross-origin isolated, or a change that passes the edge columns between
+  workers by message.
+- **The speed is the machine's.** The gate measures a ratio against CHG-120's solver on the machine it runs on. The
+  figures here are one laptop's, shared with another project's tests while they were taken.
+- **Bit for bit only where it was.** The reciprocals move the last bits of the equilibrium, so a run is no longer
+  bit for bit CHG-120's; it is within 4e-14 after 1,000 steps, and the gates that pin the picture's physics
+  (`flow-lbm`, `flow-calm`, `wind-tunnel-forces`) pass unchanged.
+- **Wittmann et al. were read in their abstract only**, and Lehmann et al.'s performance section in no exact words;
+  neither is quoted for a figure.
+
+### VALIDATION
+
+- **`flow-speed`** (new) on the scratch tree: 11 of 11 pass.
+  - The copy's text after its note has CHG-120's SHA-256
+    (`c5a203e83f324f83ccf2177d0fba11fd42df3ab2162946550e405a0ecfb2ff2b`).
+  - The same flow, the largest difference from CHG-120's solver: 1.56e-14, 2.38e-14 and 2.77e-14 on the page's start
+    on the three lattices; 3.21e-14 turned to 20 degrees and back; 3.80e-14 on the cylinder between walls; 1.05e-14
+    with every cell by the general pull; 1.24e-14 with a cell set by hand (bound 1e-12).
+  - Faster: median 1.321 on 288 by 120 (9 rounds) and 1.367 on 512 by 208 (5 rounds); bound 1.1.
+- **Its 9 mutants are all killed:** the solver put back as CHG-120 left it (median ratio 1.045); a pull from the
+  wrong neighbour (8.09e-2); 1/9 cut to ten places (2.00e-8); a departure from the wrong population and the
+  collision's sign turned (both run away); a cell the body has left not set to rest (3.04e-4); `place()` writing the
+  wrong cell (1.31e-3); a link's force on the body dropped (1.34); the kept copy changed (its SHA-256).
+- **The gate's first run failed one of its own checks, and showed a second fault, both in the gate:**
+  - The mutant "a cell the body has left not set to rest" lived. With one turn, every cell the body left had been
+    solid since the start and held the resting populations already. The turn now goes to 20 degrees and back, so
+    cells that were air, then body, then air again are reset.
+  - The first mutant (CHG-120's solver against its own copy) gave a median ratio of 1.078, near the bound. The copy
+    had run the other cases first and the mutant had not; a solver that has run other cases had been compiled for
+    them too. Each timing now loads both solvers afresh: 1.045 then, and 0.98 to 1.04 in eight runs of that control
+    alone.
+- **On the scratch tree:** `flow-lbm` (120 of 120), `flow-calm` (12 of 12, its 14 mutants killed, one of them
+  following the new array), `wind-tunnel-forces` (7 of 7), `flow-elements`, `wind-tunnel-guide`, `chart-markers`
+  (188 of 188), `tab-render`, `report-manifest` (17 of 17), `constants` (23 of 23), `citations`, `scope-check` and
+  `harness-manifest` all pass.
+- **Edge probe** (`probe121.mjs`, Claude's scratch, Edge through Playwright): CHG-120's build and this tree's, each a
+  vite production build served on its own port and open in its own page, the Wind tunnel tab in its default state
+  (smoke on). On each lattice the two pages were run one at a time, the order alternating, three pairs of 8 seconds
+  after a 3 second start, timed by the step count the page shows: 4 of 4 pass.
+  - Steps a second, CHG-120's then this build's: 277, 230, 258 and 511, 494, 309 on 288 by 120; 116, 106, 133 and
+    198, 195, 216 on 384 by 160; 66, 66, 72 and 129, 133, 117 on 512 by 208. The medians of the pairs' ratios are
+    1.843, 1.701 and 1.953 (bound 1.1). No page error.
+  - **The probe fails where it should:** with CHG-120's build on both sides the ratios are 1.010, 1.004 and 0.866,
+    and it fails 3 of 4.
+  - Edge gains more than node (1.3 to 1.46 there); why was not looked into.
+  - **Claude looked at the screenshots** (the new build on each lattice after a pair's run): the smoke picture as
+    before, the step count and the chords travelled in the status line.
+- Gates run on this tree, all exit 0 (189): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-calm`,
+  `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`,
+  `noise-view`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`,
+  `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

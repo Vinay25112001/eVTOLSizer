@@ -26,9 +26,9 @@ export const PICTURE_REYNOLDS = [500, 1000, 2000];
 export const ANGLES = { min: -10, max: 25, step: 0.5 };
 export const NOZZLES = { min: 12, max: 48, step: 2 };
 /* The coarsest lattice is the one the tab opens with. What is watched is how many chords the stream goes in a second,
-   and that is the steps a second times the stream's speed over the chord's cells. In Edge on a laptop, with nothing
-   else of ours running, the three lattices ran at about 210, 110 and 57 steps a second with smoke across the tunnel:
-   a chord in 4, 10 and 25 seconds. */
+   and that is the steps a second times the stream's speed over the chord's cells. In Edge on a laptop, with smoke
+   across the tunnel, the three lattices ran at about 490, 200 and 130 steps a second after CHG-121 sped the solver
+   up (CHG-120's build, timed in turn with it: 260, 120 and 66): a chord in about 2, 6 and 11 seconds. */
 export const DEFAULTS = { grid: "fast", reynolds: 1000, angle: 6, nozzles: 28, field: "none" };
 
 export const STREAM = 0.05;            // the stream, in cells per step: a Mach number of 0.09 on the lattice (see below)

@@ -125,10 +125,16 @@ export function sweep(A, tryAngle, note, { giveUp = 2 } = {}) {
  *   giveUp  after this many angles in a row without a converged solution the sweep stops carrying a
  *           direction on from its neighbour and tries fresh starts (sweep, 2)
  *   onPoint(row, done, total, again) after each angle; `again` true for a second attempt (sweep, 3)
+ *   pressureAt  an angle of `alphas` whose pressure coefficient along the surface is wanted as well
+ *           (the Wind tunnel tab's chart, CHG-119); left out, the result is as it always was
  * Returns { name, Re, Ma, ncrit, npanel, rows }, rows in ascending angle. A row with converged false
- * has no coefficients; its `tries` is 0 when the angle was not attempted.
+ * has no coefficients; its `tries` is 0 when the angle was not attempted. With pressureAt, also
+ * `pressure`: { alpha, chord, x, z, cp } at the surface nodes (trailing edge round to trailing edge,
+ * as the solver orders them, in the solver's units, of which the chord is `chord`; cp from the coupled
+ * solution's edge speed, the cp the solver's cl and cm integrate), or null when that angle has no
+ * converged solution.
  */
-export function computePolar({ naca, x, z, name, Re, Ma = 0, ncrit = 9, alphas, npanel = 199, giveUp = 2, start = "kept", onPoint } = {}) {
+export function computePolar({ naca, x, z, name, Re, Ma = 0, ncrit = 9, alphas, npanel = 199, giveUp = 2, start = "kept", onPoint, pressureAt } = {}) {
   if (!(Re > 0)) throw new Error("computePolar: Re must be positive");
   if (!(Ma >= 0 && Ma < 1)) throw new Error("computePolar: Ma must be from 0 up to, not including, 1");
   if (!(ncrit > 0)) throw new Error("computePolar: ncrit must be positive");
@@ -136,7 +142,7 @@ export function computePolar({ naca, x, z, name, Re, Ma = 0, ncrit = 9, alphas, 
   const M = createFoil({ naca, x, z, name, npanel, minGap: MIN_TE_GAP, leaveBase: true });
   M.oper.Re = Re; M.oper.Ma = Ma; M.param.ncrit = ncrit;
   const A = [...new Set(alphas)].sort((a, b) => a - b), n = A.length, rows = new Array(n).fill(null), snaps = new Array(n).fill(null);
-  let done = 0;
+  let done = 0, pressure = null;
   const solve = (alpha, from, mode) => (solveAt(M, alpha, from, mode).ok ? snapshot(M) : null);
   const tryAngle = (i, j, opts) => {
     const r = j == null ? reach(solve, A[i], null, start) : reach(solve, A[i], snaps[j], start, opts);
@@ -150,9 +156,15 @@ export function computePolar({ naca, x, z, name, Re, Ma = 0, ncrit = 9, alphas, 
           xtrTop: transitionAt(M, 1), xtrBot: transitionAt(M, 0),
           machMax: maxEdgeMach(M), iterations: M.glob.iterations, tries: r.tries, how: r.how }
       : { alpha: A[i], converged: false, tries: r.tries };
+    if (r.ok && A[i] === pressureAt) {
+      const N = M.foil.N;
+      pressure = { alpha: A[i], chord: M.geom.chord, x: Array.from(M.foil.x.slice(0, N)), z: Array.from(M.foil.z.slice(0, N)), cp: Array.from(P.cp.slice(0, N)) };
+    }
     if (!again) done++;
     if (onPoint) onPoint(rows[i], done, n, again);
   };
   sweep(A, tryAngle, note, { giveUp });
-  return { name: M.geom.name, Re, Ma, ncrit, npanel, rows, edge: M.geom.edge, respaced: M.foil.respaced };
+  const out = { name: M.geom.name, Re, Ma, ncrit, npanel, rows, edge: M.geom.edge, respaced: M.foil.respaced };
+  if (pressureAt !== undefined) out.pressure = pressure;
+  return out;
 }

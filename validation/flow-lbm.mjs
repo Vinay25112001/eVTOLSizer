@@ -1040,8 +1040,13 @@ lap("hardest picture done");
     /if \(v\.smokeOn\) drawSmoke\(cx, G, smokeLayer\(s, G, s\.smoke\)\);/.test(code) && !/\.stroke\(\)|lineTo\(/.test(code));
   check("the note on the pressure picture is shown with that picture only",
     /\{fieldKind === "pressure" && <div style=\{\{ \.\.\.note\(\), marginTop: 4 \}\} data-wt="pressure-note">\{PRESSURE_NOTE\}<\/div>\}/.test(code) && (code.match(/PRESSURE_NOTE/g) || []).length === 2 && DEFAULTS.field === "none");
-  check("no force is computed or shown by the page: it never reads the solver's force and has no lift or drag figure to print", !/forceX|forceY|\.force\b/.test(code) && !/forceX|forceY/.test(read("src/engine/flow-lbm/session.js"))
-    && !/\bC[LD]\b|cl\b|cd\b|liftCoefficient|dragCoefficient/.test(code.replace(/clear|clip|clamp|client|close|cells?\b/g, "")));
+  /* The section in flight (CHG-119, WindTunnelForces.jsx) prints the section's lift and drag at flight Reynolds number from
+     the section solver; it neither imports nor reads the lattice, so no figure of it is the picture's. */
+  const forces = read("src/panels/WindTunnelForces.jsx").replace(/\/\*[\s\S]*?\*\//g, "");
+  check("no force is taken from the picture: the panel never reads the lattice solver's force and has no lift or drag figure of its own to print; The section in flight neither imports nor reads the lattice",
+    !/forceX|forceY|\.force\b/.test(code) && !/forceX|forceY/.test(read("src/engine/flow-lbm/session.js"))
+    && !/\bC[LD]\b|cl\b|cd\b|liftCoefficient|dragCoefficient/.test(code.replace(/clear|clip|clamp|client|close|cells?\b/g, ""))
+    && !/flow-lbm|forceX|forceY|createD2Q9|createSmoke/.test(forces) && /from "\.\.\/lib\/wind-tunnel-forces\.js"/.test(forces) && /new URL\("\.\/section-flow-worker\.js"/.test(forces));
 }
 /* the tab, rendered: what a reader sees before the first field arrives */
 const TMP = mkdtempSync(join(ROOT, "node_modules", ".flow-lbm-"));
@@ -1096,10 +1101,16 @@ try {
       && style("picture") === "position:relative" && !/position/.test(style("banner")) && !/position/.test(style("stage"))
       && r.html.indexOf('data-wt="banner"') > r.html.indexOf('data-wt="plate"') && /<\/div><\/div><div style="[^"]*" data-wt="banner">/.test(r.html), `plate: ${style("plate").slice(0, 96)}`);
   }
-  check("the tab prints no lift, drag or moment figure anywhere", !/\b(C[LDM]|c[ldm]|CLmax|L\/D)\b\s*[=:]?\s*-?\d/.test(r.t) && !/\b(lift|drag|moment)\b[^.]{0,30}\b\d+\.\d+/.test(part(r.html, "status") + part(r.html, "plate") + part(r.html, "banner")));
+  /* The section in flight is the one part of the tab that prints such figures (at flight Reynolds number, from the section
+     solver); it alone is cut out here, from its own opening tag to its own closing tag, and the rest is read. */
+  const closeOf = (html, from) => { const re = /<div\b|<\/div>/g; re.lastIndex = from; for (let d = 0, m; (m = re.exec(html));) if ((d += m[0] === "</div>" ? -1 : 1) === 0) return re.lastIndex; return -1; };
+  const cutAt = r.html.lastIndexOf("<div", r.html.indexOf('data-wt="forces"')), cutTo = cutAt > 0 ? closeOf(r.html, cutAt) : -1;
+  const rest = cutAt > 0 && cutTo > cutAt ? r.html.slice(0, cutAt) + r.html.slice(cutTo) : "", outside = text(rest);
+  check("outside The section in flight the tab prints no lift, drag or moment figure", cutAt > 0 && cutTo > cutAt && outside.includes("Not the wing's numbers") && !/data-wt="forces/.test(rest)
+    && !/\b(C[LDM]|c[ldm]|CLmax|L\/D)\b\s*[=:]?\s*-?\d/.test(outside) && !/\b(lift|drag|moment)\b[^.]{0,30}\b\d+\.\d+/.test(part(r.html, "status") + part(r.html, "plate") + part(r.html, "banner")));
   const notes = text(renderToStaticMarkup(React.createElement(mod.WindTunnelNotes, { reynolds: 1000, flightRe: SR.Re_ })));
-  check("three cards say what to look for, and the third sends the reader to the section polar for lift and drag", r.html.includes('data-wt="notes"') && ["What the smoke shows", "Letting go", "Not the wing's numbers"].every((w) => notes.includes(w) && r.t.includes(w))
-    && notes.includes(`This picture is at a Reynolds number ${reynoldsGap(1000, SR.Re_)}.`) && notes.includes("take lift and drag from the section polar in the Wing & Aero tab")
+  check("three cards say what to look for, and the third sends the reader to The section in flight for lift and drag", r.html.includes('data-wt="notes"') && ["What the smoke shows", "Letting go", "Not the wing's numbers"].every((w) => notes.includes(w) && r.t.includes(w))
+    && notes.includes(`This picture is at a Reynolds number ${reynoldsGap(1000, SR.Re_)}.`) && notes.includes("take lift and drag from The section in flight under the controls, computed as the Wing & Aero tab's section polar is.")
     && text(renderToStaticMarkup(React.createElement(mod.WindTunnelNotes, { reynolds: 1000, flightRe: null }))).includes("This picture is at a Reynolds number far lower than flight."));
   const plan = tunnelPlan({ grid: "fast", reynolds: 2000 }), how = text(renderToStaticMarkup(React.createElement(mod.WindTunnelMethod, { plan, cells: 137, flightRe: SR.Re_ })));
   const c = CYLINDER_CHECK;
@@ -1112,7 +1123,7 @@ try {
     how.includes(`With the cylinder only ${c.cells} cells across, the steady drag at Reynolds number 20 comes out ${c.steadyDrag.toFixed(1)} % high and the pressure difference across the cylinder ${Math.abs(c.steadyPressure).toFixed(1)} % low.`)
     && how.includes(`At Reynolds number 100 the eddies are shed at a frequency ${Math.abs(c.strouhal).toFixed(1)} % low, the drag peaks ${c.dragPeak.toFixed(1)} % high and the lift swings ${Math.abs(c.liftSwing).toFixed(1)} % less than the reference.`)
     && how.includes("There is no such reference here for a wing section at Reynolds number 2,000.") && how.includes(`Why no forces: the picture is at Reynolds number 2,000, ${reynoldsGap(2000, SR.Re_)}.`)
-    && how.includes("come from the section polar in the Wing & Aero tab") && how.includes("FeatFlow benchmark pages"), how.slice(how.indexOf("How far it has been checked"), how.indexOf("How far it has been checked") + 330));
+    && how.includes("are under the controls, in The section in flight: computed by the solver of the Wing & Aero tab's section polar, not read from this picture.") && how.includes("FeatFlow benchmark pages"), how.slice(how.indexOf("How far it has been checked"), how.indexOf("How far it has been checked") + 330));
 } finally { rmSync(TMP, { recursive: true, force: true }); }
 
 lap("end");

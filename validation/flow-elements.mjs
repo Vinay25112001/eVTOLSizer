@@ -286,11 +286,11 @@ try {
   check("imperial: the speeds in knots (130 kts, 0.99 kts at the disc; hover 27.4 kts at the disc, 54.8 kts far below); the ratios as in SI",
     us.includes("at 130 kts") && us.includes("induced 0.99 kts at the disc") && us.includes("V/v 131") && us.includes("far wake 0.9962 R")
     && usH.includes("induced 27.4 kts at the disc, 54.8 kts far below") && usH.includes("far wake 0.7071 R") && part(hUS, "banner") === part(hSI, "banner"), `${us} ## ${usH}`);
-  /* the tab's rule since CHG-091 (flow-lbm checks it on the whole tab): no lift, drag or moment figure; here on every layout's rows */
+  /* the picture's rule since CHG-091 (flow-lbm checks it on the tab outside The section in flight, CHG-119): no lift, drag or moment figure; here on every layout's rows */
   const allRows = CASES.flatMap((c) => [c.cr, c.hv].flatMap((P) => [SI, IMP].flatMap((u) => M.flowRows(P, u))));
   const figure = allRows.filter(([, , t]) => /\b(C[LDM]|c[ldm]|CLmax|L\/D)\b\s*[=:]?\s*-?\d/.test(t)
     || /\d\s*(?:N\/m²|lbf\/ft²|m²\/s|ft²\/s|m³|ft³|N·m|lbf·ft|kN|lbf|N)(?![A-Za-z])/.test(t) || /\b(?:root strip|tip leg|couple|each at)\b/.test(t));
-  check("the rows print no lift, drag or moment figure, as the tab promises: no coefficient, circulation, disc loading or couple on any layout, in either condition or unit system; the wing and body rows name the tab that prints their loads",
+  check("the rows print no lift, drag or moment figure, as the panel promises: no coefficient, circulation, disc loading or couple on any layout, in either condition or unit system; the wing and body rows name the tab that prints their loads",
     allRows.length >= 12 && figure.length === 0 && allRows.filter(([k]) => k === "wing").every(([, , t]) => t.endsWith("the Wing & Aero tab prints the lattice's own check"))
     && allRows.filter(([k, l]) => k === "body" && l !== "Body").every(([, , t]) => t.endsWith("the Stability tab prints its moment"))
     && allRows.some(([k]) => k === "wing") && allRows.some(([k, l]) => k === "body" && l !== "Body"), `${allRows.length} rows; with a figure: ${figure.map((r) => r[2]).join(" | ")}`);

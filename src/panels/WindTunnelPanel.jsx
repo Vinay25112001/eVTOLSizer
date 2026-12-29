@@ -11,7 +11,8 @@
    The picture is at a Reynolds number of 500 to 2,000 and the wing flies
    at millions, so no force is read from it and none is shown. The line
    saying so stays on the picture. Lift, drag and moment at the flight
-   Reynolds number are the Wing & Aero tab's section polar.
+   Reynolds number are computed under the controls (WindTunnelForces.jsx,
+   CHG-119) by the solver of the Wing & Aero tab's section polar.
 
    This file adds no physics.
    The tab's guide (CHG-118, WindTunnelGuide.jsx) opens by itself the first
@@ -29,6 +30,7 @@ import { paintField, FIELD_LEGEND, SPEED_RAMP, SIGNED_RAMP, SPEED_TOP, SUCTION_T
 import { GRIDS, PICTURE_REYNOLDS, ANGLES, NOZZLES, DEFAULTS, CHORDS_HIGH, CYLINDER_CHECK, tunnelPlan, bodyMask, clampAngle, pictureBanner, reynoldsGap } from "../lib/wind-tunnel.js";
 import { stageGeometry, sectionPath, drawTunnel, drawTurntable, smokeLayer, drawSmoke, drawVectors, drawSection, STAGE_INSET, WALL } from "./wind-tunnel-draw.js";
 import { WindTunnelGuide } from "./WindTunnelGuide.jsx";
+import { WindTunnelForces } from "./WindTunnelForces.jsx";
 import { GUIDE_DELAY_MS, guideSeen } from "../lib/wind-tunnel-guide.js";
 
 const QUICK = ["0012", "2412", "4412", "4415", "23012"];
@@ -87,7 +89,7 @@ export function WindTunnelMethod({ plan, cells, flightRe }) {
       <p style={{ margin: "0 0 8px" }} data-wt="why-no-forces">
         Why no forces: the picture is at Reynolds number {whole(plan.reynolds)}{gap ? `, ${gap}` : ""}. At that Reynolds number the layer of air on the surface is thick and lets go
         early, so the lift is lower and the drag far higher than in flight. The shape of the flow is worth looking at; its numbers are not the wing's. The section's lift,
-        drag and moment at the flight Reynolds number come from the section polar in the Wing &amp; Aero tab.
+        drag and moment at the flight Reynolds number are under the controls, in The section in flight: computed by the solver of the Wing &amp; Aero tab's section polar, not read from this picture.
       </p>
       <p style={{ margin: 0 }}>
         The smoke: each line is drawn through particles let out one after another from one nozzle and carried by the computed velocity, as smoke from that nozzle
@@ -113,7 +115,7 @@ export function WindTunnelNotes({ reynolds, flightRe }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10, marginTop: 10 }} data-wt="notes">
       {card("What the smoke shows", "Each white line is smoke from one nozzle of the rake at the left. Where the lines crowd together the air is moving faster; where they spread apart it has slowed. Behind the section the lines leave lower than they came in when it is lifting: the wing has turned the air downward.")}
       {card("Letting go", "Raise the angle and the smoke stops following the upper surface. It peels away and rolls up into eddies that are carried downstream, one after another. Pulsed smoke shows how fast each part of the wake is moving.")}
-      {card("Not the wing's numbers", `This picture is at a Reynolds number ${gap ?? "far lower than flight"}. The air lets go of the surface at a lower angle here than on the wing in flight, so read the picture for the shape of the flow and take lift and drag from the section polar in the Wing & Aero tab.`)}
+      {card("Not the wing's numbers", `This picture is at a Reynolds number ${gap ?? "far lower than flight"}. The air lets go of the surface at a lower angle here than on the wing in flight, so read the picture for the shape of the flow and take lift and drag from The section in flight under the controls, computed as the Wing & Aero tab's section polar is.`)}
     </div>
   );
 }
@@ -152,7 +154,7 @@ export function WindTunnelPanel({ SR }) {
       const d = nacaDigits(digits);
       if (!d.ok) return { ok: false, error: d.error };
       const g = nacaPoints(d.digits);
-      return { ok: true, label: d.label, x: g.x, z: g.z };
+      return { ok: true, label: d.label, digits: d.digits, x: g.x, z: g.z };
     }
     if (!file) return { ok: false, error: "Choose a coordinate file." };
     if (!file.ok) return { ok: false, error: file.error };
@@ -400,6 +402,7 @@ export function WindTunnelPanel({ SR }) {
           </div>
         </div>
 
+        <WindTunnelForces section={shown} angle={angle} SR={SR} />
         {how && <WindTunnelMethod plan={plan} cells={status.cells} flightRe={flightRe} />}
         <WindTunnelNotes reynolds={plan.reynolds} flightRe={flightRe} />
         {guide && <WindTunnelGuide onClose={() => { setGuide(false); guideButton.current?.focus(); }} />}

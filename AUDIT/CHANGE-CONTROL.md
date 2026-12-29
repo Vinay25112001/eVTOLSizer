@@ -21148,3 +21148,258 @@ request):
   `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-119 — The Wind tunnel tab's section in flight: the tunnel's section at the tunnel's angle at the sized wing's cruise Reynolds and Mach numbers, from the app's viscous panel method, with its forces, the pressure along its chord and its lift and drag against the angle
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the second of the wind tunnel follow-ups owed since CHG-091: the forces, the surface pressure and the
+graphs. The prototype page "Wind tunnel prototype", whose look the user approved on 2026-12-22 ("Yes, build it
+(Recommended)"), showed them: readouts under the test section, a chart of the pressure coefficient along the chord with
+suction up "as in wind-tunnel reports", and the lift against the angle. It solved them with an inviscid panel method,
+and said that "the build replaces it with a viscous solver (an mfoil port) that also finds drag and stall". Also the
+user's "ok continue, dont wait for me" (2026-12-29) and the standing commit rule (2026-12-24).
+
+**Research.** Before building, Claude measured what the tunnel's own lattice would give as a force, to see whether it
+could be the source of the numbers. It cannot:
+- **The benchmark.** Di Ilio et al., "Fluid flow around NACA 0012 airfoil at low-Reynolds numbers with hybrid lattice
+  Boltzmann method", Computers & Fluids 166 (2018), arXiv 2006.10487 (read as HTML, 2026-12-29). Their Table 1 gives
+  NACA 0012 at 0 degrees, Reynolds number 1,000: drag coefficient 0.119 (their lattice method, chord 512 cells) and
+  0.119 (XFOIL).
+- **The tunnel as built**, measured with its own solver set-up (`createD2Q9` as `session.js` starts it, the mean of
+  the last 5 of 40 chord passes):
+  - NACA 0012 at 0 degrees, Reynolds number 1,000: drag coefficient 0.1385 on the fast grid (chord 41 cells, 16 %
+    high), 0.1348 (chord 55) and 0.1311 (chord 72). The error falls as the cell size and goes to about 0.121.
+  - With the walls 7 chords apart instead of 2.9, the lift at 4 and 10 degrees is about 14 % higher (0.211 against
+    0.182, 0.405 against 0.350): the tunnel's walls hold the lift down.
+  - At 10 and 12 degrees the lift swings by 0.05 and 0.10 as eddies are shed.
+- So the picture stays "pictures, not forces", as its banner says, and the numbers come from the section solver.
+- Liberge and Beghein (arXiv 2110.00967, read as HTML) find the momentum-exchange force the tunnel's solver uses
+  slightly high in drag against stress integration; the measurement above agrees in sign.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) The app's own viscous solver.** The numbers come from `engine/section-flow`, the port of mfoil behind the Wing &
+  Aero tab's section polar (CHG-090), run in the same worker. That is the solver the prototype named. It is not the
+  prototype's inviscid panel method (no drag, no stall), and not the lattice (above).
+- **(b) The sized wing's cruise, not inputs of its own.** The prototype had boxes for speed, chord and altitude. Here
+  the section is computed at the sized wing's cruise Reynolds number on its mean chord and its Mach number, the
+  numbers the picture's banner already names. The dynamic pressure, air density and mean chord that turn coefficients
+  into newtons are the sizing's own (`drv.qCr`, `drv.rhoCr`, `MAC`).
+- **(c) The section and the angle are the tunnel's.** Turning the table or changing the section starts a new solve,
+  0.35 s after the last change. A NACA section reaches the solver by its digits, as in the Wing & Aero tab. A file
+  section reaches it by its points.
+- **(d) The angle is reached from 0 in 2 degree steps.** The solver starts each angle from the one before it. A fresh
+  start at the angle alone often finds no solution: NACA 2412 at 6 degrees, Reynolds number 6.2 million, found none,
+  while the path 0, 2, 4, 6 converges. This costs 3 to 25 s an angle in node.
+- **(e) The lift curve is a sweep of the turntable's range, -10 to 24 degrees in 2 degree steps**, once per section.
+  The stall is where the converged lift is highest with a fall after it. An angle with no solution is named and left
+  out, as the Wing & Aero polar does.
+- **(f) Free-stream turbulence N 9**, the XFOIL primer's "average wind tunnel", the Wing & Aero polar's default, read
+  from that tab's own list.
+- **(g) Cleared the moment the inputs change.** A number is shown only for the angle, section and flight condition it
+  was computed for, never for another while the new one is computed. The Wing & Aero polar clears its old result in
+  the same way, a change in the order the user decided on 2026-12-23.
+- **(h) The readouts:** the lift, drag and moment coefficients (moment about the quarter chord), lift to drag, the peak
+  suction and where it is, the lift per metre of span (cl q c at cruise), and where each surface goes turbulent. The
+  charts: the pressure along the chord, upper and lower, with suction up; the lift against the angle; the drag against
+  the angle (a chart of its own: one axis to a chart).
+
+### Files
+
+- `src/engine/section-flow/polar.js`: `computePolar` takes `pressureAt`, an angle of the sweep. When that angle
+  converges, the result also carries `pressure`: the chord, and x, z and the pressure coefficient at each surface
+  node, the cp that the solver's own lift and moment integrate. Left out, the result is as before.
+- `src/lib/wind-tunnel-forces.js` (new, pure): the flight condition, the two jobs, the angle's path, the split of the
+  surface into its upper and lower sides, the readouts, the stall, and the sentences.
+- `src/panels/WindTunnelForces.jsx` (new): "The section in flight", under the tunnel's controls. One worker per job,
+  ended when its inputs change; a result shown only for its own inputs; the readouts, and three charts.
+- `src/panels/WindTunnelPanel.jsx`: renders it with the section the tunnel holds (now with its NACA digits) and the
+  angle. The "Why no forces" text and the third note card send the reader to it rather than to the Wing & Aero tab.
+- `src/lib/wind-tunnel.js`: the header says where the section's forces are now.
+- `src/lib/wind-tunnel-guide.js`: an eighth step, "The section in flight", between the controls and the 3D view. The
+  second step's text says the forces are computed apart, under the controls.
+- `validation/wind-tunnel-forces.mjs` (new): the gate, 7 checks, 17 mutants.
+- `validation/wind-tunnel-guide.mjs`: eight steps.
+- `validation/flow-lbm.mjs`:
+  - "the tab prints no lift, drag or moment figure anywhere" is now "outside The section in flight". It cuts out that
+    block alone, from its opening tag to its own closing tag, and reads the rest.
+  - The check that no force is read from the picture also proves that The section in flight neither imports nor reads
+    the lattice.
+  - The two texts it reads, the third note card and "Why no forces", are the new ones.
+- `validation/chart-markers.mjs`: the new panel's two jobs start, in the server render, from runs computed once in
+  node, as the section polar panel's does: the panel's own angle job (NACA 2412 at 6 degrees), and the section polar's
+  run standing in for the sweep. So its three charts are drawn with data and checked as every other chart is. A new
+  check says the angle's run has its pressure.
+- `validation/flow-elements.mjs`: a comment and a label say "the panel" and "the picture" where they said "the tab".
+- `validation/harness-manifest.mjs`, `package.json`: the gate is registered and in `npm test`; the guide's entry says
+  eight steps.
+- `docs/USER-GUIDE.md`: a paragraph on The section in flight. The 3D panel's paragraph now says "like the smoke
+  picture", not "like the rest of the tab". The guide's paragraph names the new step.
+
+### BEFORE
+
+- The Wind tunnel tab showed the smoke picture and no force. For the section's lift and drag it sent the reader to the
+  Wing & Aero tab, where the section and angle had to be set again.
+
+### AFTER
+
+- Under the tunnel's controls, "The section in flight". It names the flight condition: Reynolds number 6.2 million on
+  the mean chord, Mach 0.20 and N 9 for the default design, with dynamic pressure 2,495 Pa, air density 1.112 kg/m³
+  and mean chord 1.456 m. It says where its numbers come from.
+- About 7 s after the tab opens in Edge (NACA 2412 at 6 degrees, the default design): lift coefficient 0.928, drag
+  0.0073, lift to drag 127, moment -0.051, peak suction -2.29 at 0.01 chord, 3.37 kN per metre of span. The
+  pressure chart draws both surfaces. The lift and drag curves follow when the sweep ends, with the sentence on the
+  stall: greatest at 18 degrees (lift coefficient 1.82).
+- Turn the table or change the section and the numbers go at once, with a line saying what is being computed.
+
+### MOVED NUMBERS
+
+- **No number of the design moves.** The block reads the sizing and changes nothing in it. The polar of the Wing &
+  Aero tab is the same to the last bit; the gate checks this.
+- **Gates:**
+  - `wind-tunnel-forces`: new, 7 checks.
+  - `wind-tunnel-guide`: 23 checks, as before, with eight steps.
+  - `report-manifest`: runner 184 (was 183), report 139 (was 138), runner-only 45.
+  - `chart-markers`: 188 checks (was 187): 78 charts in 34 files (was 75 in 33), and the check on the new panel's run.
+
+### FORMULA / SOURCE
+
+- No new formula. The pressure is the solver's own: `calcForce` in `engine/section-flow/solver.js` (mfoil's
+  `calc_force`) integrates it to the lift and the moment, and the gate sums it again by the same panel rule.
+- The lift per metre of span is L' = cl q c, with q = rho V^2 / 2 at cruise and c the mean chord.
+- Sources: Fidkowski's mfoil (the solver, CHG-090); the XFOIL primer for N 9 (CHG-090); Di Ilio et al. (2018) and
+  Liberge and Beghein (2021), read for the lattice measurement above.
+
+### LIMITS
+
+- **A section, not the wing.** The numbers are for a section in two dimensions. The wing's lift at the same angle is
+  lower (its tips and downwash), and its stall comes differently. The wing is the Wing & Aero tab's lattice.
+- **Cruise only.** The flight condition is the sized cruise. Hover, climb and transition are not offered.
+- **The solver's own limits** are the Wing & Aero polar's (CHG-090). The stall comes from an integral boundary layer
+  and is approximate; past it the solver may find no solution, and such angles are left out. Transition is free (N 9),
+  never fixed by a trip. Compressibility is mfoil's Karman-Tsien correction.
+- **The time it takes.** An angle takes 3 to 25 s and the sweep longer, in a worker; the page stays live meanwhile.
+- **The lattice gives no force here.** Its measured errors (above) are the reason. A force from the picture would need
+  a finer grid, wider walls and averaging over the shedding.
+- **No screen reader was tried.** The charts are drawn as in the Wing & Aero tab, with tooltips and a key; their
+  numbers are also the readouts.
+
+### VALIDATION
+
+- **`wind-tunnel-forces`** (new) on the scratch tree: 7 of 7 pass.
+  - The solver: NACA 2412 at Reynolds number 6.2 million and Mach 0.2, along 0, 2, 4 and 6 degrees. The rows are the
+    same to the bit with and without `pressureAt`. Summed again by the solver's panel rule, the pressure gives the lift
+    and moment coefficients of the row to 1e-9 (0.9278 and -0.0514). The stagnation pressure coefficient is 1.0055.
+    There is one value per node (200). An angle never solved gives no pressure, and a fresh start at 6 degrees alone
+    gives no solution and no pressure.
+  - The jobs: the angle's path, the sweep, the flight condition read from the sizing (Reynolds number 6,165,874, Mach
+    0.199, dynamic pressure 2,495 Pa, mean chord 1.456 m), N 9 read from the Wing & Aero tab's list, and no job for a
+    design with no wing.
+  - The readings: a scripted diamond section of chord 2 for the split into sides and the scaling to chords; the real
+    pressure for the peak; scripted rows for a stall, a lift still rising and angles with no solution; each sentence
+    word for word.
+  - The page: the tab rendered for the default design has the block once, after the controls and before the notes,
+    with its source line and the lines that it is computing; for a multicopter, the sentence that there is no wing.
+  - The source: a job starts after the pause and is ended when its inputs change; nothing an ended job sends is used;
+    the readouts are the row at the tunnel's angle; a NACA section reaches the solver by its digits.
+  - The wording file imports only the tunnel's and the guided polar's constants.
+- **Its 17 mutants are all killed:**
+  - the inviscid pressure in place of the viscous one;
+  - one node short;
+  - the pressure kept at the first angle solved;
+  - a pressure on every polar;
+  - the angle left off its own path;
+  - the angle solved alone, from a fresh start;
+  - a turbulence other than the primer's;
+  - the sides swapped;
+  - x not in chords;
+  - the peak taken as the highest pressure;
+  - the lift per span from the density;
+  - the stall counted over angles with no solution;
+  - an old result shown for new inputs;
+  - the block not on the tab;
+  - a job not ended when its inputs change;
+  - an ended job's message used;
+  - the readouts taken from the last row, not the tunnel's angle.
+- **On the scratch tree:** `flow-lbm` (120 of 120), `wind-tunnel-guide` (23 of 23), `flow-elements`, `tab-render`,
+  `scope-check` and `report-manifest` pass.
+  - `flow-lbm` first failed its check that the tab prints no force figure. The check asked that the text outside the
+    cut not name The section in flight, and the notes and "Why no forces" now name it.
+  - The check now cuts out the block alone, from its opening tag to its own closing tag, and reads everything else.
+    First it cut from the block to the notes, so a figure between them would not have been read.
+  - A separate proof (`cutproof.mjs`, Claude's scratch, not in the repo) runs the check's own code, read out of
+    `flow-lbm.mjs`, on the real page and on five defective ones. The real page and a page with the block moved after
+    the notes pass; its place is `wind-tunnel-forces`'s check. Four pages fail, each as required: a part of the block
+    left outside it, and a lift coefficient printed in the notes, between the block and the notes, or before the
+    block.
+- **The lanes' first run found one fault:** `chart-markers` failed its check that every chart in the source is drawn
+  with data. The three new charts were empty in the server render, where no worker runs. With the runs given from
+  outside (above) it passes, 188 of 188, on the repo tree. Lane rA, which holds `chart-markers`, was run again on the
+  change with that file. Of the other lanes' gates, only `import-resolution`, `report-manifest` and
+  `unverified-triage` read every file of the tree; the other gates that name `chart-markers.mjs` do so in comments. The
+  three were run again on the change with that file and pass, and the other three lanes stand.
+- **Edge probe** (`probe119.mjs`, on a vite production build of the scratch tree, Edge through Playwright): 16 of 16
+  pass.
+  - The numbers arrive 7.4 s after the tab opens, for the tunnel's angle and section. Lift coefficient, drag, moment,
+    peak suction and lift per span equal, to the digits shown, those of `computePolar` run in node on the same job.
+    The source line and the stall sentence are node's word for word.
+  - The pressure chart draws both surfaces, and the lift and drag curves are drawn when the sweep ends.
+  - Turning the table clears the numbers at once and says what it is computing. Turned three times quickly, it shows
+    the last angle's numbers only.
+  - Every section-solver worker started is ended, with no more than two alive at once. Turned while a job runs, that
+    job is ended at once: one solver worker is alive just after, then the new angle's numbers come.
+  - A new section (NACA 0012) clears the numbers and the lift curve at once; its lift at 16 degrees is node's.
+  - On a 390 by 740 phone window the block fits its width and the page does not scroll sideways. There is no error in
+    the console in either window.
+  - The guide has eight steps; the sixth, The section in flight, lights the block.
+- **The probe fails where it should:**
+  - On the build from before this change (CHG-118's), only the two console checks pass. Every other check fails, or,
+    once the block is found missing, is counted as failed without being run.
+  - On a build of this tree with the job's stop removed from the panel, it fails 1 of 16: two solver workers stay alive
+    after the table is turned.
+- **The probe's first run found one fault in the probe itself:** it counted the picture's lattice worker, which lives
+  as long as the tab. It now counts the section solver's workers only. The check that a running job is ended at once
+  was added then.
+- **Claude looked at all four screenshots** (1440 by 1000, the guide's sixth step, and two of the 390 by 740 phone
+  window). The first look found the "tunnel" label clipped at the top of the lift and drag charts, and the seventh
+  readout wrapped onto a second row. Both are fixed: the two charts have room above them, and the readouts sit in one
+  row at 1440. The pressure chart's axis now reads "Chords from the leading edge", which fits the phone. On the phone
+  the readouts stack one to a row and the charts follow. The app's bottom status bar overlaps its own labels at 390
+  wide; that is not this change.
+
+- Gates run on this tree, all exit 0 (187): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

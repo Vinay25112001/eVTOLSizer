@@ -6,7 +6,7 @@
    src/panels/WindTunnelGuide.jsx, the "?" button in
    src/panels/WindTunnelPanel.jsx). What it proves:
 
-   1. THE STEPS. Seven, each lighting one part named by a data attribute,
+   1. THE STEPS. Eight, each lighting one part named by a data attribute,
       each with a title and a short text; no two light the same part; the
       last lights the "?" button that opens the tour again.
    2. ON THE PAGE. The tab is rendered as App renders it, at every layout:
@@ -68,7 +68,7 @@ const SELECTOR = /^\[(data-[a-z-]+)="([a-z-]+)"\]$/;
 function stepChecks(G) {
   const bad = [], S = G.GUIDE_STEPS ?? [];
   const words = (t) => t.trim().split(/\s+/).length;
-  if (!(S.length === 7)) bad.push(`steps: ${S.length}, not 7`);
+  if (!(S.length === 8)) bad.push(`steps: ${S.length}, not 8`);
   for (const s of S) {
     if (!SELECTOR.test(s.target ?? "")) bad.push(`steps: "${s.target}" is not one data attribute`);
     if (!(s.title?.length >= 4 && s.title.length <= 40)) bad.push(`steps: title "${s.title}"`);
@@ -272,7 +272,7 @@ function pureChecks(libSrc, guideSrc) {
 /* ── run ──────────────────────────────────────────────────────────────── */
 const mod = await built(null);
 const stepsBad = stepChecks(mod.G);
-check(stepsBad.length === 0, "the steps: seven, each one part by one data attribute, a title and a short text, the last the ? button", stepsBad.join("; ") || mod.G.GUIDE_STEPS.map((s) => s.title).join(" · "));
+check(stepsBad.length === 0, "the steps: eight, each one part by one data attribute, a title and a short text, the last the ? button", stepsBad.join("; ") || mod.G.GUIDE_STEPS.map((s) => s.title).join(" · "));
 const page = pageChecks(mod, false);
 const shownKeys = DESIGNS.filter((d) => d.shown).map((d) => d.key);
 check(shownKeys.length >= 4 && page.bad.length === 0, `on the page, at every layout the tab is shown at (${shownKeys.join(", ")}): each lit part once, the ? button in the toolbar, the tour not in the first markup`,

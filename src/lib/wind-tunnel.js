@@ -7,7 +7,8 @@
    A wing flies at millions. So the picture is offered for what it does
    show (how the air turns, where it lets go of the surface, how the wake
    rolls up and sheds) and no force is taken from it: the section's lift,
-   drag and moment at the flight Reynolds number are the Wing & Aero tab's.
+   drag and moment at the flight Reynolds number are computed apart, by the
+   Wing & Aero tab's section solver (lib/wind-tunnel-forces.js, CHG-119).
 
    This file holds no physics. It fixes the lattice for each choice the
    page offers, turns an outline into cells, and words the banner.

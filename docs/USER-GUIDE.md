@@ -138,8 +138,19 @@ section, computed in the browser as you watch. Turn the section, change it,
 or switch on speed, pressure or vorticity colours. It is a two-dimensional
 picture at a Reynolds number of 500 to 2,000, hundreds to thousands of times
 below flight, and it says so on the picture: no lift or drag is read from
-it. For the section's lift, drag and moment at the flight Reynolds number
-use the section polar in the **Wing & Aero** tab.
+it. The section's lift, drag and moment at the flight Reynolds number are
+under the controls, in **The section in flight**: the same section at the
+tunnel's angle, at the sized wing's cruise Reynolds and Mach numbers, from
+the solver of the section polar in the **Wing & Aero** tab (a port of
+mfoil, the viscous panel method). It gives the lift, drag and moment
+coefficients, the lift to drag ratio, the peak suction and where it is,
+the lift per metre of span at the cruise dynamic pressure, and where each
+surface goes turbulent; a chart of the pressure along the chord, upper and
+lower surfaces, with suction drawn up as wind-tunnel reports draw it; and
+the lift and drag against the angle from a sweep of 2 degree steps, which
+show where the section stalls. An angle at which the solver finds no
+solution is named and left out. Each number is cleared the moment the
+angle or the section changes, until the new one is computed.
 
 Under the smoke picture, **Flow Elements in 3D** draws the sized aircraft as
 the flow elements the app's own checks use: the wing as the vortex lattice
@@ -148,8 +159,8 @@ slender body of the Stability tab, with arrows for his load along it; and
 each rotor or propeller as an actuator disc with its slipstream, the tube
 narrowing to the far-wake radius of momentum theory. Switch between cruise
 and hover, turn the picture with the mouse, and zoom. It is a picture: it
-changes nothing in the design and no force is read from it; like the rest of
-the tab it prints no lift, drag or moment figure, and its rows name the tab
+changes nothing in the design and no force is read from it; like the smoke
+picture it prints no lift, drag or moment figure, and its rows name the tab
 that does (Wing & Aero for the lattice, Stability for Munk's moment). The panel says
 what is drawn but not claimed (the tube's shape between the disc and the far
 wake, and no tip-vortex helix), and an edgewise rotor in cruise, such as a
@@ -157,7 +168,8 @@ multicopter's, gets no slipstream.
 
 The first time the tab is opened in a browser, a short guide walks down it:
 it lights one part at a time (the picture, the line under it, the buttons
-over it, the controls and the 3D view) and says what each is for. **Next**,
+over it, the controls, the section in flight and the 3D view) and says what
+each is for. **Next**,
 **Back** and the arrow keys step through it, and **Skip** or Escape ends it.
 It does not open by itself again in that browser; the **?** button beside
 **How is this made?** opens it at any time.

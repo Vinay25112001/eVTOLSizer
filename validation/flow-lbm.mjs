@@ -692,7 +692,7 @@ const count = (a, v) => { let c = 0; for (let n = 0; n < a.length; n++) if (a[n]
   const sent = [], pts = nacaPoints("2412"), plan = tunnelPlan({ grid: "fast", reynolds: 1000 }), body = bodyMask(plan, pts, 6);
   let clock = 0, poke = null;
   const S = createSession({ post: (m, transfer) => sent.push({ m, transfer }), now: () => { clock += 5; if (poke) poke(); return clock; } });
-  const init = { type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, solid: body.solid };
+  const init = { type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, calm: plan.calm, solid: body.solid };
   S.handle({ type: "run" });
   const early = S.slice() === false && sent.length === 0 && S.lattice === null;
   S.handle(init);
@@ -754,7 +754,7 @@ const count = (a, v) => { let c = 0; for (let n = 0; n < a.length; n++) if (a[n]
     MessageChannel: class { constructor() { channels.push(this); const port1 = { onmessage: null }; this.port1 = port1; this.port2 = { postMessage: (v) => { toItself++; setImmediate(() => port1.onmessage?.({ data: v })); } }; } } };
   await import("../src/panels/flow-lbm-worker.js");
   const plan = tunnelPlan({ grid: "fast", reynolds: 500 }), body = bodyMask(plan, nacaPoints("0012"), 4), send = (m) => globalThis.self.onmessage({ data: m });
-  send({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, solid: body.solid });
+  send({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, calm: plan.calm, solid: body.solid });
   const ready = got.length === 1 && got[0].m.type === "ready";
   await wait(40);
   const idle = got.length === 1;
@@ -850,7 +850,7 @@ const insidePath = (path, x, y) => { let c = false; for (let i = 0, j = path.len
   const plan = tunnelPlan({ grid: "fast", reynolds: 2000 }), body = bodyMask(plan, nacaPoints("2412"), 25), sent = [];
   let clock = 0;
   const S = createSession({ post: (m) => sent.push(m), now: () => (clock += 5) });
-  S.handle({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, solid: body.solid });
+  S.handle({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, calm: plan.calm, solid: body.solid });
   S.handle({ type: "run" });
   const most = FINE ? 24600 : 8200, L = S.lattice;
   let fastest = 0, lo = 1, hi = 1, restarts = 0;
@@ -866,14 +866,17 @@ const SETTLING = { early: 0, late: [] };
 {
   /* What the note shown with the pressure picture says, measured. The page's own start (the lattice it sends the worker,
      the stream at full speed from the first step) is a sudden one, and the pressure waves it sends along the tunnel take
-     their time to die: the smooth walls and the two ends send them back. The measure is the spread (rms) of the pressure
-     coefficient over the part of the tunnel ahead of the section, where a settled flow is nearly even. Measured here on
-     the coarsest lattice at 6 degrees and Reynolds number 1,000: 0.31, 0.23, 0.25, 0.14 and 0.24 at one to five chords
-     of travel, then 0.14, 0.10, 0.07 and 0.06 at six to nine. The bounds: a mean above 0.15 over the first five (a
-     start that left the picture quiet would make the note untrue the other way), and under 0.1 at eight and at nine. */
+     their time to die: the smooth walls and the two ends send them back, and away from the section the calm rule
+     (CHG-120) damps them. The measure is the spread (rms) of the pressure coefficient over the part of the tunnel ahead
+     of the section, where a settled flow is nearly even. Measured here on the coarsest lattice at 6 degrees and Reynolds
+     number 1,000: 0.148, 0.088, 0.142, 0.049 and 0.101 at one to five chords of travel, then 0.084, 0.052, 0.016 and
+     0.014 at six to nine (without the calm rule 0.31, 0.23, 0.25, 0.14, 0.24, 0.14, 0.10, 0.07, 0.06; gate flow-calm
+     holds the two side by side). The bounds: a mean between 0.05 and 0.15 over the first five (a start that left the
+     picture quiet would make the note untrue the other way; the plain rule's 0.24 is above), and under 0.03 at eight and
+     at nine (the plain rule's 0.07 and 0.06 are above). */
   const plan = tunnelPlan({ grid: "fast", reynolds: DEFAULTS.reynolds }), body = bodyMask(plan, nacaPoints("2412"), DEFAULTS.angle);
   const S = createSession({ post: () => {}, now: () => 0 });
-  S.handle({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, solid: body.solid });
+  S.handle({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, calm: plan.calm, solid: body.solid });
   const L = S.lattice, perChord = Math.round(plan.chord / plan.speed), ahead = Math.round(plan.pivotX - 0.9 * plan.chord), spread = [];
   for (let c = 1; c <= 9; c++) {
     for (let k = 0; k < perChord; k++) L.step();
@@ -883,8 +886,8 @@ const SETTLING = { early: 0, late: [] };
     spread.push(Math.sqrt(sq / cells - (sum / cells) ** 2));
   }
   SETTLING.early = spread.slice(0, 5).reduce((a, b) => a + b, 0) / 5; SETTLING.late = spread.slice(7);
-  check("after the page's own start the pressure ahead of the section is unsettled by pressure waves for about eight chords of travel: its spread averages above 0.15 of the stream's dynamic pressure over the first five and is under 0.1 at the eighth and the ninth",
-    L.healthy() && L.steps === 9 * perChord && ahead > 20 && SETTLING.early > 0.15 && SETTLING.late.length === 2 && SETTLING.late.every((v) => v < 0.1 && v > 0),
+  check("after the page's own start the pressure ahead of the section is unsettled by pressure waves for about seven chords of travel: its spread averages between 0.05 and 0.15 of the stream's dynamic pressure over the first five and is under 0.03 at the eighth and the ninth",
+    L.healthy() && L.steps === 9 * perChord && ahead > 20 && SETTLING.early > 0.05 && SETTLING.early < 0.15 && SETTLING.late.length === 2 && SETTLING.late.every((v) => v < 0.03 && v > 0),
     `288 x 120, NACA 2412 at ${DEFAULTS.angle} degrees, Reynolds number ${DEFAULTS.reynolds.toLocaleString("en-US")}, ${perChord} steps a chord; spread at 1 to 9 chords: ${spread.map((v) => v.toFixed(3)).join(", ")}`);
 }
 lap("hardest picture done");
@@ -1086,9 +1089,10 @@ try {
     && r.html.includes("384 × 160 cells") && r.html.includes("512 × 208 cells (sharpest)") && (r.html.match(/<option [^>]*selected=""/g) || []).length === 2 && new RegExp(`<input type="text"[^>]*value="${startsWith.slice(5)}"`).test(r.html));
   check("the canvas has a description for a reader who cannot see it, and the status line says what is being computed", new RegExp(`<canvas role="img"[^>]*aria-label="Smoke lines past ${startsWith} at 6\\.0° in a two-dimensional tunnel, at Reynolds number 1,000"`).test(r.html)
     && text(part(r.html, "status")).includes("288 × 120 cells") && text(part(r.html, "status")).includes("chord 41") && text(part(r.html, "status")).includes("step 0"));
-  check("that note says what was measured: the pressure counted from the stream where it enters, unsettled for about eight chords of travel after a start; the tab as it opens, with no picture chosen, does not show it",
-    mod.PRESSURE_NOTE.startsWith("The pressure is counted from the stream's own, where it enters the tunnel.") && mod.PRESSURE_NOTE.includes("for about eight chords of travel afterwards") && mod.PRESSURE_NOTE.includes("A start, or a large change of angle,")
-    && SETTLING.early > 0.15 && SETTLING.late.length === 2 && SETTLING.late.every((v) => v < 0.1) && !r.html.includes("pressure-note") && !r.t.includes("pressure waves"));
+  check("that note says what was measured: the pressure counted from the stream where it enters, unsettled for about seven chords of travel after a start, the waves damped away from the section; the tab as it opens, with no picture chosen, does not show it",
+    mod.PRESSURE_NOTE.startsWith("The pressure is counted from the stream's own, where it enters the tunnel.") && mod.PRESSURE_NOTE.includes("for about seven chords of travel afterwards") && mod.PRESSURE_NOTE.includes("A start, or a large change of angle,")
+    && mod.PRESSURE_NOTE.includes("away from the section the air is made to damp them")
+    && SETTLING.early > 0.05 && SETTLING.early < 0.15 && SETTLING.late.length === 2 && SETTLING.late.every((v) => v < 0.03) && !r.html.includes("pressure-note") && !r.t.includes("pressure waves"));
   {
     /* the plates over the picture: in the test section's upper corners, so that no word of the circuit is under one; the
        line about the Reynolds number in a strip of its own under the picture (on a narrow screen it takes two rows) */

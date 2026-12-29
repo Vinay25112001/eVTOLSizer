@@ -36,12 +36,15 @@ export const EDDY = 0.01;              // C in nu_t = C |S|, cells squared: (0.1
 export const CHORDS_HIGH = 2.9;        // the test section's height, in chords
 export const PIVOT_ALONG = 0.27;       // where the quarter-chord point stands, as a fraction of the lattice's length
 export const SPONGE_SHARE = 0.1;       // the share of the length, before the outlet, where the viscosity is raised
+export const CALM_SHARE = 0.5;         // chords from the box that holds the section to where the calm rule starts
 /* Why the stream is no faster. Behind a stalled section the eddy pair shed at the start climbs to the ceiling and runs
    along it; the air between eddy and wall was measured at up to 3.7 times the stream, whatever the stream's speed.
    This lattice was seen to break down once air on it passed about a quarter of a cell per step: at a stream of 0.1
    the stalled section on the coarsest lattice did, some 3,100 steps after the start. At 0.05 the fastest air stays
    under 0.19 cells per step, and every case run (three lattices, sections stalled at up to 25 degrees, the angle
-   changed at once in a running flow) went 30 chords of travel without breaking down. */
+   changed at once in a running flow) went 30 chords of travel without breaking down. With the calm rule (CHG-120),
+   at 25 degrees and Reynolds number 2,000 over 30 chords, the fastest air was 2.91, 3.32 and 2.98 times the stream
+   on the three lattices (3.50, 3.24 and 2.80 without it), and every run stayed whole. */
 
 /* What the gate (validation/flow-lbm.mjs) measures for this solver on the DFG benchmark of the flow past a cylinder
    in a channel, with the cylinder 10 cells across: per cent from the reference values. The page quotes these, and
@@ -58,6 +61,9 @@ export function tunnelPlan({ grid = DEFAULTS.grid, reynolds = DEFAULTS.reynolds 
     /* in the lattice's own coordinates, where cell i, j has its centre at (i, j): the mid-height of rows 0..ny-1 */
     pivotX: Math.round(g.nx * PIVOT_ALONG), pivotY: (g.ny - 1) / 2,
     speed: STREAM, eddy: EDDY, sponge: Math.round(g.nx * SPONGE_SHARE),
+    /* The calm rule (engine/flow-lbm/d2q9.js) beyond half a chord from the section: there the air damps the pressure
+       waves a start sends along the tunnel; nearer, the plain rule is kept, and the section's forces with it. */
+    calm: Math.round(CALM_SHARE * chord),
     tau: tauFor(STREAM, chord, Re),
     pulsePeriod: Math.round(0.7 * chord / STREAM),
   };

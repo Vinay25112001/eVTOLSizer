@@ -41,9 +41,10 @@ const whole = (v) => Math.round(v).toLocaleString("en-US");
 /* 6 -> "6.0°", -4.5 -> "−4.5°" */
 export const angleWords = (a) => `${a < 0 ? "−" : ""}${Math.abs(a).toFixed(1)}°`;
 const signed = (v) => `${Math.abs(v).toFixed(1)} % ${v > 0 ? "high" : "low"}`;
-/* Shown with the pressure picture. The eight chords are measured: started as the page starts it, the pressure ahead of
-   the section keeps moving by more than a tenth of the stream's dynamic pressure for that long (gate, section 11). */
-export const PRESSURE_NOTE = "The pressure is counted from the stream's own, where it enters the tunnel. A start, or a large change of angle, sends pressure waves along the tunnel; for about eight chords of travel afterwards they pass through this picture as patches, and then it settles.";
+/* Shown with the pressure picture. The seven chords are measured: started as the page starts it, the pressure ahead of
+   the section moves by more than 0.03 of the stream's dynamic pressure for that long and by less after (gate flow-lbm,
+   section 11); without the calm rule it still moved by more than 0.05 at twelve chords (gate flow-calm). */
+export const PRESSURE_NOTE = "The pressure is counted from the stream's own, where it enters the tunnel. A start, or a large change of angle, sends pressure waves along the tunnel, and away from the section the air is made to damp them; for about seven chords of travel afterwards they pass through this picture as patches, and then it settles.";
 const stillWanted = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
 const box = () => ({ background: SC.bg, border: `1px solid ${SC.border}`, borderRadius: 6, padding: "10px 12px", minWidth: 0 });
@@ -77,13 +78,16 @@ export function WindTunnelMethod({ plan, cells, flightRe }) {
         The stream enters at the left at a fixed speed and leaves at the right at a fixed pressure, behind a stretch where the viscosity is raised so that eddies die
         out before they reach the outlet. The floor and the ceiling, {CHORDS_HIGH} chords apart, are smooth walls: they turn the air back without slowing it, and they
         hold the flow in more than open air would. A small extra viscosity is added where the air is sheared hardest (an eddy viscosity in proportion to the local rate
-        of strain), to keep a grid this coarse stable.
+        of strain), to keep a grid this coarse stable. Away from the section, beyond half a chord from the box that holds it, the cells relax the part of their
+        motion that carries sound at once: that gives the air a bulk viscosity (as Dellar proposed in 2001), so the pressure waves a start sends along the tunnel
+        die out. Next to the section the plain rule is kept, and in a settled flow the section's lift and drag move by under 1 % with it.
       </p>
       <p style={{ margin: "0 0 8px" }} data-wt="benchmark">
         How far it has been checked: the same solver, with nothing added, is run on the DFG benchmark of the flow past a cylinder in a channel (reference values from
         the FeatFlow benchmark pages). With the cylinder only {C.cells} cells across, the steady drag at Reynolds number 20 comes out {signed(C.steadyDrag)} and the pressure
         difference across the cylinder {signed(C.steadyPressure)}. At Reynolds number 100 the eddies are shed at a frequency {signed(C.strouhal)}, the drag peaks {signed(C.dragPeak)} and
-        the lift swings {Math.abs(C.liftSwing).toFixed(1)} % {C.liftSwing < 0 ? "less" : "more"} than the reference. There is no such reference here for a wing section at
+        the lift swings {Math.abs(C.liftSwing).toFixed(1)} % {C.liftSwing < 0 ? "less" : "more"} than the reference. The rule that damps the pressure waves, set round the
+        cylinder as the tunnel sets it round the section, moves none of these by more than half a point. There is no such reference here for a wing section at
         Reynolds number {whole(plan.reynolds)}.
       </p>
       <p style={{ margin: "0 0 8px" }} data-wt="why-no-forces">
@@ -194,7 +198,7 @@ export function WindTunnelPanel({ SR }) {
       else if (m.type === "field") s.fresh = m;
     };
     w.onerror = (e) => setStatus((q) => ({ ...q, error: `The flow could not be computed: ${e.message || "the worker stopped"}.` }));
-    w.postMessage({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, solid: body.solid });
+    w.postMessage({ type: "init", nx: plan.nx, ny: plan.ny, speed: plan.speed, chord: plan.chord, reynolds: plan.reynolds, eddy: plan.eddy, sponge: plan.sponge, calm: plan.calm, solid: body.solid });
     return () => { w.terminate(); if (s.worker === w) s.worker = null; };
   }, [plan, epoch]);
 

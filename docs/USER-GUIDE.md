@@ -135,7 +135,10 @@ moment is the larger, so the margin the sizing reports is on the safe side.
 
 The **Wind tunnel** tab shows a moving smoke picture of the flow past a wing
 section, computed in the browser as you watch. Turn the section, change it,
-or switch on speed, pressure or vorticity colours. It is a two-dimensional
+or switch on speed, pressure or vorticity colours. A start, or a large turn
+of the section, sends pressure waves along the tunnel; away from the
+section the air is made to damp them, and they pass through the pressure
+colours for about seven chords of travel. It is a two-dimensional
 picture at a Reynolds number of 500 to 2,000, hundreds to thousands of times
 below flight, and it says so on the picture: no lift or drag is read from
 it. The section's lift, drag and moment at the flight Reynolds number are

@@ -21403,3 +21403,227 @@ request):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-120 — The Wind tunnel tab's quieter pressure picture: away from the section the lattice damps the pressure waves a start sends along the tunnel (the calm rule), and the inlet's streaks in the vorticity are fainter
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the next wind tunnel change owed, in the order the user decided: the quieter pressure picture. CHG-091's
+LIMITS said "A quieter start needs another collision rule, which is research first and a change of its own", and
+`flow-lbm` section 11 measured the fault: after the page's start, pressure waves cross the pressure picture for about
+eight chords of travel. Also the user's "ok continue, dont wait for me" (2026-12-29) and the standing commit rule
+(2026-12-24).
+
+**The fault, measured.** The page starts the flow at once: the whole stream at full speed with the section in it. The
+start sends pressure waves along the tunnel. The inlet fixes the speed and the outlet the pressure, so both ends
+reflect them, and the walls are mirrors. The lattice's rule (BGK) gives sound a bulk viscosity equal to the shear one,
+0.00205 in lattice units at Reynolds number 1,000, so the waves hardly die. The spread of the pressure coefficient
+ahead of the section (`flow-lbm` section 11's measure) at 1 to 9 chords was 0.310, 0.232, 0.254, 0.140, 0.244,
+0.144, 0.102, 0.074 and 0.057, and it was still 0.017 to 0.069 at 10 to 20 chords.
+
+**Research** (read as HTML; no PDF was downloaded):
+- Dellar, Physical Review E 64, 031203 (2001), the abstract only: the lattice's bulk viscosity, a remedy proposed and
+  tested on decaying sound waves, and an enhanced bulk viscosity "useful for ... suppressing artifacts" in
+  under-resolved simulations of nearly incompressible flows. The paper itself was not read.
+- Lin, Scalo and Hesselink, arXiv 1707.05876 (2017), Appendix A.2, read verbatim: the D2Q9 moments (their matrix M,
+  A9a), one relaxation rate per moment (A10), the shear viscosity (2/s8 - 1)/6 (A11) and the bulk viscosity
+  (2/s2 - 1)/6 (A12).
+- Raghunathan and Sudhakar, arXiv 2403.03475 (2024), read in part: weakly compressible methods, the lattice among
+  them, send artificial pressure waves after a start, and a bulk viscosity damps them.
+
+**What was tried, measured on the page's own tunnel** (288 by 120, NACA 2412 at 6 degrees, Reynolds number 1,000;
+the figures are in Claude's notes, `RESEARCH-120.md`, outside the repo):
+- **A smooth start** (the stream brought up over one chord) was worse: it rings the tunnel's slosh mode, a period of
+  about 2.4 chords, and the drag swings from 0.05 to 0.27.
+- **The energy moment alone at a rate of its own** broke the lattice down near the section within 300 steps, at every
+  rate tried. So did the energy flux and square rates without it.
+- **All four non-shear moments at once, everywhere** (energy, its square, the two energy fluxes): the waves die, but
+  the section's lift fell by 11 % (18 % with the fluxes left at the shear rate). NACA 0012's drag at 0 degrees went to
+  0.143 from 0.1385, further from Di Ilio et al.'s 0.119. The cylinder benchmark's peak drag error went to 14.4 % from
+  7.8 %.
+- **The same, only away from the section: the calm rule.** It quiets the picture as much, and the forces stay. That is
+  the change.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) No smooth start.** Measured worse (above).
+- **(b) The calm rule, away from the section only.** Outside the box that holds the section's cells, widened by half a
+  chord on every side, the energy, its square and the two energy fluxes relax to equilibrium at once (rate 1) while
+  the two shear moments keep the plain rate 1/tau. Inside the box the plain rule is kept. The air far from the section
+  gets a bulk viscosity of 1/6 in lattice units (Lin et al. A12), 81 times the shear one at Reynolds number 1,000.
+- **(c) Half a chord.** A quarter chord quieted the picture as much and moved the lift by 0.4 %; half a chord moved it
+  by 0.2 %, so half a chord was taken. On the coarsest lattice it is 21 cells.
+- **(d) Rate 1.** The non-shear part of f - f_eq is dropped. The collision is then f* = f_eq + (1 - 1/tau) times the
+  shear part of f - f_eq, as cheap as the plain rule. The solver takes another rate (`calmRate`), which the gate uses
+  to hold the bulk viscosity formula at a second point.
+- **(e) The benchmark text kept.** The cylinder benchmark the page quotes stays the plain lattice's, run as before. The
+  new gate runs it again with the rule half a diameter round the cylinder, as the tunnel sets it half a chord round
+  the section, and holds the five quoted figures to within half a point. The page says so.
+
+### Files
+
+- `src/engine/flow-lbm/d2q9.js`: the options `calm` (the margin in cells; -1, the default, is off) and `calmRate`;
+  `calmAt`, the cells the rule is on, found again whenever the body is (`prepare`, so also on `remask`); the rule in
+  the step's collision for both pulls; `place`, for tests, which sets a cell to the equilibrium of a density and a
+  velocity. The header says what the rule is and where it comes from.
+- `src/engine/flow-lbm/session.js`: the worker's `init` message takes `calm` and hands it to the lattice. Left out,
+  there is no calm rule.
+- `src/lib/wind-tunnel.js`: `CALM_SHARE` (0.5) and the plan's `calm`, half a chord in cells. The comment on the
+  fastest air gives it with the rule and without on the three lattices.
+- `src/panels/WindTunnelPanel.jsx`: the page sends the plan's margin to the worker. The method text says what the rule
+  is and that the lift and drag move by under 1 % with it; the benchmark paragraph says the rule moves none of its
+  figures by more than half a point. The pressure note says the waves are damped away from the section and pass
+  through the picture for about seven chords of travel (it said eight).
+- `validation/flow-calm.mjs` (new): the gate, 12 checks, 14 mutants.
+- `validation/flow-lbm.mjs`: its four tunnel starts send the margin, as the page does. Section 11's measure of the
+  settling is now the calm rule's: averaging between 0.05 and 0.15 over the first five chords and under 0.03 at the
+  eighth and ninth (it was above 0.15, and under 0.1). The pressure note's check reads the new note.
+- `validation/harness-manifest.mjs`, `package.json`: the gate is registered and in `npm test`, after `flow-lbm`.
+- `docs/USER-GUIDE.md`: one sentence on the pressure waves after a start or a large turn.
+
+### BEFORE
+
+- After a start, pressure waves crossed the pressure picture as patches for about eight chords of travel, and faint
+  ones were still there at twenty. The vorticity picture showed upright streaks by the inlet for the first chords.
+
+### AFTER
+
+- The same start: the spread ahead of the section is 0.148, 0.088, 0.142, 0.049, 0.101, 0.084, 0.052, 0.016 and 0.014
+  at 1 to 9 chords, and 0.013 to 0.033 from 10 to 20.
+- The largest vorticity in the inlet's first half chord of columns, over the first, second and third chords: 1.26,
+  0.41 and 0.30 stream speeds per chord (it was 1.87, 0.84 and 0.75).
+- After a turn from 6 to 20 degrees in the running flow, the spread over the next seven chords averages 0.150 (it was
+  0.259).
+- XXPROBEXX
+
+### MOVED NUMBERS
+
+- **No number of the design moves.** The lattice is a picture; no force in the app is taken from it, and The section
+  in flight does not read it.
+- **The lattice's own figures, at the same start (the gate's measure):**
+  - The section's lift over chords 16 to 20: 0.2448, against 0.2443 with the plain rule (+0.21 %); the drag 0.1555
+    against 0.1555. Over chords 9 to 20 the lift swings by 0.008 (it was 0.027).
+  - NACA 0012 at 0 degrees, the mean of the last 5 of 40 chords: 0.1385, the same as CHG-119 measured.
+  - The hardest picture offered (Reynolds number 2,000 at 25 degrees, the coarsest lattice): the fastest air is 2.91
+    times the stream (it was 3.50), and the density stays within 0.9497 to 1.0441 (was 1.0574). On the two finer
+    lattices, measured in Claude's scratch over 30 chords, both rules stay whole: the fastest air is 3.32 and 2.98
+    times the stream with the rule, against 3.24 and 2.80 without, and the density within 0.9476 to 1.0476 and
+    0.9456 to 1.0509, against 0.9368 to 1.0713 and 0.9344 to 1.0801. The rule does not lower the fastest air in
+    general; the comment in `wind-tunnel.js` gives all six figures.
+  - The speed: the same steps a second with and without the rule on each lattice, within the machine's noise
+    (2,000 steps after 500, three runs alternating: 572 to 794 against 500 to 741, 379 to 432 against 373 to 416,
+    210 to 242 against 213 to 221).
+- **The page's benchmark figures do not move** (the plain lattice's, run as before).
+- **Gates:** `flow-calm`, new, 12 checks. `flow-lbm`: 120 checks, as before; its settling check's bounds are the new
+  ones. `report-manifest`: runner 185 (was 184), report 140 (was 139),
+  runner-only 45.
+
+### FORMULA / SOURCE
+
+- The moments of f - f_eq are Lin et al.'s rows (A9a): the energy e, its square, the energy fluxes qx and qy, and the
+  shear moments pxx and pxy. On a calm cell, e, its square, qx and qy relax at the rate r and the shear moments at
+  1/tau (A10). The rule is f* = f_eq + (1 - r)(f - f_eq) + (r - 1/tau) P, where P is the shear part of f - f_eq.
+- The shear viscosity is (2 tau - 1)/6 as before (A11, with s8 = 1/tau). The bulk viscosity is (2/r - 1)/6 (A12):
+  1/6 at r = 1.
+- A sound wave of wavenumber k dies at k^2 (nu + nu_B)/2 a step under the rule, and at k^2 nu under the plain rule,
+  where the two are equal. So the ratio is (nu + nu_B)/(2 nu): 1.3333 at tau 0.8 with r = 1, and 0.7778 with r = 1.5.
+  The gate measures both.
+- Sources: Lin, Scalo and Hesselink (2017); Dellar (2001), the abstract; Raghunathan and Sudhakar (2024).
+
+### LIMITS
+
+- **A picture still.** The rule changes how fast sound dies away from the section. It does not make the lattice a
+  force source: the reasons CHG-119 measured (a drag 16 % high on the coarsest lattice, walls that hold the lift down)
+  stand.
+- **The first chords still have waves.** The start still sends them; the rule only makes them die faster. For about
+  seven chords of travel they still pass through the picture, as the note says.
+- **The margin is a box, not a distance.** It is measured from the box that holds the section's cells, so at a high
+  angle the plain region is larger than half a chord from the section's surface at its corners.
+- **The cylinder benchmark was checked at one lattice** (10 cells to the diameter), the one the page quotes.
+- **Dellar's paper was not read**, only its abstract. The rule here is Lin et al.'s moments with the rates set as
+  above; it is not claimed to be Dellar's remedy.
+
+### VALIDATION
+
+- **`flow-calm`** (new) on the scratch tree: 12 of 12 pass.
+  - The rule, cell by cell: one step at a node of a disturbed flow on a 24 by 12 lattice, for the plain rule, the calm
+    rule at r = 1 and 1.5, and the calm rule on the general pull. Mass and momentum are kept and each moment of
+    f - f_eq comes out multiplied by its own rate, to 2.2e-16 or better.
+  - Where it applies: a block body with a margin of 4 cells, 1,472 cells calm and none wrong, and none wrong after the
+    body moved; every flow cell with no body; none when off.
+  - The two viscosities: a standing sound wave across 16 rows between the smooth walls dies 1.3340 times as fast as
+    under the plain rule at r = 1 (the formula gives 1.3333) and 0.7774 times at r = 1.5 (0.7778). Under the plain
+    rule it dies at 3.87e-3 a step against nu k^2 = 3.86e-3. A shear wave dies at the same rate under both (ratio
+    0.99846) and at nu k^2.
+  - The tunnel as the page starts it, through the worker's session, with the page's margin (21 cells) and with none:
+    the spread over the first five chords 0.106 against 0.236; the largest from eight to twelve 0.023 against 0.074;
+    the lift and drag over chords 16 to 20 within 0.21 % and 0.00 %; the lift's swing 0.008 against 0.027; the inlet
+    streaks at the second and third chord 0.407 and 0.297 against 0.841 and 0.752; after the turn to 20 degrees 0.150
+    against 0.259.
+  - The cylinder benchmark, by `flow-lbm` section 4's own code read out of that file, with the rule half a diameter
+    round the cylinder: steady drag 4.64 % (quoted 4.7), pressure drop -0.87 % (-0.9), Strouhal number -3.00 % (-3.3),
+    drag peak 8.00 % (7.8), lift swing -12.37 % (-12.4). The largest move is 0.30 points.
+  - On the page: the margin is half a chord on every lattice; the page sends it and the session passes it on; without
+    it in the message the rule is off; the method text and the pressure note say what is measured.
+- **Its 14 mutants are all killed:**
+  - the shear moments' rate turned round;
+  - one population's shear share of the wrong sign;
+  - the rule never used;
+  - the rate always 1;
+  - the box not widened to the west;
+  - no rule when there is no body;
+  - solid cells marked calm;
+  - the box not found again when the body moves;
+  - the session drops the margin;
+  - the page sends no margin;
+  - the plan has no margin;
+  - a quarter chord, not the half the page says;
+  - the note keeps the old eight chords;
+  - the method text drops the forces' sentence.
+- **The gate's first run failed three of its own checks, each a fault in the gate:**
+  - It asked every moment before the step to be above 1e-6, and the disturbed flow's smallest is 6.8e-7. It is now
+    1e-8: a moment that small still shows the factor, as the mutants show.
+  - It held the shear wave's two rates to 0.1 %, and they differ by 0.15 %. The bound is now 0.5 %: the rule's other
+    rates reach a shear wave only at higher order in k. A rule that moved the shear rate would move it by far more (the
+    "rate turned round" mutant fails the cell-by-cell check by 1e-4).
+  - It read the rendered method text with its apostrophes still as HTML entities.
+- **On the scratch tree:** `flow-lbm` (120 of 120, with its new settling bounds; the hardest picture 2.91 times the
+  stream), `report-manifest`, `constants`, `citations` and `scope-check` pass. `import-resolution` needs git and was
+  run in the lanes.
+- XXEDGEXX
+
+- Gates run on this tree, all exit 0 (188): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-calm`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -3,8 +3,10 @@
    taken the last one, so a slow page never slows the flow and never has old fields queued for it. Adds no physics.
 
    Messages in:
-     init  { nx, ny, solid, chord, speed, reynolds, eddy, sponge }   a new lattice with smooth walls top and bottom,
-                                                                     the stream from the west; solid marks the body
+     init  { nx, ny, solid, chord, speed, reynolds, eddy, sponge, calm }   a new lattice with smooth walls top and
+                                                       bottom, the stream from the west; solid marks the body; calm is
+                                                       the calm rule's margin round it in cells (d2q9.js);
+                                                       left out, there is no calm rule
      solid { solid }                                                 a new body in the running flow
      run, pause
      ack                                                             the page has taken the last field
@@ -23,7 +25,7 @@ export function createSession({ post, now = () => performance.now() }) {
 
   S.handle = (m) => {
     if (m.type === "init") {
-      L = createD2Q9({ nx: m.nx, ny: m.ny, tau: tauFor(m.speed, m.chord, m.reynolds), sides: "slip", outlet: "pressure", farSpeed: m.speed, smagorinsky: m.eddy, sponge: m.sponge, spongeTau: 1 });
+      L = createD2Q9({ nx: m.nx, ny: m.ny, tau: tauFor(m.speed, m.chord, m.reynolds), sides: "slip", outlet: "pressure", farSpeed: m.speed, smagorinsky: m.eddy, sponge: m.sponge, spongeTau: 1, calm: m.calm });
       for (let n = 0; n < L.N; n++) if (m.solid[n]) L.solid[n] = BODY;
       L.reset();
       pending = 0; waiting = false; restarted = false;

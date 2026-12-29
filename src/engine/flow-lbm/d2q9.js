@@ -24,6 +24,21 @@
      Reynolds number 100, 20 cells to the diameter) it grew without bound from the first column within 300 steps,
      with the stream still almost at rest. Their pressure condition is kept for the east boundary, behind a stretch
      of raised viscosity (the sponge): without that stretch it failed too, when the first vortices reached it.
+   - The calm rule (an option, CHG-120). A cell may relax the energy moment e, its square epsilon and the two energy
+     fluxes qx, qy at a rate r of their own while the two shear moments keep 1/tau. These are the moments of the D2Q9
+     multiple-relaxation-time model as Lin, Scalo and Hesselink write it, arXiv 1707.05876 (2017), Appendix A.2, read
+     as HTML: the matrix M (A9a), the rates S = diag(0, s2, s3, 0, s5, 0, s7, s8, s9) (A10), the shear viscosity
+     (2/s8 - 1)/6 (A11) and the bulk viscosity (2/s2 - 1)/6 (A12), s2 being the rate of e. With every rate 1/tau it
+     is the single relaxation time above, whose bulk viscosity is therefore its shear one. A larger bulk viscosity
+     damps sound and leaves a shear flow alone: Dellar, Phys. Rev. E 64, 031203 (2001), abstract (read), proposes it
+     for suppressing artifacts in simulations of nearly incompressible shear flows; Raghunathan and Sudhakar, arXiv
+     2403.03475 (2024, read as HTML), trace the false pressure waves of weakly compressible methods, this one among
+     them, to the start and damp them by a bulk viscosity. M's rows are orthogonal, so the collision is
+     f* = f_eq + (1 - r)(f - f_eq) + (r - 1/tau) P, P being the part of f - f_eq in the two shear moments,
+     (Nxx/4)(0,1,-1,1,-1,0,0,0,0) + (Nxy/4)(0,0,0,0,0,1,-1,1,-1), Nxx and Nxy their values in f - f_eq. At r = 1
+     the four moments go to their equilibrium and the bulk viscosity is 1/6. The rule is used outside the box that
+     holds the body's cells widened on every side, so that the air next to the body, and the force on it, are the
+     single relaxation time's; the gate (validation/flow-calm.mjs) measures both viscosities and those forces.
 
    Everything is in lattice units: one cell, one step, density near 1. A caller turns a Reynolds number into tau with
    tauFor(). Nothing here knows about wings: it moves a fluid past whatever cells are marked solid. */
@@ -70,10 +85,13 @@ export function eastPressure(p, rho) {
      smagorinsky  C in nu_t = C |S| (cells), 0 for none.
      sponge       how many columns before the east boundary have their viscosity raised (0 for none); spongeTau
                   is the relaxation time reached at the boundary.
+     calm         -1 for none; else the calm rule (above) on every flow cell outside the box that holds the body's
+                  cells widened by calm cells on every side, and on every flow cell when there is no body. reset()
+                  and remask() find the box again. calmRate is the rule's rate r, 1 unless a test asks for another.
      plain        true sends every flow cell through the general pull, with none taking the short way an interior
                   cell has; the gate holds the two to the same bits.
    The caller marks cells in .solid (WALL or BODY), then calls reset(). */
-export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "pressure", farSpeed = 0.05, smagorinsky = 0, sponge = 0, spongeTau = 1, plain = false }) {
+export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "pressure", farSpeed = 0.05, smagorinsky = 0, sponge = 0, spongeTau = 1, calm = -1, calmRate = 1, plain = false }) {
   const N = nx * ny;
   const solid = new Uint8Array(N);
   let cur = Array.from({ length: 9 }, () => new Float64Array(N));
@@ -86,7 +104,9 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
   const tauAt = new Float64Array(nx);
   /* 0 a solid cell; 1 a flow cell whose eight neighbours are flow cells inside the lattice; 2 every other flow cell. */
   const kind = new Uint8Array(N);
-  const S = { nx, ny, N, solid, rho, ux, uy, inlet, tau, sides, outlet, farSpeed, smagorinsky, sponge, spongeTau, tauAt, steps: 0, forceX: 0, forceY: 0 };
+  /* 1 on a flow cell where the calm rule applies: outside the body's box widened by calm cells, everywhere with no body. */
+  const calmAt = new Uint8Array(N);
+  const S = { nx, ny, N, solid, rho, ux, uy, inlet, tau, sides, outlet, farSpeed, smagorinsky, sponge, spongeTau, calm, calmRate, calmAt, tauAt, steps: 0, forceX: 0, forceY: 0 };
 
   S.setInlet = (profile) => { for (let k = 0; k <= 2 * ny; k++) inlet[k] = profile(k / 2); };
 
@@ -107,6 +127,16 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
       if (solid[n]) { kind[n] = 0; continue; }
       kind[n] = !plain && x > 0 && x < nx - 1 && y > 0 && y < ny - 1
         && !(solid[n - 1] | solid[n + 1] | solid[n - nx] | solid[n + nx] | solid[n - nx - 1] | solid[n - nx + 1] | solid[n + nx - 1] | solid[n + nx + 1]) ? 1 : 2;
+    }
+    calmAt.fill(0);
+    if (S.calm >= 0) {
+      let x0 = nx, x1 = -1, y0 = ny, y1 = -1;
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (solid[y * nx + x] === BODY) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const m = S.calm;
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+        const n = y * nx + x;
+        if (!solid[n] && (x1 < 0 || x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m)) calmAt[n] = 1;
+      }
     }
   };
 
@@ -149,6 +179,7 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
     const a0 = cur[0], a1 = cur[1], a2 = cur[2], a3 = cur[3], a4 = cur[4], a5 = cur[5], a6 = cur[6], a7 = cur[7], a8 = cur[8];
     const b0 = nxt[0], b1 = nxt[1], b2 = nxt[2], b3 = nxt[3], b4 = nxt[4], b5 = nxt[5], b6 = nxt[6], b7 = nxt[7], b8 = nxt[8];
     const kS = 18 * Math.SQRT2 * S.smagorinsky, carry = S.outlet === "carry", slip = S.sides === "slip";
+    const calmOn = S.calm >= 0, cr = S.calmRate, ch = 1 - cr;
     const lastX = nx - 1, lastY = ny - 1;
     let fx = 0, fy = 0;
     let t, v, p1, p2, p3, p4, p5, p6, p7, p8;
@@ -208,6 +239,15 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
           const pxx = n1 + n3 + n5 + n6 + n7 + n8, pyy = n2 + n4 + n5 + n6 + n7 + n8, pxy = n5 - n6 + n7 - n8;
           om = 2 / (tau0 + Math.sqrt(tau0 * tau0 + kS * Math.sqrt(pxx * pxx + pyy * pyy + 2 * pxy * pxy)));
         }
+        if (calmOn && calmAt[n] === 1) {
+          /* The calm rule: the two shear moments relax at om as before, the energy, its square and the two energy
+             fluxes at cr; mass and momentum are kept. */
+          const g = 0.25 * (cr - om), A = g * (p1 - e1 - p2 + e2 + p3 - e3 - p4 + e4), B = g * (p5 - e5 - p6 + e6 + p7 - e7 - p8 + e8);
+          b0[n] = e0 + ch * (p0 - e0); b1[n] = e1 + ch * (p1 - e1) + A; b2[n] = e2 + ch * (p2 - e2) - A;
+          b3[n] = e3 + ch * (p3 - e3) + A; b4[n] = e4 + ch * (p4 - e4) - A; b5[n] = e5 + ch * (p5 - e5) + B;
+          b6[n] = e6 + ch * (p6 - e6) - B; b7[n] = e7 + ch * (p7 - e7) + B; b8[n] = e8 + ch * (p8 - e8) - B;
+          continue;
+        }
         b0[n] = p0 + om * (e0 - p0); b1[n] = p1 + om * (e1 - p1); b2[n] = p2 + om * (e2 - p2);
         b3[n] = p3 + om * (e3 - p3); b4[n] = p4 + om * (e4 - p4); b5[n] = p5 + om * (e5 - p5);
         b6[n] = p6 + om * (e6 - p6); b7[n] = p7 + om * (e7 - p7); b8[n] = p8 + om * (e8 - p8);
@@ -219,5 +259,7 @@ export function createD2Q9({ nx, ny, tau = 0.6, sides = "walls", outlet = "press
 
   /* The populations at a node as they stand between steps (after the collision), for tests. */
   S.populations = (n) => Array.from({ length: 9 }, (_, i) => cur[i][n]);
+  /* For tests: a node's populations set to the equilibrium of a density and a velocity. */
+  S.place = (n, r, u, v) => { equilibrium(r, u, v, feq); for (let i = 0; i < 9; i++) cur[i][n] = feq[i]; rho[n] = r; ux[n] = u; uy[n] = v; };
   return S;
 }

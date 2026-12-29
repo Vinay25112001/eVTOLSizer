@@ -20232,3 +20232,267 @@ request):
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-115 — The drone Build tab wires the sized drone to a flight controller and draws the throttle command it sends at the sized hover: a DShot frame bit by bit as PX4's driver builds it, or a PWM pulse (drone flight electronics, part 1)
+
+**Findings:** none opened or closed. N-31 is unchanged: the panel is SVG and imports no three.js. N-214, N-215,
+N-216, N-219 and N-220 are unchanged and OPEN.
+
+**Decision:** the user, 2026-12-14, choosing what the drone views should show ("Power path (Recommended), Motor
+internals (Recommended), Flight electronics, Coaxial pair aero, each and every detailes of the drones"). Flight
+electronics is next in the user's WT order, after the motor internals (CHG-110, CHG-114). Also the standing commit
+rule (2026-12-24), and, from 2026-12-28, "what ever feels best and efficenct for you do it and dont wait for me".
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) Part 1's scope.**
+  - The wiring by role: the pack, the power module and its readings, the bus, the speed controllers as the ESC comes
+    (single, or 4-in-1 boards), the motors, and one signal wire per motor from the board's output group.
+  - The board drawn as a box with the processors and sensors its catalogue entry gives.
+  - The throttle command at the sized hover, drawn to scale.
+  - No connector names or pin order: they are each board's own and the catalogue holds neither. The inside of the
+    board in more depth may be a later part.
+- **(b) The board.** The sizing chooses no flight controller (it books the avionics as a declared mass and power). The
+  panel picks the catalogue's first, the Holybro Pixhawk 6X, and the reader can pick any of the 11. The choice is the
+  panel's own, like the motor panel's operating point, and the sizing reads none of it.
+- **(c) The protocol.** The fastest DShot the sized ESC names, after PX4's advice to "set the parameter to the
+  highest speed supported by your ESC"; PWM where it names no DShot. The FLAME 60A names no protocol: PWM is drawn
+  and called assumed.
+- **(d) The command at hover** is the sizer's hover duty laid on the command's range in a straight line: DShot
+  48 + duty × 1999, PWM min + duty × (max − min). Assumed, and said so: no ESC maker here states its map.
+- **(e) The colours.** The frame's three fields take the theme's categorical slots 0, 2 and 4 (orange, teal, violet:
+  the triple the CHG-114 record found apart in both themes and for colour-blind readers). The wires are told apart by
+  width and dash as well as colour, each named on the drawing: the power thick in ink, the signals in slot 3 (blue),
+  the readings dashed in muted ink. No colour stands for two things in the panel.
+- **(f) The power port.** The panel does not judge whether an analog module suits a board's power port. Where the
+  board's entry describes its power ports (the 6X: "2 power ports with SMBus"), the panel quotes it beside the
+  module's link.
+- **(g) PWM on MAIN.** A PWM ESC can take either group. The panel draws MAIN, where PX4's Pixhawk 6X quick start wires
+  the motor signals, and its group fact adds that PX4's actuator guide prefers AUX for motors (lower latency).
+- **(h) The board's name in its box.** A name past 40 characters drops its trailing bracket there: only the Matek's
+  (54 characters, "Matek Systems H743 series (WING / SLIM / MINI / WLITE)") is affected, and it shows as "Matek Systems H743 series".
+  The full name stays in the panel's header and its facts.
+- **(i) No download.** Every source below was read as a page in Chrome on 2026-12-28. The PX4 driver was read at a
+  pinned commit (BSD-3-Clause) and nothing was copied from it: the frame is coded here from its comments. No GPL
+  firmware source (ArduPilot, Betaflight, AM32, BLHeli) was opened.
+
+### Files
+
+- `src/classes/drone/internals/electronics-plan.js` (new): the plan. Pure: no React, no DOM.
+  - `dshotFrame(value, telemetry)`: the 16-bit frame (11 throttle bits, the telemetry bit, the 4-bit checksum), most
+    significant bit first; refuses a value outside 0 to 2047.
+  - `dshotCommand(duty)`, `dshotTiming(kbps)`; `DSHOT`, `DSHOT_FIELDS`.
+  - `escPwmRange(esc)`, `pwmPulseUs`; `PWM` (1000 to 2000 µs, 400 Hz).
+  - `escProtocols(esc)`: what the ESC's entry names, the choices drawn, the others named, the first choice.
+  - `boardOutputs(fc, protocol, motors)`: the output group the motor signals go to, how many, whether they fit.
+  - `moduleLink(module, fc)`: where the power module's readings go.
+  - `electronicsPlan(design, settings)`: the headline, the facts with their bases, the notes, the wiring and the
+    frame for the panel, every label already written. It reads the design only through the power path's
+    `droneSized()`.
+- `src/classes/drone/internals/FlightElectronicsView.jsx` (new): the panel. The board and protocol chips, the wiring
+  drawing, the command drawing (the DShot frame and, on one time scale, the same command as a PWM pulse; or the PWM
+  period), the facts and notes. It works out no number.
+- `src/classes/drone/build-fly/BuildTab.jsx`: the panel mounted below the motor cut open, and a line in the header.
+- `validation/drone-flight-electronics.mjs` (new): 52 checks.
+- `validation/harness-manifest.mjs`, `package.json`: the new gate in `npm test`, `test:drone-flight-electronics`.
+
+### BEFORE
+
+- The drone Build tab ended with the motor cut open (CHG-110, CHG-114). Nothing drew a flight controller, its
+  outputs, or what it sends a speed controller. The avionics were a declared mass and power only.
+
+### AFTER
+
+- The drone Build tab has a new panel below the motor cut open, "Flight electronics — the sized drone wired to a flight
+  controller, and the throttle command it sends".
+- **The default design** (the XRotor Pro 40A, which names only PWM) on the Pixhawk 6X: four single ESCs, four signal
+  wires out of MAIN, and the PM02 V3's analog readings to the power port. The command at the sized hover (duty 0.607)
+  is a PWM pulse of 1,607 µs, every 2,500 µs.
+- **With the Tekko32 F4 4in1 picked in the build:**
+  - DShot1200 is chosen, the fastest the ESC names; one 4-in-1 board; the wires come out of AUX.
+  - At hover (duty 0.596): the value 1239, the frame 1001 1010 1110 1101 (checksum 1101).
+  - The frame is 13.33 µs long, against 1,596 µs for the same command as PWM, 120 times shorter.
+  - DShot150: 106.67 µs, a bit every 6.667 µs.
+- **The CAN PMU on the Kakute H7 V2:** one output group, MAIN. The readings line is in caution, "⚠ DroneCAN: no CAN port",
+  and the note saying so comes first.
+
+### MOVED NUMBERS
+
+- **Sized designs, flights, reports, every other panel: none.** Nothing outside the new panel reads the new module.
+- **Gates:**
+  - `drone-flight-electronics` is new, 52 checks.
+  - `drone-motor-internals` 34, `drone-winding-layout` 30, `drone-power-path` 39, `drone-detail` 36: as before (the
+    mount the motor gate checks is unchanged; the new panel goes below it).
+  - report-manifest: runner 181 (was 180), report 136 (was 135).
+
+### FORMULA / SOURCE
+
+- **PX4-Autopilot, commit 58453d9a20067aa6be057bc39ed757deeb9e71a3 (2026-12-04, BSD-3-Clause)**, read on GitHub at
+  that commit, the newest to touch the file:
+  - `platforms/nuttx/src/px4/stm/stm32_common/dshot/dshot.c`: the frame as its comments give it, "bits 1-11 - throttle
+    value (0-47 are reserved for commands, 48-2047 give 2000 steps of throttle resolution)", "bit 12 - dshot telemetry
+    enable/disable", "bits 13-16 - XOR checksum"; the checksum is the XOR of the three nibbles above it (inverted for
+    bidirectional DShot, not drawn here); 16 bits, most significant first; a frame of 16 × 10⁶ ÷ rate µs.
+  - `platforms/nuttx/src/px4/stm/stm32_common/include/px4_arch/dshot.h`: a one high for 75 % of its bit, a zero for
+    37.5 %.
+- **PX4 User Guide (docs.px4.io), read 2026-12-28:**
+  - DShot ESCs: DShot ESCs "can only be connected to the FMU, and usually only to some subset of pins"; boards with an
+    FMU and an IO processor label them AUX (FMU) and MAIN (IO); DShot150, DShot300 and DShot600 where "the number
+    indicates the speed in kilo-bits/second"; "set the parameter to the highest speed supported by your ESC";
+    bidirectional DShot needs timers that can capture.
+  - PWM Servos and ESCs: "There is no setup that does not require signal ground to be connected!"; "PWM interfaces are
+    not formally standardised".
+  - ESC Calibration: "a fixed maximum (2000us) and minimum (1000us) PWM input"; "the default range can differ even
+    between ESCs of the same model".
+  - Actuator Configuration and Testing: "PWM AUX outputs are preferred over the PWM MAIN outputs for controlling motors
+    (they have lower latency)"; one timer group runs one protocol at one rate ("e.g. PWM signal at 400Hz"); a servo
+    will "almost certainly need to change the pulse rate from the default of 400Hz", so 400 Hz is the outputs'
+    default.
+  - Holybro Pixhawk 6X Wiring Quick Start: the PM02D on the POWER port, which "takes in I2C digital signal from the
+    PM02D"; "I/O PWM Out | Connect Motor Signal and GND wires here"; the receiver, GPS and telemetry radio at RC IN,
+    GPS1 and TELEM1.
+- **ArduPilot Copter documentation, DShot ESCs (ardupilot.org), read 2026-12-28:** "DShot150 at 150kbaud … DShot1200 at
+  1200kbaud"; "The 8 "MAIN" outputs of autopilots using an IOMCU (like PixHawk and Cube), cannot be used for DShot",
+  with the 4.5 firmware's BRD_IO_DSHOT exception for some F103 IO processors (not drawn).
+- **The catalogue (`src/data/drone-components.js`), unchanged:** each ESC's `protocol_support` and `protocol_note` (the
+  ALPHA 60A's "Throttle Pos. Range 1100-1940 us" is the only published range); each board's processors, sensors,
+  `pwm_outputs`, `pwm_detail` (the 6C's "8 from IO, 8 from FMU", the Kakute's "8 motor outputs plus a 9th"),
+  `can_count` and `power_inputs`; each power module's `output_type`.
+- **Here:**
+  - the DShot value at hover is 48 + round(duty × 1999), the duty clamped to 0 to 1;
+  - a bit lasts 1000 ÷ kbps µs; a one is high 0.75 of it and a zero 0.375;
+  - the PWM pulse is min + duty × (max − min), repeated every 1 ÷ 400 Hz = 2,500 µs;
+  - a board with an IO processor takes DShot on AUX and PWM on MAIN; a board without one has one group, MAIN; a board
+    whose entry does not say has no group drawn, and for DShot no count;
+  - the analog and I2C modules' readings go to the power port, a DroneCAN module's to a CAN port (none on the Kakute
+    H7 V2), the PDB's nowhere (it has none).
+
+### LIMITS
+
+- **The wiring is by role, not by connector.** Each board names its own connectors and orders its own pins. The
+  receiver, the GPS and the telemetry radio are drawn where PX4's Pixhawk 6X quick start puts them; the design chooses
+  none of them.
+- **The command at hover is assumed** (d). An ESC maps its command to its duty through its own calibration and
+  firmware.
+- **How many outputs a group has** is in the catalogue for the 6C, the Kakute and the H743 only. Elsewhere the panel
+  says "not in the catalogue" and draws the wires without a fit verdict. ArduPilot's BRD_IO_DSHOT exception is not
+  drawn.
+- **Not drawn:** bidirectional DShot and the ESC telemetry it carries; DShot commands 0 to 47; OneShot, MultiShot and
+  ProShot (named in the ESC fact, not drawn); the receiver's and the GPS's own protocols.
+- **The PWM rate is PX4's default, 400 Hz.** Each ESC's own limit is in its entry (the XRotor Pro up to 621 Hz, the
+  ALPHA's 500 Hz refresh, the APD's 50 to 499 Hz, the HV Pro's up to 500 Hz), each one's top rate above 400 Hz; the
+  panel does not check it.
+- **Analysis only.** The sizing reads none of it.
+
+### VALIDATION
+
+- **The gate, 52 checks** (`node validation/drone-flight-electronics.mjs`, exit 0, about 5 s):
+  - **The frame:** for all 2,048 values, with and without the telemetry bit, the module's frame is the one coded in
+    the gate from the driver's words with strings of 0s and 1s (no shifts shared with the module); 1046 gives
+    1000 0010 1100 0110 (0x82C6) by hand; the fields 11 + 1 + 4 and their slots; refusals of 2048, −1, 1.5 and NaN.
+  - **The timings:** DShot150's bit 6.667 µs and frame 106.67 µs, DShot600's 26.67 µs, DShot1200's 13.33 µs; the
+    highs 75 % and 37.5 %. **The map:** 0 to 48, 1 to 2047, clamped; 2,000 duties give the 2,000 steps in order.
+  - **PWM:** only the ALPHA publishes a range; the pulse in a straight line, clamped; 400 Hz.
+  - **All 10 ESCs:** the protocols drawn, the first choice, the others named; the FLAME's PWM assumed.
+  - **All 11 boards:** the group and the count for PWM and DShot, as a table in the gate; the fit where known and
+    unknown where not; the reasons said.
+  - **All 8 power modules:** the link by output type; DroneCAN on the 6X (2 CAN ports), the Kakute (none) and the
+    Cube Purple (not given); the 6X's power-port text quoted, and only there.
+  - **The plan:** four sized designs (the default, the Tekko32 4in1, the ALPHA on the Cube Orange, eight motors with
+    the CAN PMU on the Kakute), the facts, their bases and sources, the headline, the settings and their fallbacks, a
+    design with more motors than outputs, an ESC with no protocol, an unconverged design; every board with every
+    design with nothing undefined; planning every board and protocol leaves the sizing results as they were.
+  - **The panel rendered:** the caveat first; the chips; the signal wires out of the right group in order (MAIN for
+    PWM, AUX for DShot, the Kakute's one group); the speed controllers as the ESC comes; the readings line, in caution
+    on the Kakute; the frame's 16 high runs read back from the drawn wave at 75 % and 37.5 % of a bit; the field and
+    wire colours in the dark and the light theme; the two time scales; the PWM pulse and range to scale; every fact
+    and note; the names for a screen reader; the notice for an unconverged design.
+  - **The drawings' geometry, swept** over all 11 boards, both output groups and 3 to 12 motors, on single ESCs and
+    4-in-1 boards (330 drawings): no two signal wires cross or come within 3 px (they are 2 px wide); none comes within
+    3 px of the readings line or the bus; each turns between the readings line and the ESCs; no label sits on a wire,
+    the readings line, the bus or the wave, or straddles a box's edge (label boxes estimated wide, 0.62 em a
+    character); the bus runs only in the gaps between the boxes.
+  - **Source:** the imports; the design read only through `droneSized()`; no number worked out in the panel; nothing
+    in the sizing imports it; mounted once, right below the motor cut open.
+- **Every check can fail:** 85 mutants of the plan, the panel, the mount and the sizing's sources, run one at a time
+  on a scratch copy and restored. All 85 were killed by a failing check, none by a crash, and each of the 52 checks
+  fails under at least one of them (the harness lists any check no mutant fails; there were none). The gate passed
+  50 of 50 the first time it ran, which is why each check was given its own mutants. Gaps found while writing the
+  checks and the mutants, closed before the run:
+  - the panel drew the 75 % and 37.5 % from numbers of its own; it now draws them from the plan's constants, so a
+    wrong constant reaches the drawing, where the gate measures it against its own 0.75 and 0.375;
+  - the X7+, whose entry does not say whether it has an IO processor, was counted as able to take DShot on all 14
+    outputs; how many carry DShot is now unknown;
+  - the Cube Purple's IO processor (no part number in its entry) was labelled "IO" twice over; it now reads "failsafe
+    co-processor".
+- **Found by looking at the screenshots**, after the gate (50 checks then) and the Edge probe (16 of 16) had passed:
+  - with PWM on MAIN, signal wires 2 and 3 turned at the same height and ran on top of each other (the turns were
+    set by the distance from the middle wire, so two wires going the same way could share one);
+  - the bus was one line under the ESC boxes, showing through them and striking out each "ESC";
+  - the readings label ran over the board box's edge;
+  - the PWM pulse's label straddled the range band's edge.
+  The two geometry checks above were written then, and run on the drawing as it was: 630 wire problems and 504 label
+  problems in the 330 drawings. They also found two more: on 11 and 12 motors the signal note sat where the wires
+  turn, and the Matek's name was wider than the board box. The drawing was then changed until both pass:
+  - a wire going right turns above every right-going wire to its left, and a left-going one above every left-going
+    wire to its right, each side sharing the band;
+  - the readings line runs just below the board, above the band, with its label ending before the board's edge;
+  - the signal note sits right of the board;
+  - the bus is drawn in the gaps;
+  - the range is a strip above the wave;
+  - the Matek's name is shortened in the box (h).
+  The Edge probe now measures the same with real text: no label on a line or across a box's edge, and no two wires
+  within 3 px.
+- **The tab's own gates on the scratch tree:**
+  - drone-motor-internals 34, drone-winding-layout 30, drone-power-path 39, drone-detail 36, drone-build-guide 42.
+  - harness-manifest exit 0.
+  - report-manifest: runner 181, report 136.
+  - formula-register 14: 2,429 formulas, 0 differences.
+  - scope-check PASS.
+  - chart-markers 187.
+  - studio-units 31.
+  - import-resolution needs a git tree and ran in the lanes.
+- **The Edge probe** (on a production build of the scratch tree, Edge headless; dark, light, and 820 px): 16 of 16.
+  - It picks the Tekko 4in1 in the build's own ESC step, then DShot150, then the CAN PMU with the Kakute, and switches
+    to day on the page.
+  - It reads the protocol, the group, the bits, the colours, the headline and the notes off the page.
+  - Every label stays inside its drawing and clear of the others, of every line and of every box's edge (measured on
+    the real text), and no two wires meet. No page errors.
+  - Run on the build from before the layout fix, it fails 4 of 16: wires 2 and 3 meeting, the three "ESC" labels on
+    the bus, the readings label on its line, the pulse label across the range band. The screenshots were looked at
+    both times.
+
+- Gates run on this tree, all exit 0 (184): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-elements`,
+  `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -468,8 +468,11 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
           <span style={{fontSize:9,color:SC.subtle,fontFamily:"'IBM Plex Mono',monospace"}}>
             {/* A WINGLESS LAYOUT HAS NO SPAN OR ROOT CHORD (N-35). sanitiseWingless
                 hands this panel null for both, and uc.len(null) threw, so the whole
-                Weight & Balance tab crashed for the multicopter and the side-by-side. */}
-            fL={uc.len(fL)}{uc.lenU}{bHalf > 0 ? <> Â· b={uc.len(SR.bWing)}{uc.lenU} Â· Cr={uc.len(Cr)}{uc.lenU}</> : " Â· no wing"} Â· uniform scale
+                Weight & Balance tab crashed for the multicopter and the side-by-side.
+                N-223 (CHG-117): the four separators were the bytes of "·" read as Latin-1
+                and saved again as UTF-8, so every separator showed a capital A with a circumflex
+                before its dot, on every layout. */}
+            fL={uc.len(fL)}{uc.lenU}{bHalf > 0 ? <> · b={uc.len(SR.bWing)}{uc.lenU} · Cr={uc.len(Cr)}{uc.lenU}</> : " · no wing"} · uniform scale
           </span>
         </div>
 
@@ -485,9 +488,13 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
               strokeDasharray={m.dash||'none'} opacity={0.6}/>
           ))}
 
-          {/* Wings */}
-          <polygon points={wingPoly(-1)} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth={1.8}/>
-          <polygon points={wingPoly(+1)} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth={1.8}/>
+          {/* Wings. N-222 (CHG-117): ONLY WHEN THERE IS ONE. A wingless layout has bWing 0 and no chords,
+              and this drew two zero-area polygons, a MAC quarter-chord at y = 0/0 (the Ymac/bHalf below;
+              the browser rejects the NaN attribute), the RIGHT WING and LEFT WING labels and a
+              "b = 0 m" span on the multicopter and the side-by-side, under a header that says "no wing". */}
+          {bHalf > 0 && <>
+          <polygon points={wingPoly(-1)} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth={1.8} data-part="wing"/>
+          <polygon points={wingPoly(+1)} fill={`${SC.blue}18`} stroke={SC.blue} strokeWidth={1.8} data-part="wing"/>
 
           {/* MAC quarter-chord */}
           {(()=>{
@@ -496,11 +503,12 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             return(<>
               <line x1={sy(-yM).toFixed(1)} y1={sx(xQC).toFixed(1)}
                     x2={sy( yM).toFixed(1)} y2={sx(xQC).toFixed(1)}
-                    stroke={SC.green} strokeWidth={1} strokeDasharray="5,3" opacity={0.5}/>
+                    stroke={SC.green} strokeWidth={1} strokeDasharray="5,3" opacity={0.5} data-part="mac"/>
               <text x={(sy(-yM)-6).toFixed(1)} y={(sx(xQC)-4).toFixed(1)}
                 fontSize={7} fill={SC.green} fontFamily="IBM Plex Mono,monospace" opacity={0.8}>MAC c/4</text>
             </>);
           })()}
+          </>}
 
           {/* Booms and rotors: aircraftGeometry()'s bodies (N-32) */}
           {boomsG.map((b,i)=>{
@@ -592,12 +600,14 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             textAnchor="middle" fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">▲ NOSE</text>
           <text x={(CX+4).toFixed(1)} y={(fTY+14).toFixed(1)}
             textAnchor="middle" fontSize={9} fill={SC.muted} fontFamily="IBM Plex Mono,monospace">TAIL ▼</text>
+          {bHalf > 0 && <>
           <text x={(sy(-bHalf)-10).toFixed(1)} y={(sx(xTipLE+Ct*0.5)).toFixed(1)}
             textAnchor="middle" fontSize={9} fill={SC.blue} fontFamily="IBM Plex Mono,monospace"
             transform={`rotate(-90,${sy(-bHalf)-10},${sx(xTipLE+Ct*0.5)})`}>RIGHT WING</text>
           <text x={(sy(bHalf)+18).toFixed(1)} y={(sx(xTipLE+Ct*0.5)).toFixed(1)}
             textAnchor="middle" fontSize={9} fill={SC.blue} fontFamily="IBM Plex Mono,monospace"
             transform={`rotate(90,${sy(bHalf)+18},${sx(xTipLE+Ct*0.5)})`}>LEFT WING</text>
+          </>}
 
           {/* Dimension annotations */}
           <line x1={(SVG_W-7).toFixed(1)} y1={fNY.toFixed(1)}
@@ -609,11 +619,13 @@ export function WBEnvelopePanel({ params, SR, SC, U }) {
             textAnchor="middle" fontSize={8} fill={SC.dim} fontFamily="IBM Plex Mono,monospace"
             transform={`rotate(90,${SVG_W-1},${(fNY+fTY)/2})`}>fL = {uc.len(fL)} {uc.lenU}</text>
 
+          {bHalf > 0 && <>
           <line x1={sy(-bHalf).toFixed(1)} y1={(sx(xTipLE+Ct*0.9)).toFixed(1)}
                 x2={sy( bHalf).toFixed(1)} y2={(sx(xTipLE+Ct*0.9)).toFixed(1)}
-                stroke={SC.dim} strokeWidth={0.4}/>
+                stroke={SC.dim} strokeWidth={0.4} data-part="span"/>
           <text x={(CX+4).toFixed(1)} y={(sx(xTipLE+Ct*0.9)+13).toFixed(1)}
             fontSize={8} fill={SC.dim} fontFamily="IBM Plex Mono,monospace">b = {uc.len(SR.bWing)} {uc.lenU}</text>
+          </>}
 
         </svg>
 

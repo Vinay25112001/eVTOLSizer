@@ -38,6 +38,23 @@
       already switches on cap.tailType, but the tab CONTENT did not: the
       hybrid carries RAVEN's fin and all-moving stabilator and was being
       shown dihedral sweeps and ruddervator areas, which it does not have.
+
+   4. Text that was saved twice. A UTF-8 character read back as Latin-1 and
+      saved again comes out as two characters, the first of them a capital A
+      with a circumflex or a tilde (or an a-circumflex before a euro sign):
+      the Weight & Balance plan's header showed one before each of its dots
+      on every layout from CHG-016 to CHG-117 (N-223). The scan is for those
+      pairs, written as escapes below so this file holds none of them.
+
+   EVERY TAB (CHG-117). Until CHG-117 this gate rendered 16 of the app's 31
+   tabs; the other 15 were neither rendered nor listed, although the note
+   over the list said they were. The Wind tunnel tab (CHG-091) went in
+   unscanned, and the Weight & Balance tab, never scanned, drew a MAC
+   quarter-chord at y = NaN with "RIGHT WING", "LEFT WING" and "b = 0 m" on
+   the multicopter and the side-by-side, which have no wing (N-222). All 31
+   are rendered now, and two checks keep it so: every index in TAB is named
+   by exactly one entry of the list, and each entry is the component App.jsx
+   renders at that index.
    ===================================================================== */
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -52,6 +69,7 @@ import { aircraftGeometry } from "../src/engine/geometry.js";
 import { makeUnits } from "../src/lib/display-units.js";
 import { SC } from "../src/lib/theme.js";
 import { readFileSync } from "node:fs";
+import { MC_RANGE_DEFAULTS } from "../src/lib/mc-ranges.js";
 
 let fails = 0;
 const check = (ok, what, detail) => {
@@ -63,10 +81,13 @@ console.log("TAB RENDER GATE — every tab rendered at every configuration");
 console.log("=".repeat(76));
 
 /* ── The tabs this gate renders, with the tab index they occupy so the
-      visibility rule can be honoured. Tabs needing heavy interactive state
-      (Monte Carlo runners, weather fetches, the community/auth surfaces)
-      are listed with `skip` and the reason, so the omissions are visible
-      rather than silent. */
+      visibility rule can be honoured. All of them (CHG-117), checked below
+      against TAB and against App.jsx. A tab that needs App state the
+      context below does not carry gets it from where App takes it (the
+      Monte Carlo ranges from src/lib/mc-ranges.js) or in props as App
+      passes them, as the component library always has. The tabs that run
+      something (a sweep, a Monte Carlo run, a weather fetch, a sign-in)
+      are rendered as they open, before it has run. */
 const TABS = [
   { file: "OverviewTab",          export: "OverviewTab",          idx: TAB.OVERVIEW },
   { file: "WingAeroTab",          export: "WingAeroTab",          idx: TAB.WING_AERO },
@@ -83,10 +104,29 @@ const TABS = [
   { file: "VnDiagramTab",         export: "VnDiagramTab",         idx: TAB.VN_DIAGRAM },
   { file: "OpenVSPTab",           export: "OpenVSPTab",           idx: TAB.OPENVSP },
   { file: "UncertaintyTab",       export: "UncertaintyTab",       idx: TAB.UNCERTAINTY },
+  { file: "MissionTab",           export: "MissionTab",           idx: TAB.MISSION },
+  { file: "MonteCarloTab",        export: "MonteCarloTab",        idx: TAB.MONTE_CARLO, props: { mcRanges: MC_RANGE_DEFAULTS } },
+  { file: "MissionBuilderTab",    export: "MissionBuilderTab",    idx: TAB.MISSION_BUILDER },
+  { file: "WeatherTab",           export: "WeatherTab",           idx: TAB.WEATHER },
+  { file: "CommunityTab",         export: "CommunityTab",         idx: TAB.REFERENCE },
+  { file: "CompareLayoutsTab",    export: "CompareLayoutsTab",    idx: TAB.COMPARE },
+  { file: "VspModelsTab",         export: "VspModelsTab",         idx: TAB.VSP_MODELS },
+  { file: "BuildEvtolTab",        export: "BuildEvtolTab",        idx: TAB.BUILD_EVTOL },
+  { file: "WindTunnelTab",        export: "WindTunnelTab",        idx: TAB.WIND_TUNNEL },
   /* The component library (CHG-053, N-146). It lives in src/Components.jsx, not src/tabs, and takes the theme and a
      curried setter as props, as App.jsx passes them. It opens on the motors. */
   { file: "Components", dir: "", export: "ComponentDBPanel", idx: TAB.COMPONENTS,
     props: { SC, onParamChange: () => () => {} } },
+  /* The tabs App.jsx draws from a panel directly, with the props it passes them (CHG-117). */
+  { file: "Components", dir: "", export: "WBEnvelopePanel", idx: TAB.WB_ENVELOPE, props: { SC } },
+  { file: "BEMPanel", dir: "panels", export: "BEMPanel", idx: TAB.BEM_ROTOR, props: { SC } },
+  { file: "RegTrackerPanel", dir: "panels", export: "RegTrackerPanel", idx: TAB.REG_TRACKER, props: { SC } },
+  { file: "DesignSpacePanel", dir: "panels", export: "DesignSpacePanel", idx: TAB.DESIGN_SPACE,
+    props: { SC, TTP: {}, runSizingFn: runSizing, onApply: () => {} } },
+  { file: "AIAssistantPanel", dir: "panels", export: "AIAssistantPanel", idx: TAB.DESIGN_NAV,
+    props: { SC, onParamChange: () => () => {} } },
+  { file: "CommunityFeatures", dir: "", export: "CollabPanel", idx: TAB.ARCHIVE,
+    props: { C: SC, onParamChange: () => () => {}, onAuth: () => {} } },
 ];
 
 /* ── Bundle the real components. No stand-ins: the gate must render what
@@ -109,6 +149,10 @@ await build({
   external: ["react", "react-dom", "react/jsx-runtime", "recharts"],
 });
 const MOD = await import(pathToFileURL(outfile).href);
+/* The browser's storage, empty, as on a first visit: the design gallery under the Community tab reads an owner token
+   from it while it renders. validation/gallery.mjs and chart-markers.mjs stand it in the same way. */
+const store = {};
+globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 
 /* ── The unit formatters the app itself uses, including the nd_ guard.
       They were restated here until CHG-024; the copy had drifted (no wlK)
@@ -126,7 +170,8 @@ const B = { payload:455, range:161, vCruise:50.4, cruiseAlt:1000, hoverHeight:15
 const noop = () => {};
 const ctxFor = (params, SR) => ({
   SR, params, U, set: noop, setParams: noop, darkMode: true,
-  PHASE_TYPES: {}, TTP: {}, WX_PRESETS: {}, computeCustomMission: () => null,
+  /* WX_PRESETS is App's list of city buttons, written inside App.jsx; empty here, an array as App's is. */
+  PHASE_TYPES: {}, TTP: {}, WX_PRESETS: [], computeCustomMission: () => null,
   convertCheckVal: (v) => v, costCellKwh: 100, costElecRate: 0.12,
   costFlightsPerDay: 10, costMotorPerKw: 50, customAFData: null, customAFError: null,
   customAirfoilInput: "", customPhases: [], dragIdx: null, dragOverIdx: null,
@@ -145,7 +190,9 @@ const ctxFor = (params, SR) => ({
    which rendered the four characters null° on every rotor-borne layout. The
    scan looked for NaN and undefined and walked straight past it. */
 const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\bnull\b/;
-const nanHits = [], crashes = [], verdicts = [], tailWording = [], falseCross = [], phantom = [], unread = [];
+/* Text saved twice (item 4 above): the first byte of a two- or three-byte UTF-8 character shown as its own letter. */
+const TWICE = /\u00c2[\u0080-\u00bf]|\u00c3[\u0080-\u00bf]|\u00e2\u20ac/;
+const nanHits = [], crashes = [], verdicts = [], tailWording = [], falseCross = [], phantom = [], unread = [], twice = [];
 const library = []; let libraryRead = false;
 /* V-tail quantities PRESENTED AS THIS AIRCRAFT'S. Matching any mention of
    the word was the first attempt and it was wrong: the conventional panel
@@ -179,6 +226,8 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
     try { html = renderToStaticMarkup(React.createElement(Comp, t.props ? { ...ctx, ...t.props } : ctx)); rendered++; }
     catch (e) { crashes.push(`${tag}/${t.file}: ${String(e.message).slice(0, 90)}`); continue; }
 
+    const tw = html.match(TWICE);
+    if (tw) twice.push(`${tag}/${t.export}: "${tw[0]}" near ...${html.slice(Math.max(0, tw.index - 40), tw.index + 12).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()}`);
     const m = html.match(BAD);
     if (m) {
       const at = html.indexOf(m[0]);
@@ -311,11 +360,33 @@ rmSync(dir, { recursive: true, force: true });
 
 console.log(`  rendered ${rendered} tab x configuration combinations`);
 console.log("");
+/* EVERY TAB, ONCE (CHG-117). The list is read against TAB, so a tab added to the app and not here fails; and each entry
+   against App.jsx, so an entry that renders a different component from the one the app shows at its index fails. */
+{
+  const named = TABS.map((t) => t.idx), all = Object.entries(TAB);
+  const missing = all.filter(([, i]) => !named.includes(i)).map(([k, i]) => `${k} (${i})`);
+  const doubled = all.filter(([, i]) => named.filter((x) => x === i).length > 1).map(([k, i]) => `${k} (${i})`);
+  const unknown = TABS.filter((t) => !all.some(([, i]) => i === t.idx)).map((t) => t.export);
+  check(!missing.length && !doubled.length && !unknown.length, "every tab the app has is rendered here, each by exactly one entry",
+    missing.length || doubled.length || unknown.length
+      ? `not rendered: ${missing.join(", ") || "none"}; rendered twice: ${doubled.join(", ") || "none"}; no such tab: ${unknown.join(", ") || "none"}`
+      : `${all.length} tabs, ${TABS.length} entries`);
+  const app = readFileSync(join(process.cwd(), "src", "App.jsx"), "utf8");
+  const wrong = TABS.flatMap((t) => {
+    const at = app.search(new RegExp(`\\{tab===${t.idx}(?!\\d)&&|display:tab===${t.idx}(?!\\d)\\?`));
+    const shown = at < 0 ? null : (/<([A-Z][A-Za-z0-9]*)\b/.exec(app.slice(at)) ?? [])[1];
+    return shown === t.export ? [] : [`tab ${t.idx}: App.jsx shows ${shown ?? "nothing found"}, the list renders ${t.export}`];
+  });
+  check(!wrong.length, "each entry is the component App.jsx renders at that tab's index",
+    wrong.length ? wrong.join("; ") : "read at each {tab===N&& and display:tab===N? in App.jsx");
+}
 check(crashes.length === 0, "every visible tab renders without throwing",
   crashes.length ? crashes.slice(0, 6).join("; ") : `all ${rendered} combinations returned markup`);
 check(nanHits.length === 0, "no NaN, undefined or Infinity reaches the screen",
   nanHits.length ? nanHits.slice(0, 8).join("  |  ")
     : "the U.* formatters carry App.jsx's nd_ guard and the raw sites are guarded too");
+check(twice.length === 0, "no text saved twice (UTF-8 read as Latin-1) reaches the screen (N-223)",
+  twice.length ? twice.slice(0, 6).join("  |  ") : "no capital A circumflex or tilde before a continuation character, and no a-circumflex before a euro sign");
 check(verdicts.length === 0, "no verdict is issued about a quantity the layout does not have",
   verdicts.length ? verdicts.join("; ")
     : "a wingless layout is never told its static margin is 'Too large' — with SM NaN both "

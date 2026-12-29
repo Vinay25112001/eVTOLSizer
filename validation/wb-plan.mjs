@@ -19,6 +19,16 @@
    literal battery station in the table, and null CG stations drawn as lines
    are put back one at a time; each must fail. The wingless layouts used to
    crash this panel outright (N-35); rendering them at all is a check.
+
+   THE WING, ONLY WHEN THERE IS ONE (N-222, CHG-117). On the multicopter and
+   the side-by-side the plan drew two zero-area wing polygons, a MAC
+   quarter-chord and its label at y = NaN (Ymac / bHalf with bHalf = 0),
+   "RIGHT WING", "LEFT WING" and a "b = 0 m" span, under a header that says
+   "no wing". The wing, the MAC line, the three labels and the span (line
+   and text) are counted on every layout against whether it has a wing, and
+   no attribute of the plan may be NaN. And the header (N-223): its four
+   separators were the bytes of a middle dot saved twice, so each showed a
+   capital A with a circumflex before it; it is read as text, both ways.
    ===================================================================== */
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -145,7 +155,18 @@ function measure(render, c) {
   const nLines = (svg.match(/<line x1="0"/g) || []).length;
   const hasMargin = Number.isFinite(c.r.MAC) && c.r.MAC > 0 && Number.isFinite(c.r.SM_vt);
   const nWant = hasMargin ? 5 : [c.r.xACwing, c.r.xCGtotal].filter(Number.isFinite).length;
-  return { k, fusErr, rotErr, nDrawn: drawn.length, nEng: eng.length, xBatDrawn, xBat, rowCG: row ? Number(row[1]) : NaN, cgOEW, fL, nLines, nWant, hasMargin };
+  // the wing (N-222): its two polygons, the MAC quarter-chord, the three labels, the span's line and text
+  const count = (re) => (svg.match(re) || []).length;
+  const hasWing = Number(c.r.bWing) > 0;
+  const wing = { polygons: count(/data-part="wing"/g), mac: count(/data-part="mac"/g),
+    labels: count(/>(?:RIGHT WING|LEFT WING|MAC c\/4)</g), span: count(/data-part="span"/g) + count(/>b = /g) };
+  const nanAttrs = count(/="[^"]*NaN[^"]*"/g);
+  // the header over the plan (N-223), as text
+  const head = ((html.match(/>fL=[\s\S]*?uniform scale/) || [""])[0]).replace(/<!-- -->/g, "").replace(/<[^>]*>/g, "").replace(/^>/, "");
+  const headOk = hasWing ? /^fL=[\d.]+m \u00b7 b=[\d.]+m \u00b7 Cr=[\d.]+m \u00b7 uniform scale$/.test(head)
+                         : /^fL=[\d.]+m \u00b7 no wing \u00b7 uniform scale$/.test(head);
+  return { k, fusErr, rotErr, nDrawn: drawn.length, nEng: eng.length, xBatDrawn, xBat, rowCG: row ? Number(row[1]) : NaN, cgOEW, fL, nLines, nWant, hasMargin,
+    hasWing, wing, nanAttrs, head, headOk };
 }
 
 function drawingChecks(render, quiet) {
@@ -161,7 +182,14 @@ function drawingChecks(render, quiet) {
     if (!okT) bad.push(`table ${c.name}: OEW row ${m.rowCG} vs ${m.cgOEW.toFixed(3)} m`);
     const okL = m.nLines === m.nWant;
     if (!okL) bad.push(`markers ${c.name}: ${m.nLines} CG lines drawn, ${m.nWant} stations exist`);
+    const wantW = m.hasWing ? { polygons: 2, mac: 1, labels: 3, span: 2 } : { polygons: 0, mac: 0, labels: 0, span: 0 };
+    const okW = Object.keys(wantW).every((q) => m.wing[q] === wantW[q]) && m.nanAttrs === 0;
+    if (!okW) bad.push(`wing ${c.name}: ${JSON.stringify(m.wing)} drawn, ${m.nanAttrs} NaN attributes (${m.hasWing ? "winged" : "no wing"})`);
+    if (!m.headOk) bad.push(`header ${c.name}: "${m.head}"`);
     if (quiet) continue;
+    check(okW, `${c.name}: the wing, its MAC quarter-chord, its labels and its span are drawn exactly when the layout has one, and no attribute is NaN (N-222)`,
+      `${m.hasWing ? "winged" : "no wing"}: ${m.wing.polygons} wing polygons, ${m.wing.mac} MAC line, ${m.wing.labels} labels, ${m.wing.span} span parts; ${m.nanAttrs} NaN attributes`);
+    check(m.headOk, `${c.name}: the header over the plan reads as text, dots for separators (N-223)`, `"${m.head}"`);
     check(okL, `${c.name}: a CG reference line is drawn for each station that exists, and none at the nose for one that does not`,
       `${m.nLines} lines, ${m.nWant} stations (${m.hasMargin ? "winged: limits, AC, CG, NP" : "wingless: no limits, AC or NP"})`);
     check(okF, `${c.name}: the drawn fuselage's half-width at every drawn station is the lofted body's`,
@@ -201,6 +229,17 @@ const MUTANTS = [
     (s) => s.replace("          {sortedM.map(m=>(\n", "          {MARKERS.map(m=>(\n"), /^markers (multicopter|sideBySide)/],
   ["the loading table's literal 0.38 L battery station",
     (s) => s.replace("const cgOEW=(We*SR.xCGempty+Wb*xBat)/(We+Wb);", "const cgOEW=(We*SR.xCGempty+Wb*fL*0.38)/(We+Wb);"), /^table default, battery at 0\.45/],
+  /* N-222 and N-223 (CHG-117) */
+  ["the wing and its MAC quarter-chord drawn on a layout with none",
+    (s) => s.replace("{bHalf > 0 && <>\n          <polygon", "{<>\n          <polygon"), /^wing (multicopter|sideBySide)/],
+  ["the RIGHT WING and LEFT WING labels on a layout with none",
+    (s) => s.replace("{bHalf > 0 && <>\n          <text x={(sy(-bHalf)-10)", "{<>\n          <text x={(sy(-bHalf)-10)"), /^wing (multicopter|sideBySide)/],
+  ["the span dimension on a layout with none",
+    (s) => s.replace("{bHalf > 0 && <>\n          <line x1={sy(-bHalf)", "{<>\n          <line x1={sy(-bHalf)"), /^wing (multicopter|sideBySide)/],
+  ["the wing left off the layouts that have one",
+    (s) => s.replace("{bHalf > 0 && <>\n          <polygon", "{bHalf < 0 && <>\n          <polygon"), /^wing (default|liftcruise)/],
+  ["the header's separators saved twice",
+    (s) => s.replace(" \u00b7 uniform scale", " \u00c2\u00b7 uniform scale"), /^header/],
 ];
 for (const [label, mutate, want] of MUTANTS) {
   const bad = drawingChecks(await renderer(mutate), true);

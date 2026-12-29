@@ -20778,3 +20778,184 @@ request):
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-117 — The tab render gate renders all 31 tabs and checks that it stays so; the Weight & Balance plan draws no wing on a layout that has none (N-222), and its header's separators are dots again (N-223)
+
+**Findings:** N-222 and N-223 opened and repaired here; N-224 opened and left open.
+- **N-222.** `WBEnvelopePanel` (`src/Components.jsx`), the plan view on the Weight & Balance tab, drew a wing on the
+  multicopter and the side-by-side, which have none (bWing 0, Cr_ null, Ymac 0), under a header that already said
+  "no wing":
+  - two zero-area wing polygons;
+  - a MAC quarter-chord line and its "MAC c/4" label at y = NaN: cM = Cr + (Ct − Cr)(Ymac / bHalf) with bHalf = 0
+    is 0/0. The browser rejects a NaN attribute, so both sat at y = 0, off the top of the drawing;
+  - the "RIGHT WING" and "LEFT WING" labels and a "b = 0 m" span dimension, on screen.
+  The labels and the span date from the first commit (d8a7acf). Found when this change put the tab in
+  `validation/tab-render.mjs`, whose NaN scan failed on it at both layouts and both powertrains.
+- **N-223.** The header over the plan (`src/Components.jsx:472` as at HEAD) held four middle dots saved twice: the
+  bytes C3 82 C2 B7, which are the UTF-8 of "·" read back as Latin-1 and written again. Each separator showed as a
+  capital A with a circumflex before the dot, on every layout, since CHG-016 (2c94e2c). Found reading the rendered
+  header. A scan of `src/`, `validation/` and `AUDIT/` for such pairs finds no other.
+- **The gate's own gap, not numbered.** The note over the gate's list said that the tabs it does not render "are listed
+  with `skip` and the reason". There was no such list: 15 of the 31 tabs were neither rendered nor listed. Among
+  them were the Wind tunnel tab (CHG-091) and the Weight & Balance tab.
+- **N-224, opened and NOT repaired here.** The sidebar's "Wing Loading W/S" slider (`src/App.jsx:1850`) is given
+  `params.wingLoadingNm2`, which the default design leaves undefined. Its number box then carries the attribute value
+  "undefined": Edge logs "The specified value \"undefined\" cannot be parsed" on load and again at each layout change,
+  and the box shows empty. Found by this change's Edge probe. `src/App.jsx` is not touched by this change, so it is
+  older; whether the box should show the design wing loading or stay empty is the user's to decide.
+N-31 is unchanged: no three.js import is added. N-214, N-215, N-216, N-219, N-220 and N-221 are unchanged and OPEN.
+
+**Decision:** the wind tunnel follow-ups owed since CHG-091, one of which is "validation/tab-render.mjs does not
+render the Wind tunnel tab". Taken now because the 3D maps' downloads wait on the user's yes. Also the user's "ok
+continue, dont wait for me" (2026-12-29) and the standing commit rule (2026-12-24).
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) All 31 tabs, not the Wind tunnel tab alone.** The other 14 render with the gate's context or with the props
+  App passes them. The cost is 360 renders where there were 180, and 20 s where there were 17.5 s.
+- **(b) N-222 and N-223 repaired here, not left for the user.** The gate cannot render tab 23 without failing on
+  N-222. Neither repair moves a number, and the panel's own header already said "no wing".
+- **(c) What the context carries, from where App takes it.**
+  - The Monte Carlo ranges come from `src/lib/mc-ranges.js`, App's own `MC_RANGE_DEFAULTS`.
+  - `WX_PRESETS` is an empty array. App writes its list of city buttons inside App.jsx, where the gate cannot import
+    it; `weather-effects` and `ussa76` pass `[]` the same way. The gate used to pass `{}`, which is not the type App
+    passes.
+  - The browser's storage is an empty in-memory one, as on a first visit. `gallery`, `chart-markers`, `studio-units`
+    and `wing-borne-display` stand it in the same way.
+- **(d) No skip list.** With every tab rendered, the check is that each index in `TAB` is named by exactly one entry.
+  A future tab that cannot be rendered will need a list, and a reason, added with it.
+- **(e) The text scan.** It looks for a capital A with a circumflex or a tilde before a character from U+0080 to
+  U+00BF, and for an a-circumflex before a euro sign: the first byte of a two- or three-byte UTF-8 character shown as
+  a letter of its own. They are written as escapes, so the gate's file holds none of them.
+
+### Files
+
+- `src/Components.jsx`, `WBEnvelopePanel`:
+  - N-222: `bHalf > 0` guards around three things: the wing polygons with the MAC quarter-chord, the two wing labels,
+    and the span dimension.
+  - `data-part="wing"`, `"mac"` and `"span"` on those parts, for the gate.
+  - N-223: the four separators of the header.
+- `validation/tab-render.mjs`:
+  - 15 entries added to the list: nine tabs from `src/tabs` and six panels App draws directly (20, 21, 23, 19, 22, 17),
+    with the props App passes them.
+  - The Monte Carlo ranges, the weather presets and the storage, as in (c).
+  - Two checks on the list itself: every tab is rendered by exactly one entry, and each entry is the component App.jsx
+    renders at that index (read at each `{tab===N&&` and `display:tab===N?`).
+  - The scan for text saved twice, and its check.
+  - The header note: item 4, and EVERY TAB.
+  - 15 checks (was 12).
+- `validation/wb-plan.mjs`:
+  - Two checks for every case: the wing parts are counted against whether the layout has a wing, with no NaN
+    attribute in the plan; and the header reads as text.
+  - Five mutants.
+  - 62 checks (was 41).
+- `validation/harness-manifest.mjs`: wb-plan's line says what it now proves, and ten mutants.
+
+### BEFORE
+
+- Weight & Balance tab, multicopter and side-by-side:
+  - the plan showed "RIGHT WING", "LEFT WING" and "b = 0 m" on an aircraft with no wing;
+  - a MAC quarter-chord line and its label had y = NaN in the markup.
+- Every layout: the header read "fL=… · b=… · Cr=… · uniform scale" with a capital A with a circumflex before each dot.
+- `tab-render` rendered 16 of the 31 tabs, 180 renders.
+
+### AFTER
+
+- Multicopter and side-by-side:
+  - the plan has the fuselage, rotors, battery, seats, CG lines, nose and tail marks and the fuselage length, and no
+    wing part;
+  - the header reads "fL=5.879m · no wing · uniform scale".
+- Winged layouts: the drawing is as before, with the same 14 labels in the same order. The lift + cruise header reads
+  "fL=9.299m · b=13.97m · Cr=2.141m · uniform scale".
+- `tab-render`: all 31 tabs, 360 renders, 15 checks.
+
+### MOVED NUMBERS
+
+- **No number moves.** The sizing, the loading table and the CG stations are untouched. The plan's markup changes in
+  three ways: the wing parts are gone on the two wingless layouts; the header's separators change on every layout;
+  and three `data-part` attributes are added.
+- **Gates:**
+  - `tab-render`: 15 checks (was 12), 360 renders (was 180).
+  - `wb-plan`: 62 (was 41).
+  - `report-manifest`: runner 182, report 137, runner-only 45, as before. No harness is added.
+
+### FORMULA / SOURCE
+
+- No formula. The separator: "·" is U+00B7, C2 B7 in UTF-8. Read as Latin-1, those two bytes are a capital A with a
+  circumflex and the dot, and saved again they are C3 82 C2 B7.
+
+### LIMITS
+
+- **Opening state only.** The tabs that run something are rendered as they open:
+  - Monte Carlo before a run;
+  - Design Space before a sweep;
+  - Weather before a fetch;
+  - the archive and the assistant signed out.
+  Their results are rendered by other gates: `monte-carlo-text` and `chart-axes` render the Monte Carlo tab, `weather-effects` and `ussa76` the Weather tab, and `chart-markers` the
+  Design Space panel with a sweep's results.
+- **Static markup only.** The scan reads what the server-side render produces. What an effect draws later (the
+  three.js views, the wind tunnel's flow picture) is not in it.
+- **The plan's legend is not changed.** It is one fixed list for every layout (`src/Components.jsx:629`), so on the
+  multicopter it still names the wing planform and the tilting rotor. Left as it is.
+- **Not every misencoding.** The text scan catches the common two-byte pairs and the three-byte pairs that start with an a-circumflex and a euro sign.
+
+### VALIDATION
+
+- **`tab-render` on the scratch tree:** 15 of 15 pass, over 360 renders.
+- **Ten mutants**, each applied, the gate run and the file restored byte for byte; all ten killed:
+  - the Wind tunnel tab dropped from the list (the one-entry-per-tab check);
+  - the Mission tab entry put at the Overview's index (the same check);
+  - a tab added to `TAB` in `src/lib/tabvisibility.js` and not to the list (the same check);
+  - two panels at each other's index (the App.jsx check);
+  - N-222 put back (the NaN scan);
+  - N-223 put back, an em dash saved twice, and an e-acute saved twice (the text scan, one for each of its patterns);
+  - the weather presets back to `{}`, and no storage (the crash check, which shows that those two tabs are rendered).
+- **`wb-plan`:** 62 of 62 pass. Its ten mutants are all killed: the five it had, and the new five:
+  - the wing with its MAC line drawn on a layout with none;
+  - the two labels on a layout with none;
+  - the span on a layout with none;
+  - the wing left off the layouts that have one;
+  - the header's separators saved twice.
+- **`report-manifest`** on the scratch tree: passes, runner 182.
+- **Edge probe** of a production build of the scratch tree, the Weight & Balance tab (`?tab=23`), on the default
+  layout, the multicopter, the side-by-side and the hybrid, read in the page: 13 of 13 pass.
+  - On the two wingless layouts there is no wing part, no wing label, no span and no NaN attribute.
+  - On the two winged ones there are both wing polygons, the MAC line, the three labels and the span.
+  - On all four the header reads with dots ("fL=5.879m · no wing · uniform scale"; lift + cruise "fL=8.613m · b=12.5m ·
+    Cr=1.916m · uniform scale"), every label is inside the drawing, and there is no page error.
+  - The screenshots were looked at: the multicopter shows the fuselage, its four rotors and the cabin, and no wing.
+  - The only console messages are the warnings of N-224.
+- Gates run on this tree, all exit 0 (185): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

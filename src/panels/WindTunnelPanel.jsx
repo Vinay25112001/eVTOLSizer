@@ -14,6 +14,8 @@
    Reynolds number are the Wing & Aero tab's section polar.
 
    This file adds no physics.
+   The tab's guide (CHG-118, WindTunnelGuide.jsx) opens by itself the first
+   time the tab is opened in a browser and again from the "?" button here.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Panel } from "../ui/primitives.jsx";
@@ -26,6 +28,8 @@ import { createSmoke } from "../engine/flow-lbm/smoke.js";
 import { paintField, FIELD_LEGEND, SPEED_RAMP, SIGNED_RAMP, SPEED_TOP, SUCTION_TOP, VORTICITY_TOP, rampCss } from "../engine/flow-lbm/picture.js";
 import { GRIDS, PICTURE_REYNOLDS, ANGLES, NOZZLES, DEFAULTS, CHORDS_HIGH, CYLINDER_CHECK, tunnelPlan, bodyMask, clampAngle, pictureBanner, reynoldsGap } from "../lib/wind-tunnel.js";
 import { stageGeometry, sectionPath, drawTunnel, drawTurntable, smokeLayer, drawSmoke, drawVectors, drawSection, STAGE_INSET, WALL } from "./wind-tunnel-draw.js";
+import { WindTunnelGuide } from "./WindTunnelGuide.jsx";
+import { GUIDE_DELAY_MS, guideSeen } from "../lib/wind-tunnel-guide.js";
 
 const QUICK = ["0012", "2412", "4412", "4415", "23012"];
 const FIELDS = [["none", "Smoke only"], ["speed", "Speed"], ["pressure", "Pressure"], ["vorticity", "Vorticity"]];
@@ -131,6 +135,14 @@ export function WindTunnelPanel({ SR }) {
   const [playing, setPlaying] = useState(() => !stillWanted());
   const [epoch, setEpoch] = useState(0);
   const [how, setHow] = useState(false);
+  /* the guide: open by itself on the first visit in this browser, and from the "?" button */
+  const [guide, setGuide] = useState(false);
+  const guideButton = useRef(null);
+  useEffect(() => {
+    if (guideSeen()) return undefined;
+    const t = setTimeout(() => setGuide(true), GUIDE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
   const [status, setStatus] = useState({ total: 0, restarts: 0, cells: 0, error: null });
   const canvas = useRef(null), wrap = useRef(null), sim = useRef({}), live = useRef({});
 
@@ -300,6 +312,7 @@ export function WindTunnelPanel({ SR }) {
             <button type="button" aria-pressed={playing} onClick={() => setPlaying(!playing)} style={chip(playing)} data-wt="play">{playing ? "❚❚ Pause" : "▶ Run"}</button>
             <button type="button" onClick={() => setEpoch(epoch + 1)} style={chip(false)} data-wt="reset">Reset flow</button>
             <button type="button" aria-expanded={how} onClick={() => setHow(!how)} style={chip(how)} data-wt="how">How is this made?</button>
+            <button type="button" ref={guideButton} aria-label="Show the guide" title="Guide" aria-haspopup="dialog" onClick={() => setGuide(true)} style={{ ...chip(guide), minWidth: 32, fontWeight: 700 }} data-wt="guide">?</button>
           </div>
         </div>
 
@@ -389,6 +402,7 @@ export function WindTunnelPanel({ SR }) {
 
         {how && <WindTunnelMethod plan={plan} cells={status.cells} flightRe={flightRe} />}
         <WindTunnelNotes reynolds={plan.reynolds} flightRe={flightRe} />
+        {guide && <WindTunnelGuide onClose={() => { setGuide(false); guideButton.current?.focus(); }} />}
       </div>
     </Panel>
   );

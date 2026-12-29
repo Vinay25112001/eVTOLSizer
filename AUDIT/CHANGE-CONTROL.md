@@ -20959,3 +20959,192 @@ request):
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-118 — The Wind tunnel tab's guide: on the first visit in a browser, and from a new "?" button, a short tour lights the tab's parts one at a time and says what each is for
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the wind tunnel follow-ups owed since CHG-091, the first of which is the guide pop-ups. On 2026-12-15 the
+user asked for "makercfd-style first-visit guide pop-ups". The prototype page "Wind tunnel prototype" carried them, and
+its look was approved on 2026-12-22 ("Yes, build it (Recommended)"). CHG-091 built the tab without them, and they were
+kept for a change of their own. Also the user's "ok continue, dont wait for me" (2026-12-29) and the standing commit
+rule (2026-12-24).
+
+**Research.** How the card behaves follows the W3C's WAI-ARIA Authoring Practices Guide, "Dialog (Modal) Pattern"
+(https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/, read 2026-12-29):
+- when it opens, focus moves into it; for a dialog that only informs, the guide suggests the button most used (here
+  Next);
+- Tab and Shift+Tab go round the dialog's own elements;
+- Escape closes it;
+- on closing, focus goes back to the element that opened it, or to another sensible one when that is gone (here the "?"
+  button, also after the first visit, which no button opened);
+- the container has role "dialog" and aria-modal "true", and is named by its visible title;
+- what is under it is inert.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) Seven steps, for what the tab has.** The prototype's tour also showed its object tabs (drone, eVTOL, aircraft),
+  its force readouts and its graphs. The app's tab has none of those yet: the forces, surface Cp and graphs are a later
+  change of their own. Their steps join the tour with them.
+- **(b) Down the page.** The steps go: the picture, the line under it, the buttons over it, "How is this made?", the
+  controls under it, and the 3D view below. They end at the "?" button, which opens the tour again. Only the last step
+  goes back up.
+- **(c) More than the prototype did.** Its card let Tab leave it and kept no key from the page. Here:
+  - Tab goes round the card's buttons;
+  - the app under the card is inert;
+  - every key pressed in the card stays there. The app's own bare arrow keys change tab, and in the card they step the
+    tour instead.
+- **(d) The app's own dialog look.** The card is the glass of the app's other dialogs, not the prototype's flat card,
+  and its buttons are the tab's own. The lit box keeps the prototype's red outline and its dimmed surround.
+- **(e) Remembered in the browser only.** The browser remembers the tour under `evtol-wind-tunnel-guide`, as it does the
+  display settings; nothing goes to an account. Every access is guarded: a browser that keeps nothing shows the tour
+  again next time.
+- **(f) The prototype's timing.** The tour opens 0.7 s after the tab first opens, so the picture is there to be lit.
+- **(g) A click on the dimmed page does nothing**, as in the prototype; the APG allows either. Skip, Escape and the last
+  step end the tour.
+
+### Files
+
+- `src/lib/wind-tunnel-guide.js` (new, pure): the seven steps, the key the browser remembers the tour under, the delay,
+  and where the lit box and the card go in a window of a given size and in the box the part is seen in there, with how
+  far to scroll first.
+- `src/panels/WindTunnelGuide.jsx` (new):
+  - the tour, drawn on the page's body so no card can clip or move it;
+  - the app made inert while it is open;
+  - a native key listener on its layer: keys stop there, Tab goes round, Escape ends, the arrows step;
+  - focus on Next at each step, once the card is shown;
+  - the part measured against the box it is seen in (the app's scrolling area, under its header and tab bars);
+  - the box re-measured on scroll and resize;
+  - no glide for a reader who asked for less motion.
+- `src/panels/WindTunnelPanel.jsx`:
+  - the "?" button after "How is this made?" (named "Show the guide");
+  - the first-visit timer;
+  - focus back to "?" when the tour ends.
+- `validation/wind-tunnel-guide.mjs` (new): the gate, 23 checks, 17 of them mutants.
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`.
+- `docs/USER-GUIDE.md`: a paragraph on the guide, after the Wind tunnel ones.
+
+### BEFORE
+
+- The Wind tunnel tab opened straight onto the running picture, with nothing to say what its parts were for. No guide
+  existed.
+
+### AFTER
+
+- On the first visit in a browser, 0.7 s after the tab opens, the page dims and the picture is lit, with a card under
+  it: "1 of 7 — The test section".
+- Next, Back, the arrow keys, Skip and Escape work as in the record above.
+- Ended once, the tour does not open by itself again in that browser. The "?" button in the tab's toolbar opens it at
+  any time.
+
+### MOVED NUMBERS
+
+- **No number moves.** The guide reads nothing from the sizing and changes nothing in the design; the gate checks this.
+  No other tab changes.
+- **Gates:**
+  - `wind-tunnel-guide`: new, 23 checks.
+  - `report-manifest`: runner 183 (was 182), report 138 (was 137), runner-only 45.
+  - `tab-render`: 15 checks, 360 renders, as before.
+
+### FORMULA / SOURCE
+
+- No formula. The source for how the card behaves is the W3C APG "Dialog (Modal) Pattern", quoted above.
+
+### LIMITS
+
+- **The steps cover what the tab has today.** The forces, Cp and graphs, the quieter pressure picture and the tab in the
+  Aircraft and Drone studios are later changes, and each adds or moves a step.
+- **The 3D step only where the panel is drawn.** The tour leaves a step out when its part is not on the page. At every
+  layout today the 3D panel is drawn, so the tour has seven steps everywhere.
+- **No screen reader was tried.** The dialog's roles, name, focus and keys are checked in the source by the gate and in
+  Edge by the probe, not with a screen reader.
+- **Clearing the browser's site data shows the tour again.**
+- **Browsers without `inert`** still get the overlay, which takes the clicks, and the card, which keeps the keys.
+
+### VALIDATION
+
+- **`wind-tunnel-guide`** on the scratch tree: 23 of 23 pass.
+  - the steps;
+  - the page, at all six layouts the tab is shown at;
+  - 144 placements in six windows, from 320 by 560 to 1440 by 1000, plus a window shorter than the card;
+  - 75 placements of a part seen only in a scrolling area under the app's bars, in three windows: the lit box never
+    lights the bars, goes round the part as it is seen, and a part that fits in the area is shown whole there;
+  - the storage;
+  - the dialog's behaviour in the source;
+  - nothing read from the sizing.
+- **Its 17 mutants are all killed:**
+  - a step lighting a part the tab lacks;
+  - the tour's layer in the first markup;
+  - the tour open before the delay;
+  - the card put under the part when it does not fit;
+  - the card not kept in the window;
+  - a part out of view not scrolled to;
+  - the tour not remembered;
+  - keys reaching the app;
+  - the app left usable under the card;
+  - the auto-open inverted;
+  - the last step dropped;
+  - the "?" button unnamed;
+  - the guide reading the sizing;
+  - the lit box not cut to the scrolling area;
+  - a part scrolled to the middle of the window, not of its scrolling area;
+  - the tour measuring the part against the window only;
+  - focus put on Next before the card is shown.
+- **On the scratch tree:** `flow-lbm`, `flow-elements`, `tab-render` (15 of 15), `scope-check`, `tab-registry`,
+  `citations` and `report-manifest` pass. `scope-check` first found `getComputedStyle` and `ResizeObserver` used bare
+  in the new component; both are now read from `window`.
+- **Edge probe** (`probe118.mjs`, on a vite production build of the scratch tree, Edge through Playwright): 19 of 19
+  pass, at 1440 by 1000 and at 820 by 700 with less motion asked for.
+  - The tour opens by itself on the first visit, as a modal dialog named by its title, with the app inert and focus on
+    Next. Tab and Shift+Tab go round the card's buttons, and a click on the dimmed page changes nothing.
+  - At each of the seven steps in both windows, the card is wholly in the window and does not cover the part. The lit
+    box goes round the part as it is seen, and lights nothing outside the app's scrolling area.
+  - The arrow keys step and do not change the app's tab. Escape, Skip and "Start testing" end the tour, free the app
+    and put focus on "?". It does not open by itself again, and "?" opens it again.
+  - With less motion asked for, the lit box does not glide. No page error.
+- **The probe's first run found two faults, both fixed in this change:**
+  - Focus did not reach Next when the tour opened. The card is hidden until it is first put in place, and a hidden
+    button takes no focus. Focus now goes to Next once the card is shown.
+  - The lit box was cut to the window, not to the app's scrolling area. Where a part ran under the header and tab bars,
+    the box lit those bars: the 3D panel at 1440 by 1000, and the picture and the buttons over it at 820 by 700. The
+    box and the scroll now go by the box the part is seen in.
+  - The probe's check that the box lights nothing outside the scrolling area was added then. On the build from before
+    the fix it fails 3 of 19 checks: focus, and the box in both windows.
+- **Claude looked at six of the 14 screenshots** (820 by 700 steps 1, 6 and 7; 1440 by 1000 steps 1, 3 and 6). The lit
+  box stops at the edge of the scrolling area. The card sits above the part over the dimmed header, or on the 3D
+  panel's lower edge where neither side has room. The "?" chip shows as on while the tour is open.
+- Gates run on this tree, all exit 0 (186): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-elements`, `flow-lbm`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

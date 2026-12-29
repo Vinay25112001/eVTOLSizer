@@ -155,6 +155,13 @@ what is drawn but not claimed (the tube's shape between the disc and the far
 wake, and no tip-vortex helix), and an edgewise rotor in cruise, such as a
 multicopter's, gets no slipstream.
 
+The first time the tab is opened in a browser, a short guide walks down it:
+it lights one part at a time (the picture, the line under it, the buttons
+over it, the controls and the 3D view) and says what each is for. **Next**,
+**Back** and the arrow keys step through it, and **Skip** or Escape ends it.
+It does not open by itself again in that browser; the **?** button beside
+**How is this made?** opens it at any time.
+
 ## 5. Keeping a design
 
 - **SAVE** (or Ctrl+S) stores the design in your account (this needs sign-in

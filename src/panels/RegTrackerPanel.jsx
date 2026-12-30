@@ -1,4 +1,4 @@
-import { GROQ_KEY } from "../config/env.js";
+import { aiFetch } from "../lib/ai-client.js";
 import { useState, useMemo } from "react";
 import { SC } from "../lib/theme.js";
 import {
@@ -119,24 +119,17 @@ PART 3 — the three certification risks you would expect to dominate this confi
 
 Do not say a threshold is "current", "unchanged", or "as of" any date. Your training data has a fixed cutoff and this tool already knows what it is — it is printed beside your answer — so any claim about what is in force today is one you cannot support. Plain text.`;
 
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${GROQ_KEY}`,
-        },
-        body: JSON.stringify({
-          model: GROQ_MODEL_FAST,
-          /* 600 CUT THE ANSWER OFF MID-TABLE. The prompt asks for a
-             per-rule comparison plus three risks, which does not fit;
-             the reply ended inside a table cell, and a truncated
-             regulatory answer reads as a complete one. */
-          max_tokens: 2000,
-          messages: [{ role: "user", content: prompt }]
-        })
+      const res = await aiFetch({
+        model: GROQ_MODEL_FAST,
+        /* 600 CUT THE ANSWER OFF MID-TABLE. The prompt asks for a
+           per-rule comparison plus three risks, which does not fit;
+           the reply ended inside a table cell, and a truncated
+           regulatory answer reads as a complete one. */
+        max_tokens: 2000,
+        messages: [{ role: "user", content: prompt }]
       });
       if (!res.ok) { const t = await res.text();
-        throw new Error(await describeModelError(res.status, t, GROQ_KEY)); }
+        throw new Error(await describeModelError(res.status, t)); }
       const data = await res.json();
       const text = data.choices?.[0]?.message?.content || "";
       if (!text) throw new Error("No response from AI");

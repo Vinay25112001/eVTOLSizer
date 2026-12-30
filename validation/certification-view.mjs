@@ -59,7 +59,7 @@ async function load(mutate = []) {
   const used = new Set();
   await build({
     entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "silent", jsx: "automatic",
-    nodePaths: [join(ROOT, "node_modules")], define: { "import.meta.env": JSON.stringify({ MODE: "test", VITE_GROQ_KEY: "" }) },
+    nodePaths: [join(ROOT, "node_modules")], define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
     external: ["react", "react-dom", "react/jsx-runtime", "react-dom/server", "recharts"],
     plugins: [{ name: "mutate", setup(b) {
       b.onLoad({ filter: /\.(jsx?|mjs)$/ }, (a) => {

@@ -55,10 +55,9 @@ export const EMAILJS_KEY      = (HAS ? import.meta.env.VITE_EMAILJS_KEY      || 
 /* Single sign-on code. Empty disables SSO sign-up, the secure default. */
 export const SSO_CODE = (HAS ? import.meta.env.VITE_SSO_CODE ?? "" : "");
 
-/* Groq: the AI assistant, component lookup and regulation tracker.
-   THIS KEY IS PUBLIC IN THE BUNDLE, which is why it is being moved
-   behind a server function. Until then it is read here like the rest. */
-export const GROQ_KEY = HAS ? import.meta.env.VITE_GROQ_KEY : undefined;
+/* There is no AI key here. The AI features reach Groq through the
+   Supabase Edge Function ai-chat (src/lib/ai-client.js), which keeps the
+   key as a server secret; a VITE_* key would be public in the bundle. */
 
 /* The badge text for a stage, or null where no badge is shown. Production
    shows nothing, and neither do the gates, whose renders must not change. */

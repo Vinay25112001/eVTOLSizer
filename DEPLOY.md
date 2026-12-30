@@ -45,7 +45,13 @@ Settings → Secrets and variables → Actions:
 | `VITE_EMAILJS_PUBLIC_KEY` | one-time-password email | **deploy fails** |
 | `VITE_SUPABASE_URL` | accounts, saved designs | local-only auth |
 | `VITE_SUPABASE_KEY` | accounts, saved designs | local-only auth |
-| `VITE_GROQ_KEY` | AI assistant tab | assistant disabled |
+
+The AI features need no GitHub secret. Their Groq key is a secret of the
+Supabase Edge Function `ai-chat` (`GROQ_API_KEY`), set with the Supabase
+CLI, never a `VITE_*` value: those are public in the built site.
+`docs/AI-PROXY.md` has the steps. If an old `VITE_GROQ_KEY` secret is
+still in the repository settings, delete it and revoke that key at Groq:
+it was in every build that used it.
 
 The workflow maps these secret names onto the environment variable names
 the source actually reads, which are different — `VITE_EMAILJS_SERVICE_ID`

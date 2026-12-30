@@ -32,6 +32,9 @@ const SRC = join(ROOT, "src");
 const RUNTIME_GLOBALS = new Set([
   "window","document","console","navigator","location","localStorage","sessionStorage",
   "fetch","URL","URLSearchParams","Blob","FileReader","Image","XMLSerializer","MediaStream",
+  /* fetch's own Response: src/lib/ai-client.js answers with one when the
+     build has no AI service to call. */
+  "Response",
   "RTCPeerConnection","RTCSessionDescription","RTCIceCandidate","AbortController",
   "setTimeout","clearTimeout","setInterval","clearInterval","requestAnimationFrame","cancelAnimationFrame",
   "Math","JSON","Date","Number","String","Boolean","Object","Array","Promise","Set","Map",

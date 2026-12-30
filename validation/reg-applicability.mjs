@@ -411,7 +411,7 @@ console.log("\n9. SERVER-RENDER — nothing else in this repo renders this panel
     await build({
       entryPoints: [entry], outfile, bundle: true, format: "esm", platform: "node",
       jsx: "automatic", logLevel: "silent",
-      define: { "import.meta.env": JSON.stringify({ MODE: "test", VITE_GROQ_KEY: "" }) },
+      define: { "import.meta.env": JSON.stringify({ MODE: "test" }) },
       external: ["react", "react-dom", "react/jsx-runtime", "recharts"],
     });
     const M = await import(pathToFileURL(outfile).href);

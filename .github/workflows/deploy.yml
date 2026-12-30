@@ -70,8 +70,9 @@ jobs:
       # empty secret does not disable the feature, it breaks it, in front of a
       # visitor instead of in a build log. VITE_SSO_CODE is the contrast --
       # `?? ""` genuinely disables single sign-on, which is the intended
-      # secure default. The Groq and Supabase keys likewise degrade to a
-      # feature that is off, not one that throws.
+      # secure default. The Supabase keys likewise degrade to a feature
+      # that is off, not one that throws. There is no Groq key here: it is a
+      # secret of the Supabase function ai-chat (docs/AI-PROXY.md).
       - name: Secrets the build has no fallback for are present
         run: |
           missing=0
@@ -93,7 +94,6 @@ jobs:
           VITE_EMAILJS_SERVICE: ${{ secrets.VITE_EMAILJS_SERVICE_ID }}
           VITE_EMAILJS_TEMPLATE: ${{ secrets.VITE_EMAILJS_TEMPLATE_ID }}
           VITE_EMAILJS_KEY: ${{ secrets.VITE_EMAILJS_PUBLIC_KEY }}
-          VITE_GROQ_KEY: ${{ secrets.VITE_GROQ_KEY }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_KEY }}
 

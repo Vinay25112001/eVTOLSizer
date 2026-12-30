@@ -1,4 +1,5 @@
-import { SUPABASE_URL, SUPABASE_KEY, GROQ_KEY } from "../config/env.js";
+import { SUPABASE_URL, SUPABASE_KEY } from "../config/env.js";
+import { aiFetch } from "../lib/ai-client.js";
 import { useState, useEffect, useRef } from "react";
 import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
@@ -260,16 +261,12 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
   /* ── Call Groq for natural language summary only ── */
   const getSummary = async (R, p, userMsg) => {
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${GROQ_KEY}`},
-        body: JSON.stringify({
-          model:GROQ_MODEL_FAST, max_tokens:250,
-          messages:[
-            {role:"system", content:"You are a concise aerospace engineer. Write a 3-sentence design summary. No JSON, no bullet points, just plain sentences."},
-            {role:"user", content:`User asked: "${userMsg}". Result: MTOW=${R.MTOW}kg, battery=${R.Wbat}kg (${(R.Wbat/R.MTOW*100).toFixed(1)}% of MTOW), energy=${R.Etot}kWh, hover power=${R.Phov}kW, cruise power=${R.Pcr}kW, L/D=${R.LDact}, wing span=${R.bWing}m, ${Number.isFinite(R.SM_vt)?`static margin=${smText(R.SM_vt)}`:"no wing, so no static margin"}, tip Mach=${R.TipMach}, feasible=true. Key params: range=${p.range}km, payload=${p.payload}kg, sedCell=${p.sedCell}Wh/kg, AR=${p.AR}, ${p.nPropHover} rotors at ${p.propDiam}m diameter. Write a 3-sentence engineering summary.`}
-          ]
-        })
+      const res = await aiFetch({
+        model:GROQ_MODEL_FAST, max_tokens:250,
+        messages:[
+          {role:"system", content:"You are a concise aerospace engineer. Write a 3-sentence design summary. No JSON, no bullet points, just plain sentences."},
+          {role:"user", content:`User asked: "${userMsg}". Result: MTOW=${R.MTOW}kg, battery=${R.Wbat}kg (${(R.Wbat/R.MTOW*100).toFixed(1)}% of MTOW), energy=${R.Etot}kWh, hover power=${R.Phov}kW, cruise power=${R.Pcr}kW, L/D=${R.LDact}, wing span=${R.bWing}m, ${Number.isFinite(R.SM_vt)?`static margin=${smText(R.SM_vt)}`:"no wing, so no static margin"}, tip Mach=${R.TipMach}, feasible=true. Key params: range=${p.range}km, payload=${p.payload}kg, sedCell=${p.sedCell}Wh/kg, AR=${p.AR}, ${p.nPropHover} rotors at ${p.propDiam}m diameter. Write a 3-sentence engineering summary.`}
+        ]
       });
       if(!res.ok) return null;
       const d = await res.json();
@@ -289,22 +286,18 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
     setChatHistory(newHistory);
 
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{
-        method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${GROQ_KEY}`},
-        body: JSON.stringify({
-          model:GROQ_MODEL_FAST,
-          max_tokens:800,
-          messages:[
-            {role:"system", content:`You are a knowledgeable aerospace engineering assistant specializing in eVTOL aircraft. You help engineers and students understand concepts, solve problems, and learn about aviation. The user is working on an eVTOL sizing tool. Current design context: MTOW=${SR?.MTOW||'unknown'}kg, missionRange=${params.range}km (total ${SR?(SR.totalRange||params.range):params.range}km incl. reserve), payload=${params.payload}kg, ${params.nPropHover} rotors. Answer clearly and helpfully. For technical questions give depth. For simple questions be concise.`},
-            ...newHistory.slice(-10) // keep last 10 for context
-          ]
-        })
+      const res = await aiFetch({
+        model:GROQ_MODEL_FAST,
+        max_tokens:800,
+        messages:[
+          {role:"system", content:`You are a knowledgeable aerospace engineering assistant specializing in eVTOL aircraft. You help engineers and students understand concepts, solve problems, and learn about aviation. The user is working on an eVTOL sizing tool. Current design context: MTOW=${SR?.MTOW||'unknown'}kg, missionRange=${params.range}km (total ${SR?(SR.totalRange||params.range):params.range}km incl. reserve), payload=${params.payload}kg, ${params.nPropHover} rotors. Answer clearly and helpfully. For technical questions give depth. For simple questions be concise.`},
+          ...newHistory.slice(-10) // keep last 10 for context
+        ]
       });
       if(!res.ok){const t=await res.text();
         /* A retired model and an unentitled key both return 404 with the same
-           wording, so ask the API which models this key can reach and say so. */
-        throw new Error(await describeModelError(res.status, t, GROQ_KEY));}
+           wording; the function says which models its key can reach. */
+        throw new Error(await describeModelError(res.status, t));}
       const data = await res.json();
       const reply = data.choices?.[0]?.message?.content || "No response.";
       setChatHistory(h=>[...h,{role:'assistant',content:reply}]);

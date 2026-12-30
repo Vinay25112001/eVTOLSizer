@@ -1,7 +1,7 @@
-import { GROQ_KEY as ENV_GROQ_KEY } from "./config/env.js";
+import { aiFetch, aiConfigured } from "./lib/ai-client.js";
 import { useState, useRef } from "react";
 
-import { GROQ_MODEL_LARGE } from "./lib/ai-model.js";
+import { GROQ_MODEL_LARGE, describeModelError } from "./lib/ai-model.js";
 import { staticMarginCriterion } from "./engine/cg.js";
 import { OCCUPANT_MASS_KG } from "./engine/cabin.js";
 import { aircraftGeometry } from "./engine/geometry.js";
@@ -800,7 +800,6 @@ export function ComponentDBPanel({ params, SC, onParamChange, U }) {
   const [aiError, setAiError] = useState("");
   const [expandedId, setExpandedId] = useState(null);
 
-  const GROQ_KEY = ENV_GROQ_KEY;
 
   // Merge static DB with AI-fetched components
   const allItems = [
@@ -841,7 +840,7 @@ export function ComponentDBPanel({ params, SC, onParamChange, U }) {
 
   // Fetch latest from Groq AI (company-aware, all form factors)
   const fetchLatest = async () => {
-    if (!GROQ_KEY) { setAiError("No GROQ key — add VITE_GROQ_KEY to GitHub Secrets."); return; }
+    if (!aiConfigured()) { setAiError("The AI lookup is off on this build: it has no Supabase project (VITE_SUPABASE_URL, VITE_SUPABASE_KEY)."); return; }
     if (search.trim() && !isKnownMfr(search, cat)) {
       setAiError(`"${search}" does not appear to manufacture ${CAT_LABELS[cat].toLowerCase()}. Try a different manufacturer or clear the search to browse all.`);
       return;
@@ -866,12 +865,11 @@ Each object must have exactly: {"category":"${cat}","id":"kebab-id","name":"Prod
 
 Return ONLY the raw JSON array starting with [ and ending with ].`;
 
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${GROQ_KEY}`},
-        body:JSON.stringify({ model:GROQ_MODEL_LARGE, max_tokens:1800,
-          messages:[{role:"user",content:prompt}] })
-      });
+      const res = await aiFetch({ model:GROQ_MODEL_LARGE, max_tokens:1800,
+        messages:[{role:"user",content:prompt}] });
+      /* A failed call used to fall through to an empty list, which reads as
+         "nothing found". Say what failed instead. */
+      if (!res.ok) throw new Error(await describeModelError(res.status, await res.text()));
       const data = await res.json();
       const raw  = data.choices?.[0]?.message?.content || "[]";
       const clean = raw.replace(/```json|```/g,"").trim();

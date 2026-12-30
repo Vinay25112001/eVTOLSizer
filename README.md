@@ -79,7 +79,8 @@ from — this README deliberately quotes none.
   project) — registration with name, email, mobile number and password,
   email one-time-code verification via EmailJS, sign-in by email, mobile or
   username; shared designs, a leaderboard, and collaboration sessions.
-- **AI assistant** via the Groq API (optional; needs a key).
+- **AI assistant** via the Groq API, called through a Supabase Edge Function
+  that keeps the key on the server (optional; see `docs/AI-PROXY.md`).
 - **Dark and light themes.**
 
 ## Where the engine came from
@@ -126,7 +127,7 @@ Requires Node.js 20 or later.
 git clone https://github.com/Vinay25112001/eVTOLSizer.git
 cd eVTOLSizer
 npm install
-cp .env.example .env     # optional: Supabase, EmailJS and Groq settings
+cp .env.example .env     # optional: Supabase and EmailJS settings
 npm run dev              # http://localhost:5173
 npm test                 # every verification gate; all must pass
 ```

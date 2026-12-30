@@ -23280,3 +23280,154 @@ values cannot be committed by accident.
   `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-131 — The AI key stays on the server: a Supabase Edge Function, ai-chat, holds the Groq key, and the site carries none
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN. For the
+holder, not a finding of the engine: the Groq key in `VITE_GROQ_KEY` has been in every build of the live site that
+used it, so it must be revoked at Groq once the function is deployed (`docs/AI-PROXY.md`, step 4). Also for the
+holder, from `.env.example` and `supabase/rls-policies.sql`, unchanged here: in the default "custom" sign-in mode the
+`evtol_users` table's row-level security "has never been verified in this project"; if anonymous reads are allowed,
+the stored password hashes can be read by anyone with the public key.
+
+**Decision:** the user, 2026-12-30, asked for the site to be organised into stages and chose, of three options, "Move
+it to a server function (Recommended)" for the AI key: Claude writes a Supabase Edge Function, the user deploys it,
+sets a new key from Groq and revokes the old one. This change is that function and the site's move to it. It moves
+no sizing number and touches no engine file.
+
+**The choices (Claude's, under "dont wait for me").**
+(a) The function only forwards what the site sends today: the two models in `src/lib/ai-model.js`, 1 to 12 messages
+of plain text (system, user, assistant), at most 30,000 characters each and 60,000 in all, at most 2,000 completion
+tokens (the site asks for 250, 800, 1,800 and 2,000). Everything else (streaming, tools, sampling settings, extra
+message fields) is dropped, so the key cannot be used through the function for anything the site does not do.
+(b) It sends Groq `max_completion_tokens`, not `max_tokens`, which Groq's API reference lists as deprecated in its
+favour. The site still says `max_tokens`, and the function maps it.
+(c) The rules are plain JavaScript (`policy.js`, `handler.js`) with the outside world passed in, so the Node gate
+runs the same files the function runs; `index.ts` only connects them to Groq and the secrets. It uses the
+`export default { fetch }` entry point of Supabase's quickstart.
+(d) No database table for limits. The bound on cost is Groq's own: the free plan's daily quotas, or a paid plan's
+organisation spend limit, which the owner sets. The function adds a per-address limit of `AI_PER_MINUTE` (default 20)
+requests a minute, in memory, keyed by a salted hash of the first `X-Forwarded-For` entry. It is best effort and
+says so: that header can be set by a caller (Supabase discussion 34647), the Supabase pages read for this change do not
+name a client-address header, and each running copy counts on its own. A database counter would need the parameter form of
+the Postgres driver, which its documentation does not state, so it was left out instead of guessed.
+(e) Its answers carry their own CORS headers, so the browser can read errors too. Supabase's `withSupabase` wrapper
+is not used: its pages say it answers the preflight and its own errors, but not that it adds the headers to a
+handler's answer.
+(f) Supabase's default `verify_jwt = true` is kept. The site sends the project's public key, which Supabase's pages
+say passes that check without identifying a person. So, as before, anyone can use the AI features through the
+site's limits; what changes is that the Groq key itself is no longer public. Requiring a signed-in user waits for
+the move to Supabase sign-in.
+(g) When Groq says a model is gone, the function asks Groq which models its key can reach and returns the list with
+the 404, as `describeModelError` used to do from the browser. The site now makes no request of its own for that.
+(h) The component lookup used to read a failed call as an empty list ("nothing found"). It now says what failed.
+(i) `Response` is added to `scope-check.mjs`'s runtime globals: `src/lib/ai-client.js` answers with one when the
+build has no Supabase project, instead of sending a request to "undefined/functions/v1/...".
+
+### AFTER
+
+- `supabase/functions/ai-chat/` (new): `policy.js` (`AI_MODELS`, `LIMITS`, `shapeRequest`), `handler.js`
+  (`makeHandler`, `makeLimiter`, `clientIp`, `hashIp`, `CORS_HEADERS`), `index.ts` (reads `GROQ_API_KEY`,
+  `AI_PER_MINUTE`, `AI_IP_SALT`; calls `https://api.groq.com/openai/v1/chat/completions` and `/models`).
+- `src/lib/ai-client.js` (new): `aiFetch`, `aiConfigured`, `aiEndpoint`; posts to
+  `<VITE_SUPABASE_URL>/functions/v1/ai-chat` with the public Supabase key.
+- `src/panels/AIAssistantPanel.jsx`, `src/panels/RegTrackerPanel.jsx`, `src/Components.jsx`: the four AI calls go
+  through `aiFetch`; the same models, prompts and token counts.
+- `src/lib/ai-model.js`: `GROQ_ENDPOINT` removed; `describeModelError(status, bodyText)` reads the function's
+  `{error: {message, available}}`.
+- `src/config/env.js`: `GROQ_KEY` removed. `.env.example`: the Groq entry replaced by a note that there is no AI key
+  in the build. `.github/workflows/deploy.yml`: `VITE_GROQ_KEY` no longer passed. `DEPLOY.md`, `README.md`: the same,
+  and where the key now lives.
+- `docs/AI-PROXY.md` (new): what the function allows, the four set-up steps (new key, deploy, check, revoke the old
+  key), the settings, what limits the cost, who can call it, and how to change a model.
+- `validation/ai-proxy.mjs` (new), in `npm test` after `env-config.mjs`, and its row in `harness-manifest.mjs`.
+  `env-config.mjs`: its floor of names read is 7, one fewer. `certification-view.mjs`, `reg-applicability.mjs`:
+  the unused `VITE_GROQ_KEY` dropped from their bundling environment.
+
+### MOVED NUMBERS
+
+- **None.** No engine file changes.
+
+### FORMULA / SOURCE
+
+- No formula. Groq API reference (chat completions; `max_tokens` deprecated in favour of `max_completion_tokens`;
+  `/openai/v1/models`). Supabase docs, read 2026-12-30: Edge Functions quickstart (`export default { fetch }`,
+  `--use-api` when Docker is missing), deploy (`supabase link`, `supabase functions deploy <name>`), secrets
+  (`supabase secrets set`; "Your functions read a new secret immediately"), auth (`verify_jwt = true` by default),
+  CORS. Supabase discussion 34647 on `X-Forwarded-For`.
+
+### LIMITS
+
+- The function is not deployed by this change: that is the user's step, as are the new Groq key and revoking the old
+  one. Until it is deployed, a build of this change shows the AI features' error ("not configured on the server" or
+  a failed request), not an answer.
+- The per-address limit is best effort (choice d). The hard bound is Groq's account limit.
+- The function is tested under Node with a stand-in Deno, not on Supabase. The first real check is step 3 of
+  `docs/AI-PROXY.md`.
+
+### VALIDATION
+
+- **The gate, 24 checks** (`validation/ai-proxy.mjs`): the function's models are the site's two; the site's four
+  request shapes pass unchanged; 12 malformed or oversized requests refused with 400 or 413; the token cap, default
+  and precedence; only model, messages and max_completion_tokens forwarded; the preflight and 405; 503 with no key
+  and no Groq call; bad JSON, an oversized body and policy refusals never reach Groq; a good request reaches Groq as
+  shaped; a retired model's 404 lists the key's models; Groq's errors passed on, 502 when unreachable; the
+  per-address limit (3 pass, the 4th refused, other addresses and the next minute pass, the limiter sees only a
+  hash); the address and its hash; CORS on all 20 answers; `index.ts` bundled and run with a stand-in Deno and fetch
+  (Groq's endpoint, the server key, tokens capped, exactly the three documented secrets, the models list on a 404,
+  `AI_PER_MINUTE` applied, nothing sent with no key); the client's 503 with no project and its request with one;
+  `describeModelError` with no request of its own; no Groq host in src/ and no `VITE_GROQ` setting in 660 files;
+  the four AI calls in src/ within the function's limits; the set-up page.
+- **Mutants, 35, all killed by a named check**: a third model; the token cap raised; no clamp; 13 messages allowed;
+  message fields copied; body fields copied; any role; no total cap; a long message given 400; fractional tokens;
+  no preflight; no key check; no limiter; the raw address given to the limiter; a 404 without the models; no CORS
+  on answers; unreachable given 500; the last `X-Forwarded-For` entry; an unsalted hash; no body-size cap; a limiter
+  that never resets; the wrong secret name; the wrong endpoint; `AI_PER_MINUTE` ignored; the models unsorted; the
+  client's wrong path; no configuration check; no apikey header; the models list ignored by `describeModelError`;
+  12 history messages plus the system message; 2,500 tokens asked; a direct Groq call back in `Components.jsx`;
+  `VITE_GROQ_KEY` back in `.env.example`; back in `deploy.yml`; the revoke step gone from the page. Two of them first
+  crashed the gate rather than failing a check; the gate's reads were guarded and both now fail a named check.
+- **The gates that read the edited files**, on the draft: env-config (11 checks), deploy-env, scope-check,
+  report-manifest (runner 196, report 151, runner-only 45), certification-view, reg-applicability, chart-markers
+  (189), citations, constants, nasa-configs, release, review-record, wb-plan, wing-borne-display, tab-render: all
+  passed.
+- **A real Vite build** of the draft with probe values for the Supabase URL and key and a probe `VITE_GROQ_KEY` in
+  the environment: Groq's host is in no file of the bundle, the probe Groq key is not in it, and the
+  `functions/v1/` path and `ai-chat` are.
+- Gates run on this tree, all exit 0 (199): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`,
+  `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`,
+  `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`,
+  `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`,
+  `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`,
+  `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`,
+  `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`, `drone-motor-internals`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`, `env-config`, `evtol-cabin-view`,
+  `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`,
+  `flow-speed`, `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`,
+  `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`,
+  `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`,
+  `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`,
+  `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`,
+  `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`,
+  `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -64,7 +64,7 @@ const readNames = new Set([...envSrc.matchAll(/import\.meta\.env\.(VITE_[A-Z0-9_
 const docNames = new Set([...read(".env.example").matchAll(/^(VITE_[A-Z0-9_]+)=/gm)].map((m) => m[1]));
 const undocumented = [...readNames].filter((n) => !docNames.has(n));
 const unread = [...docNames].filter((n) => !readNames.has(n));
-check(readNames.size >= 8 && undocumented.length === 0 && unread.length === 0,
+check(readNames.size >= 7 && undocumented.length === 0 && unread.length === 0,
   "every setting env.js reads is documented in .env.example, and nothing else is",
   `${readNames.size} read, ${docNames.size} documented` +
   (undocumented.length ? `; undocumented: ${undocumented.join(", ")}` : "") +

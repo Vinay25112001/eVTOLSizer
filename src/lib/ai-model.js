@@ -64,36 +64,37 @@ export const GROQ_MODEL_CUTOFF = {
   [GROQ_MODEL_LARGE]: "30 June 2024",
 };
 
-export const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODELS_ENDPOINT = "https://api.groq.com/openai/v1/models";
-
 /* Turn a failed call into a sentence that says what to do about it.
 
    A decommissioned model and an unfunded key produce the SAME HTTP 404
    from Groq, with "does not exist or you do not have access to it", so
-   the message alone cannot tell a user which of the two happened. This
-   asks the API which models the key CAN reach and reports that, which
-   separates the two cases: a list that comes back means the key is fine
-   and the model is gone. */
-export async function describeModelError(status, bodyText, apiKey) {
-  const modelGone = status === 404 || /does not exist|do not have access/i.test(bodyText || "");
-  if (!modelGone)
-    return `The AI service returned ${status}. ${(bodyText || "").slice(0, 200)}`;
+   the message alone cannot tell a user which of the two happened. The
+   ai-chat function (supabase/functions/ai-chat) asks Groq which models its
+   key CAN reach and returns that list with the 404 as error.available,
+   which separates the two cases: a list that comes back means the key is
+   fine and the model is gone.
 
+   bodyText is the function's reply: {"error":{"message", "available"}}.
+   Any other text is reported as it is. */
+export async function describeModelError(status, bodyText) {
+  let said = bodyText || "";
   let available = null;
   try {
-    const r = await fetch(GROQ_MODELS_ENDPOINT, { headers: { Authorization: `Bearer ${apiKey}` } });
-    if (r.ok) {
-      const j = await r.json();
-      available = (j.data || []).map((m) => m.id).filter(Boolean).sort();
+    const j = JSON.parse(bodyText);
+    if (j && j.error) {
+      if (typeof j.error.message === "string") said = j.error.message;
+      if (Array.isArray(j.error.available)) available = j.error.available;
     }
-  } catch { /* offline, or the key cannot list models; fall through */ }
+  } catch { /* not the function's JSON: report the text */ }
 
+  const modelGone = status === 404 || /does not exist|do not have access/i.test(said);
+  if (!modelGone)
+    return `The AI service returned ${status}. ${said.slice(0, 200)}`;
   if (available && available.length)
-    return `This build asks for a model your API key cannot reach — most likely one Groq has `
-         + `retired. Your key currently has: ${available.join(", ")}. Set the ID in `
-         + `src/lib/ai-model.js to one of those.`;
-  return `The model this build asks for is unavailable, and the key could not list what it `
-       + `can reach — so either the key is invalid or the service is unreachable. `
+    return `This build asks for a model the server's API key cannot reach — most likely one Groq has `
+         + `retired. The key currently has: ${available.join(", ")}. Set the ID in `
+         + `src/lib/ai-model.js and in supabase/functions/ai-chat/policy.js to one of those.`;
+  return `The model this build asks for is unavailable, and the server could not list what its `
+       + `key can reach — so either the key is invalid or the service is unreachable. `
        + `Groq's deprecations page lists current replacements.`;
 }

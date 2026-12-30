@@ -22835,3 +22835,141 @@ link to the sizing. Nothing imports it yet, so no number moves. The user's "ok c
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-128 — A vortex lattice for a wing that is not flat: dihedral, a canted winglet, twist and toe, with the induced drag and root bending moment in the Trefftz plane
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the second of the three winglet changes (CHG-127 the Trefftz-plane library; CHG-129 the view, the 3-D
+winglets and the link to the sizing). The flat-wing lattice of CHG-105 (`src/engine/vlm/lattice.js`) leaves out
+dihedral and twist by its own header; a winglet is a surface of dihedral near 90 deg. This change adds
+`src/engine/vlm/nonplanar.js`, the same lattice with J. E. Lamar's bent planforms. Nothing imports it yet, so no
+number moves. The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for the choices below, each
+Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **Lamar's bent planform on TN D-6142's paneling** (NASA TN D-8090, 1976, p. 8, eqs. 1-4, read from the page
+  image): each panel in its own surface's plane, the wakes "in their respective extended bent chord planes with no
+  roll up", the tangency condition on the velocity normal to each panel, w cos(phi) - v sin(phi) (Lamar writes it
+  over cos(phi), as a slope). The paneling (bound leg on the quarter chord, control point at the midspan of the
+  three-quarter chord, mirror images for symmetry) is lattice.js's, and the velocity kernels are lattice.js's own, so
+  a flat wing gives lattice.js's answer to the last digit.
+- (b) **The drag, lift and root bending moment from the rows' loads in the Trefftz plane** (CHG-127), each chordwise
+  row one element from its inboard to its outboard edge, as NASA's winglet study did (TP-1020, p. 8, "Trefftz
+  drag"). Lamar's row lift (eq. 7, p. 11) is the same as the Trefftz lift used.
+- (c) **An incidence on every row**, linear across each surface, for twist, washout and a winglet's toe. It is the
+  AERODYNAMIC incidence: the lattice has no camber, so a cambered section's zero-lift angle must be taken off its
+  geometric angle first. (R. T. Whitcomb's winglet, NASA TN D-8260, 1976, is toed out 4 deg on a section "with a design
+  camber significantly greater than that for the wing", p. 7: that -4 deg is geometric.)
+- (d) **Incompressible only** (the result says mach 0). lattice.js's Prandtl-Glauert stretch is not carried over to
+  bent planforms here; NASA's study the gate compares with is incompressible too (TP-1020, p. 8).
+- (e) **NASA TP-1020 fig. 35 (NARUVL) within bands set from the scan's reading.** The plot is read to about 0.005 in
+  e and 0.002 in Mr; ours is 0.012 low in e at A 4 at NARUVL's paneling (0.005 of that is paneling, by refining) and
+  within 0.002 in Mr. The bands, 0.02 in e and 0.006 in Mr, leave 0.008 and 0.004 above those gaps, and 19 of the 25
+  mutants fail one of those checks.
+
+### AFTER
+
+- `src/engine/vlm/nonplanar.js` (new, browser-safe, no file access; it uses lattice.js's `horseshoeVelocity` and
+  `solveLinear` and trefftz.js's `elementsAlong`, `influenceMatrix` and `trefftzCoefficients`):
+  `solveNonplanar(surfaces)`, each surface a straight leading edge from root to tip in 3-D, the chords there, rows and
+  panels a row and the incidence at each end; the panels in the surface's plane, the horseshoes and their mirror
+  images, the tangency condition solved once for 1 rad of angle of attack and once for the incidences, both kept so
+  any angle is a sum; `nonplanarCoefficients(sol, {S, b2, alpha})`, the rows' loads in the Trefftz plane, CL, CDi, e,
+  C_WB and y_cp at that angle; `alphaForCL`, the angle for a lift coefficient. A surface without rows, chord or span is
+  refused, and the message says so.
+- `validation/nonplanar.mjs` (new, 20 checks, about 1 s), in six groups, as in VALIDATION.
+- `package.json`: `test:nonplanar` and the gate in `npm test` after `trefftz`; `validation/harness-manifest.mjs`: its
+  row.
+
+### MOVED NUMBERS
+
+- **No sizing number moves.** Nothing imports the lattice yet.
+- **Gates:** `nonplanar`, new, 20 checks. `report-manifest`: the runner names 193 harnesses (was 192) and the report 148 (was 147).
+
+### FORMULA / SOURCE
+
+- **Margason and Lamar, NASA TN D-6142 (1971)**: the paneling, as CHG-105.
+- **Lamar, NASA TN D-8090 (1976)**: p. 8 eqs. 1-4 (bent planforms, the normal-velocity condition, the wakes); p. 11
+  eq. 7 (the row's lift).
+- **Blackwell, NASA SP-405 (1976)**: the Trefftz-plane drag, lift and root bending moment (CHG-127).
+- **Heyson, Riebe and Fulton, NASA TP-1020 (1977)**: fig. 35 and p. 8 (the configuration, the comparison).
+
+### LIMITS
+
+- **Thin, uncambered, inviscid, incompressible, attached; a flat wake, not rolled up.** No fuselage, nacelle or rotor.
+- **First-order in the paneling**: the winglet's gain in e grows by about 0.005 from 20 to 80 rows at A 8.
+- **Symmetric loading only** (mirror images): no sideslip, no roll.
+
+### VALIDATION
+
+- **The gate, 20 checks.**
+  1. The panels: the winglet's 50 panels in its plane (1.1e-16), the bound leg and control point at the quarter and
+     three-quarter chord (5.6e-17), the washout linear at the rows' middles (root row -0.125 deg, tip row -4.875 deg
+     for 5 deg over 20 rows), a surface without rows, chord or span refused with its reason.
+  2. The flat wing (AR 8, taper 0.5, LE sweep 30 deg, 20 x 10) equal to lattice.js: the rows' circulations (difference
+     0), the lift per radian 4.431424, e 1.000798, CDi per rad^2 0.780729 = CL_alpha^2 / (pi AR e); a 3 deg incidence on
+     every panel the same as 3 deg of angle of attack.
+  3. Moving the wing and winglet 0.37 aft and 0.21 up, and cutting a twisted wing with dihedral in two at 40 % of the
+     semispan: 4.4e-16.
+  4. Tangency by an independent Gauss-Legendre quadrature of the Biot-Savart law (8 points on each of 64 pieces of
+     each leg, the semi-infinite legs mapped to a finite interval), on a wing with a canted, swept, toed winglet: the
+     largest normal velocity 1.75e-9 of the free stream's per radian for the angle of attack, 1.24e-10 for the twist
+     and toe.
+  5. Munk: the lattice's e below the Trefftz optimum of its own trace in all 9 cases (A 4, 8, 12; toe -4, 0, 4 deg;
+     least margin 0.109); the angle for CL 0.73 gives 0.730000000000.
+  6. TP-1020 fig. 35 at NARUVL's paneling (wing 20 x 10, winglet 10 x 5): at A 4 the best toe gives e 1.151 (plot
+     1.163) at Mr 1.056 (1.054); at A 4, +4 deg, (Mr, e) (1.060, 1.145) against (1.060, 1.157); at A 12, -4 deg,
+     (1.018, 1.009) against (1.018, 1.015); Mr rising with toe at every A, the gain in e peaking inside the toe range
+     and falling with A at every toe.
+- **Mutants: 25 tried on `nonplanar.js`, 25 killed.** The panels 8: the control point at the half chord (9 checks
+  fail), the bound leg on the panel's leading edge, the incidence at the row's inboard edge (caught only by the
+  washout), the dihedral from dy/dz swapped, the chords swapped end for end, the second surface's rows not offset, the
+  control point not at the panel's midspan in x, the surface's edge kept in the wing plane. The condition 6: the
+  normal's y part with the wrong sign, the normalwash without the sidewash, the free stream not projected on the
+  panel, the mirror image below the plane (caught by the move upward), not reversed, and dropped. The incidences 3: the
+  wrong sign, scaled with alpha (caught only by TP-1020: the best toe moves to +4 deg) and solved on the angle of
+  attack's right side. The Trefftz link 5: the load without Blackwell's factor 2, the aspect ratio on the semispan
+  (caught only by the CDi check, added after it survived the first run), the average chord on the semispan, the row's
+  total from its last panel only, an element from the root to the row's tip. The angle for CL without the zero-angle
+  lift. The refusals 2: a zero tip chord and a zero span allowed (the refusals must give their reason, so a singular
+  matrix's error does not pass for them).
+- **TP-1020's three band checks alone fail on 19 of the 25** (each mutant re-run with every check reported, on the
+  final gate); the six that only the exact checks catch are the mirror below the plane, the incidence at the row's
+  inboard edge, the aspect ratio on the semispan, the zero tip chord and zero span, and the element to the row's tip.
+- Gates run on this tree, all exit 0 (196): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `nonplanar`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

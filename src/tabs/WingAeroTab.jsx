@@ -19,6 +19,7 @@ import { parsePastedPolar } from "../lib/custom-polar.js";
 import { isComputedSection } from "../lib/section-polar.js";
 import { SectionFlowPanel } from "../panels/SectionFlowPanel.jsx";
 import { WingLatticePanel } from "../panels/WingLatticePanel.jsx";
+import { WingletPanel } from "../panels/WingletPanel.jsx";
 import { useEffect, useState } from "react";
 
 /* Tab 2 — WingAero.
@@ -329,6 +330,8 @@ export function WingAeroTab(ctx) {
                 </Panel>
                 {/* ──── The same wing on a vortex lattice (CHG-105): a check of CLaW, eOsw, Xac and Schrenk's loading ──── */}
                 <WingLatticePanel SR={SR} U={U}/>
+                {/* ──── A winglet on the same wing (CHG-129): induced drag and root bending moment, against a tip extension ──── */}
+                <WingletPanel SR={SR} U={U}/>
               </div>
             
   );

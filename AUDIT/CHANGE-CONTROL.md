@@ -22973,3 +22973,172 @@ Claude's own.
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-129 — A winglet on the sized wing, on the Wing & Aero tab: its induced drag and root bending moment against a tip extension of the same moment (NASA TP-1020's comparison)
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the third of the winglet changes, split in two (Claude's choice, (a) below): this one is the view, which
+moves no sizing number; CHG-130 will put the winglet into the sizing (the induced drag, the wing's bending material
+and the winglet's own weight), add the 3-D winglets to the lift + cruise and hybrid designs, and re-baseline the NASA
+comparisons. This change adds `src/lib/wing-winglet.js`, which puts Whitcomb's winglet on the sized wing's tip on the
+bent lattice of CHG-128 with the Trefftz plane of CHG-127, and `src/panels/WingletPanel.jsx`, which shows it on the
+Wing & Aero tab after the wing on a vortex lattice (CHG-105), computed in a worker. The user's "ok continue, dont wait
+for me" (2026-12-26, 2026-12-29) stands for the choices below, each Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+
+- (a) **Two changes, not one.** The view can be checked against the libraries alone; the sizing link moves the
+  default design and many gates (CHG-128's record named CHG-129 for all three parts).
+- (b) **Whitcomb's upper winglet** (NASA TN D-8260, 1976, fig. 3, read from the page image), scaled to the sized wing's
+  tip chord c_t: height c_t, root chord 0.65 c_t, tip chord 0.21 c_t, leading edge 38 deg and the height as the side
+  view gives them, cant 15 deg outward from the vertical, the root trailing edge on the wing's trailing edge. The lower
+  winglet is left out (Whitcomb p. 8: ground clearance). The page offers 0.5 to 1.5 c_t of height.
+- (c) **The toe is an aerodynamic incidence**, positive toe-in, default 0 deg; Whitcomb's -4 deg is geometric on a
+  section of "a design camber significantly greater than that for the wing" (p. 7), which the lattice does not have.
+  The page scans -4 to +4 deg (TP-1020 fig. 35's range) and names the toe of the most span efficiency.
+- (d) **TP-1020's comparison** (Heyson, Riebe and Fulton, 1977, pp. 5, 13-14): every ratio at equal lift on the
+  unmodified wing's area and span; the span efficiency at the cruise lift coefficient (1 g), the root bending moment
+  of the air load at the structural design one, the limit load factor (`SR.nLimit`) times the cruise one (TP-1020
+  takes 2.5 g at CL 1.0 against cruise at 0.4); the tip extension the wing carried on in a straight line (TP-1020 p. 2),
+  of the same root bending moment, found by the Illinois form of false position on a line of five extensions (2.5 to
+  20 % of the semispan).
+- (e) **Only ratios are shown.** On rows of equal width the span efficiency itself is off by up to about half a per
+  cent (1.0004 for the default wing alone), the same way with and without the winglet; the ratio moves 0.0011 between
+  the two lattices. The wing alone's own span efficiency is the CHG-105 panel's (cosine rows, extrapolated).
+- (f) **Two lattices**, rows of equal width 40 + 12 and 80 + 24 (wing + winglet or extension), 4 panels chordwise; the
+  finer is shown and the change between them printed beside each ratio. The winglet's loading is linear in its toe,
+  so one solution at a unit toe gives every toe (nonplanar.js's superposition; the gate shows it equals a solve).
+- (g) **In a worker, on a button**: about a second of solutions (one 416-panel solve is 81 ms here), too long for the
+  page's thread on every input; the six gates that render the tab render the panel idle and pay nothing. The result is
+  shown only for the wing, loads, height and toe it was computed for.
+
+### AFTER
+
+- `src/lib/wing-winglet.js` (new, browser-safe): `WHITCOMB_WINGLET`, `WINGLET_ROWS`, `WINGLET_TOES`,
+  `WINGLET_HEIGHTS`, `EXTENSION_FRACTIONS`; `wingSurface`, `wingletSurface`, `extensionSurface` (the surfaces of
+  nonplanar.js from `sizedWingOf`); `wingletRequest(SR)` (the wing, the two lift coefficients and a key, or why there
+  is nothing to do: no wing, Mach 0.7 or more, no cruise lift coefficient or limit load factor); `wingWinglet(SR,
+  {height, toeDeg})`, plain numbers only: the chosen ratios, the toe scan, the line of extensions, the extension of the
+  same moment and TP-1020's merit (the winglet's gain over the extension's), both lattices' ratios and the change, the
+  span loading at the cruise lift coefficient out along the wing and up the winglet.
+- `src/panels/wing-winglet-worker.js` (new): one job, `{ SR keys, height, toeDeg }` in, `done` or `error` out.
+- `src/panels/WingletPanel.jsx` (new): the request and its refusals in words, the height and toe lists, the button;
+  the result: the winglet's sizes in the page's units, a table of the three ratios (span efficiency, induced drag at
+  the same lift, root bending moment at the design load) with the lattices' change, a sentence on the extension of the
+  same moment and the best toe, a chart of span efficiency against root bending moment (the toe scan and the line of
+  extensions, TP-1020's form) and one of the span loading, and what is left out.
+- `src/tabs/WingAeroTab.jsx`: the panel after the wing on a vortex lattice (3 lines added, none moved before them).
+- `validation/wing-winglet.mjs` (new, 27 checks, about 20 s), in seven groups, as in VALIDATION.
+- `validation/chart-markers.mjs`: the panel's run seeded for each winged design (`__wlt`, its own run computed once,
+  about a second each), so its two charts are checked as charts.
+- `package.json`: `test:wing-winglet` and the gate in `npm test` after `nonplanar`; `validation/harness-manifest.mjs`: its row.
+
+### MOVED NUMBERS
+
+- **No sizing number moves.** The panel reads the result and changes nothing.
+- **What the page now says for the default design** (lift + cruise): Whitcomb's winglet of 0.862 m (one tip chord),
+  0.331 m² each side, toe 0: span efficiency +18.1 % (induced drag -15.4 % at the same lift), root bending moment of the
+  air load +3.83 % at the design lift coefficient 1.923 (3.5 x 0.549); a tip extension of the same moment is 0.265 m
+  each side (4.2 % of the semispan) and gains 8.6 %; the winglet's gain is 2.12 times the extension's; +3 deg of toe
+  gives the most span efficiency.
+- **Gates:** `wing-winglet`, new, 27 checks; `chart-markers` 189 checks as before, now over 82 charts in 36 files (was 80 in 35) and 829 drawn charts (was 813); `report-manifest`: the runner names 194
+  harnesses (was 193) and the report 149 (was 148).
+
+### FORMULA / SOURCE
+
+- **Whitcomb, NASA TN D-8260 (1976)**: fig. 3 (the winglet), pp. 6-8 (where it goes, its taper, sweep, cant and toe).
+- **Heyson, Riebe and Fulton, NASA TP-1020 (1977)**: pp. 2, 5 (the configurations and the comparison), pp. 12-14
+  (eqs. 1-6, the root bending moment as the index of the bending material, the structural design load), p. 22
+  (conclusions 1, 2, 4, 6).
+- **Lamar, NASA TN D-8090 (1976)** and **Margason and Lamar, NASA TN D-6142 (1971)**: the lattice (CHG-128, CHG-105).
+- **Blackwell, NASA SP-405 (1976)**: the Trefftz plane (CHG-127); eq. 22 (the lift of the loads), eq. 28 (the optimum).
+
+### LIMITS
+
+- **The lattice's**: thin, uncambered, inviscid, incompressible, attached, a flat wake; no fuselage, nacelle, rotor
+  or rotor wake. The winglet's profile drag and weight are not in the ratios (CHG-130).
+- **The sized wing has no twist**; TP-1020 finds washout lowers a winglet's gain (the gate: 1.180 to 1.145 with 3 deg),
+  so a twisted wing would gain less. The page says so.
+- **The design lift coefficient is linear**: 3.5 x the cruise one is above the section's stall; with no toe the
+  ratios do not depend on it (4.4e-16), with a toe they do (0.008 at +3 deg).
+
+### VALIDATION
+
+- **The gate, 27 checks.**
+  1. The panels: fig. 3's winglet on the default wing (c_t 0.8624 m: height 0.8624, chords 0.5605 and 0.1811, 38.00
+     and 15.00 deg), its root trailing edge at x = c_r (1.9168 m), one toe all along; its area 0.33107 m² from its four
+     corners in its own plane; the extension's leading edge carried on (slope 0.16871), its trailing edge at x = c_r,
+     refused past the point where its chord would end (5.11 m).
+  2. The wing alone on the bent lattice is lattice.js's on sizedWingOf's leading edge and chord: row circulations
+     within 3.6e-15.
+  3. A toe from the unit-toe solution against solves at +3 and -2 deg: 2.2e-16. No toe beyond the optimum loading of
+     the same outline (Munk; Blackwell eq. 28): best 1.1980 against 1.2027. With no toe the moment ratio is the same at
+     CL 0.549 and 1.923 (4.4e-16); at +3 deg it moves 0.0080. The extension of the same moment: d 0.2647 m (4.24 %),
+     its moment equal to the winglet's (1.038255). The span loading drawn: 80 + 24 rows, the last at s 1.1399, and
+     Blackwell's eq. 22 on its loads gives the cruise lift coefficient (0.549481). The line of extensions rises in both.
+  4. TP-1020's findings on the sized wing: the winglet beats the extension at every height offered (merit 1.77 to
+     2.20); the gain and the moment rise with height; toe-in raises the moment, and the best toe (+3) is inside the
+     scan; 3 deg of washout lowers the gain (1.1804 to 1.1454).
+  5. The default pinned (e ratio 1.181489, moment ratio 1.038255, d 0.264714 m, merit 2.1226); on the four winged
+     layouts the two lattices within 1.1e-3 and 1.5e-3; the refusals; the key.
+  6. The worker: the library's result for a job at 1.25 c_t and +2 deg, an error for a message with no job, and a
+     result that clones.
+  7. The view: on the tab once, after the CHG-105 panel; idle (the tip chord, both lift coefficients, 5 heights, 9
+     toes, the button, no result, no NaN); a finished run in SI and imperial (the rows, the extension, the merit, the
+     sizes, both charts); a run for another wing not shown; the refusals in words.
+- **Mutants: 31 of 31 killed** (24 of the library, 4 of the panel, 2 of the worker, 1 of the tab; the first run stopped
+  at the eighth on the runner's own print to the console, and all 31 were run again): the winglet's place, cant, sweep, chords, height and toe;
+  the wing's sweep; the toe in degrees, not scaled, the moments at the wrong lift coefficient; the extension's chord and
+  leading edge; the false position's bracket; the merit, the best toe, the design lift coefficient, the key, the
+  refusals, the area, the span loading's coordinate and its source, the lattice reported; the panel's stale check,
+  its induced-drag row, its units, the wing alone's e printed; the worker's job and its error; the tab. 15 of them
+  are killed by one check only.
+- **chart-markers** (189 passed, 07:33-07:38 on the draft): the panel's two charts found and drawn with data on the four winged
+  layouts in SI and imperial (16 more drawn charts, 24 more marks, 16 more legends), every mark where its scale puts it, every tick read in both unit systems.
+- **In the browser** (Edge, production build of the final tree, 2026-12-30 09:47; `probe129.mjs`, 11 checks, all
+  passed): the panel idle with the design's lift coefficients; while it computes the button says so and the page
+  answers in 5 ms; the run finishes in about 2 s; the rows and the sentence equal Node's for the same design; both
+  charts drawn (two lines and the two marked points, two lines); the span loading's tooltip gives the place and both
+  loads; the merit chart's tooltip names a winglet point's toe and an extension point's length; a new toe clears the
+  result; 1.5 c_t runs again and gains more (1.2341, as Node); no page error. The screenshots were looked at. The
+  first run showed the merit chart's tooltip gave a value with no toe or length, so its nine points could not be told
+  apart: the tooltip now names them (the check fails on a build of the old tooltip, 10 passed, 1 failed). Its first
+  pattern matched the series name too, so it would have passed without the change: it now reads the value part.
+- Gates run on this tree, all exit 0 (197): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `nonplanar`,
+  `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`,
+  `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`,
+  `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`,
+  `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

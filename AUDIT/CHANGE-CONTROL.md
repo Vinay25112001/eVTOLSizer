@@ -21806,3 +21806,214 @@ request):
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-122 — The OpenVSP tab draws the sized aircraft in detail: a model to turn, and a blueprint sheet that prints the sizer's numbers
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user's six reference pictures (2026-12-29, one blueprint sheet per layout: a plan, front and side
+view, an isometric, callouts, a title block) and their words on the views this tab drew: "these are not correct and
+ot acurate and not good that is the reason i shared the images for you so you can do detailed designes". The user
+asked that the designs replace the existing ones, be drawn at the default values and resize when the inputs change
+("design it with defalyut valuse and later when users change the values it should resize automatically"), and that
+every part be "accurately measured and calculated and designed and linked with each other".
+
+**The fault.** The tab's two aircraft views were a low-polygon layout view (`Aircraft3DView`: flat blades, box
+motors, no windscreen, doors or windows) and an orthographic four-up of the same bodies. Neither showed a part the
+sizer had not drawn as a box, and neither printed a dimension.
+
+**Research** (no new download for this change; each rule's own wording is in the code's `src` strings):
+- 14 CFR 29.807(a)(1) and (a)(4), and 27.807(a), from the eCFR versioner API: the Type I exit (not less than 24 by
+  48 inches) and the Type IV exit (not less than 19 by 26 inches), corner radii not more than a third of the width;
+  at least one exit each side, and a door may serve as one.
+- EASA MOC-2 SC-VTOL Issue 3 (2022), MOC VTOL.2315(a): an exit each side for each unit, or part of a unit, of four
+  passenger seats.
+- FAA AC 29-2C, AC 29.773 (pilot compartment view), as given in FAA, "Human Factors Considerations in the Design and
+  Evaluation of Flight Deck Displays and Controls" (2013), Section 2.3: the minimum vision areas from the design eye
+  point, no vertical obstruction within 20 degrees either side of straight ahead and none elsewhere wider than 2.5
+  inches. The AC's own text was not read.
+- NASA's NDARC input decks for the UAM concepts: the tiltwing deck's spinner (fRadius_spin = 0.1 and fSwet_spin =
+  1.5, the wetted area 1.5 pi r squared, the spinner model of NASA/TP-2015-218751 Section 12-10) and the lift+cruise
+  deck's rotors (taper 0.75, root cutout 0.10 R, the pusher's linear twist of -12 degrees).
+
+**What the change draws.** Everything is computed from the sizer's own geometry (`engine/geometry.js`), so a change
+of input redraws both views at the new size.
+- **`engine/detail-design.js`** (pure, new): the cabin's openings from the rules above. The windscreen is the part
+  of the nose the pilot's sight lines leave through, cast from the eye point over the vision areas, split by a 2.5 in
+  centre post; the post's angle from straight ahead is computed and flagged when it is inside the 20 degrees. One
+  Type I door each side at the front row, from the floor up, a 2.5 in pillar ahead of it, and a window in it where
+  the sight lines cross it; a Type IV window at each further row, the last ones marked exits so that each side has
+  the exits MOC VTOL.2315(a) asks for. The blades: the mean chord sigma pi R / B from the sized
+  solidity, the deck's taper and root cutout, and the ideal twist through `blade.js`'s collective at 0.75 R. The
+  spinners: 0.1 R, their length solved so that the wetted area is the deck's 1.5 pi r squared.
+- **`panels/detail3d/detail-model.js`** (three.js, new): the model. The fuselage lofted through every sized station,
+  the lifting surfaces and their control surfaces, the booms, nacelles and sponsons, the motors with their fins,
+  every blade of every rotor at its chord and twist, the spinners, the struts and the wheels; the tilting rotors
+  turned about their sized hinge by `engine/mesh.js`'s `tiltPt`.
+- **`panels/detail3d/line-render.js`** (three.js, new): the blueprint look. One pass writes each pixel's normal,
+  depth and part; a second draws a line where the part changes, where the depth steps and where the surface folds
+  by more than 38 degrees, and fills each tone flat.
+- **`engine/blueprint-sheet.js`** (pure, new): the sheet, 420 by 236.25 mm. The top, front and side views at one
+  scale, the largest of the usual drawing scales (1:10 to 1:500) at which all three fit, the top and front views on
+  one column and the front and side views on one ground line; the isometric fitted on its own and marked not to
+  scale. Dimension lines: the wingspan and the rotor diameter the sizer produced, the overall length, width and
+  height of the drawn model itself, the wing's height above the ground, the cabin's ground clearance, the gear track,
+  the rotor spacing in one row, the V-tail's dihedral. Callouts name the parts and, for the openings, the rule that
+  sized them. A title block names the layout and its drawing number and lists the sized spans and diameters. Notes
+  say what is interim and which pose the tilting rotors are drawn in.
+- **`panels/detail3d/blueprint-render.js`** (three.js, new): draws each view of the model into its frame on the
+  sheet with the line renderer, under the sheet's lines, and makes the SVG and PNG the panel offers for download.
+- **`panels/detail3d/DetailPanels.jsx`** and **`detail-scene.js`** (new): the two panels. "Aircraft in detail" is the
+  model to turn and zoom, shaded or in blueprint lines, with a hover-to-cruise slider where the rotors tilt;
+  "Blueprint" is the sheet, in the cruise or the hover pose, with the two downloads. three.js loads only when a panel
+  comes on screen; until then, and without a screen, each shows a line of text.
+
+**Choices made while building it, by Claude, under the user's "dont wait for me"** (any of them can be undone on
+request):
+- **(a) The sizer's values, not the pictures'.** LC-01 shows twelve lift rotors, winglets and an aft door; the
+  default lift+cruise design has four rotors and no winglets, and the sheet draws those. The pictures set the look
+  and the views, not the numbers.
+- **(b) The windscreen is as large as the sight lines make it.** On the default designs it covers most of the nose.
+  It is the rule's area and no styling has been laid over it.
+- **(c) The pilot's eye 1.15 m above the cabin floor, flagged interim** (`EYE_ABOVE_FLOOR_M`), until anthropometric
+  data is read; the sheet's notes and the panel say so.
+- **(d) Drawing choices that size nothing:** the blade section a 12 % symmetric NACA shape; the spinner's outline a
+  power law (radius as the 0.6 power of the distance from its tip); the parked blades at pi / (2B); the rotor
+  spacing measured among the rotors within one rotor radius fore and aft of the foremost, so a tail rotor is never
+  paired with a wing rotor.
+- **(e) The sheet prints no mass.** Its numbers are lengths and angles, each one a dimension of the drawing; the
+  masses stay in the results, with their caveats.
+- **(f) The old views off the tab.** The four-up component stays, with `three-view`, its gate; `Aircraft3DView.jsx`,
+  imported by nothing once the tab no longer mounts it, is deleted.
+- **(g) Five private helpers of `evtol-build/evtol-parts.js` exported** (`nacaHalf`, `loopXi`, `ringsGeometry`,
+  `surfaceRings`, `memberRings`) so the model lofts with the Build lab's own code. Nothing in them changes.
+
+### Files
+
+- New: `src/engine/detail-design.js`, `src/engine/blueprint-sheet.js`, `src/panels/detail3d/detail-model.js`,
+  `src/panels/detail3d/line-render.js`, `src/panels/detail3d/blueprint-render.js`,
+  `src/panels/detail3d/detail-scene.js`, `src/panels/detail3d/DetailPanels.jsx`, `validation/detail-design.mjs` (the
+  gate, 27 checks).
+- `src/tabs/OpenVSPTab.jsx`: "Aircraft in detail" in place of "Aircraft layout", "Blueprint" in place of the
+  four-up; `MissionAnimation` between them as before.
+- `src/panels/evtol-build/evtol-parts.js`: five functions exported (choice g).
+- Deleted: `src/panels/Aircraft3DView.jsx` (choice f).
+- `validation/drone-build-fly.mjs`, `validation/evtol-build-lab.mjs`, `validation/mission-flight-3d.mjs`: the four
+  new three.js modules added to each one's list of the files that may import three.js.
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`, after `three-view`; the
+  `three-view` row says the four-up is no longer on the tab.
+
+### BEFORE
+
+- The OpenVSP tab: the low-polygon layout view and the four-up. No dimension printed, no opening drawn.
+
+### AFTER
+
+- The OpenVSP tab: "Aircraft in detail", the model shaded or in blueprint lines, to turn and zoom, with a hover-to-
+  cruise slider where the rotors tilt; then the mission animation as before; then "Blueprint", the sheet, at 1:100 for
+  five of the six layouts at their defaults and 1:150 for the multicopter, with an SVG and a PNG download.
+- **Edge probe** (`probe122.mjs`, Claude's scratch, Edge through Playwright, the vite production build of this tree
+  served on its own port): the OpenVSP tab, the default design and then each layout by the app's own switch. 15 of 15
+  pass on the final build: both panels ready for each of the six layouts; the sheet drawn (2520 by 1418 pixels) and
+  naming the layout's drawing number; the downloads `HTL-VTOL-3V-02.svg` and `HTL-VTOL-3V-02.png`, an SVG with the
+  drawing number in it and a PNG; one WebGL canvas in the 3D view after five changes of layout; no page error and no
+  console error.
+- **Claude looked at the screenshots** of every layout: the view as it opens, turned by a drag, in blueprint lines
+  and, where the rotors tilt, in cruise; and each sheet. The first two builds showed the model small in its frame and
+  the blueprint lines breaking a thin blade into dashes; the view is now framed from the corners of the model's box,
+  and drawn at twice the screen's pixels at least.
+
+### MOVED NUMBERS
+
+- **No number of the design moves.** Nothing in the sizing imports the new modules (the gate checks it), and the
+  sizing's result is not written to.
+- **Gates:** `detail-design`, new, 27 checks. `report-manifest`: the runner names 187 harnesses (was 186) and the
+  report 142 (was 141); 45 run in the runner only, as before.
+
+### FORMULA / SOURCE
+
+- New formulas, none of them a sizing formula: the blade's mean chord c = sigma pi R / B (the definition of
+  solidity), its root and tip chords from the taper, 2 c / (1 + lambda) and lambda times that; the spinner's wetted
+  area 1.5 pi r squared (NDARC, the tiltwing deck); the exits per side, the ceiling of the passenger seats over four
+  (MOC VTOL.2315(a)).
+- The openings' sizes are the regulations' minimums, as read above.
+
+### LIMITS
+
+- **The cabin's openings are minimums placed by rule, not a design.** Doors and windows are the smallest the rules
+  allow, at the rows the cabin plan gives; a real cabin's are larger and placed around its structure.
+- **The windscreen follows the vision areas as the FAA report gives them**, not AC 29-2C's own text, and from an eye
+  point that is interim (choice c).
+- **The model draws the sizer's bodies; it adds no structure the sizer did not size.** No frames, no fairings beyond
+  the sized ones, no hinges or actuators, no cockpit interior.
+- **The drawing is a general arrangement, not a manufacturing drawing.** Its dimensions are rounded to the
+  centimetre; the isometric is not to scale; the sheet has no tolerances.
+- **The pictures are matched in kind, not copied:** the views, frame, callouts and title block follow their
+  arrangement; their numbers are not used (choice a).
+
+### VALIDATION
+
+- **`detail-design`** (new) on the scratch tree: 27 of 27 pass, on the default design and the six layouts the app's
+  own switch makes from it.
+- **Its 28 mutants are all killed**, each failing the check it was planted for: a door of 23 in, a window of 18 in,
+  one exit too many, the centre post never flagged, a windscreen ten per cent short, the taper 0.7, the spinner's
+  wetted area 1.3 pi r squared, a blade left off each rotor, a tyre in a tone the renderer does not know, the tyres
+  2 % small, the sheet's rotors tilted half way, the wingspan 1 cm long, the rotor diameter 1 % short, the overall
+  length taken from the fuselage, a scale smaller than fits, a wrong drawing number, a callout off the sheet,
+  "undefined" in the title block, the wingspan, the rotor diameter and the fuselage frozen at the first design drawn,
+  the panel's waiting text gone, a static import of three.js in the panels and one in the sheet, the four-up put
+  back on the tab, a mention of the detail modules in `engine/mesh.js`, the rotor spacing taken across rows, and the
+  tilting rotors labelled "cruise" in the hover pose.
+- **The gate failed in its first runs, each time in the gate:**
+  - The windscreen check read the panes' x coordinates one level too shallow, and the title check looked for the
+    layout's name on one line where the sheet wraps it over two.
+  - Four mutants lived. The tyres 2 % small moved the lowest point 3.4 mm, inside the check's 5 mm, though the clean
+    model touches the ground to the bit: the check now asks every tyre to touch the ground within 0.5 mm. The frozen
+    fuselage lived because the check compared the skin in the model's own frame, which moves with the fuselage's
+    mid point: it now compares the skin's ends with the fuselage's, in the sizer's frame. The static import of
+    three.js lived twice because the check knew `from "three"` and not a bare `import "three"`; it knows both now.
+  - Looking at the sheets showed the tiltrotor's printed rotor spacing, 0.86 m, to be the distance from a tail rotor
+    to a wing rotor. The spacing is now taken in one row (choice d), and the tiltrotor prints 3.26 m, inner to outer
+    wing rotor; a new check and a new mutant hold it.
+- **On the scratch tree:** `three-view` (48 of 48), `vsp-tab` (31 of 31), `tab-render`, `report-manifest` (16 of 16),
+  `scope-check` and `citations` pass; `drone-build-fly`, `evtol-build-lab` and `mission-flight-3d` fail N-31's
+  three.js allowlist only, as at HEAD.
+- **The lanes' first run, in the repo, failed `load-factor-source`:** it matches any name beginning `nz` bound to a
+  number outside `loadcases.js`, and the skin patches' row count in `engine/detail-design.js` was a parameter
+  `nz = 14`. It was a count of mesh rows, not a load factor; the two counts are now `segsX` and `segsZ`, the gate
+  passes, `detail-design` still passes 27 of 27, and the lanes were run again on the tree as committed.
+- Gates run on this tree, all exit 0 (190): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

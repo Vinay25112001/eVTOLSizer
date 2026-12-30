@@ -6,8 +6,7 @@ import { CFDChecklist } from "../panels/CFDChecklist.jsx";
 import { AuthGate, addNotif } from "../AuthSystem";
 import { generateVSP3File } from "../export/vsp3.js";
 import { vspArea, vspFileName, vspNotes, vspSummary } from "../export/vsp-geoms.js";
-import { Aircraft3D } from "../panels/Aircraft3D.jsx";
-import { Aircraft3DView } from "../panels/Aircraft3DView.jsx";
+import { DetailViewer, BlueprintSheet } from "../panels/detail3d/DetailPanels.jsx";
 import { MissionAnimation } from "../panels/MissionAnimation.jsx";
 
 /* Tab 15 — OpenVSP.
@@ -54,8 +53,13 @@ export function OpenVSPTab(ctx) {
                     redraws on every parameter change because the geometry comes
                     from engine/geometry.js — the same module the export uses,
                     laid out on NASA's measured RAVEN/SWFT station fractions. */}
-                <Panel title="Aircraft layout — interactive 3D" onSave={false}>
-                  <Aircraft3DView params={params} SR={SR}/>
+                {/* THE DETAILED AIRCRAFT (CHG-122). The low-polygon layout view
+                    that stood here drew flat blades, box motors and no
+                    windows; this one shapes every body at its sized length and
+                    adds the windscreen, doors, windows, blades and spinners
+                    engine/detail-design.js sizes from the rules it cites. */}
+                <Panel title="Aircraft in detail — interactive 3D" onSave={false}>
+                  <DetailViewer params={params} SR={SR}/>
                 </Panel>
                 {/* The build lab and its 3D test flight moved to their own
                     tab, Build eVTOL (tabs/BuildEvtolTab.jsx), 2026-11-18. */}
@@ -64,10 +68,12 @@ export function OpenVSPTab(ctx) {
                     positioned by engine/mission-path.js rather than by any
                     motion invented here. */}
                 <MissionAnimation params={params} SR={SR} U={U}/>
-                {/* The old orthographic four-up is kept: it is the view an
-                    engineer checks proportions in, and it prints cleanly. */}
-                <Panel title="Orthographic four-up (Top / Front / Side / Iso)" onSave={false}>
-                  <Aircraft3D params={params} SR={SR} U={U}/>
+                {/* The general-arrangement drawing: top, front, side and
+                    isometric views of the same detailed model at one standard
+                    scale, its dimension lines printing the sizer's numbers
+                    (engine/blueprint-sheet.js). It replaces the four-up. */}
+                <Panel title="Blueprint — 3-view general arrangement and isometric" onSave={false}>
+                  <BlueprintSheet params={params} SR={SR}/>
                 </Panel>
                 {/* Header banner */}
                 <div style={{background:SC.panel,

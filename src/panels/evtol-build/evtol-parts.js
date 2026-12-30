@@ -124,17 +124,17 @@ export function loftRings(b, { around = 64, maxStep = 0.12 } = {}) {
 }
 
 /* NACA four-digit symmetric half thickness, closed trailing edge. */
-const nacaHalf = (xi, tc) => 5 * tc * (0.2969 * Math.sqrt(Math.max(0, xi)) - 0.126 * xi - 0.3516 * xi * xi + 0.2843 * xi ** 3 - 0.1036 * xi ** 4);
+export const nacaHalf = (xi, tc) => 5 * tc * (0.2969 * Math.sqrt(Math.max(0, xi)) - 0.126 * xi - 0.3516 * xi * xi + 0.2843 * xi ** 3 - 0.1036 * xi ** 4);
 /* A section loop from xi0 to the trailing edge: upper surface TE -> xi0,
    then lower xi0 -> TE. Cosine spaced. */
-function loopXi(np, xi0 = 0) {
+export function loopXi(np, xi0 = 0) {
   const up = [], lo = [];
   for (let i = 0; i <= np; i++) { const s = xi0 + (1 - xi0) * 0.5 * (1 - Math.cos((Math.PI * i) / np)); up.push([s, 1]); lo.push([s, -1]); }
   return [...up.reverse(), ...lo.slice(xi0 === 0 ? 1 : 0)];
 }
 
 /* ── Geometry from rings ────────────────────────────────────────────── */
-function ringsGeometry(rings, toW, { uv = null, caps = true } = {}) {
+export function ringsGeometry(rings, toW, { uv = null, caps = true } = {}) {
   const pos = [], uvs = [], idx = [], m = rings[0].length;
   rings.forEach((r, i) => r.forEach((p, k) => {
     const w = toW(p[0], p[1], p[2]); pos.push(w.x, w.y, w.z);
@@ -164,7 +164,7 @@ const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], 
 
 /* A lifting surface through sections { le, c, tc, n }: chord streamwise
    (+x), thickness along n. xi0 > 0 draws only the part aft of a hinge. */
-function surfaceRings(sections, { np = 22, xi0 = 0, inflate = 1, proud = 0 } = {}) {
+export function surfaceRings(sections, { np = 22, xi0 = 0, inflate = 1, proud = 0 } = {}) {
   const loop = loopXi(np, xi0);
   return sections.map((s) => loop.map(([xi, side]) => {
     const half = nacaHalf(xi, s.tc) * s.c * inflate + (xi < 1 ? proud : 0);
@@ -194,7 +194,7 @@ export function surfaceSections(b) {
 /* A straight member (pylon, strut, shaft, stack part) from p0 to p1:
    round at its radius, or faired to a streamwise aerofoil of `chord`
    whose thickness is the member's diameter. */
-function memberRings(p0, p1, R, chord = 0, n = 24) {
+export function memberRings(p0, p1, R, chord = 0, n = 24) {
   const u = norm3([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
   let ex = [1 - u[0] * u[0], -u[0] * u[1], -u[0] * u[2]];
   if (Math.hypot(...ex) < 1e-6) ex = Math.abs(u[2]) < 0.9 ? cross3(u, [0, 0, 1]) : cross3(u, [0, 1, 0]);

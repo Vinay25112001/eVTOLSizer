@@ -23,6 +23,7 @@ import { parseAirfoilFile, measureSection } from "../lib/airfoil-file.js";
 import { AIR_CHOICES, DEFAULT_AIR, DEFAULT_ANGLES, CLMAX_AGAINST_TR586, CDMIN_AGAINST_TR586, nacaDigits, anglesOf, flowOf, readPolar, untriedSentence, notMaximumSentence, sectionFromPolar, isComputedSection, edgeOf, edgeSentence, edgeSolvedSentence, baseSentence, baseSolvedSentence } from "../lib/section-polar.js";
 import { UIUC_SET, searchSet, readSetFile, usedSentence } from "../lib/uiuc-set.js";
 import { clearedRun, clearedSentence } from "./section-run.js";
+import { SectionRansView, wingUnits } from "./SectionRansView.jsx";
 
 const MONO = "'IBM Plex Mono',monospace";
 const QUICK = ["0012", "2412", "4412", "4415", "23012", "23015"];
@@ -208,6 +209,8 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
   const flow = flowOf(ReText, MaText, ncrit), angles = anglesOf(a0, a1, da);
   const problem = !section.ok ? section.error : !flow.ok ? flow.error : !angles.ok ? angles.error : "";
   const running = run.state === "running";
+  /* the RANS view's identity: the section itself, not the object that carries it */
+  const ransKey = section.ok ? `${section.kind}|${section.label}|${section.x.length}|${section.x[1]}|${section.z[1]}` : "none";
 
   const compute = () => {
     if (problem || running) return;
@@ -453,6 +456,12 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
               </div>
             )}
           </div>
+        )}
+
+        {/* ── 4. the flow round it by RANS (CHG-126): a new section mounts a new view, so its last run is cleared ── */}
+        {section.ok && (
+          <SectionRansView key={ransKey} section={section} Re={Number.isFinite(flow.Re) ? flow.Re : NaN} units={wingUnits(SR, vCruise)}
+            polar={run.state === "done" && run.asked?.label === section.label ? { Re: run.asked.Re, Ma: run.asked.Ma, rows: run.rows } : null} TTP={TTP} />
         )}
 
         {/* ── the computed section the sizing holds now ── */}

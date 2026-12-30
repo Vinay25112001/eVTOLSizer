@@ -22536,3 +22536,178 @@ Claude's own.
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-126 — The flow round the chosen section by RANS on the Wing & Aero tab: lift and drag, Cp and cf along both surfaces and the flow picture, in the wing's own units
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user's request of 2026-12-29 for real flow computation (Pa, m/s, Cp, Cf) on the Aircraft, eVTOL and
+Drone tabs, in the order they set that day: the turbulence model (CHG-123), the airfoil RANS solver (CHG-124), the
+grid round any section (CHG-125), then the solver in the app. This change puts CHG-124's solver on CHG-125's grid in
+a Web Worker and shows its answer for the section the Wing & Aero tab's section panel has chosen. It adds no physics.
+The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for the choices below, each Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **Step 4 of the section panel, not a new screen.** The panel already picks the section (a NACA formula, a file,
+  the UIUC set) and the Reynolds number (step 2, the sized wing's cruise by default); the flow round that section is
+  the next thing to ask of it. It mounts below the polar's results, keyed by the section, so a new section clears it
+  and stops its worker, as CHG-096 does for the polar.
+- (b) **One angle a run.** A run takes 15 s to a minute in a browser (594 steps for the TMR case); a 20-angle polar
+  would take 10 to 20 minutes. The panel method above gives the polar with transition in seconds; this gives the flow
+  at one angle, and shows the panel method's CL and CD beside it when the polar has that angle at the same Re.
+- (c) **Turbulent from the leading edge and incompressible, said so in the view.** CHG-124's solver has no transition
+  model and no compressibility. Below Re 1e6, where much of a real section's boundary layer is laminar, the view warns
+  that the drag is too high. The Mach number of step 2 is not used.
+- (d) **The wing's units only at the wing's own Reynolds number.** At the sized wing's cruise Re (within 0.5 %) the
+  run is that wing's section at its cruise speed, air and mean chord: q = rho V^2 / 2 in Pa, p - p_inf = Cp q in the
+  Cp chart's tooltips, tau = cf q, the speed in m/s, and the lift and drag per metre of span on the mean chord. At
+  another Re those belong to another flow, so the answer stays in coefficients and the view says why.
+- (e) **A run that does not settle gives no answer.** The solver's tolerance (1e-10 on the mean-flow residual) or
+  3,000 steps; a run that diverges or reaches the limit unsettled shows no lift or drag, only the reason (past the
+  stall a steady solver has no single answer).
+- (f) **cf is the wall's shear, signed from the nose back.** The solver keeps the stress on the fluid's side of each
+  wall face (rans2d.js); the shear on the wall is its opposite. Turned to the direction from the leading edge back
+  along each surface, cf is positive where the wall flow runs to the trailing edge and negative where it runs
+  forward: ahead of the stagnation point on the surface below it, and where the flow separates.
+- (g) **The picture is the grid's own cells, one colour each**, in a window 2.6 by 1.6 chords round the section, in
+  the ramps of the app's lattice-Boltzmann flow picture (`src/engine/flow-lbm/picture.js`: SPEED_RAMP to 1.8 times
+  the stream, SIGNED_RAMP by pressureLevel) so the two pictures read alike. No interpolation, no smoothing: what is drawn is what was solved.
+  Every cell that reaches into the window is sent and the canvas clips it at the edge, so the outer cells, much
+  larger than the window's margin, leave no hole (see VALIDATION: the browser run found the holes).
+
+### Files
+
+- New: `src/lib/section-rans.js` (the request's limits, the run, the wall split by surface, the picture's cells,
+  the units), `src/panels/section-rans-worker.js` (the worker), `src/panels/SectionRansView.jsx` (step 4),
+  `validation/section-rans.mjs` (the gate, 37 checks).
+- `src/panels/SectionFlowPanel.jsx`: imports the view and mounts it after the polar's results, keyed by the
+  section's kind, name and points, with the Reynolds number of step 2, the wing's units and the polar's rows.
+- `validation/chart-markers.mjs`: the view's two charts are drawn only after a run, so the gate (every chart in
+  src/ rendered with data and read) is given one settled run, NACA 2412 at 4 degrees and Re 6e6, computed once (about
+  15 s), as it is given the polar's run; one check added, that the run settled.
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`, after `cgrid`;
+  `test:section-rans` added.
+
+### BEFORE
+
+- The RANS solver (CHG-124) and the grid (CHG-125) ran only in the gates. The Wing & Aero tab's section panel had the
+  panel method's polar (CHG-090) and nothing of the flow round the section.
+
+### AFTER
+
+- `section-rans.js`: `SECTION_RANS` (3,000 steps at most; the angle within 20 degrees either way; Re from 1e5 to
+  1e8, the laminar warning below 1e6; the picture's window -0.6 to 2.0 chords along and -0.8 to 0.8 across);
+  `checkRequest`; `runSectionRans`, which grids the outline (CHG-125), runs CHG-124's solver from the free stream and
+  returns the coefficients, the wall's Cp and cf split by surface from the leading edge, the grid's size and the
+  picture's cells, or the grid's or the request's reason; `withShearDirection` and `splitWall`, the shear the flow
+  puts on the wall, turned to the direction from the nose back; `fieldIn`, every cell reaching into the window, its
+  corner points, Cp and speed; `inUnits`, q, the pressure, the shear and the speed from the wing's V and rho.
+  Browser-safe, no file access.
+- `section-rans-worker.js`: runs one request, posts a step message every 50 steps and at the last (the residual's
+  first and latest values), then the answer with the picture's arrays handed over, not copied; a refused outline and
+  a refused request each one message with the reason.
+- `SectionRansView.jsx`, step 4 of the section panel: the angle (4 degrees at first), the Re of step 2 and what is
+  computed and left out; Compute and Stop; the progress bar on the residual's fall from its first value to the
+  tolerance on a log scale, with the step and the residual; when settled, CL, CD and its pressure and friction parts,
+  the sentence that says how it settled and on what grid, the wing's units at its own Re (q, Cp q in the tooltips,
+  the lift and drag per metre of span on the mean chord), the panel method's CL and CD at the same angle and Re when
+  the polar has them, the Cp and cf charts (both surfaces, named), and the flow picture with its speed / pressure
+  choice and colour key in m/s or Pa; stopped, unsettled, diverged and refused runs each say so and show no answer.
+- The default design's section, NACA 2412 at 4 degrees and its wing's cruise Re 6.17e6 (67.0 m/s, 1.112 kg/m3, mean
+  chord 1.456 m): settled in 523 steps, CL 0.6596, CD 0.00971 (pressure 0.00272, friction 0.00698), 2,396 N and
+  35.3 N per metre of span, q 2,495 Pa; 13.7, 20.1 and 22.0 s in three runs in Edge on this laptop.
+
+### MOVED NUMBERS
+
+- **No sizing number moves.** The view reads the sizing (cruise speed, air density, mean chord, Re) and writes
+  nothing back: the airfoil selection, the polar and every report are as before.
+- **Gates:** `section-rans`, new, 37 checks. `chart-markers`: 189 checks (was 188), 80 charts in 35 files (was 78 in 34). `report-manifest`: the runner names 191 harnesses (was 190) and the
+  report 146 (was 145).
+
+### FORMULA / SOURCE
+
+- No new formula. The solver is CHG-124's (NASA TMR's SA model, CHG-123), the grid CHG-125's.
+- **q = rho V^2 / 2, p - p_inf = Cp q, tau_w = cf q**: the definitions the TMR's pages and every textbook use.
+- **Cp = 1 - (|u| / V)^2** where the flow keeps its total pressure (Bernoulli, incompressible): used only as a check
+  of the picture, ahead of the nose.
+
+### LIMITS
+
+- **One section, one angle, 2-D, fully turbulent, incompressible.** No transition, no Mach effect, no 3-D wing.
+- **The grid's error comes with the answer.** On the TMR case CD is 3 % under CFL3D at this grid size (CHG-125).
+- **Sections the grid refuses get no flow**: an edge over 1 % of the chord thick, or a grid that still folds
+  (CHG-125: 38 and 4 of the UIUC set). The view shows the grid's reason.
+- **The browser's time.** 15 s to a minute on this laptop; slower machines take longer. The view can be stopped.
+
+### VALIDATION
+
+- **Mutants: 28 tried, 28 killed.** Against the new gate, 26 (`mut126.py`): the library 12 (the angle limit
+  itself refused, no upper Re limit, half the angle, the viscosity doubled, the lower surface not turned back, the
+  fluid's shear for the wall's, the nose face on the lower surface, the lower surface listed from the edge forward,
+  the window's top not tested, the pressure on twice q, the speed squared, q without the half), the worker 3 (steps
+  one late, a refused outline sent as an error, the arrays copied), the view 9 (the progress bar linear, the polar
+  taken at any Re or unconverged, the first residual not kept, an unsettled run shown as done, the wing's units at
+  any Re, the laminar warning only below 1e5, the worker left running on unmount, diverged and unsettled swapped),
+  the panel 1 (the view keyed by the section's name only), and the cells kept by their centre, the fault the browser
+  found (44 holes in the lattice). Against chart-markers' run, 2 (`mut126b.py`): the result's charts never drawn, the
+  runs stopped at 100 steps. The probe's new edge check, run on a build of that last mutant, fails too: 347 of the
+  2,068 edge pixels dark, against 0.**
+- **The browser (Edge, headless, the built site, the default design).** The panel's step 4 on the Wing & Aero tab with
+  its Re; 25 degrees refused with the reason and the button off; while running, the step and the continuity
+  residual ("step 20; the continuity residual 4.0e+2, settled below 1e-10"); settled in 13.7 to 22.0 s with the
+  numbers above; the speed picture drawn (3,426 colours) and the pressure picture different (2,352); the Cp chart's
+  tooltip with its pressure ("x/c 0.453, Cp lower 0.055 (137 Pa)"); a stopped run ("Stopped after 40 steps. A stopped
+  run gives no answer."); no page error. 11 of 11, and the ten pictures looked at.
+- **What the browser found.** The first run's speed picture had black wedges on its left, top and bottom edges: the
+  picture paints the ramp's "at rest" first, and cells were sent only if their centres lay in the window, so the
+  outer cells, larger than the window's margin, were left out where they crossed its edge. Every cell reaching into
+  the window is now sent; the gate's check that the cells lie in the window became two (each cell sent reaches into
+  it; no point of a 65 x 41 lattice across it, outside the section, is left uncovered: 0 holes, 55 points in the
+  section) and the browser run checks the speed picture's edges (0 of 2,068 edge pixels dark). The old filter, put
+  back as a mutant, fails the coverage check. The browser's first check also failed on its own pattern (an exponent
+  written e+2, the pattern asked for e-): the pattern was wrong, not the view. No number of the run moved.
+- The gate (37 checks), about 26 s: the request's limits; CHG-125's pins on the TMR's NACA 0012 at 10 degrees, Re
+  6e6 (594 steps; CL 1.065497122, CD 0.01409314974, to 1e-8) on the default grid; the wall faces 64 and 64, each
+  surface from the leading edge back; the stagnation point (Cp 0.9955 at 2.6 % of the chord, lower surface) and the
+  suction peak (-5.459, upper); the trailing-edge pressures within 0.05; the drawn Cp integrated round the section
+  equal to the solver's pressure lift and drag (to 1e-9); cf positive on both surfaces from 5 % to 95 % and turning
+  at the stagnation point; the picture's cells reaching into the window and covering it; the total pressure kept
+  ahead of the nose (416 cells, 2.5e-3 at worst); no Cp above 1; the units; the worker's messages; the rendered view
+  in each state; the default design's run pinned (523 steps, CL 0.6596134126, CD 0.009706326558).
+- `chart-markers`: 189 checks, the view's two charts read with the others from one settled run.
+- Gates run on this tree, all exit 0 (194): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

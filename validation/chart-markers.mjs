@@ -144,6 +144,7 @@ const OPEN = [
   { file: "src/classes/drone/FlightPanel.jsx", from: "const FlightTraces = memo(", to: "export const FlightTraces = memo(" },
   { file: "src/classes/drone/detail/DroneDetailPanel.jsx", from: "const [mode, setMode] = useState(initialMode);", to: "const [mode, setMode] = useState(globalThis.__ddMode ?? initialMode);" },
   { file: "src/panels/SectionFlowPanel.jsx", from: 'const [run, setRun] = useState({ state: "idle" });', to: 'const [run, setRun] = useState(globalThis.__sf ?? { state: "idle" });' },
+  { file: "src/panels/SectionRansView.jsx", from: 'const [run, setRun] = useState({ state: "idle" });', to: 'const [run, setRun] = useState(globalThis.__sr ?? { state: "idle" });' },
   { file: "src/panels/WindTunnelForces.jsx", from: 'const [run, setRun] = useState({ state: "idle", deps: null });', to: 'const [run, setRun] = useState(globalThis.__wtf?.(make(), deps) ?? { state: "idle", deps: null });' },
 ];
 const fileOf = new Map();
@@ -215,6 +216,7 @@ export { SensitivityAnalysis } from ${src("src/panels/SensitivityAnalysis.jsx")}
 export { BEMPanel } from ${src("src/panels/BEMPanel.jsx")};
 export { computePolar } from ${src("src/engine/section-flow/polar.js")};
 export { nacaPoints } from ${src("src/engine/section-flow/geometry.js")};
+export { runSectionRans } from ${src("src/lib/section-rans.js")};
 export { angleJob, FORCE_NCRIT } from ${src("src/lib/wind-tunnel-forces.js")};
 export { measureSection } from ${src("src/lib/airfoil-file.js")};
 export { DragPie } from ${src("src/panels/charts.jsx")};
@@ -416,7 +418,7 @@ async function evtolCharts(M, only = null, designs = DESIGNS) {
       const pair = [];
       for (const imp of [false, true]) {
         const w = `${d.key}${imp ? ", imperial" : ""}`, U = M.makeUnits(imp);
-        globalThis.__sens = sens; globalThis.__dse = { results: pts }; globalThis.__bem = BEM.get(d.key) ?? null; globalThis.__sf = SF; globalThis.__wtf = wtRun;
+        globalThis.__sens = sens; globalThis.__dse = { results: pts }; globalThis.__bem = BEM.get(d.key) ?? null; globalThis.__sf = SF; globalThis.__sr = SR_RUN; globalThis.__wtf = wtRun;
         const runs = t === "DesignSpacePanel" ? [["range", "MTOW"], ["payload", "Phov"], ["bWing", "Swing"], ["WL", "Pcr"], ["Wempty", "Wbat"]] : [null];
         try {
           const cs = runs.flatMap((xy) => {
@@ -428,7 +430,7 @@ async function evtolCharts(M, only = null, designs = DESIGNS) {
           });
           pair.push(cs); all.push(...cs);
         } catch (e) { out.push(`${t} (${w}): threw ${e.message.slice(0, 120)}`); }
-        globalThis.__sens = globalThis.__dse = globalThis.__bem = globalThis.__sf = globalThis.__wtf = null;
+        globalThis.__sens = globalThis.__dse = globalThis.__bem = globalThis.__sf = globalThis.__sr = globalThis.__wtf = null;
       }
       if (pair.length === 2) {
         if (pair[0].length !== pair[1].length) out.push(`${t} (${d.key}): ${pair[0].length} charts in SI, ${pair[1].length} in imperial`);
@@ -481,6 +483,13 @@ function sectionRunOf(M) {
 }
 const SF = sectionRunOf(M0);
 check(SF.rows.filter((r) => r?.converged).length >= 10, `the section polar its panel is given: ${SF.rows.filter((r) => r?.converged).length} of ${SF_ANGLES.length} angles have a solution`);
+/* The section's flow by RANS (CHG-126), step 4 of the same panel, runs in a worker too: NACA 2412 at 4 degrees and
+   Re 6e6, computed once; its Cp and cf charts are checked here as charts. */
+const SR_RUN = (() => {
+  const g = M0.nacaPoints("2412"), result = M0.runSectionRans({ x: g.x, z: g.z, alphaDeg: 4, Re: 6e6 });
+  return { state: "done", asked: { label: "NACA 2412", alpha: 4, Re: 6e6 }, result };
+})();
+check(SR_RUN.result.ok && SR_RUN.result.converged, `the section's RANS run its view is given: settled in ${SR_RUN.result.iterations} steps`);
 /* The Wind tunnel tab's section in flight (CHG-119) runs two jobs in workers too: the tunnel's angle, with the pressure
    along the chord, and a sweep for its lift and drag against the angle. The angle's job is the panel's own
    (lib/wind-tunnel-forces.js) for NACA 2412 at the tab's first angle and a fixed flight condition, computed once; the

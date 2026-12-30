@@ -22356,3 +22356,183 @@ Claude's own.
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-125 — A C-grid round any airfoil outline for the RANS solver, checked on NASA's NACA 0012 grid and on every UIUC section, for the airfoil flow views to come
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user's request of 2026-12-29 for real flow computation on the Aircraft, eVTOL and Drone tabs and
+the order they set that day: the turbulence model (CHG-123), the airfoil RANS solver (CHG-124), then rotor wakes.
+CHG-124's solver ran only on the TMR's own grids, read from files. This change makes the grid for any section the
+app offers (a NACA formula or a coordinate file, the UIUC set of CHG-094 among them), alone, with no view on any
+tab. The views (the solver in a Web Worker, Cp and cf along the section, the flow round it) are the next change,
+CHG-126. The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for the choices below, each
+Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **An algebraic grid, not an elliptic or hyperbolic one.** Sorenson's Poisson method (NASA TM-81198, the GRAPE
+  program) and Thomas and Middlecoff's form of it (as Thompson and Mastin give it, NASA CP-2166) were written and
+  tried first. On a grid stretched 500 chords out from a first spacing of 4e-6 chords, Sorenson's angle control
+  enters as x_eta^2 times a source that decays as e^-0.2j, and x_eta^2 grows 1.7-fold a row: the control is weakest
+  at the wall, where it is wanted. Smoothing the algebraic grid elliptically turned its first line from |cos| 0.2
+  off the wall normal to 0.94, then folded it. Steger and Sorenson's hyperbolic method (CP-2166) gives no
+  smoothing terms; the papers that do are not open, so it would have been our own dissipation with no source.
+- (b) **The TMR's layout and spacings as the defaults**: 225 x 65 points, 129 on the airfoil and 48 along each side
+  of the wake cut, the far field 500 chords out, the first spacing 4e-6 chords, 4.3e-4 along the surface at the
+  nose and 4.3e-3 at the edge, as measured on the TMR's Family I level 6 grid. The solver was verified on that grid
+  (CHG-124), so the app's grids are of the kind its accuracy is known on.
+- (c) **A blunt trailing edge up to 1 % of the chord is closed, a thicker one refused.** The C-grid's cut leaves from
+  one point. Each surface is moved by a wedge, zero at the leading edge and half the gap at the edge, so the mean line
+  stays (the converse of section-flow's openTrailingEdge, CHG-092). NACA 4412's 0.26 % and Clark Y's 0.12 % are
+  closed; 38 UIUC sections are thicker and are refused with the reason. The TMR's NACA 0012 is the precedent for
+  closing a published section to suit the grid; the wedge is ours.
+- (d) **A grid that still has a folded cell is refused, not shown.** 4 of the UIUC set's 1,637 sections whose edge can
+  be closed (VALIDATION).
+- (e) **A sharp trailing edge is one point.** The outline's spline gives the two ends 1e-16 apart; in the prototype,
+  left so, `cgridBC` missed 2 of the 96 cut faces and CL came out 2.7 % high.
+- (f) **The grid comes in the chord's frame**: leading edge at (0, 0), trailing edge at (1, 0), lengths in chords, so
+  the angle of attack is measured from the chord line whatever the file's own axes.
+
+### Files
+
+- New: `src/engine/rans/cgrid.js` (the generator), `validation/cgrid.mjs` (the gate, 32 checks).
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`, after `rans2d`;
+  `test:cgrid` added.
+
+### BEFORE
+
+- The RANS solver (CHG-124) had grids only from the TMR's files under `validation/tmr/`, all round one NACA 0012.
+  Nothing could grid a section the app offers.
+
+### AFTER
+
+- `cgrid.js`: Vinokur's one- and two-sided stretching functions (NASA CR-3313) in forms that keep their digits at
+  the wall, with the end intervals made exact; `closeTrailingEdge`; `airfoilCgrid(x, z, options)`, which returns the
+  grid with its indices (trailing edge, leading edge, wake) or `ok: false` with the reason; `gridQuality`, the
+  spacing, wall angle and folded cells. Browser-safe, no file access. It uses section-flow's outline helpers
+  (orientation, the blunt base left out, the spline) unchanged. Nothing imports it yet.
+- The grid: each line runs straight from its wall point to its far-field point (a half circle of 500 chords about
+  the edge, each point's angle 0.8 of the wall normal's direction and 0.2 of its index fraction; the wake's straight
+  above and below), its points spaced by the one-sided function from the first spacing; near the wall each line is
+  bent onto the wall normal (fully to 0.02 chords, back to straight at 0.1 chords by a cosine in log s), the bend
+  ending sooner where neighbouring normals converge; where two lines still cross, the points' offsets from their
+  wall points are smoothed along the row, up to 50 rounds.
+- The gate, from the parts to the whole:
+  1. Vinokur's functions: the end slopes asked for in each of the six branches (errors 1e-14 to 4e-12; the series
+     forms 1.6e-7, their order), no curvature at the one-sided end (1e-10), the forms used equal to the report's
+     printed (47), (50), (57), (59) (3.3e-16), the end intervals exact (5e-13 relative over 8 cases);
+  2. the closing on a cambered outline with a 0.6 % edge: the ends meet at their mid-point, no point moves more than
+     half the gap, the leading edge and the mean line stay (9e-19); a 1.2 % edge refused with its reason;
+  3. round the TMR's NACA 0012: its 225 x 65 layout and indices, the surface points on its formula (5.4e-8 chords),
+     the spacings asked for (3.1e-5), the wake cut mirrored as `cgridBC` finds it (96 cut faces, 128 wall faces),
+     the first spacing exact on every line (2e-12), the first line along the wall normal (|cos| 0 away from the
+     edge, 0.036 within the 6 points of it where the normals are smoothed; the TMR grid's worst 0.0045; held to
+     0.05), no folded cell, the far field at 500 chords (1e-13), and the same grid, in the chord's frame, from the
+     outline turned 7 degrees, scaled 2.5 times and moved (1.7e-13);
+  4. the solver on it at 10 degrees, Re 6e6: converged in 594 steps, CL 1.06550 and CD 0.014093 against 1.06744 and
+     0.014094 on the TMR's own grid (-0.18 %, -0.007 %; held to 0.5 % and 1 %);
+  5. all 1,679 UIUC files: each gridded or refused with its reason (1,633 gridded, 38 edges over 1 %, 4 folded, 4 the
+     reader refuses; the counts pinned), the first spacing as asked on every grid (3e-9), the first line's |cos|
+     under 0.2 on 1,626 of the 1,633 and under 0.31 on all (held to 99.5 % and 0.5); S1223 and NACA 4412 at 5
+     degrees converge (615 and 597 steps; CL 1.8117 and 0.9689, CD 0.01943 and 0.01121);
+  6. pins: two sums over the NACA 0012 grid to 1e-12, the three flows' CL (and CD) to 1e-6.
+- At the TMR's next level (449 x 129, every spacing halved; run once, not in the gate): no repair, no folded cell,
+  |cos| 0.036; the solver converges in 775 steps to CL 1.07489 and CD 0.012621 against 1.07628 and 0.012593 on the
+  TMR's own level-5 grid (-0.13 %, +0.22 %) and CFL3D's 1.07827 (after Prandtl–Glauert) and 0.012775 on it (-0.31 %,
+  -1.2 %).
+
+### MOVED NUMBERS
+
+- **No number of the app moves.** Nothing imports the generator yet; no tab, no sizing figure, no report changes.
+- **Gates:** `cgrid`, new, 32 checks, 64 s. `report-manifest`: the runner names 190 harnesses (was 189) and the
+  report 145 (was 144).
+
+### FORMULA / SOURCE
+
+- **NASA CR-3313**: M. Vinokur, "On One-Dimensional Stretching Functions for Finite-Difference Calculations", 1980
+  (NTRS 19800025680), read pp. 10-16: the two-sided functions eq. 36-52 (the sinh, tan and series branches) and the
+  one-sided eq. 54-61. The forms used are the printed ones rewritten by tanh a - tanh b = sinh(a - b)/(cosh a
+  cosh b) and its tan analogue, and are checked equal to them.
+- **NASA TMR** (tmbwg.github.io/turbmodels, CC0 1.0): the NACA 0012 grid-convergence page and its Family I level 6
+  grid (in the tree since CHG-124), for the layout and spacings; its CFL3D results file for the level-5 comparison
+  above.
+- **Read and set aside** (choice a): NASA TM-81198, R. L. Sorenson, 1980 (NTRS 19800017767), pp. 2-10, eq. 1-18;
+  J. F. Thompson and C. W. Mastin, "Grid Generation Using Differential Systems Techniques", NASA CP-2166, 1980
+  (NTRS 19810006178), pp. 37-72, for Thomas and Middlecoff's control functions; J. L. Steger and R. L. Sorenson, "Use
+  of Hyperbolic Partial Differential Equations to Generate Body Fitted Coordinates", NASA CP-2166 (NTRS
+  19810006209), pp. 463-470; the HYPGEN manual, NASA TM-108791, 1993 (NTRS 19940011311), pp. 5-8 (inputs only, no
+  equations). Thomas and Middlecoff's own paper was not read.
+- **The UIUC Airfoil Coordinates Database** (CHG-094; "Data used with permission", outside the project's
+  Apache-2.0), read through `parseAirfoilFile` as the app reads it.
+
+### LIMITS
+
+- **The generator has no user yet.** It reaches the app with the flow views, the next change.
+- **Refused sections**: 38 UIUC sections with an edge over 1 % of the chord, and 4 that still fold (s9104,
+  30p-30n-main, dbln526, goe802a: a cove, a step or a bump in the data). The views must say why.
+- **One grid size by default.** The answers carry the grid's error: at 14,336 cells CD is 3 % under CFL3D on the same
+  size of grid (CHG-124), and at the finer level the lift moves +0.9 % and the drag -10 %. The views must say which
+  grid an answer comes from.
+- **Wall angle**: the first line is within |cos| 0.2 of the wall normal on 1,626 of the 1,633 gridded sections; the
+  worst is 0.31 (marsden). The TMR's grid is within 0.0045 everywhere; ours, on the NACA 0012, is exact away from the
+  edge and 0.036 next to it.
+- **Single element, sharp or nearly sharp edges, 2-D.** No slats, flaps or multi-element sections.
+
+### VALIDATION
+
+- **Mutants: 21 tried on `cgrid.js`, 21 killed.** The stretching functions 4: the one-sided dy not halved (14 checks
+  fail), tanh for sinh in the two-sided scale (the gate stops after four failed checks), the series form's sign (its
+  end slopes 8e-4 off) and no rescaling to the exact end intervals. The closing 2: the wrong way, and the limit at 2
+  % (25 more UIUC sections gridded). The far field by index fraction alone: CD +4.6 % and 39 more sections fold. The
+  bend 2: none (the first line's |cos| under 0.2 on 81 sections, worst 0.98) and a cosine in s (one more section
+  folds). The repair off (2 more refused). The edge not made one point (`cgridBC` finds fewer cut faces). The
+  surface spacings swapped (CL -1.5 %, CD +10 %). The wake's first spacing doubled. The chord frame turned the wrong
+  way. The leading edge at the nearest of the 2,000 samples (the counts move by one, the pins). The far field not
+  scaled by the chord (caught only by the turned-and-scaled outline). The normals' angles not made monotone (the
+  NACA 0012 grid folds, is refused and the gate stops). The crossing window 1 line wide. The first spacing 10 %
+  short along the normal. Held by the pins alone: the crossing limit s* left out (CL +0.0015 %, S1223 +0.03 %; the
+  repair now mends the folds it was written to prevent, so it only smooths the grid) and the edge normals not
+  smoothed (CL -0.02 %, NACA 4412 -0.06 %).
+- **The TMR grid read right.** The layout, spacings and wall angle quoted from the TMR's Family I level 6 grid were
+  measured again on the file in the tree by the gate's own measure: first spacing 3.67e-6 to 8.58e-6 chords, wall
+  |cos| 0.0045 at worst (an earlier note of 0.07, by another measure, was wrong and is not used).
+- The gate's first run passed 26 of 32: an end-curvature estimate of first order (now centred), a "thick" test edge
+  of exactly 1.00 % (now 1.2 %), and two places where the grid of a turned outline differed by 1.4e-8 (the leading
+  edge by a golden search on a flat maximum, now by bisection on the derivative; the closing in the file's axes, now
+  in the chord's), besides the empty pins.
+- Gates run on this tree, all exit 0 (193): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

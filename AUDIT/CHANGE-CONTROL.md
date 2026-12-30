@@ -22017,3 +22017,155 @@ request):
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-123 — The Spalart–Allmaras turbulence model, written from its paper and verified on NASA's flat plate, for the RANS flow solvers to come
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user's request of 2026-12-29 for real flow computation on the Aircraft, eVTOL and Drone tabs
+("real CFD", pressures in Pa, velocities in m/s, Cp and Cf, "cited, tested, verified") and the order they set
+that day ("3D designs first", then the airfoil RANS solver, then rotor wakes). A Reynolds-averaged solver needs a
+turbulence model before it needs anything else, and the model has to be right on its own before a solver is built
+on it. This change is that model, alone, with no view on any tab: the airfoil solver that uses it is the next
+change. The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for the choices below, each
+Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **The model is Spalart–Allmaras, one equation**, as ICCFD7-1902 writes it: the baseline "version Ia" with
+  ft2, the S~ limiter of §3.1 and the negative-nut~ form of §3.2 (SA-neg), no trip term, no cap on nut~. NASA's
+  Turbulence Modeling Resource (TMR) publishes grid-converged results for it on the flat plate and on the NACA
+  0012, the two cases this change and the next are checked on. Two-equation models are not added.
+- (b) **The module holds the model's terms only** (`src/engine/rans/spalart-allmaras.js`: constants,
+  functions, eddy viscosity, diffusion coefficient, sources). Each solver assembles its own transport equation
+  from them, so a discretisation is never mistaken for the model.
+- (c) **The flat-plate solver is the gate's instrument, not the app's**: a boundary-layer march, written in
+  `validation/spalart-allmaras.mjs`, proved first on Blasius's laminar plate. No tab shows a flat plate.
+- (d) **The reference is the TMR's incompressible result**, not its compressible M = 0.2 one: the app's solvers
+  will be incompressible, and the TMR itself says the two differ "as the grid is refined" (0.87 % in cf at
+  x = 0.97 on its finest grid).
+- (e) **The tolerance on cf is 1 %**, set from the mutants (VALIDATION), not from the gap the march leaves.
+
+### Files
+
+- New: `src/engine/rans/spalart-allmaras.js` (the model), `validation/spalart-allmaras.mjs` (the gate, 32 checks).
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`, after `ussa76`;
+  `test:spalart-allmaras` added.
+
+### BEFORE
+
+- No turbulence model in the tree. The section solver (mfoil port, CHG-090) closes its boundary layers with
+  integral relations; the Wind tunnel tab's lattice-Boltzmann pictures (CHG-091, CHG-107) have none.
+
+### AFTER
+
+- The model, and a gate that shows it is the paper's in four ways:
+  1. **Constants**: the thirteen of §2.1, §3.1 and §3.2, and cw1 derived from them, frozen.
+  2. **Functions**: fv1, fv2, ft2, fw, S~ on both lines of eq. 12 and where they meet, nu_t, the diffusion
+     coefficient and P and D for positive and negative nut~, each at points worked by hand from the formulas.
+  3. **The law of the wall** (§4): eq. 33 starts at u+ = 0 (1.8e-15), is eq. 30's integral to y+ = 10^4 (4e-14),
+     ends on the log law (3e-14 at y+ = 10^7); eq. 30 is 1/(1 + nu_t/nu) with the module's fv1. Solved on a
+     161-point grid, a layer of constant total stress to y+ = 2,000 settles in 349 steps to nut~ = kappa y+ within
+     1.7e-12, and its velocity, integrated by Gauss–Legendre, is eq. 33's within 1.4e-14.
+  4. **The flat plate**, TMR case 2DZP (Re = 5 million per unit length, nut~/nu = 3 outside), by a
+     boundary-layer march (161 points across, 1,000 stations, Newton at each, 6.5 s):
+     - laminar, against Blasius 0.664/sqrt(Re_x) at Re_x 5x10^4, 5x10^5, 5x10^6: within 0.1 %;
+     - turbulent, cf at x = 0.97008 is 0.0027172 against the TMR's incompressible 0.0027292 (FUN3D and SC/TETRA,
+       finest grid): -0.44 %;
+     - the peak eddy viscosity there is 208.99 nu against the TMR's 208.32 (CFL3D, FUN3D): +0.32 %, held to 0.75 %;
+     - outside the layer nu_t is 0.21044 nu against the TMR's free-stream 0.21054: held to 0.5 %;
+     - the inner layer is the law of the wall: u+ within 0.07 % of eq. 33 at y+ 1 to 30, nut~/(kappa u_tau y) 0.995
+       to 1.000.
+
+### MOVED NUMBERS
+
+- **No number of the app moves.** Nothing imports the module yet; no tab, no sizing figure, no report changes.
+- **Gates:** `spalart-allmaras`, new, 32 checks. `report-manifest`: the runner names 188 harnesses (was 187) and
+  the report 143 (was 142).
+
+### FORMULA / SOURCE
+
+- **ICCFD7-1902**: S. R. Allmaras, F. T. Johnson, P. R. Spalart, "Modifications and clarifications for the
+  implementation of the Spalart-Allmaras turbulence model", Seventh International Conference on Computational
+  Fluid Dynamics, Big Island, Hawaii, 9-13 July 2012 (iccfd.org, 340,572 B), read in full: §2.1 eq. 1-8 and the
+  constants; §2.3 (ft2, the free stream's nut~); §2.4 (no cap on nut~, and chi_max ~ 0.00059 Re_x^0.83 in an
+  attached layer: 209 at x = 0.97 here, the march gives 209.0); §3.1 eq. 11-13; §3.2 eq. 14, 21, 22; §4 eq. 30,
+  33 and their constants for kappa = 0.41, cv1 = 7.1.
+- **NASA TMR, 2D zero-pressure-gradient flat plate** (tmbwg.github.io/turbmodels, pages flatplate.html and
+  flatplate_sa.html, read 2026-12-29), data files downloaded 2026-12-29: `FlatPlate_validation/
+  cf_incomp_results_sa.dat` (the incompressible cf at x = 0.970084071), `FlatPlate/SA/cf_convergence.dat`,
+  `cf_plate.dat`, `mut_0.97.dat`, `find_peak_mut.dat`, `flatplate_u+y+.dat`, `drag_convergence.dat`. Numbers
+  only are taken into the gate, each with its file; the files are not in the tree.
+- **Blasius**: cf = 0.664/sqrt(Re_x) for the laminar plate (0.664115, the similarity solution's wall shear).
+- The march is the standard second-order boundary-layer scheme: backward differences in x (second order after
+  the first step), central differences in y (first-order upwind where the cell Peclet number exceeds 2, the
+  switch frozen after four Newton steps so Newton does not cycle), v from continuity, Newton on (u, nut~) with a
+  2x2 block-tridiagonal Jacobian.
+
+### LIMITS
+
+- **The model has no user yet.** It reaches the app with the airfoil RANS solver, the next change; until then
+  nothing on any tab is computed with it.
+- **Fully turbulent flow only.** No trip term, so transition is not modelled: the layer turns turbulent where the
+  model makes it (near the leading edge at nut~/nu = 3).
+- **The flat plate cannot see five of the model's parts.** At 10 % changes, cw3, ct3, ct4 and rlim move cf(0.97)
+  by under 0.002 %, and ft2 removed by 0.0004 % (the TMR: SA-noft2 gives "essentially identical results"); cb2 by
+  0.09 % with cw1 following it. Those are held by the constant and function checks alone.
+- **The march is a boundary-layer solution, not a Navier–Stokes one.** It leaves out the leading edge's elliptic
+  region, and so sits 0.44 % under the TMR's cf at x = 0.97: the same on grids 161 to 321 high and 1,000 to 3,000
+  stations long (within 0.03 %), and with the outer edge at half or twice the height (0.01 %).
+- **Rotation and curvature corrections, compressibility terms and wall functions are not in it.**
+
+### VALIDATION
+
+- **Mutants: 62 tried, 60 caught; the other 2 cannot change any result.**
+  - 52 in the module: each constant moved 10 %, terms dropped, powers and signs changed, a branch of the limiter
+    or of negative nut~ removed, the law-of-the-wall constants altered. All 52 caught, most by the hand-worked
+    function checks and the law of the wall; ft2 left out by the no-ft2 source check; cw3, ct3, ct4 and rlim,
+    which the flat plate cannot see, by the constant and function checks.
+  - 10 in the gate's own march: the BDF2 coefficient, the continuity sign, two Newton steps, the cb2 term dropped,
+    cf without its factor 2, the profile taken at the next station, the free stream at nut~ = 1 nu and 5 nu, and
+    two on the wall slope. Eight caught. The next-station profile and nut~ = 1 nu passed a first run, so the peak
+    check went from 2 % to 0.75 % (the march is +0.32 %, the next station's profile +0.89 %) and the free-stream
+    check was added (nut~ = 1 nu gives nu_t 0.070 nu, 5 nu gives 1.29 nu); both are now caught.
+  - The two left: the wall slope's coefficient on u at the wall, where u is zero; and a first-order wall slope,
+    whose error is set by u'' at the wall, zero on a plate with no pressure gradient. Both give the same cf.
+  - The module's 52 ran against the gate before those two changes, which only make it stricter.
+- **The TMR reference read right.** The incompressible file's finest-grid values, 2.729090163e-3 (FUN3D) and
+  2.72937e-3 (SC/TETRA), their mean is the reference; the compressible files give 2.7054e-3 to 2.7056e-3, which
+  the gate does not use (choice d).
+- Gates run on this tree, all exit 0 (191): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`,
+  `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`, `spalart-allmaras`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `turboelectric`, `turboprop`,
+  `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

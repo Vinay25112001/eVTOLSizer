@@ -22711,3 +22711,127 @@ The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for t
   `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-127 — Induced drag in the Trefftz plane for a lifting system that is not flat: Blackwell's method, checked against exact answers and NASA's plotted ones
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user-approved programme of 2026-12-29 puts winglets on the lift+cruise and the hover-to-lift
+designs (`research/3d-design-spec.md`). The sizer's span efficiency (Howe's Oswald factor, `src/engine/wing.js`)
+is for a flat wing, and its induced drag says so ("Non-planar lift effects (winglets, distributed lift) also
+neglected", `src/engine.js` l. 1768). This change is the first of three: a library that finds the induced drag, lift
+and root bending moment of any loading on a lifting system whose trace in the Trefftz plane is a polyline, and the
+loading of least drag. CHG-128 will give it the loads of a bent lattice; CHG-129 the view, the 3-D winglets and the
+link to the sizing. Nothing imports it yet, so no number moves. The user's "ok continue, dont wait for me"
+(2026-12-26, 2026-12-29) stands for the choices below, each Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **J. A. Blackwell Jr.'s method** (NASA SP-405, 1976, pp. 49-70, read from the page images): each element is a
+  pair of trailing vortices at its ends with Gamma/V = c_n c / 2 (eq. 10); the normal velocity of eqs. 4-9 and 15-16;
+  drag eq. 18, lift eq. 22, root bending moment eq. 23, centre of pressure eq. 24, e eq. 25; the least-drag loading
+  eq. 28 (Munk's third theorem). Lengths in semispans, c_AV = 2/AR, symmetry by mirror images (y -> -y, theta -> -theta).
+  Chosen because it is a far-field method that needs nothing but the trace and the loading, it gives the optimum
+  directly, and NASA's own winglet studies of that time used the same Trefftz-plane drag (TP-1020, p. 8).
+- (b) **The sign of the drag.** As printed, eqs. 4-5 make an element's own induced velocity an upwash; the drag is
+  therefore written as minus the printed sum, so that every loading has a positive drag (checked on 20 random loadings).
+- (c) **C. D. Cone Jr.'s end plates (NASA TR R-139, 1962, fig. 30, an electrolytic analog) are held for their order
+  only.** At the drawn geometry the analog's k is 4-8 % above both this method and J. L. Lundry's computed figure
+  (NASA CR-1218, 1968, fig. 5); no single reading of the drawing's dimensions brings all three forms into line. The
+  analog's stated accuracy is -1 to +3 % (p. 20). Cone's exact answers (semicircle 1.5, circle 2.0, by conformal
+  mapping) are held to 3e-4.
+- (d) **Blackwell's biplane is held within 0.3 %, not to his digits.** At his stated element width (0.0125 b/2) the
+  method gives 1.63364 against his 1.6307 (+0.18 %); his element layout is not given beyond the width. Refined, it
+  tends to 1.62451 against Durand's 1.6260 (-0.09 %), held within 0.15 %.
+- (e) **Lundry's fences within the plot's reading (0.008 in k)**: 15 points, fence length 0.1-0.5 of the semispan at
+  0.5, 0.85 and 1 of it; the worst 0.0059.
+
+### AFTER
+
+- `src/engine/vlm/trefftz.js` (new, browser-safe, no file access): `elementsAlong(points)`, a trace given as a
+  polyline in semispans turned into elements (centre, half-width, slope), a segment of no width refused;
+  `influenceMatrix(els, AR)`, the normal velocity each element's vortex pair and its mirror image induce at every
+  element's centre (eqs. 4-9, 15-16); `trefftzCoefficients(els, x, AR)`, for a loading x = c_n c / c_AV on each
+  element, CL (eq. 22), CDi (eq. 18, the sign of (b)), C_WB and y_cp (eqs. 23-24) and e (eq. 25); `optimumLoading(els,
+  AR, CL)`, the least-drag loading for the lift asked for (eq. 28, solved by `lattice.js`'s `solveLinear`) with its
+  coefficients.
+- `validation/trefftz.mjs` (new, 24 checks, about 1 s), in seven groups: the elements; Cone's exact circle (k 1.99998)
+  and semicircle (1.50000 extrapolated) and the arc bowed down equal to the arc bowed up; the elliptic wing (e high by
+  0.42 % at elements 0.01 b/2 wide and tending to 1, its lift tending to pi/4, its centre of pressure to 4/(3 pi), the
+  least-drag loading of the flat wing the ellipse to 0.26 %, scaled to the lift asked for); the biplane (1.63364, +0.18
+  % on Blackwell's 1.6307; its limit 1.62451, -0.09 % on Durand's 1.6260); Lundry's fences (15 points, worst 0.0059);
+  Munk's minimum (20 of 20 lift-keeping changes raise the drag), a positive drag for 20 of 20 random loadings, e
+  independent of AR and the drag as 1/AR, the order of the elements immaterial, the root bending moment equal to r x
+  F with the winglet's side force (0.000853 of 0.070318), a canted winglet's load along its normal; Cone's end plates
+  in his order (B 1.2446 > A 1.1673 > C 1.0507 > 1).
+- `package.json`: `test:trefftz` and the gate in `npm test` after `section-rans`; `validation/harness-manifest.mjs`:
+  its row.
+
+### MOVED NUMBERS
+
+- **No sizing number moves.** Nothing imports the library yet.
+- **Gates:** `trefftz`, new, 24 checks. `report-manifest`: the runner names 192 harnesses (was 191) and the report 147 (was 146).
+
+### FORMULA / SOURCE
+
+- **Blackwell, NASA SP-405 (1976) pp. 49-70**: eqs. 4-10, 15-18, 22-25, 28 as above.
+- **Cone, NASA TR R-139 (1962)**: eqs. 50-52 (k, A_eff = kA), exact k of the semicircle and circle; fig. 30 order.
+- **Lundry, NASA CR-1218 (1968), fig. 5**: k of a wing with a vertical fence at minimum induced drag.
+- **Durand** only as Blackwell quotes him (the biplane's limit 1.6260).
+
+### LIMITS
+
+- **A far-field method**: the wake is flat and parallel to the free stream, not rolled up; no thickness, no
+  viscosity, no compressibility. The loading is given to it; what it says is only as good as that loading.
+- **Elements of finite width**: e is high by about 0.5 % at elements 0.01 of the semispan wide (Blackwell p. 59 and
+  here); ratios at equal paneling are better than that.
+- **Symmetric loading only** (mirror images).
+
+### VALIDATION
+
+- **Mutants: 21 tried on `trefftz.js`, 21 killed.** The induced velocity 9: the mirror image dropped (12 checks
+  fail; Cone's circle k 1.00392), the mirror's slope not turned (k 1.72809), the v-term's sign (0.99695) and the
+  v-term dropped (1.33062), an angle sum for a difference (1.99693), R2 at the wrong vortex (0.00501), z' of the wrong
+  sign (0.03426), y' without its z part (-0.06089) and the w-term without its cosine (3.99988). The coefficients 7: the
+  lift without its cosine (k 7.36184), the moment without the side force (caught only by r x F), the drag's sign (k
+  -1.99998, 13 fail), c_AV = 1/AR (k 3.99997), y_cp with a factor 2 and the moment halved (both 0.21221 against
+  4/(3 pi) 0.42441). The optimum 2: without the cosine (k 0) and its lift without the cosine (0 of 20 changes raise the
+  drag). The elements 4: the slope from dz/dy swapped (theta 0.643501 against 0.927295, 14 fail), the half-width the
+  width, zero width allowed, the centre at the first point.
+- The draft's gate ran first on a copy holding the repo's `lattice.js` (whose `solveLinear` the library uses for eq.
+  28's system): 24 of 24, and again here on the working copy made from the repo after CHG-126.
+- Gates run on this tree, all exit 0 (195): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

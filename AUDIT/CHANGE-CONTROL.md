@@ -22169,3 +22169,190 @@ Claude's own.
   `wing-modes-cr2144`, `wing-planform`, `wing-station`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-124 — A 2-D RANS flow solver, verified on NASA's flat plate and NACA 0012, for the airfoil flow views to come
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user's request of 2026-12-29 for real flow computation on the Aircraft, eVTOL and Drone tabs
+("real CFD", pressures in Pa, velocities in m/s, Cp and Cf, "cited, tested, verified") and the order they set that
+day: the turbulence model (CHG-123), then the airfoil RANS solver, then rotor wakes. This change is the solver,
+alone, with no view on any tab, checked on the two cases NASA's Turbulence Modeling Resource (TMR) publishes
+grid-converged answers for. The grid generator for the app's own airfoils and the views that show the flow are the
+next change. The user's "ok continue, dont wait for me" (2026-12-26, 2026-12-29) stands for the choices below, each
+Claude's own.
+
+**The choices (Claude's, under "dont wait for me").**
+- (a) **Incompressible flow by artificial compressibility**, as Rogers writes it in NASA TM-102199 (1990, the INS2D
+  method): third-order upwind-biased flux-difference splitting, the full viscous stress, implicit pseudo-time steps
+  by Gauss–Seidel line relaxation, ghost-cell boundaries. The app's wings and rotors fly at Mach numbers where the
+  TMR itself calls its M = 0.15 airfoil case "essentially incompressible".
+- (b) **One structured block**: the TMR's C-grid round the airfoil (its wake cut solved implicitly across) and its
+  H-grid over the plate. The app's own C-grids are the next change.
+- (c) **The implicit operator smooths its |A| with epsJ = 0.25**, where the residual keeps Buning and Steger's
+  eps = 0.01. With 0.01 in both, the line relaxation diverges at large pseudo-time steps on the 14,336-cell grid
+  (VALIDATION). Only the path to the answer depends on the operator; the answer does not.
+- (d) **beta = 5**, the fewest steps on the airfoil grid with the plate still converging: 14,336-cell NACA 0012
+  633 steps (beta 1: 988, 2: 721, 10: 688); 13,056-cell plate 687 (beta 1: 617, 2: 627, 10: not converged in 3,000).
+  beta 1 and 5 give answers within 0.2 % (plate cf -0.07 %, NACA 0012 CL +0.19 %): the upwind dissipation scales
+  with the artificial sound speed, the converged equations do not.
+- (e) **The pseudo-time step grows from CFL 1 by 5 % a step to a cap of 1,000.** At a cap of 10,000 the 13,056-cell
+  turbulent plate stalls; at 200 to 3,000 it converges (684 to 2,572 steps).
+- (f) **The references are the same grids, not the grid limit.** The plate against FUN3D's incompressible runs on the
+  TMR grids of the same size; the airfoil against CFL3D on the same 14,336-cell grid, its CL times Prandtl–Glauert's
+  sqrt(1 - 0.15^2) = 0.98868 (the TMR's codes are compressible at M 0.15), its drag as given. On grids this small
+  even CFL3D is 18 % off its own grid-converged drag, so a grid-limit reference would test the grid, not the code.
+- (g) **The three TMR grids are in the tree**, gzipped (212 KB in all), with a 5.6 KB table of CFL3D's finest-grid
+  Cp and cf, under `validation/tmr/` with their credit (CC0 1.0, not the project's Apache-2.0).
+- (h) **The tolerances are set from the mutants** (VALIDATION), not from the gaps the solver leaves.
+
+### Files
+
+- New: `src/engine/rans/rans2d.js` (the solver), `validation/rans2d.mjs` (the gate, 35 checks),
+  `validation/tmr/` (three grids, the surface table, `README.md` with sources and licence).
+- `validation/harness-manifest.mjs`, `package.json`: the gate registered and in `npm test`, after
+  `spalart-allmaras`; `test:rans2d` added.
+
+### BEFORE
+
+- No Navier–Stokes solver in the tree. The Spalart–Allmaras model (CHG-123) had no user; the section solver (mfoil
+  port, CHG-090) closes its boundary layers with integral relations; the Wind tunnel tab's lattice-Boltzmann
+  pictures (CHG-091, CHG-107) are laminar and at low Reynolds number.
+
+### AFTER
+
+- `rans2d.js`: mesh building (cell areas and centroids, faces, ghost cells mirrored in the boundary, the C-grid's
+  cut paired cell to cell, the wall distance to the nearest wall face), the residual (convective flux eq. 3.2-3.7
+  with App. B's eigensystem; viscous flux eq. A.5; the model's transport and sources from CHG-123's module, its
+  advection first-order upwind), the first-order Jacobian (eq. 4.2-4.5) with each boundary folded in, the line
+  solve, and helpers for the steady solve, force coefficients and wall Cp and cf. Browser-safe: no file or zlib
+  access; the gate reads the grids.
+- The gate, from the parts to the whole:
+  1. the split's Roe property (1.4e-14) and dE+ - dE- = |A| times the jump (6.2e-15);
+  2. uniform flow leaves no residual on the C-grid with its cut (8.4e-13) and the H-grid (2.4e-14); at a random
+     state every ghost cell of the five kinds holds its condition of ch. 5 exactly (worst 0, held to 1e-14); a
+     rigid rotation with a varying eddy viscosity leaves 1.4e-8 of nu_t w as viscous residual (round-off in the
+     thin wall cells' gradients; held to 1e-6), where the Laplacian form leaves 5e-2;
+  3. the implicit blocks are the finite-difference Jacobian (2.2e-9 relative, on both grids, every boundary kind);
+     the line relaxation at CFL 1e6 leaves 1.3e-3 of the linear residual after 32 sweeps with epsJ 0.25, and grows
+     it 460-fold with 0.01 (the guard that this check can tell the two apart); at CFL 1 it leaves 4.6e-11 after 8
+     sweeps (held to 1e-8);
+  4. the laminar plate at Re 1e5: cf(1)/Blasius 1.0320 on 3,264 cells, 1.0073 on 13,056 (held to 1.5 %, and the
+     error falls 4.4-fold);
+  5. the TMR's 2DZP plate at Re 5e6: cf(0.97008) 2.73846e-3 against FUN3D's 2.72038e-3 on 3,264 cells (+0.66 %),
+     2.71926e-3 against 2.72664e-3 on 13,056 (-0.27 %), held to 1 %; the peak eddy viscosity at x 0.97 210.18 and
+     209.03 against the TMR's 208.32 (CFL3D and FUN3D on the finest 545 x 385 grid; +0.89 %, +0.34 %), held to 2 %;
+  6. the NACA 0012 at 10 degrees, Re 6e6, 14,336 cells, converged in 633 steps: CL 1.06744 against CFL3D's
+     1.07131 after Prandtl–Glauert (-0.36 %, held to 1 %), CD 0.014094 against 0.014532 (-3.0 %, held to 5 %),
+     friction drag 0.006210 against 0.006161 (+0.8 %, held to 2 %); Cp's rms difference from CFL3D's finest grid
+     0.011 upper and 0.003 lower (held to 0.03), cf's 4.1 % and 3.0 % (held to 7 %);
+  7. pins on the converged numbers to 1e-6.
+- On the next Family I grid (57,344 cells, run once, not in the gate: 818 steps, 97 ms each) every gap about halves:
+  CL -0.18 %, CD -1.4 %, friction drag +0.44 %; Cp rms 0.008, cf 0.9 % and 0.6 %. The gaps are the two codes'
+  discretisation errors, not a fault in either.
+
+### MOVED NUMBERS
+
+- **No number of the app moves.** Nothing imports the solver yet; no tab, no sizing figure, no report changes.
+- **Gates:** `rans2d`, new, 35 checks, 45 s. `report-manifest`: the runner names 189 harnesses (was 188) and the
+  report 144 (was 143).
+
+### FORMULA / SOURCE
+
+- **NASA TM-102199**: S. E. Rogers, "Numerical Solution of the Incompressible Navier-Stokes Equations", NASA
+  Ames, 1990 (NTRS), read: ch. 2 (artificial compressibility), ch. 3 eq. 3.2-3.7 (the third-order flux-difference
+  split), ch. 4 eq. 4.2-4.6 (the first-order implicit operator, Barth's and Yee's approximations, line relaxation),
+  ch. 5 (the boundary conditions, eq. 5.2's two inflow sets), App. A eq. A.5 (the viscous flux with nonconstant
+  viscosity), App. B eq. B.8-B.12 (the eigensystem; checked numerically: X X^-1 = I to 4e-16, X Lambda X^-1 = A to
+  2.5e-16). Buning and Steger's eps smoothing as the report gives it, scaled here by the face area squared.
+- **NASA TMR** (tmbwg.github.io/turbmodels, CC0 1.0), read 2026-12-29: the 2DZP flat plate (flatplate.html, its
+  boundary conditions figure plateBCpic.jpg, the grids, `FlatPlate_validation/cf_incomp_results_sa.dat`,
+  `FlatPlate/SA/mut_0.97.dat`, the page's SA results flatplate_sa.html) and the NACA 0012: the grid-convergence
+  study (naca0012numerics_val.html, naca0012numerics_val_sa_withoutpv.html; its files
+  `NACA0012numerics_val/cfl3d_results_sa_nopv_withN.dat`, `cfl3d_cp_sa_nopv_corrected.dat`, `cfl3d_cf_sa_nopv.dat`)
+  and the validation case (naca0012_val.html, naca0012_val_sa.html, for the M = 0.15 wording). The Family I grids
+  from the TMR's grid archive on nasa.gov. The values used are in the gate beside their files; the files kept are
+  listed in `validation/tmr/README.md`.
+- **The model**: ICCFD7-1902 through CHG-123's module, unchanged.
+- **Prandtl–Glauert** for the comparison of CL only: CL_incompressible = CL_M * sqrt(1 - M^2).
+- **Blasius**: cf = 0.664/sqrt(Re_x).
+
+### LIMITS
+
+- **The solver has no user yet.** It reaches the app with the grid generator and the flow views, the next change.
+- **Incompressible.** Compressibility is left out; at the app's Mach numbers the TMR's own airfoil case shows a
+  Prandtl–Glauert-sized difference in CL, which the comparison allows for and the app will state.
+- **Fully turbulent, no transition**, as CHG-123's model; no rotation or curvature correction.
+- **Steady, 2-D, one block**, a plain far field with no point-vortex correction: the far-field boundary at about
+  500 chords is held at the free stream, as in the TMR's no-point-vortex runs, which are the like-for-like
+  reference.
+- **Coarse grids cost accuracy**: at 14,336 cells CD is 3 % under CFL3D on the same grid, which is itself 18 %
+  over the grid limit. The views must say which grid an answer comes from.
+- **Speed**: 17 ms a step at 14,336 cells and 97 ms at 57,344 in Node on this laptop; 633 and 818 steps to converge.
+- **The comparison with FUN3D on the plate stops at the grids' sizes**: the 52,224-cell grid, run once with the
+  prototype at beta 1 (cf 2.71665e-3), gives a three-grid Richardson limit of 2.7156e-3, 0.50 % under FUN3D's
+  incompressible 2.72909e-3 and 0.37 % over CFL3D's compressible 2.70562e-3; that gap is not explained and is not
+  gated.
+
+### VALIDATION
+
+- **Mutants: 44 tried on `rans2d.js`, 44 killed.** The first run of 42 against the 27-check gate killed 40: flux
+  split and |A| 5 (signs, the eps scaling, an eigenvector entry), mesh 4 (the cut uncoupled, ghost centroids on the
+  face, inverted face weights, the wall distance to face midpoints), boundaries 8, residual 5 (third order off, the
+  third-order 1/3 on the continuity row, the Laplacian viscous form, an uncorrected face gradient, nu_t at the wall
+  face), forces 4, the model's coupling 7, the implicit operator and step 6, the defaults 3. Two survived and each
+  got a check: "symmetry ghost reflects half the normal velocity" (the plate's symmetry plane ahead of the leading
+  edge carries almost no normal flow, so no answer moved) is caught by the ghost-condition check (9.3e-2, bound
+  1e-14); "the line factor misses V/dt on the v row" (only the path to the answer changes) by the CFL-1 relaxation
+  check (1.4e-1, bound 1e-8). The Laplacian viscous form, caught only by the pins (CL -0.19 %), got the
+  rigid-rotation check (7.6e-5, bound 1.4e-9); two more stress mutants were added: the transpose term 1 % short
+  (caught by the rotation, 7.6e-7) and the eddy viscosity one-sided at the face (not seen by the rotation, caught by
+  the plate cf -5.1 %, the airfoil CD -11.7 % and friction -6.8 %). The checks added only add failures, so the 40
+  kills stand. The ghost-condition check also catches six of the seven boundary mutants alone; the seventh, outflow
+  at the C-grid's ends (CL -0.002 %), is held by the pins. Held by the pins alone, all under 0.8 % in cf, CL or CD
+  and under the two codes' gap: ft2 off, the free stream's nut~/nu 2, beta 1, the C-grid's ends, the continuity
+  row's 1/3 as 1/2, inverted face weights, nu_t at the wall face. The widest physical bound kept is CL's 1 %: the
+  nearest mutant that moves CL by less (ghost centroids on the face, -0.38 %) fails the plate cf by +2.13 %.
+- **The TMR references read right.** Each reference number in the gate was compared again with its downloaded
+  file: FUN3D's incompressible cf at x 0.970084071 on 3,264 and 13,056 cells (2.720381133e-3, 2.726642415e-3),
+  CFL3D's Family I row at N 14,336 (CL, CD, CDp, CDv to every digit given), the peaks of `mut_0.97.dat`'s two
+  zones (CFL3D 208.316, FUN3D 208.333; the page states the profile is from the finest 545 x 385 grid). The surface
+  table was re-interpolated from the raw files by a separate script: Cp at x 0.5 -0.556934 upper and 0.141859
+  lower, cf 2.81492e-3 and 2.79818e-3 at 0.5 and 7.02794e-3 and 2.01586e-3 at 0.1, as in the table; the files'
+  headers name the finest grid Family II, 7169 x 2049.
+- Gates run on this tree, all exit 0 (192): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `lifting-surface-consistency`,
+  `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`, `mission-path`,
+  `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`, `oswald-efficiency`,
+  `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`,
+  `provenance-report`, `rans2d`, `reg-applicability`, `release`, `render-freeze`, `report-claims`,
+  `report-closure`, `report-manifest`, `result-warnings`, `review-record`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

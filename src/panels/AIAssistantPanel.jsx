@@ -1,3 +1,4 @@
+import { SUPABASE_URL, SUPABASE_KEY, GROQ_KEY } from "../config/env.js";
 import { useState, useEffect, useRef } from "react";
 import { SC } from "../lib/theme.js";
 import { runSizing } from "../engine.js";
@@ -12,8 +13,8 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
   useEffect(()=>{ srRef.current = SR; }, [SR]);
 
   // ── SUPABASE CONFIG ──
-  const SB_URL = import.meta.env.VITE_SUPABASE_URL;
-  const SB_KEY = import.meta.env.VITE_SUPABASE_KEY;
+  const SB_URL = SUPABASE_URL;
+  const SB_KEY = SUPABASE_KEY;
   const SB_HDR = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
 
   const LS_KEY = 'evtol_ai_chat_local'; // localStorage key for instant refresh restore
@@ -261,7 +262,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
     try {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${import.meta.env.VITE_GROQ_KEY}`},
+        headers:{"Content-Type":"application/json","Authorization":`Bearer ${GROQ_KEY}`},
         body: JSON.stringify({
           model:GROQ_MODEL_FAST, max_tokens:250,
           messages:[
@@ -290,7 +291,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
     try {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{
         method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":`Bearer ${import.meta.env.VITE_GROQ_KEY}`},
+        headers:{"Content-Type":"application/json","Authorization":`Bearer ${GROQ_KEY}`},
         body: JSON.stringify({
           model:GROQ_MODEL_FAST,
           max_tokens:800,
@@ -303,7 +304,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
       if(!res.ok){const t=await res.text();
         /* A retired model and an unentitled key both return 404 with the same
            wording, so ask the API which models this key can reach and say so. */
-        throw new Error(await describeModelError(res.status, t, import.meta.env.VITE_GROQ_KEY));}
+        throw new Error(await describeModelError(res.status, t, GROQ_KEY));}
       const data = await res.json();
       const reply = data.choices?.[0]?.message?.content || "No response.";
       setChatHistory(h=>[...h,{role:'assistant',content:reply}]);

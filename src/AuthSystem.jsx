@@ -1,3 +1,4 @@
+import { SUPABASE_URL, SUPABASE_KEY, EMAILJS_SERVICE, EMAILJS_TEMPLATE, EMAILJS_KEY, SSO_CODE as ENV_SSO_CODE } from "./config/env.js";
 import { useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import { SC } from "./lib/theme.js";
@@ -109,9 +110,9 @@ import * as SBAuth from "./lib/supabaseAuth.js";
    through that account by default, and the values shipped in every built
    bundle. Unset now means UNCONFIGURED, which fails loudly in sendOTPEmail
    rather than silently borrowing somebody's account. */
-const EJS_SERVICE  = import.meta.env.VITE_EMAILJS_SERVICE  || "";
-const EJS_TEMPLATE = import.meta.env.VITE_EMAILJS_TEMPLATE || "";
-const EJS_KEY      = import.meta.env.VITE_EMAILJS_KEY      || "";
+const EJS_SERVICE  = EMAILJS_SERVICE;
+const EJS_TEMPLATE = EMAILJS_TEMPLATE;
+const EJS_KEY      = EMAILJS_KEY;
 
 async function sendOTPEmail(toEmail, otpCode) {
   if (!EJS_SERVICE || !EJS_TEMPLATE || !EJS_KEY)
@@ -148,8 +149,7 @@ function clearOTP(email){ delete otpStore[email]; }
    1. Replace SUPABASE_URL and SUPABASE_ANON_KEY below
    2. Run the SQL setup in your Supabase SQL editor (see README)
    ══════════════════════════════════════════════════════════════ */
-export const SUPABASE_URL  = import.meta.env.VITE_SUPABASE_URL;
-export const SUPABASE_KEY  = import.meta.env.VITE_SUPABASE_KEY;
+export { SUPABASE_URL, SUPABASE_KEY };
 
 async function sbFetch(path, opts={}){
   const { prefer, headers:extraHeaders={}, body, method="GET" } = opts;
@@ -870,7 +870,7 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
          account" and says to set it empty in production -- while the code
          defaulted to a guessable literal that shipped in the public bundle. The
          guard below already handles empty by disabling SSO sign-up. */
-      const SSO_CODE=(import.meta.env.VITE_SSO_CODE ?? "").toUpperCase();
+      const SSO_CODE=ENV_SSO_CODE.toUpperCase();
       if(!SSO_CODE){ setLoading(false); return setErr("SSO sign-up is disabled."); }
       if(orgCode.toUpperCase()!==SSO_CODE){ setLoading(false); return setErr("Invalid SSO code."); }
       const name=orgName.trim();

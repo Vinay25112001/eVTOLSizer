@@ -1,3 +1,4 @@
+import { SUPABASE_URL, SUPABASE_KEY } from "../config/env.js";
 import { makeDesignRecord, embedRecord } from "../lib/designfile.js";
 import { useState, useEffect } from "react";
 import { SC } from "../lib/theme.js";
@@ -12,8 +13,8 @@ const SI_UNITS = makeUnits(false);
 export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, user, onAuth, U }) {
   const uc = U || SI_UNITS;
   // ── Supabase config (same project as auth/chat) ──────────────────────
-  const SB_URL = import.meta.env.VITE_SUPABASE_URL;
-  const SB_KEY = import.meta.env.VITE_SUPABASE_KEY;
+  const SB_URL = SUPABASE_URL;
+  const SB_KEY = SUPABASE_KEY;
   const SB_HDR = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
   const TABLE  = "community_gallery";
 

@@ -1,3 +1,4 @@
+import { GROQ_KEY as ENV_GROQ_KEY } from "./config/env.js";
 import { useState, useRef } from "react";
 
 import { GROQ_MODEL_LARGE } from "./lib/ai-model.js";
@@ -799,7 +800,7 @@ export function ComponentDBPanel({ params, SC, onParamChange, U }) {
   const [aiError, setAiError] = useState("");
   const [expandedId, setExpandedId] = useState(null);
 
-  const GROQ_KEY = import.meta.env.VITE_GROQ_KEY;
+  const GROQ_KEY = ENV_GROQ_KEY;
 
   // Merge static DB with AI-fetched components
   const allItems = [

@@ -12,6 +12,7 @@
    and reports. What it reports is what the solver returned, angle by angle:
    an angle with no converged solution is named and left out, never filled.
    ===================================================================== */
+import { BASE_URL } from "../config/env.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { grid as chartGrid, axis as chartAxis, tooltip as chartTooltip } from "../ui/chart.js";
@@ -164,7 +165,7 @@ export function SectionFlowPanel({ SR, TTP, vCruise, customAFData, setCustomAFDa
     if (name !== pick?.file) newSection();
     const seq = ++pickSeq.current;
     setPick({ ok: false, loading: true, file: name, error: `Fetching ${name}…` });
-    readSetFile(name, import.meta.env.BASE_URL).then((p) => { if (seq === pickSeq.current) setPick(p); });
+    readSetFile(name, BASE_URL).then((p) => { if (seq === pickSeq.current) setPick(p); });
   };
   const [ReText, setReText] = useState(() => (wingRe ? String(Math.round(wingRe)) : ""));
   const [MaText, setMaText] = useState(() => (wingMa != null ? String(+wingMa.toFixed(3)) : "0"));

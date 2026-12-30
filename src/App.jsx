@@ -1,3 +1,4 @@
+import { SUPABASE_URL, SUPABASE_KEY } from "./config/env.js";
 import { mark } from "./ui/marks.jsx";
 import React, { useState, useMemo, useCallback, useEffect, useRef, useDeferredValue } from "react";
 import { AuthGate, UserHeaderBar, saveSession, clearSession, addNotif, saveDesign, addReport } from "./AuthSystem";
@@ -206,8 +207,8 @@ export default function App(){
   const[showPdfBranding,setShowPdfBranding]=useState(false);
 
   // ── Branding Supabase sync ──────────────────────────────────────────────
-  const BRAND_SB_URL = import.meta.env.VITE_SUPABASE_URL;
-  const BRAND_SB_KEY = import.meta.env.VITE_SUPABASE_KEY;
+  const BRAND_SB_URL = SUPABASE_URL;
+  const BRAND_SB_KEY = SUPABASE_KEY;
   const BRAND_HDR = {"apikey": BRAND_SB_KEY, "Authorization": "Bearer " + BRAND_SB_KEY, "Content-Type": "application/json"};
   const BRAND_LS_KEY = "evtol_pdfBranding";
   const brandDebounce = useRef(null);
@@ -412,8 +413,8 @@ export default function App(){
   // Auto-load shared design on page open (when ?design= is in URL)
   useEffect(()=>{
     if(!sharedDesignId) return;
-    const SB_URL=import.meta.env.VITE_SUPABASE_URL;
-    const SB_KEY=import.meta.env.VITE_SUPABASE_KEY;
+    const SB_URL=SUPABASE_URL;
+    const SB_KEY=SUPABASE_KEY;
     fetch(`${SB_URL}/rest/v1/evtol_public_designs?share_id=eq.${sharedDesignId}&is_public=eq.true`,{
       headers:{"apikey":SB_KEY,"Authorization":`Bearer ${SB_KEY}`,"Content-Type":"application/json"}
     }).then(r=>r.json()).then(rows=>{

@@ -23142,3 +23142,141 @@ for me" (2026-12-26, 2026-12-29) stands for the choices below, each Claude's own
   `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-130 — Settings in one place, and the stage each build is for: src/config/env.js, a staging build, and a badge that says which copy of the site this is
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN. For the
+holder, not a finding of the engine: the Groq key the AI features use is a VITE_* value, so it is in the built site
+where any visitor can copy it (Vite: VITE_ variables "will be exposed in client-side source code"). CHG-131 is to
+move it behind a server function.
+
+**Decision:** the user, 2026-12-30, asked for the front end, updates and back end to be organised so that later
+features are easy, with development, staging and production stages. Asked three questions the same day, the user
+chose: staging on Cloudflare Pages (production stays GitHub Pages at evtolsizer.live); the formula register's line
+pins replaced by named markers in the code; the Groq key behind a Supabase Edge Function. The order is Claude's:
+this change (one place for settings, the stages), CHG-131 the AI key, CHG-132 the named markers, CHG-133 the
+structure documents, a layer gate and the release flow. The winglet in the sizing follows them. This change moves
+no sizing number and touches no engine file.
+
+**The choices (Claude's, under "dont wait for me").**
+(a) One module reads the build environment: `src/config/env.js`. Eight files read it before, each in its own way.
+Every read stays the literal `import.meta.env.VITE_<NAME>`, which is the text Vite replaces and the text
+`validation/deploy-env.mjs` scans, so that gate keeps seeing every name and which ones have a fallback.
+(b) Every read is guarded (`typeof import.meta.env === "object"`), so a plain Node import gets undefined values, not
+a TypeError at load. Before, most reads sat inside components and ran late; a module that reads at load must be
+safe to import anywhere.
+(c) The stage is Vite's mode: development, staging, production, and test (the gates define MODE "test"). Any other
+mode is development, so a mistyped mode shows the development badge rather than passing for production.
+(d) The badge is rendered beside the app root in `src/main.jsx`, not inside the app, so no render a gate checks
+changes, and it takes no clicks. It says nothing in production or test. It was first put at the bottom left; the
+screenshot showed it on the status bar's corner, so it is a 14-pixel tab at the top centre, in the gap above the
+header.
+(e) No feature-flag module yet: no unfinished feature needs one today. The pattern goes into the structure
+documents (CHG-133) and the module comes with its first flag, instead of an empty one now.
+(f) `env.example` is removed. It named `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID` and
+`VITE_EMAILJS_PUBLIC_KEY`, names the code never read (the mismatch `deploy-env.mjs` records), beside
+`.env.example`, which is right. Two example files that disagree are one too many.
+(g) git now ignores every `.env.*` file but `.env.example`, so a `.env.staging` or `.env.production` holding real
+values cannot be committed by accident.
+(h) `VITE_GROQ_KEY` is still read, in `env.js`, until CHG-131 replaces it.
+
+### AFTER
+
+- `src/config/env.js` (new): `STAGES`, `stageOf(mode)`, `MODE`, `STAGE`, `BASE_URL`, `SUPABASE_URL`,
+  `SUPABASE_KEY`, `AUTH_MODE` (default "custom"), `EMAILJS_SERVICE`, `EMAILJS_TEMPLATE`, `EMAILJS_KEY` (default
+  ""), `SSO_CODE` (default ""), `GROQ_KEY`, and `stageBadgeText(stage, build)`: null in production and test, else
+  STAGING or DEVELOPMENT, the commit's first 7 characters when the build stamp has one, and "(uncommitted)" for a
+  build made from uncommitted changes.
+- `src/ui/StageBadge.jsx` (new): the badge, `position: fixed`, `pointer-events: none`, `data-stage`.
+- Reading from `env.js` now: `src/App.jsx` (branding and shared-design loads), `src/AuthSystem.jsx` (EmailJS,
+  Supabase, which it re-exports as before, and the SSO code), `src/Components.jsx` (Groq),
+  `src/lib/supabaseAuth.js` (Supabase, `AUTH_MODE` re-exported as before), `src/panels/AIAssistantPanel.jsx`,
+  `src/panels/DesignGallery.jsx`, `src/panels/RegTrackerPanel.jsx`, `src/panels/SectionFlowPanel.jsx` (BASE_URL).
+  Each keeps its fallback as before.
+- `src/main.jsx` mounts `<StageBadge />` after `<Root />`.
+- `package.json`: `build:staging` (`vite build --mode staging`); `env-config.mjs` in `npm test` after
+  `deploy-env.mjs`; `test:env-config`.
+- `.env.example`: the stages and which file holds each stage's values; `VITE_GROQ_KEY`, said to be public.
+- `.gitignore`: `.env.*` and `!.env.example`.
+- `env.example`: deleted.
+- `validation/env-config.mjs` (new) and its row in `validation/harness-manifest.mjs`.
+
+### MOVED NUMBERS
+
+- **None.** No engine file changes. On a production build the page is as before, with no badge (the browser check
+  below).
+
+### FORMULA / SOURCE
+
+- No formula. Vite, "Env Variables and Modes" (vite.dev/guide/env-and-mode, read 2026-12-30): VITE_ variables are
+  exposed in client-side code; `--mode staging` loads `.env.staging`; `vite build` is a production build whatever
+  the mode, so `import.meta.env.PROD` is true on staging and the stage must come from MODE.
+
+### LIMITS
+
+- Nothing in `env.js` is secret. The Groq key stays public until CHG-131.
+- The badge's commit comes from the build stamp (`vite.config.js`); a build made outside a git checkout shows the
+  stage alone.
+- The staging site itself (the Cloudflare Pages project, its settings, a staging Supabase project) is the user's to
+  create; CHG-133 writes the steps down.
+
+### VALIDATION
+
+- **The gate, 11 checks** (`validation/env-config.mjs`): no file in src/ but `env.js` mentions `import.meta.env`
+  (447 files); the 8 names `env.js` reads are the 8 `.env.example` documents; nine modes map to their stages;
+  six badge texts; `env.js` under plain Node; `env.js` and the badge bundled with the environment defined, as the
+  gates bundle panels, return the defined values and the fallbacks; the badge rendered (fixed, click-through,
+  `data-stage`) and empty in production and test; the entry point mounts it beside `<Root />`; `build:staging`;
+  `.gitignore`; no `env.example`.
+- **Mutants, 15, all killed**: a second reader; a read name undocumented; a documented name unread; an unknown mode
+  passed through; a production badge; no plain-Node guard; a badge that takes clicks; the badge left out of the entry
+  point; the staging build in the wrong mode; `.env.*` not ignored; a 12-character commit; "(uncommitted)" dropped;
+  a wrong fallback seen only when bundled; the old `env.example` back; the plain-Node auth mode wrong. 13 are killed
+  by one check only.
+- **The gates that read the edited files**, on the draft: scope-check, deploy-env (8 names, every one supplied or with
+  a fallback), report-manifest (runner 195, report 150, runner-only 45, the pin unchanged), aircraft-classes,
+  gallery, certification-view, reg-applicability, design-file: all passed.
+- **A real Vite build** in staging mode with probe values for the Supabase URL and key: both values are in the
+  bundle, no `import.meta.env` is left in it, MODE is "staging", and the guard compiles to `typeof {} == "object"`,
+  which is true.
+- **In the browser** (Edge, staging and production builds of the draft, 2026-12-30; `badge-probe.mjs`, 7 checks, all
+  passed): on staging the badge is there, reads what the build stamp says, is fixed at the top centre (66 by 14 px at
+  y 0), takes no clicks (the element under its centre is the page's), and there is no page error; on production
+  there is no badge, the app renders, and there is no page error. The screenshots were looked at.
+- Gates run on this tree, all exit 0 (198): `acoustics`, `aircraft-build-fly`, `aircraft-classes`,
+  `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`, `aircraft-piston`,
+  `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`, `autorotation`,
+  `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`, `cabin-geometry`,
+  `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`, `citations`,
+  `competitor-claims`, `components`, `constants`, `control-authority`, `control-surface-stations`,
+  `control-surfaces`, `controllable-oei-sizing`, `convergence-history`, `convergence-sweeps`, `cost-model`,
+  `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`, `design-file`, `detail-design`,
+  `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`,
+  `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`, `drone-components`,
+  `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`,
+  `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`,
+  `drone-live-flight`, `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`,
+  `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`,
+  `drone-winding-layout`, `economics`, `env-config`, `evtol-cabin-view`, `evtol-cooling-view`,
+  `evtol-pack-view`, `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`,
+  `flying-qualities`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`,
+  `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`,
+  `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`,
+  `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

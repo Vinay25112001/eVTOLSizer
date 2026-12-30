@@ -9,6 +9,9 @@ dist-ssr/
 .env
 .env.local
 .env.*.local
+# every stage's settings file (.env.staging, .env.production ...), but the example
+.env.*
+!.env.example
 
 # Editor & OS
 .DS_Store

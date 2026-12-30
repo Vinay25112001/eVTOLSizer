@@ -1,3 +1,4 @@
+import { GROQ_KEY } from "../config/env.js";
 import { useState, useMemo } from "react";
 import { SC } from "../lib/theme.js";
 import {
@@ -122,7 +123,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${import.meta.env.VITE_GROQ_KEY}`,
+          "Authorization": `Bearer ${GROQ_KEY}`,
         },
         body: JSON.stringify({
           model: GROQ_MODEL_FAST,
@@ -135,7 +136,7 @@ Do not say a threshold is "current", "unchanged", or "as of" any date. Your trai
         })
       });
       if (!res.ok) { const t = await res.text();
-        throw new Error(await describeModelError(res.status, t, import.meta.env.VITE_GROQ_KEY)); }
+        throw new Error(await describeModelError(res.status, t, GROQ_KEY)); }
       const data = await res.json();
       const text = data.choices?.[0]?.message?.content || "";
       if (!text) throw new Error("No response from AI");

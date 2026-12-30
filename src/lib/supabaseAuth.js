@@ -53,11 +53,12 @@
    `migrateLegacyAccount` reports this case rather than failing opaquely.
    ===================================================================== */
 
-const URL_ = import.meta.env.VITE_SUPABASE_URL;
-const KEY_ = import.meta.env.VITE_SUPABASE_KEY;
+import { SUPABASE_URL, SUPABASE_KEY, AUTH_MODE } from "../config/env.js";
+const URL_ = SUPABASE_URL;
+const KEY_ = SUPABASE_KEY;
 
 /* "custom" keeps the existing behaviour. Anything else is opt-in. */
-export const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || "custom";
+export { AUTH_MODE };
 export const usingSupabaseAuth = AUTH_MODE === "supabase";
 
 const SESSION_KEY = "evtol.session";

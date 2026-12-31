@@ -3,6 +3,7 @@ import { fuselageWettedArea } from "./constants.js";
 import { driveFailure } from "./drivefailure.js";
 import { CONFIG_DEFAULTS } from "./configuration.js";
 import { landingGear } from "./landinggear.js";
+import { skidsOn, skidGear } from "./skidgear.js";
 import { avionics } from "./avionics.js";
 import { resolveConfiguration, capabilitiesFor } from "./configuration.js";
 import { propulsionSizingConditions } from "./sizing-conditions.js";
@@ -367,7 +368,10 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
   /* Gear was a flat 4% of MTOW. Now sized to the CS-27 drop tests that MOC
      SC-VTOL VTOL.2305 names as its means of compliance, with tyres selected
      from published TSO-C62e rated loads — see engine/landinggear.js. */
-  const gearOut = landingGear(p, { MTOW: g.MTOW });
+  /* A multicopter stands on sized skids (CHG-138, engine/skidgear.js). */
+  const gearOut = skidsOn(p, capabilitiesFor(p?.configType))
+    ? skidGear(p, { MTOW: g.MTOW })
+    : landingGear(p, { MTOW: g.MTOW });
   const gear = gearOut.mass;
 
   /* ── Propulsion ───────────────────────────────────────────────────── */

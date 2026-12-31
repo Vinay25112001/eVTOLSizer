@@ -33,7 +33,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { loftRings, surfaceSections, ringsGeometry, surfaceRings, memberRings, loopXi, nacaHalf } from "../evtol-build/evtol-parts.js";
-import { tiltAngleRad, tiltPt } from "../../engine/mesh.js";
+import { tiltAngleRad, tiltPt, SKID_MEMBER } from "../../engine/mesh.js";
 
 export const TONES = Object.freeze(["skin", "glass", "dark", "metal", "blade", "control", "frame"]);
 export const toneIndex = (t) => Math.max(0, TONES.indexOf(t));
@@ -150,7 +150,7 @@ export function buildDetailModel(geo, design, { tiltDeg = 0, materials = null, a
       } else addMesh(P, geom(latheRings(p0, p1, [[R, 0], [R, 1]], 32), xf), "metal");
       continue;
     }
-    const strut = / strut$| linkage$/.test(label);
+    const strut = / strut$| linkage$/.test(label) || SKID_MEMBER.test(label);
     addMesh(newPart(label, strut ? "strut" : "member"), geom(memberRings(p0, p1, b.radius, Number(b.chord) || 0, 32), xf), strut ? "metal" : "skin");
   }
 

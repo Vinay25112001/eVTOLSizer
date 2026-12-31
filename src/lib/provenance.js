@@ -442,6 +442,8 @@ export const OUTPUTS = {
   tyreMainMarginPct:{ status:"derived", note:"surfaces a KNOWN GAP: the transcribed table has nothing between 3,300 and 5,900 lb rated, so a 3,586 lb requirement jumps to the 5,900 lb tyre at 64.5% margin" },
   tyreMainAdequate:{ status:"derived" },
   tyreNose:    { status:"sourced", src:"the same databook" },
+  gearKind:    { status:"derived", note:"which gear the layout stands on (CHG-138): \"skids\" where skidsOn() holds (the multicopter by its capability, or p.landingGear), \"wheels\" otherwise, null with no gear group" },
+  skids:       { status:"sourced", src:"the skid gear as sized (CHG-138, engine/skidgear.js): mass by the NDARC 2025 sec. 29-5 skid equation (AFDD82, 7 aircraft, 2.4 %) with crashworthiness f_LGcw 0.14, the CS 27.725 / 27.727 drop on a cantilever leg, its deflections, and the drag area reported but not flown (dragFlown false: a rotor-borne layout flies NASA\u0027s L/De). null on a layout with wheels" },
 
   /* ══════════════════════════════════════════════════════════════════
      STRUCTURAL LOAD CASES  (engine/loadcases.js)

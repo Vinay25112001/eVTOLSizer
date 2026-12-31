@@ -10,6 +10,7 @@
    ===================================================================== */
 
 import { wingletFrame } from "./winglet.js";
+import { SKID_MEMBER } from "./skidgear.js";
 
 /** Ring of points around the x-axis at station x, half-width w, half-height h. */
 /* A cross-section ring. `r` is the CORNER RADIUS as a fraction of the half
@@ -164,6 +165,8 @@ export function tiltAngleRad(b, tiltDeg) {
 export { tiltPt };
 /* the winglet's drawn frame, for the build lab's parts, which read the engine through this file only */
 export { wingletFrame };
+/* The skid members' labels (CHG-138), for the panels that finish them as gear. */
+export { SKID_MEMBER };
 
 
 /* =====================================================================
@@ -468,7 +471,7 @@ export function buildMesh(geo, palette, opts = {}) {
          nacelle to carry that colour, and the stack is all there is. */
       const col = (b.motorPart || b.nacelleMember)
                 ? (b.tilting ? P.nacTilt : P.nacLift)
-                : /strut$/.test(b.label || "") ? P.strut : P.sponson;
+                : /strut$/.test(b.label || "") || SKID_MEMBER.test(b.label || "") ? P.strut : P.sponson;
       /* A boom carrying `stations` is a lofted SPONSON — RAVEN's is a constant
          circle that sweeps its tail up through 0.053 of its length — so it is
          lofted rather than drawn as a straight cylinder. Everything else with

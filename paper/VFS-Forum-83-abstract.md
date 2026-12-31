@@ -150,7 +150,7 @@ mission variables, not one:
 | hybrid pusher | 0.716 | 108.4 km | 1.291 |
 | tiltrotor | 0.733 | 110.2 km | 1.075 |
 | side-by-side | 0.328 | none in 2–161 km | 0.754 |
-| multicopter | 0.236 | none in 2–161 km | 0.547 |
+| multicopter | 0.236 | none in 2–161 km | 0.548 |
 
 Crossovers are located by bisection to 0.5 km. A coarse sweep over a fixed list
 of ranges returned 90–120 km for these — the lower bracket of each containing
@@ -204,7 +204,7 @@ bad convergence. It is what allowed the −46.7% to be attributed to the
 equation rather than to the tool — and, once the reference's own input decks
 were read, to the inputs rather than to the equation, which is where it belonged.
 
-**Machine-readable provenance on every output.** All 475 registered engine
+**Machine-readable provenance on every output.** All 477 registered engine
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
@@ -329,7 +329,7 @@ tool with no offset available should report slopes.
 So the tool reports **rankings between configurations**, and reports whether
 each ranking survives the assumed coefficients moving by 50%.
 All five handling metrics examined are robust in that sense, with
-spreads of 119.5–1097.2% — these are not marginal differences.
+spreads of 119.5–1138.7% — these are not marginal differences.
 Two results follow that no absolute value was needed to obtain:
 
 - a **side-by-side layout has almost no rotor-derived pitch damping**
@@ -352,7 +352,7 @@ The Call for Papers weighs completion status, so it is stated precisely.
 the seventeen-harness verification suite, all gated in continuous integration; the
 39 published comparisons reported in §2; component-level testing of every
 weight model against all eight NASA concept variants; provenance registration of
-all 475 outputs; the generated validation report with its staleness gate; and the
+all 477 outputs; the generated validation report with its staleness gate; and the
 NASA-STD-7009B assessment; and the analysis layers of §6, including an
 inertia tensor built from the drawn geometry, hover attitude dynamics after
 Malpica et al., and the robustness testing that decides which comparisons may

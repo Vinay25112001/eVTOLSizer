@@ -381,6 +381,11 @@ export const CONFIG_CAPABILITIES = {
        coaxial are the two arrangements in the UAM multicopter field,
        and single-seat multicopters are "dominated by coaxial". */
     supportsCoaxial: true,
+    /* Does it stand on SKIDS? yes (CHG-138): the user's reference pictures
+       give the multicopter skid gear, and Volocopter builds VoloCity on
+       "fixed skids" (IEEE Spectrum, "Meet the VoloCity"). Sized in
+       engine/skidgear.js; a designer's p.landingGear "wheels" overrides. */
+    skids: true,
     /* Does a rotor PHYSICALLY TILT? rotors spin throughout; nothing tilts.
        Feeds AFDD00's f_tilt = 1.1794 blade factor, which NDARC defines
        "for tilting rotors; 1.0 otherwise". This used to be inferred as

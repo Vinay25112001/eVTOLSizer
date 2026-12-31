@@ -34,7 +34,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { tiltAngleRad, tiltPt, wingletFrame } from "../../engine/mesh.js";
+import { tiltAngleRad, tiltPt, wingletFrame, SKID_MEMBER } from "../../engine/mesh.js";
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const DEG = Math.PI / 180;
@@ -397,7 +397,7 @@ export function buildEvtol(plan) {
         }
         if (b.motorPart) return [mesh(ringsGeometry(memberRings(p0, p1, b.radius, 0, 32), W), M.alu, "spacer")];
         if (label === "Pusher shaft") return [mesh(ringsGeometry(memberRings(p0, p1, b.radius, 0, 32), W), M.white, "shaft")];
-        const strut = / strut$/.test(label);
+        const strut = / strut$/.test(label) || SKID_MEMBER.test(label);
         return [mesh(ringsGeometry(memberRings(p0, p1, b.radius, Number(b.chord) || 0, 24), W), strut ? M.alu : M.white, strut ? "strut" : "pylon")];
       }
       default: return [];

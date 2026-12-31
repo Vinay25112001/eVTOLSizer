@@ -31,6 +31,8 @@ import { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX } from "./engine/wingPo
 import { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT,
          oswaldEfficiency } from "./engine/wing.js";
 import { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS } from "./engine/wingbox.js";
+import { skidLayout } from "./engine/skidgear.js";
+import { fuselageUndersideZ } from "./engine/geometry.js";
 import { wingletRatios, wingletOswald, bendingIncrement, wingletDragArea, wingletOwnMass, wingletsOn, WINGLET_TC, WINGLET_LEFT_OUT, WHITCOMB_WINGLET } from "./engine/winglet.js";
 import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustBorneLimitFactor,
          SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR } from "./engine/loadcases.js";
@@ -1673,7 +1675,14 @@ function runSizingCore(p0) {
       const step=fCur*(MTOW-xPrev)/denom;  // @formula FORMULA-SIZING-276
       const cand=MTOW-step;  // @formula FORMULA-SIZING-277
       const inBracket=(brLo==null)||(cand>brLo&&cand<brHi);
-      if(isFinite(cand)&&cand>0&&cand<20000&&inBracket){
+      /* NEVER STEP PAST THE CEILING (CHG-138). Two iterates with nearly equal
+         residuals give a secant slope near zero and a step of thousands of kg:
+         the closure gate's ten-rotor multicopter on skids took one from 2,585
+         to 19,285 kg, and the test below then called its own extrapolation a
+         divergence. Every candidate past mtowCeiling ended that way, so
+         refusing it (the fixed-point step instead) changes no design that
+         converged before; it only lets this one go on. */
+      if(isFinite(cand)&&cand>0&&cand<Math.min(20000,mtowCeiling)&&inBracket){
         next=cand; solverPhase="secant"; secantSteps++;
       }else if(brLo!=null){
         next=0.5*(brLo+brHi); solverPhase="bisection"; bisectSteps++;
@@ -1840,6 +1849,21 @@ function runSizingCore(p0) {
      that contradicted the engine's own Raymer weight buildup. */
   const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-303
   const xCGempty=cg.xCGempty, xCGtotal=cg.xCGtotal;
+  /* THE SKIDS (CHG-138): where the tubes go, how thick they are, and their
+     drag, from the final MTOW, body and CG, with the rounded values the
+     drawing reads (SR.fusLen, SR.xCGtotal), so the drawn gear is this one.
+     Their D/q joins dragAreas the way the side-by-side's support does; the
+     rotor-borne layouts fly NASA's L/De, so it is reported, not flown. */
+  const skidsOut = gearOut?.kind === "skids"
+    ? skidLayout({ gear: gearOut, MTOW, fL: +fusLenEff.toFixed(3), fD: Number(p.fusDiam) || 1.65,
+        xCG: +xCGtotal.toFixed(3),
+        bellyAt: (x) => fuselageUndersideZ(+fusLenEff.toFixed(3), Number(p.fusDiam) || 1.65, Number(p.fusHeight) || 0, x),
+        rho: rhoCr, V: p.vCruise, mu: muCr })
+    : null;
+  if (skidsOut?.applicable && dragAreasOut && Number.isFinite(dragAreasOut.total)) {
+    const { total: dqNoGear, ...dqRest } = dragAreasOut;
+    dragAreasOut = { ...dqRest, gear: +skidsOut.dragArea.toFixed(4), total: +(dqNoGear + skidsOut.dragArea).toFixed(4) };
+  }
   const xCGwing=cg.xWing, xCGbat=cg.xBat, xCGpay=cg.xPay;
   const xACwing=fL*wingLEfrac+Xac;  // @formula FORMULA-SIZING-304
   // FIX 1.5: tail moment arm = tail AC to wing AC, not fuselage tip to wing AC
@@ -3096,10 +3120,13 @@ function runSizingCore(p0) {
       ok: certClimbOut.pass,
       val:`${certClimbOut.gradientPct}% at the converged cruise condition, CFP: ${certClimbOut.cfp}`
         + (certClimbOut.note ? " — single cruise propulsor, see certClimbNote" : "") }] : []),
-    {label:"Main tyre rated load adequate",ok:gearOut?gearOut.tyreMain.adequate:true,
-     val:gearOut?`${gearOut.tyreMain.size} rated ${gearOut.tyreMain.loadLb} lb vs ${gearOut.tyreMain.requiredLb} lb required`:"n/a (fraction model)"},
-    {label:"Strut clears reserve-energy drop",ok:gearOut?!gearOut.bottomsOut:true,
-     val:gearOut?`${(gearOut.strokeFittedM*1000).toFixed(0)} mm fitted vs ${(gearOut.strokeReserveM*1000).toFixed(0)} mm needed (CS 27.727, no bottoming)`:"n/a"},
+    {label:"Main tyre rated load adequate",ok:gearOut?.tyreMain?gearOut.tyreMain.adequate:true,
+     val:gearOut?.tyreMain?`${gearOut.tyreMain.size} rated ${gearOut.tyreMain.loadLb} lb vs ${gearOut.tyreMain.requiredLb} lb required`
+        :gearOut?.kind==="skids"?"n/a (skids carry no tyre)":"n/a (fraction model)"},
+    {label:gearOut?.kind==="skids"?"Skids clear reserve-energy drop":"Strut clears reserve-energy drop",ok:gearOut?!gearOut.bottomsOut:true,
+     val:gearOut?.kind==="skids"&&skidsOut?.applicable
+        ?`${(gearOut.strokeReserveM*1000).toFixed(0)} mm skid deflection at the reserve drop; the cross tubes stand ${(skidsOut.staticClearanceM*1000).toFixed(0)} mm off the ground (CS 27.727, cantilever leg)`
+        :gearOut?`${(gearOut.strokeFittedM*1000).toFixed(0)} mm fitted vs ${(gearOut.strokeReserveM*1000).toFixed(0)} mm needed (CS 27.727, no bottoming)`:"n/a"},
     ...(wbox?[{label:"Wing tip deflection < 15% semi-span",ok:wbox.tipDeflectionOK,
      val:`${(wbox.tipDeflectionFrac*100).toFixed(1)}% (${(wbox.tipDeflectionM*1000).toFixed(0)} mm at ultimate)`}]:[]),
     /* Tolerance, not >= 0. The spar cap is sized so root stress EQUALS the
@@ -3895,12 +3922,17 @@ function runSizingCore(p0) {
     gearDropVLimitMs:gearOut?+gearOut.vLimitMs.toFixed(2):null,
     gearDropVReserveMs:gearOut?+gearOut.vReserveMs.toFixed(2):null,
     gearBottomsOut:gearOut?gearOut.bottomsOut:null,
-    tyreMain:gearOut?`${gearOut.tyreMain.size} ${gearOut.tyreMain.ply}-ply ${gearOut.tyreMain.type} @ ${gearOut.tyreMain.psi} psi`:null,
-    tyreMainRatedLb:gearOut?gearOut.tyreMain.loadLb:null,
-    tyreMainRequiredLb:gearOut?gearOut.tyreMain.requiredLb:null,
-    tyreMainMarginPct:gearOut?gearOut.tyreMain.marginPct:null,
-    tyreMainAdequate:gearOut?gearOut.tyreMain.adequate:null,
-    tyreNose:gearOut?`${gearOut.tyreNose.size} ${gearOut.tyreNose.ply}-ply`:null,
+    tyreMain:gearOut?.tyreMain?`${gearOut.tyreMain.size} ${gearOut.tyreMain.ply}-ply ${gearOut.tyreMain.type} @ ${gearOut.tyreMain.psi} psi`:null,
+    tyreMainRatedLb:gearOut?.tyreMain?gearOut.tyreMain.loadLb:null,
+    tyreMainRequiredLb:gearOut?.tyreMain?gearOut.tyreMain.requiredLb:null,
+    tyreMainMarginPct:gearOut?.tyreMain?gearOut.tyreMain.marginPct:null,
+    tyreMainAdequate:gearOut?.tyreMain?gearOut.tyreMain.adequate:null,
+    tyreNose:gearOut?.tyreNose?`${gearOut.tyreNose.size} ${gearOut.tyreNose.ply}-ply`:null,
+    /* The multicopter's sized skids (CHG-138): mass parts, tubes, stations,
+       drag. dragFlown is false: a rotor-borne layout flies NASA's L/De. */
+    gearKind:gearOut?.kind==="skids"?"skids":gearOut?"wheels":null,
+    skids:skidsOut?.applicable?{ ...skidsOut, massKg:gearOut.mass, basicMassKg:gearOut.basicMass, crashMassKg:gearOut.crashMass,
+      deflectionLimitM:gearOut.strokeM, deflectionReserveM:gearOut.strokeReserveM, nGearLimit:gearOut.nGearLimit, dragFlown:false }:null,
     // Structural load cases (engine/loadcases.js) — SC-VTOL VTOL.2215(f)
     nLimit:+alf.nLimit.toFixed(3), nUltimate:+alf.nUltimate.toFixed(3),
     nLimitNeg:+alf.nLimitNeg.toFixed(3),

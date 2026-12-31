@@ -31,7 +31,7 @@
    5. both ends of every body are closed.
 
    OpenVSP is not a dependency of this project, so the gate SKIPS when it is
-   not here and says so. Eight source mutants, each must be caught.
+   not here and says so. Ten source mutants, each must be caught.
 
    Run:  node validation/vsp-open.mjs
    ===================================================================== */
@@ -187,7 +187,12 @@ function findings(gen, p, SR, tag) {
       worst.skin = Math.max(worst.skin, w);
       if (w > 0.03) out.push(`${n}: the skin is ${(w * 1000).toFixed(0)} mm from the drawn one`);
     } else if (b.kind === "boom") {
-      const A = posed(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]), E = posed(b, [b.x1, b.y, b.z]);
+      /* A skid cross tube spans the centreline (CHG-138): OpenVSP holds its
+         half from y = 0 and mirrors it, so it has twice the surfaces. */
+      const half = b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
+      const A = half ? [b.x0, 0, b.z0 ?? b.z] : posed(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
+        E = half ? [b.x1, Math.abs(b.y), b.z] : posed(b, [b.x1, b.y, b.z]);
+      if (half && g.surfs[1] !== 2 * g.surfs[0]) out.push(`${n}: ${g.surfs[1]} surfaces in OpenVSP for a mirrored half tube`);
       /* u = 0 and u = 1 are the middle lines of the two end caps, so the centre
          is halfway between w = 0 and w = 0.5 */
       for (const [k, want] of [[0, A], [1, E]]) if (gap(g.ends[k], want) > 0.001) out.push(`${n}: end ${k + 1} is ${(gap(g.ends[k], want) * 1000).toFixed(0)} mm from the part's`);
@@ -255,6 +260,9 @@ const MUTANTS = [
   ["every section an ellipse (the old sections)", multi, [{ from: "n: sectionExponent(st.r),", to: "n: 2," }]],
   /* CHG-137 */
   ["the left winglet turned as the right one", dflt, [{ from: "b.side < 0 ? 90 + cant : 90 - cant", to: "90 - cant" }]],
+  /* CHG-138 */
+  ["a skid cross tube written from one end, unpaired", multi, [{ from: "else if (b.kind === \"boom\" && b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6) {", to: "else if (false) {" }]],
+  ["the half cross tube without its mirror", multi, [{ from: "...m.a, m.yRot, m.len, 2,", to: "...m.a, m.yRot, m.len, 0," }]],
   ["the winglet's side-view sweep written as its panel's", dflt, [{ from: "b.rootChord, b.tipChord, b.span, swPlane, 0, 0,", to: "b.rootChord, b.tipChord, b.span, b.sweepDeg ?? 38, 0, 0," }]],
 ];
 for (const [name, c, m] of MUTANTS) {

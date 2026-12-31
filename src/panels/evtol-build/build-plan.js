@@ -117,6 +117,8 @@ export function itemOf(b) {
       if (b.motorPart) { const s = label.replace(/ (motor|spacer|linkage)$/, ""); return { key: `motor:${s}`, group: "motors", label: motorName(s) }; }
       if (b.nacelleMember) { const s = label.replace(/ nacelle.*$/, ""); return { key: `nacelle:${s}`, group: "nacelles", label: `${s} nacelle` }; }
       if (label === "Pusher shaft") return { key: "pusher", group: "pusher", label: "Cruise pusher" };
+      /* The multicopter's skid gear (CHG-138): each tube its own gear part. */
+      if (b.skidPart) return { key: `gear:${label}`, group: "gear", label };
       if (/ strut$/.test(label)) { const s = stem("strut"); return { key: `gear:${s}`, group: "gear", label: `${s} leg` }; }
       /* A multicopter's arms ride on a deck carried by this pylon. */
       if (label === "Rotor pylon") return { key: "arm:pylon", group: "arms", label: "Rotor pylon" };
@@ -320,6 +322,10 @@ export function buildPlan(p, SR) {
   const ctrlText = kinds.map((k) => plural(ctrlCount(k), k)).join(", ");
   const mains = wheels.filter((w) => /^Main/.test(w.label)), noses = wheels.filter((w) => /^Nose/.test(w.label));
   const tricycle = mains.length === 2 && noses.length === 1;
+  /* The skid gear as the skid model laid it out (geo.gear is SR.skids). */
+  const SK = geo.gear?.kind === "skids" ? geo.gear : null;
+  const mm = (x) => `${(Number(x) * 1000).toFixed(1)} mm`;
+  const skidTube = SK ? `${mm(SK.D)} across, ${mm(SK.t)} wall, 7075-T73 aluminium` : "";
   const tyreM = sr(SR, "tyreMain"), tyreN = sr(SR, "tyreNose");
   const boomsAbove = wing && booms.length ? booms[0].z > wing.z : null;
   const boomYs = [...new Set(booms.map((b) => Math.abs(b.y).toFixed(2)))].sort((a, b) => a - b).map((y) => `${y} m`);
@@ -389,7 +395,8 @@ export function buildPlan(p, SR) {
       case "nacelles": return { qty: count("nacelles"), text: "Nacelles", note: "shape drawn" };
       case "rotors": return { qty: count("rotors"), text: `${RotorWord}${tilting.length && tilting.length < rotors.length ? ` (${tilting.length} tilting, ${rotors.length - tilting.length} lift-only)` : ""}: ${sizeText()}` };
       case "pusher": return { qty: 1, text: `Cruise pusher: ${N.Dp} across, ${plural(N.nbp, "blade")}, on its shaft`, note: pusherSet ? null : "size drawn" };
-      case "gear": return { qty: count("gear"), text: `Gear legs: ${plural(mains.length, "main")} (${tyreM}), ${plural(noses.length, "nose", "noses")} (${tyreN})` };
+      case "gear": return SK ? { qty: count("gear"), text: `Skid gear: 2 cross tubes, 4 legs, 2 skids, all tube ${skidTube}` }
+        : { qty: count("gear"), text: `Gear legs: ${plural(mains.length, "main")} (${tyreM}), ${plural(noses.length, "nose", "noses")} (${tyreN})` };
       case "seats": return { qty: count("seats"), text: "Seats, one per occupant", note: "drawn" };
       case "battery": return { qty: 1, text: "Battery pack", note: "drawn" };
       default: return { qty: count(g), text: g };
@@ -466,7 +473,11 @@ export function buildPlan(p, SR) {
       `Fit the cruise pusher on its shaft at the tail cone: ${plural(N.nbp, "blade")}, ${N.Dp} across.`,
       ...(pusherSet ? [] : ["No pusher size is set in the design, so the geometry draws it at 0.72 × the lift-rotor diameter. The weight model sizes it at the full lift-rotor diameter: the drawing and the weight disagree."]),
     ],
-    gear: [
+    gear: SK ? [
+      `Fit the two cross tubes under the belly, ${m(SK.xFront)} and ${m(SK.xAft)} from the nose, either side of the centre of gravity; then the four legs and the two skids, ${m(SK.skidLength)} long and ${m(2 * SK.ySkid)} apart. Lower the aircraft off the stands.`,
+      `Every tube is ${skidTube}: sized so it yields at the gear's limit landing load, so the cross tubes take a hard landing by bending, as helicopter skid tubes do.`,
+      "Where the tubes sit is the skid model's (NASA TN D-1363 stations). Their deflection in a landing is not shown (open audit finding F-126).",
+    ] : [
       `Fit ${plural(mains.length, "main leg")} and ${plural(noses.length, "nose leg")}, then lower the aircraft off the stands.`,
       `Main tyres ${tyreM}${tyreDia(tyreM) ? `, ${m(tyreDia(tyreM))} across` : ""}; nose tyre ${tyreN}${tyreDia(tyreN) ? `, ${m(tyreDia(tyreN))} across` : ""}.`,
       "Where the legs sit is the gear model's. Their stroke is not shown (open audit finding F-126).",
@@ -486,7 +497,8 @@ export function buildPlan(p, SR) {
     booms: count("pylons") ? {} : { heading: "Fit the booms" },
     motors: nacelles.length ? { heading: "Nacelles and motors" } : {},
     rotors: { heading: `Fit the ${rotorWord}`, blurb: `The ${rotorWord} at the sized diameter and blade count.` },
-    gear: { blurb: `${tricycle ? "Tricycle gear, at" : "The legs and"} the tyre sizes the gear model picked. With the gear on, the stands come away.` },
+    gear: { blurb: SK ? "The skid gear, at the tube size the skid model sized. With the gear on, the stands come away."
+                      : `${tricycle ? "Tricycle gear, at" : "The legs and"} the tyre sizes the gear model picked. With the gear on, the stands come away.` },
   };
   const stepText = (stepKey) => ({ ...STEP_TEXT[stepKey], ...(OWN[stepKey] ?? {}) });
   const groupLabel = (g) => ({ rotors: RotorWord, motors: rotorWord === "lift rotors" ? "Lift motors" : "Motors", tail: vtail ? "V-tail" : "Tail", controls: kinds.length ? (([s]) => s[0].toUpperCase() + s.slice(1))([list(kinds.map((k) => `${k}s`)).replace(/ and ([^ ]+)$/, " & $1")]) : "Control surfaces" }[g] ?? GROUPS[g]?.label ?? g);
@@ -516,7 +528,9 @@ export function buildPlan(p, SR) {
                      ["Blade chord drawn", N.chord], ["Blade chord sized", chordSized != null ? m(chordSized) : "—"], ["Tilting", String(tilting.length)], ["Stop in cruise", String(stopped.length)]] },
     pusher: { title: "Cruise pusher", scale: pusherSet ? "To scale: the diameter set in the design. Drawn: the blades." : "Drawn: no pusher size is set, so the geometry draws 0.72 × the lift-rotor diameter; the weight model uses the full diameter.",
               rows: [["Diameter", N.Dp], ["Blades", String(N.nbp)]] },
-    gear: { title: "Landing gear", scale: "To scale: the tyre sizes the gear model picked and where it puts the legs. Drawn: the hubs and the leg fairings. Stroke not shown (F-126).",
+    gear: SK ? { title: "Skid gear", scale: "To scale: the tube size the skid model sized and where it puts the tubes and skids. Drawn: plain round tubes. Deflection not shown (F-126).",
+            rows: [["Cross tubes", "2"], ["Legs", "4"], ["Skids", "2"], ["Tube", skidTube], ["Tube stations", `${m(SK.xFront)}, ${m(SK.xAft)}`], ["Skid length", m(SK.skidLength)], ["Skid track", m(2 * SK.ySkid)]] }
+      : { title: "Landing gear", scale: "To scale: the tyre sizes the gear model picked and where it puts the legs. Drawn: the hubs and the leg fairings. Stroke not shown (F-126).",
             rows: [["Main legs", String(mains.length)], ["Main tyre", String(tyreM)], ["Nose legs", String(noses.length)], ["Nose tyre", String(tyreN)]] },
     seats: { title: "Seats", scale: "Drawn: the sizing counts occupants by mass and places the furnishings at one station; it has no seat layout.",
              rows: [["Seats drawn", String(nSeats)], ["Occupants counted", N.occ], ["At", `${N.occKg} kg each`], ["Centred at", N.xSeats]] },

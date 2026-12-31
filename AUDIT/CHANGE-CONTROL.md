@@ -24551,3 +24551,216 @@ right, the vortex-lattice result on it is not. The gate solves the wing without 
   `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-138 — The multicopter stands on sized tubular skids: NDARC's skid mass, the CS 27.725 drop, a 7075-T73 cross tube at its plastic moment and NASA's skid stations, drawn as sized and checked against NASA's measured skid drag
+
+**Findings:** none opened or closed. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN;
+N-225 stays reserved for the side-by-side tail. Found and fixed here, not a finding of its own: the round-2 secant
+step was taken whenever its candidate lay below 20,000 kg, even past `mtowCeiling`, and the next test then called the
+solver's own extrapolation a divergence. The closure gate's ten-rotor multicopter hit it once the skids made the gear
+lighter (two iterates with nearly equal residuals, a step from 2,585 to 19,285 kg). Every candidate past the ceiling
+ended that way, so refusing it changes no design that converged before.
+
+**Decision:** the user, 2026-12-30: "Without your yes I can still draw the parts, but not size them. but real
+engineer design should be a sized one right figure it out properly with good research", read as in CHG-135 to
+CHG-137 (every part sized from read sources; the holder's yes to edit FORMULA-REGISTER expression cells, listed below
+old and new; none was needed here). Recorded by me under the standing "decide with the recommended option"
+instruction: the multicopter stands on skids by default (Volocopter's VoloCity does: IEEE Spectrum, "Meet the
+VoloCity"); the side-by-side keeps its wheels but takes skids when the design asks (`landingGear: "skids"`); no
+winged layout can, because a winged layout's gear drag is Raymer's wing-referenced coefficient (drag.js), which has no
+skid entry; the NASA referents keep the wheels they were matched with (NASA's decks weigh a gear but do not say which:
+Putnam & Littell, VFS Forum 75, 2019, call them "landing struts"), so the quad's skids are a what-if. D/t = 20 is a
+layout choice: the AISC compactness limit was the intended source, and aisc.org answered the download with a bot
+check, which was not bypassed.
+
+### BEFORE
+
+- Every layout stood on landinggear.js's wheeled gear (CS 27.725 oleo struts, TSO-C62e tyres), the multicopter too;
+  a wingless layout carried no gear drag at all (`gearArea` is null without a wing, drag.js).
+- The drawing hung the wheeled gear's struts under the multicopter's pod.
+- `if(isFinite(cand)&&cand>0&&cand<20000&&inBracket){` in the round-2 secant step.
+
+### AFTER
+
+- `src/engine/skidgear.js` (new):
+  - `skidGear(p, g)`: NDARC Theory 2025 sec. 29-5 (p.273), the AFDD82 skid equation
+    w_LG [lb] = 0.6980 W^0.5120 n^0.4205 f_form ("based on 7 aircraft, the average error ... is 2.4%"), f_form 1.0,
+    plus crashworthiness 0.14 x w_LG; n is the tool's gear limit load factor (3.0), so both gears are sized to the
+    same number. The deflection by the same CS 27.725 energy balance as the wheels, with a cantilever leg
+    (eta 0.50) and rotor lift 2/3 W (CS 27.473): s = h / (n eta - (1 - L)), h from the 1.98 m/s sink speed floored
+    at 0.20 m (MOC-4 VTOL.2235(b)); the reserve drop at 1.5 h (CS 27.727).
+  - `skidLayout(...)`: the cross tube in 7075-T73 (F_ty 58.0 ksi = 400 MPa, extruded tube, Aluminum Association,
+    Aluminum Standards and Data 2009, Table 12.1; the alloy of NASA's quadrotor crash model), fully plastic at the
+    limit moment: M = (n W/4) x 0.73 y_skid <= F_ty (D^3 - d^3)/6. The stations are NASA TN D-1363 Fig. 8(a)'s
+    (Sweet & Jenkins 1962), measured at full scale: spacing 1.52 m x (W/1043 kg)^(1/3) straddling the CG, the skid
+    0.91 spacings ahead of the front tube and 0.065 behind the aft one, the tube leaving the body at 0.27 of the
+    skid's distance from the centreline, all inside the body. Each tube sits on the drawn fuselage's underside at its
+    own station, and the ground lies the reserve deflection below the lower tube.
+  - The drag: tubes across the flow as cylinders (cd 1.2, NACA TN 3038), skids along it as turbulent skin friction
+    (Raymer eq. 12.27).
+  - `skidsOn(p, cap)`: false on any winged layout, then `p.landingGear` decides, else the layout's own capability.
+  - `SKID_MEMBER`: the label pattern the mesh and the parts lists colour as struts.
+- `src/engine/configuration.js` (multicopter `skids: true`); `src/engine/weights.js` (books `skidGear` in the gear
+  group when `skidsOn`); `src/engine.js`:
+  - `SR.gearKind` and `SR.skids` (the layout plus mass, crashworthiness, deflections and `dragFlown: false`);
+  - the skids' D/q in `dragAreas.gear` and the total, reported, not flown (a rotor-borne layout flies NASA's L/De);
+  - the tyre check reads "n/a (skids carry no tyre)" and the drop check is the skids' own;
+  - the secant step: `cand<Math.min(20000,mtowCeiling)`.
+- `src/engine/geometry.js`:
+  - the skids drawn as eight members (two cross tubes, four legs, two skids) from `SR.skids`;
+  - `fuselageUndersideZ(fL, fD, fH, x)`, the underside of the loft the mesh draws, used by the sizing so that the
+    drawn gear is the sized one (the pod's height 2.09 m is not its width 1.65 m).
+- `src/engine/mesh.js`, `src/panels/detail3d/detail-model.js`, `src/panels/evtol-build/evtol-parts.js` (skid members
+  coloured and listed as aluminium struts); `src/panels/evtol-build/build-plan.js` (the skid gear's parts row, build
+  steps citing TN D-1363 and the tube text; no mass quoted, as the lab hides the sized values).
+- `src/export/vspscript.js` (the skids as STACKs); `src/export/vsp3.js` (a cross tube spans the centreline, so it is
+  written as a half from y = 0 with planar symmetry, as OpenVSP pairs it).
+- `src/lib/provenance.js` (`gearKind` derived, `skids` sourced; added at the port, see VALIDATION).
+- `validation/nasa-vehicles.js` (`paramsFor(v).landingGear: "wheels"`).
+
+### MOVED NUMBERS
+
+| design | MTOW, kg | gear group, kg | empty, kg | pack, kWh | hover power, kW | rotor D, m | D/q total, m² |
+|---|---|---|---|---|---|---|---|
+| app multicopter (the configuration switch), wheels → skids | 2,482.36 → 2,429.47 (−2.13 %) | 62.35 → 46.52 | 1,156.76 → 1,122.51 | 256.39 → 250.92 | 286.6 → 280.1 | 6.830 → 6.766 | 0.7388 → 1.2266 |
+| lift+cruise, hybrid, hybrid pusher, tilt-rotor, side-by-side, the default | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged |
+
+The skids on the app multicopter: cross tubes 85.6 mm × 4.3 mm at x 1.361 and 3.375 m (the CG at 2.368 m between
+them); track ±0.868 m; skids from 0.484 to 3.506 m; legs 0.412 (front) and 0.257 m (aft), the pod's underside being
+higher at the front tube; the ground 1.375 m below the axis, the reserve deflection 0.257 m below the lower tube;
+46.48 kg (40.77 + 5.71 crashworthiness), of which the tubes alone are 33.21 kg; D/q 0.4988 m² at cruise, against
+0.7278 m² for the rest of the aircraft; ReD 272,605.
+
+The closure gate's multicopters (validation/multicopter-closure.mjs), MTOW by rotor count, CHG-137 → CHG-138:
+4: 2,867 → 2,770; 6: 2,940 → 2,846; 8: 3,556 → 3,357; 10: 3,067 → 2,977 (2,585 and not closed before the secant
+fix); 12: 3,457 → 3,296; 14: 3,930 → 3,727; 16: 4,825 → 4,506. All close.
+
+Benchmarks: the NASA referents keep their wheels, so `validation/nasa-configs.mjs` and
+`validation/turboelectric.mjs` print byte-identical output on the CHG-137 and CHG-138 trees. In
+`validation/validate.mjs` only the VoloCity moves: buildup MTOW 928.39 → 924.05 kg against the published 900 kg
+(+3.2 % → +2.7 %), EWF 0.6231 → 0.6221, mass MAE 4.2 % → 4.1 %, component-buildup MAE 10.4 % → 10.3 %.
+`validation/volocity.mjs`: strict spacing 954 → 949 kg (+6.0 % → +5.4 %), interleaved 785 → 781 kg (−12.8 % →
+−13.2 %); the published aircraft still lies between them. What-ifs, not validations: NASA's quad (Quad-E) on skids,
+2,877.15 → 2,820.51 kg (−2.0 %, gear 50.17 kg); the side-by-side on skids when asked, 1,784.27 → 1,771.58 kg.
+
+### RE-PINNED
+
+- Re-recorded with each gate's own `--record`, not edited by hand, after looking at what moved:
+  - `validation/golden-master.snapshot.json`: 90 of 277 cases moved. The 9 multicopter build-up cases stand on skids
+    and their values move (config-multicopter-buildup 4,384.17 → 4,028.83 kg; native-multicopter-buildup 4,758.14 →
+    4,323.02 kg). Ten sweep cases that diverge still diverge at the ceiling, with more iterations: six lift+cruise,
+    hybrid and side-by-side cases 8–14 → 12–58, four multicopters one or two more. The secant step that jumped past
+    the ceiling is refused (above), so they climb to it by fixed-point steps. The other 71, build-up cases on wheels,
+    only gain `gearKind: "wheels"`; no converged case on wheels moves a value.
+  - `src/lib/validation-domain.js`: the VoloCity's MTOW error +3.2 % → +2.7 %, nothing else.
+  - `validation/renders/`: 5 of 27 views. `multicopter-iso`/`-top` and `multicopter-coaxial-iso`/`-top` show the
+    skids where the wheels stood, on a slightly smaller aircraft; `mission-multicopter-whole` shows the icon on them.
+    Each was looked at, before against after, first.
+- `paper/VFS-Forum-83-abstract.md`, each number as its harness now prints it:
+  - the binding-constraint table: the multicopter's W_P/W_E at 10 km 0.547 → 0.548;
+  - the handling spreads 119.5–1097.2 % → 119.5–1138.7 %. `validation/hover-dynamics.mjs` sizes its multicopter on
+    skids: Ixx 16,764.4 → 15,245.0, Iyy 17,612.7 → 15,904.5 kg m², Lp −6.2119 → −6.3782, Mq −5.9787 → −6.1861. The
+    pitch-damping spread, the largest, grows 1097.2 → 1138.7 %. No ranking changes order, and Spearman ρ stays −0.94;
+  - the registered outputs 475 → 477 (twice): `gearKind` and `skids` (VALIDATION, found at the port).
+
+### FORMULA / SOURCE
+
+No FORMULA-REGISTER expression cell changed: no line carrying a formula marker was edited. The new skid lines carry
+no register row (the 2,429-row count is pinned); `validation/skid-gear.mjs` holds each of them. Line cells
+rewritten by `node tools/formula-lines.mjs --write` (611 in FORMULA-REGISTER.md, 265 sites in PHASE-2-LEDGER.md); 2,429 rows, as before.
+
+### LIMITS
+
+- The drop check ("Skids clear reserve-energy drop") holds by construction: the ground is placed so that the
+  reserve deflection cannot reach the tubes. It reports the margin; it cannot fail.
+- No turnover angle is asserted (the track is gearlayout.js's floor, the skid just outside the body), and no
+  ground resonance or dynamic rollover check is made.
+- Above ReD 2.5 × 10⁵ the drag crisis is not modelled and cd is held at 1.2 (conservative); the app multicopter's
+  tubes run at 2.7 × 10⁵.
+- The tube is sized at the limit load in bending only; 14 CFR 27.501's drag (50 %), side (25 %) and one-skid
+  landing cases, the cross-tube fittings and the saddles are in NDARC's statistical mass, not sized.
+- The CG uses cg.js's gear station 0.52 fL (a layout value); the drawn skids' mass centroid is at 0.3675 fL. On the
+  app multicopter the difference moves the CG by about 17 mm; it is reported, not fed back.
+- The skids' drag is reported, not flown: the rotor-borne layouts fly NASA's L/De.
+
+### VALIDATION
+
+- Gates taught the skids so that they hold on them (the same properties are mutation-tested in
+  `skid-gear.mjs` below):
+  - `geometry-export.mjs`: the tubes straddle the CG, both skids' bottoms coplanar with the ground, exactly two
+    skids.
+  - `evtol-build-lab.mjs`: on skids, eight strut meshes, the lowest at the plan's ground.
+  - `detail-design.mjs`: on skids, the meshes of "Skid 1" and "Skid 2" touch the ground to 0.5 mm.
+- `vsp-export.mjs` and `vsp-open.mjs`: a cross tube written as a half from y = 0 must carry planar symmetry, and
+  OpenVSP's surfaces must be its pair. Two new mutants in each, all four caught: a cross tube written from one end,
+  unpaired; the half tube without its mirror. Their stated counts become 28 and 10; the manifest's "Six mutants"
+  for vsp-open was stale since CHG-137 and now reads ten.
+- `multicopter-closure.mjs` now passes on the CHG-138 tree: every even rotor count from 4 to 16 closes.
+- **`validation/skid-gear.mjs`** (new), every number worked again by hand with the constants written out:
+  - the mass by NDARC's skid equation plus 0.14, booked in the gear group with the structural technology factor;
+  - the limit and reserve deflections by the CS 27.725 energy balance;
+  - the cross-tube diameter by bisection on the plastic moment;
+  - TN D-1363's stations about the CG;
+  - each tube's top on the drawn fuselage's underside, rebuilt from the drawn fuselage's own station table;
+  - the ground, and nothing of the airframe on it at the reserve deflection;
+  - the eight drawn members equal to the sized ones, and the mesh's label pattern on exactly those;
+  - the drag by hand at the cruise condition, in `dragAreas.gear` and the total;
+  - TN D-1363's own tubular skids rebuilt at model scale (1/5, 110 lb/ft², 1.9 × 10⁶ per ft, p.4): 0.3517 m²
+    against the 3.5 ft² = 0.325 m² measured (+8.2 %; the TN's accuracy is ±0.25 ft²). The bound is ±20 %, from the
+    failure modes: the legs left out give −31 %, the radius for the diameter −46 %, cd doubled +80 %;
+  - reported, not flown;
+  - who gets skids: the multicopter by default; wheels when asked; never a winged layout, even when asked; the
+    side-by-side on wheels by default and on skids when asked; every NASA referent (all-electric and turboelectric)
+    on wheels;
+  - the closure gate's ten-rotor multicopter closing at 5.0159 m, between its neighbours at 5.00 and 5.05 m.
+
+  Twenty-three mutants, all caught: the AFDD weight exponent; no crashworthiness; the leg as an oleo; 7075-T6 yield;
+  half the weight per tube end; the arm to the centreline; NASA's spacing; the skid's tail; the tubes at −fD/2;
+  the ground at the limit deflection; the tubes drawn thicker; the legs drawn through the skid; wheels drawn; no leg
+  drag; the radius for the diameter; the drag left out of dragAreas; the drag claimed as flown; wheels booked under
+  skids; a winged layout on skids; every wingless layout on skids; the tyre check's text; the NASA referents on
+  skids; the secant step past the ceiling.
+- Found at the port (2026-12-31, by the CHG-141 tree's gate run): this change emits `gearKind` and `skids` but
+  did not classify them in `src/lib/provenance.js`, so `provenance-report` counted both unregistered (this change's
+  own tree run showed it too, beside two CHG-137 outputs that tree lacked, and it was missed there). Both are
+  registered now, in the gear section: `gearKind` derived (skids where `skidsOn()` holds, wheels otherwise, null
+  with no gear group), `skids` sourced (the skid gear as sized: NDARC 2025 sec. 29-5, AFDD82, f_LGcw 0.14, the CS
+  27.725 / 27.727 drop; reported, not flown). The registry grows by two.
+- Gates run on this tree, all exit 0 (207): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `skid-gear`, `slender-body`, `spalart-allmaras`, `spin-arrangement`,
+  `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`,
+  `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`,
+  `transport`, `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`,
+  `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`,
+  `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`,
+  `vsp-tab`, `vspaero`, `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`,
+  `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`,
+  `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

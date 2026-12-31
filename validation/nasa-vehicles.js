@@ -204,6 +204,12 @@ export function paramsFor(v) {
        (lift-cruiseE6.list, Wing: "Eind = 0.85 !Taper and tip shaping good"),
        so the layout's default winglets (CHG-137) are not fitted. */
     winglets: false,
+    /* As validated: the gear these referents were matched with. NASA's decks
+       weigh a landing gear but do not say whether the quad stands on skids
+       or wheels (Putnam & Littell, VFS Forum 75, 2019, call them "landing
+       struts"), so the multicopter's skids (CHG-138) are reported as a
+       what-if for the quad, not fitted to it. */
+    landingGear: "wheels",
     /* NASA's own battery basis: 400 Wh/kg installed usable pack. */
     /* NASA's 400 Wh/kg "installed usable pack" is DERIVED, and the derivation
        is published: Exploration of Design Drivers for the RVLT Lift+Cruise

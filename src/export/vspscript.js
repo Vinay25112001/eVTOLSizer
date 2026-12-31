@@ -573,7 +573,27 @@ export function generateVSPScript(p = {}, SR = null, opts = {}) {
   }
 
   /* ---------------- LANDING GEAR ---------------- */
-  if (gear?.applicable) {
+  /* The multicopter's SKIDS (CHG-138): each tube a constant circular STACK,
+     at the stations and diameter the sizing gave (engine/skidgear.js). */
+  if (gear?.applicable && gear.kind === "skids") {
+    w("    // ---------------- LANDING GEAR: SKIDS ----------------");
+    w("    // Stations from NASA TN D-1363 Fig. 8(a), scaled by the cube root of");
+    w(`    // MTOW; 7075-T73 tube ${f(gear.D * 1000, 1)} mm x ${f(gear.t * 1000, 2)} mm, sized to yield at the gear limit load.`);
+    geo.bodies.filter(b => b.skidPart).forEach((b, i) => {
+      const dx = b.x1 - b.x0, dy = (b.y ?? 0) - (b.y0 ?? b.y), dz = (b.z ?? 0) - (b.z0 ?? b.z);
+      const len = Math.hypot(dx, dy, dz);
+      w(`    string skid${i} = AddGeom( "STACK", fus );`);
+      w(`    SetGeomName( skid${i}, "${q(b.label)}" );`);
+      w(`    SetParmVal( skid${i}, "X_Rel_Location", "XForm", ${f(b.x0)} );`);
+      w(`    SetParmVal( skid${i}, "Y_Rel_Location", "XForm", ${f(b.y0 ?? b.y)} );`);
+      w(`    SetParmVal( skid${i}, "Z_Rel_Location", "XForm", ${f(b.z0 ?? b.z)} );`);
+      w(`    SetParmVal( skid${i}, "Z_Rel_Rotation", "XForm", ${f(Math.atan2(dy, dx) * 180 / Math.PI, 3)} );`);
+      w(`    SetParmVal( skid${i}, "Y_Rel_Rotation", "XForm", ${f(-Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI, 3)} );`);
+      w(`    // length ${f(len, 3)} m, radius ${f(b.radius, 4)} m`);
+      w("    Update();");
+    });
+    w("");
+  } else if (gear?.applicable) {
     w("    // ---------------- LANDING GEAR ----------------");
     w("    // Stations from RAVEN SWFT; every SIZE is this tool's own CS-27");
     w("    // drop-test result, so the gear changes with the aircraft.");

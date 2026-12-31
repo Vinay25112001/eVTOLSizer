@@ -466,11 +466,15 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
       const w = wheels.reduce((best, b) => (Math.hypot(b.x - mid[0], b.y - mid[1], b.z - mid[2]) < Math.hypot(best.x - mid[0], best.y - mid[1], best.z - mid[2]) ? b : best));
       if (!near(bx[1] - bx[0], 2 * w.radius) || !near(bz[1] - bz[0], 2 * w.radius) || !near(by[1] - by[0], w.width)) bad.push(`${w.label}: ${(bx[1] - bx[0]).toFixed(4)} × ${(by[1] - by[0]).toFixed(4)}`);
     }
-    const lowest = Math.min(...tyres.map((t) => boxAc(t)[2][0]));
+    /* A skid gear (CHG-138) has no tyre: its two skids stand on the line. */
+    const skids = plan.geo.gear?.kind === "skids";
+    const feet = []; if (skids) ev.group.traverse((o) => { if (o.isMesh && o.name === "strut") feet.push(o); });
+    const lowest = Math.min(...(skids ? feet : tyres).map((t) => boxAc(t)[2][0]));
     if (!near(lowest, plan.zGround, 1e-4)) bad.push(`lowest ${lowest.toFixed(4)} vs ground ${plan.zGround.toFixed(4)}`);
+    if (skids) return (tyres.length === 0 && wheels.length === 0 && feet.length === 8 && bad.length === 0) || bad.join("; ") || `${tyres.length} tyres and ${feet.length} skid tubes`;
     return (tyres.length === wheels.length && wheels.length > 0 && bad.length === 0) || bad.join("; ") || `${tyres.length} tyres for ${wheels.length}`;
   });
-  check("every tyre is its wheel's diameter and width, and stands on the ground line the plan draws to", failing(rows).length === 0, failing(rows).join(" | ") || "6 layouts");
+  check("every tyre is its wheel's diameter and width, and stands on the ground line the plan draws to (on skids, the skids do)", failing(rows).length === 0, failing(rows).join(" | ") || "6 layouts");
 }
 {
   const rows = eachB(({ plan, boxAc, itemsOf }) => {

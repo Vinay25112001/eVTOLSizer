@@ -40,7 +40,7 @@ export const CHECK_PHASE = Object.freeze([
   [/^Blade loading CT\/σ/i, "TO", "it is evaluated at the hover-equilibrium disk loading"],
   [/^Controllable after a single rotor failure/i, "TO", "it asks whether the remaining rotors can hold attitude while carrying the weight in hover with one rotor out"],
   [/^Motor peak capability ≥ OEI transient/i, "TO", "its requirement is stated as a multiple of hover power"],
-  [/^Strut clears reserve-energy drop/i, "Land", "it is a landing-gear drop test: a landing impact"],
+  [/^(Strut clears|Skids clear) reserve-energy drop/i, "Land", "it is a landing-gear drop test: a landing impact (skids since CHG-138)"],
   [/^Usable pack ≥ Mission E/i, "Land", "it compares the usable pack with the whole mission's energy, reserve included, so any shortfall shows by the end of the flight"],
   [/^Mach < /i, "Cruise", "the Mach number checked is the cruise speed's"],
 ]);

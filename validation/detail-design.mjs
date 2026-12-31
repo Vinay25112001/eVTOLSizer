@@ -166,8 +166,13 @@ check("every mesh has finite vertices, a tone the renderer knows and its part's 
   })).length === 0);
 /* the lowest point of a mesh, metres above the ground (three.js y is height above geo.gear.zGround) */
 const lowY = (m) => { const a = m.geometry.attributes.position.array; let y = Infinity; for (let i = 1; i < a.length; i += 3) y = Math.min(y, a[i]); return y; };
-check("the aircraft stands on its wheels: every tyre touches the ground plane to 0.5 mm and nothing goes below it",
-  failing(over(({ model }) => {
+check("the aircraft stands on its wheels (on a skid gear, its two skids): every tyre or skid touches the ground plane to 0.5 mm and nothing goes below it",
+  failing(over(({ model, geo }) => {
+    if (geo.gear?.kind === "skids") {   // CHG-138: no tyre; the skids are the feet
+      const feet = model.group.children.filter((m) => /^Skid [12]$/.test(m.userData.part ?? ""));
+      const off = feet.filter((m) => Math.abs(lowY(m)) > 5e-4), under = model.group.children.filter((m) => lowY(m) < -5e-4);
+      return (feet.length === 2 && off.length === 0 && under.length === 0) || `${feet.length} skids, ${off.length} off the ground, ${under.length} below it`;
+    }
     const tyres = model.group.children.filter((m) => m.userData.kind === "wheel" && m.userData.tone === "dark");
     const off = tyres.filter((m) => Math.abs(lowY(m)) > 5e-4), under = model.group.children.filter((m) => lowY(m) < -5e-4);
     return (tyres.length > 0 && off.length === 0 && under.length === 0) || `${tyres.length} tyres, ${off.length} off the ground, ${under.length} below it`;

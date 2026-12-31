@@ -860,10 +860,19 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
     const g = aircraftGeometry(p, R);
     const G = g.gear;
     if (!G?.applicable) { noGear.push(key); continue; }
-    if (!G.mainAftOfCG) fwdOfCG.push(`${key} main ${G.xMain.toFixed(2)} vs CG ${R.xCGtotal?.toFixed(2)}`);
-    /* Every wheel bottom must lie on the SAME ground plane. */
+    /* A skid gear (CHG-138) has no main wheel: its two cross tubes must
+       straddle the CG instead, or the aircraft sits on one tube and tips. */
+    if (G.kind === "skids") {
+      if (!(G.xFront < R.xCGtotal && R.xCGtotal < G.xAft))
+        fwdOfCG.push(`${key} skid tubes ${G.xFront.toFixed(2)}..${G.xAft.toFixed(2)} vs CG ${R.xCGtotal?.toFixed(2)}`);
+    } else if (!G.mainAftOfCG) fwdOfCG.push(`${key} main ${G.xMain.toFixed(2)} vs CG ${R.xCGtotal?.toFixed(2)}`);
+    /* Every wheel bottom (or skid bottom) must lie on the SAME ground plane. */
     const wheels = g.bodies.filter(b => b.kind === "wheel");
-    const bottoms = wheels.map(w => w.z - w.radius);
+    const skids = g.bodies.filter(b => b.skidPart && /^Skid [12]$/.test(b.label));
+    if (G.kind === "skids" && skids.length !== 2) buried.push(`${key} draws ${skids.length} skids, not 2`);
+    const bottoms = [...wheels.map(w => w.z - w.radius),
+      ...skids.flatMap(s => [s.z0 - s.radius, s.z - s.radius]),
+      ...(G.kind === "skids" ? [G.zGround] : [])];
     const spread = Math.max(...bottoms) - Math.min(...bottoms);
     if (spread > 1e-6) buried.push(`${key} wheel bottoms spread ${(spread * 1000).toFixed(1)} mm`);
     centroids.push({ key, got: G.xMassCentroidFrac });
@@ -871,11 +880,11 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
   check(noGear.length === 0, "every configuration carries the landing gear it was charged for",
     noGear.length ? `no gear on ${noGear.join(", ")}`
       : "gear drawn on all six, at the tyre size and stroke the CS-27 drop test selected");
-  check(fwdOfCG.length === 0, "the main gear lies aft of the CG on every layout",
+  check(fwdOfCG.length === 0, "the main gear lies aft of the CG on every layout (a skid gear's tubes straddle it)",
     fwdOfCG.length ? fwdOfCG.join("; ")
-      : "from the moment balance, not a chosen station — an aircraft with its mains forward of the CG sits on its tail");
-  check(buried.length === 0, "every wheel stands on one ground plane",
-    buried.length ? buried.join("; ") : "all wheel bottoms coplanar in all six");
+      : "from the moment balance, not a chosen station — an aircraft with its mains forward of the CG sits on its tail; the multicopter's skid tubes lie either side of its CG");
+  check(buried.length === 0, "every wheel, or both skids, stands on one ground plane",
+    buried.length ? buried.join("; ") : "all wheel bottoms coplanar in all six, and the multicopter's two skids lie on its ground plane");
 
   /* ── ONLY THE WHEELS MAY TOUCH THE GROUND ────────────────────────────
      The ventral fin, drawn at the span its aspect ratio implies, hung to

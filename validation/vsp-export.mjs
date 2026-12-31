@@ -44,7 +44,7 @@
       verdict; no "--" inside the comment (illegal in XML).
    4. WELL-FORMED: every tag closes in order.
 
-   Twenty-six source mutants, each must be caught.
+   Twenty-eight source mutants, each must be caught.
 
    Run:  node validation/vsp-export.mjs
    ===================================================================== */
@@ -237,11 +237,16 @@ function findings(xml, p, SR) {
     const seg = xml.slice(i, j < 0 ? undefined : j);
     const v = (k) => { const m = seg.match(new RegExp(`<${k} Value="([^"]*)"`)); return m ? +m[1] : NaN; };
     return i < 0 ? null : { at: [v("X_Location"), v("Y_Location"), v("Z_Location")], ry: v("Y_Rotation"), rz: v("Z_Rotation"), rx: v("X_Rotation"),
-      L: v("Length"), W: v("Ellipse_Width"), H: v("Ellipse_Height"), D: v("Diameter") };
+      L: v("Length"), W: v("Ellipse_Width"), H: v("Ellipse_Height"), D: v("Diameter"), sym: v("Sym_Planar_Flag") };
   };
   for (const b of bodies.filter((o) => o.kind === "boom" && !o.stations)) {
-    const a = turned(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]), e = turned(b, [b.x1, b.y, b.z]), m = of(b.label);
+    /* A skid cross tube spans the centreline (CHG-138): the file holds its
+       half from y = 0, mirrored in XZ, as it holds the wing. */
+    const half = b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
+    const a = half ? [b.x0, 0, b.z0 ?? b.z] : turned(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
+      e = half ? [b.x1, Math.abs(b.y), b.z] : turned(b, [b.x1, b.y, b.z]), m = of(b.label);
     if (!m) { out.push(`${b.label}: not in the file`); continue; }
+    if (half && m.sym !== 2) out.push(`${b.label}: a half tube the file does not mirror (Sym_Planar_Flag ${m.sym})`);
     const y = (m.ry * Math.PI) / 180, z = (m.rz * Math.PI) / 180;
     const tip = m.at.map((c, k) => c + m.L * [Math.cos(z) * Math.cos(y), Math.sin(z), -Math.cos(z) * Math.sin(y)][k]);
     if (gap(m.at, a) > 1e-9) out.push(`${b.label}: starts ${gap(m.at, a).toFixed(3)} m from the part's first end`);
@@ -403,6 +408,9 @@ const MUTANTS = [
   { name: "the projected span not foreshortened (the old V-tail)", m: [{ from: "totSpan * Math.cos(dihed * Math.PI / 180)", to: "totSpan" }] },
   { name: "the sized section named over an equivalent one (N-83)", m: [{ from: "wingSec?.exact === false", to: "false" }] },
   { name: "the wheels left out without a word", m: [{ from: "if (wheels) lines.push(", to: "if (false) lines.push(" }] },
+  /* CHG-138 */
+  { name: "a skid cross tube written from one end, unpaired", m: [{ from: "else if (b.kind === \"boom\" && b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6) {", to: "else if (false) {" }] },
+  { name: "the half cross tube without its mirror", m: [{ from: "...m.a, m.yRot, m.len, 2,", to: "...m.a, m.yRot, m.len, 0," }] },
   { name: "the wing written with the old 1.5 deg of washout", m: [
     { from: "b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, 0,", to: "b.rootChord, b.tipChord, b.span/2, b.sweepDeg||0, 0, -1.5," }] },
 ];

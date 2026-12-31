@@ -599,6 +599,19 @@ function fuselageStations(fL, fD, fH) {
   return out;
 }
 
+/** The underside of the drawn fuselage at station x (m), on the loft the
+    mesh draws (rings at the stations, straight between them). The sizing
+    places the skid tubes on it (CHG-138), so the drawn gear is the sized one. */
+export function fuselageUndersideZ(fL, fD, fH, x) {
+  const st = fuselageStations(fL, fD, fH);
+  const t = Math.max(0, Math.min(1, x / fL));
+  let a = st[0], b = st[st.length - 1];
+  for (let i = 0; i < st.length - 1; i++)
+    if (t >= st[i].t && t <= st[i + 1].t) { a = st[i]; b = st[i + 1]; break; }
+  const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
+  return (a.dz || 0) + ((b.dz || 0) - (a.dz || 0)) * f - (a.h + (b.h - a.h) * f) / 2;
+}
+
 /** The hand-written near-circular table, kept only as a fallback if the
     generated profile is ever missing. It is not what the tool draws. */
 function legacyFuselageStations(fL, fD) {
@@ -2501,7 +2514,38 @@ export function aircraftGeometry(p = {}, SR = null) {
      location as an INPUT and RAVEN/SWFT publish no gear geom, so there is
      no station to measure and none is invented. */
   let gear = null;
+  /* THE MULTICOPTER STANDS ON ITS SIZED SKIDS (CHG-138). The sizing laid the
+     gear out (SR.skids, engine/skidgear.js: NASA TN D-1363 stations, a 7075-T73
+     tube sized to yield at the gear limit load), so it is drawn exactly as
+     sized: two cross tubes under the belly, a leg at each end, two skids.
+     No wheels: a skid has none, and ground-handling wheels are not sized. */
+  const drawSkids = (S) => {
+    const r = S.D / 2;
+    for (const [x, name] of [[S.xFront, "Front"], [S.xAft, "Aft"]]) {
+      bodies.push({ kind: "boom", label: `${name} cross tube`, skidPart: true,
+        x0: x, x1: x, y0: -S.ySkid, y: S.ySkid, z0: NaN, z: NaN, radius: r });
+      const zT = name === "Front" ? S.zTubeFront : S.zTubeAft;
+      bodies[bodies.length - 1].z0 = bodies[bodies.length - 1].z = zT;
+      for (const k of [1, 2]) {
+        const y = (k === 1 ? -1 : 1) * S.ySkid;
+        bodies.push({ kind: "boom", label: `${name} skid leg ${k}`, skidPart: true,
+          x0: x, x1: x, y0: y, y, z0: zT, z: S.zSkid, radius: r });
+      }
+    }
+    for (const k of [1, 2]) {
+      const y = (k === 1 ? -1 : 1) * S.ySkid;
+      bodies.push({ kind: "boom", label: `Skid ${k}`, skidPart: true,
+        x0: S.xSkidFront, x1: S.xSkidAft, y0: y, y, z0: S.zSkid, z: S.zSkid, radius: r });
+    }
+    extents.zMin = Math.min(extents.zMin, S.zGround);
+    extents.yMin = Math.min(extents.yMin, -S.ySkid - r);
+    extents.yMax = Math.max(extents.yMax, S.ySkid + r);
+    extents.xMin = Math.min(extents.xMin, S.xSkidFront - r);
+    extents.xMax = Math.max(extents.xMax, S.xSkidAft + r);
+    return S;
+  };
   try {
+    if (SR?.skids?.applicable) gear = drawSkids(SR.skids); else {
     const gm = landingGear(p, { MTOW: SR.MTOW });
     /* Lowest structure the gear must hold clear of the ground. Rotors are
        excluded: a rotor disc is swept area, not a body that lands. */
@@ -2643,6 +2687,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       extents.yMax = Math.max(extents.yMax, gear.yMain + gear.wMain / 2);  // @formula FORMULA-GEOM-333
       extents.xMin = Math.min(extents.xMin, gear.xNose - gear.rNose);  // @formula FORMULA-GEOM-334
       extents.xMax = Math.max(extents.xMax, gear.xMain + gear.rMain);  // @formula FORMULA-GEOM-335
+    }
     }
   } catch { gear = null; }
 

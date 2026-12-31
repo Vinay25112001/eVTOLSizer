@@ -613,6 +613,15 @@ void Scale(double curr_scale )
            toward the tail (CHG-019). */
         out.push(fusGeom(b.label || 'Boom', 90,96,104, b.x0, b.y, b.z, 0,
                          b.x1 - b.x0, 0, toFusStations(b), 12, 13));
+      else if (b.kind === "boom" && b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6) {
+        /* A SKID CROSS TUBE SPANS THE CENTRELINE (CHG-138). Written from one
+           end it is a part off the centreline with no mirror image; it is
+           written as OpenVSP writes the wing, the half from y = 0 with
+           Sym_Planar_Flag 2, and OpenVSP mirrors it to the whole tube. */
+        const m = straightMember({ ...b, y0: 0, y: Math.abs(b.y) });
+        if (m) out.push(fusGeom(b.label, 90,96,104, ...m.a, m.yRot, m.len, 2,
+          [0, 1].map(p => ({p,W:m.W,H:m.H,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
+      }
       else if (b.kind === "boom") {
         const m = straightMember(b);
         if (m) out.push(fusGeom(b.label || 'Arm', 90,96,104, ...m.a, m.yRot, m.len, 0,

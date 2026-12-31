@@ -130,6 +130,13 @@ function planText(plan) {
    is capped at the cruise speed (engine.js), so the two are often equal. */
 const QUOTED_INPUTS = ["vCruise", "payload"];
 const sameAsInput = (k, SR, p) => QUOTED_INPUTS.some((q) => Number(p[q]) === SR[k]);
+/* A hidden result with no unit (a ratio, a load factor, a count) printed with a
+   LENGTH after it is a length the lab quotes, not that result: the tiltrotor's
+   fuselage is 1.12 m wide and its loaded-rotor ratio 1.1167 (CHG-135). Only
+   these fields, and only a length unit; the engine prints the ratio as "1.12×",
+   which stays caught, and so do hidden lengths (xCGtotal) printed in m. */
+const UNITLESS_HIDDEN = ["hoverLoadedRotorRatio", "nLimit", "nUltimate", "CrateHov", "CrateCr", "Ncells", "Nseries", "Npar"];
+const LENGTH_AFTER = /^\s(?:m|mm|ft|in)(?![A-Za-z\/²³])/;
 function hiddenValueHits(txt, SR, p) {
   const hits = [];
   for (const k of P.HIDDEN_FIELDS) {
@@ -138,7 +145,12 @@ function hiddenValueHits(txt, SR, p) {
     const forms = new Set(Math.abs(v) >= 10
       ? [Math.abs(v) >= 100 ? v.toFixed(0) : null, v.toFixed(1), v.toFixed(2), Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : null]
       : [v.toFixed(2)]);
-    for (const f of forms) if (f && new RegExp(`(?<![\\d.,])(?<![A-Z]-)${f.replace(/[.,]/g, (c) => "\\" + c)}(?![\\d])`).test(txt)) hits.push(`${k}=${f}`);
+    for (const f of forms) {
+      if (!f) continue;
+      const re = new RegExp(`(?<![\\d.,])(?<![A-Z]-)${f.replace(/[.,]/g, (c) => "\\" + c)}(?![\\d])`, "g");
+      const at = [...txt.matchAll(re)].filter((m) => !(UNITLESS_HIDDEN.includes(k) && LENGTH_AFTER.test(txt.slice(m.index + f.length))));
+      if (at.length) hits.push(`${k}=${f}`);
+    }
   }
   return hits;
 }
@@ -204,6 +216,15 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
   });
   check("no hidden result is named or shown on any layout: no MTOW, power, energy, torque, C-rate or disk loading, and none of their values", failing(shown).length === 0,
     failing(shown).join(" | ") || KEYS.map((k) => `${k} ${planText(CASES[k].plan).length} ch`).join(", "));
+  /* The value check, on sentences written here: it must still catch the ratio
+     printed as the engine prints it, a bare value, and a hidden LENGTH in m,
+     and pass over a unitless result's number that is a length. */
+  const probe = { hoverLoadedRotorRatio: 1.1167, xCGtotal: 4.37 }, none = {};
+  const selfTest = [["loaded pair 1.12× even split", 1], ["the ratio is 1.12", 1], ["its centre of gravity sits 4.37 m aft", 1],
+    ["1.12 m wide, 1.90 m tall", 0], ["Its widest section is 1.12 m across", 0]]
+    .filter(([s, want]) => (hiddenValueHits(s, probe, none).length > 0) !== (want === 1)).map(([s]) => s);
+  check("the value check still catches a ratio printed as a ratio or bare, and a hidden length in m; a unitless result's number with a length after it is the length", selfTest.length === 0,
+    selfTest.join(" | ") || "5 sentences");
   /* A hidden result that equals a quoted input, moved to another value:
      the text does not move, so the number on screen is the input's. */
   const twinsAll = [];

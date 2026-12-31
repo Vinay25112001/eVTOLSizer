@@ -60,18 +60,19 @@ changes. For the NASA lift+cruise all-electric concept:
 
 | group scored | published | predicted | error | AFDD's own in-population error |
 |---|---|---|---|---|
-| **structures (aggregate, as usually reported)** | 1170.3 kg | 1103.1 kg | **−5.7%** | 6.1% |
+| **structures (aggregate, as usually reported)** | 1170.3 kg | 1089.8 kg | **−6.9%** | 6.1% |
 | ↳ rotor group, blades and hub (a component of the above) | 303.0 kg | 367.8 kg | **+21.4%** | 8.6% |
-| ↳ remaining structural groups (implied) | 867.3 kg | 735.3 kg | **−15.2%** | — |
+| ↳ remaining structural groups (implied) | 867.3 kg | 722.0 kg | **−16.8%** | — |
 
 The rotor line is blades and hub against the published rotor group less the
 rotor-support term NASA's own NDARC deck carries inside it (8 × 35 lb of boom
 halves), because this tool books supports in its structures line; the aggregate
 contains the support on both sides and is unaffected.
 
-**This row read −0.7% three revisions ago, then −25.9%, then −5.2%, and now −5.7% — inside
+**This row read −0.7% as first measured, then −25.9%, then −5.2%, then −5.7% — inside
 AFDD's in-population error once more — and nothing in the structures models
-has changed at any of those steps.** The rotor group sat at −46.7% through the
+changed at any of those steps. It now reads −6.9%, just outside that error,
+after the first correction to a structures term itself: the V-tail's weight.** The rotor group sat at −46.7% through the
 first three revisions and now reads +21.4%. What moved were, twice, groups the
 structures total does not even contain, and then the rotor group's INPUTS:
 
@@ -83,14 +84,15 @@ structures total does not even contain, and then the rotor group's INPUTS:
 | fuselage audit | one wetted area where the weight and drag models had used two (37.3 vs 26.1 m²); NASA's own fuselage factors in NDARC §29-4's structure, χ_basic 0.76 and an additive crashworthiness term χ_cw 0.90 · f_cw, with f_cw 15% on the quadrotor and 6% otherwise; and six published drag areas scored for the first time | **−25.8%** | **−13.7%** |
 | rotor inputs read from NASA's own NDARC decks | the reference's decks are public: two blades on the lift rotors, not three; AFDD82 (NDARC's default, which no deck overrides), not AFDD00; technology factors 0.916 on blades and 0.759 on hubs; the mean geometric chord the equation is written in, not the thrust-weighted one; and the rotor-support term NASA books inside the rotor group removed from the scored line | **−5.2%** | −14.5% |
 | pack cells from a datasheet | battery cells counted on the pack's nameplate energy, not the mission's, and given the Molicel P50B sheet's 12.8 mΩ, not an unsourced 30 mΩ: less heat, a lighter thermal system, a lighter aircraft | **−5.7%** | −15.2% |
+| V-tail weighed at the angle it is built | the sizing loop weighed the V-tail at the 45° dihedral typed in while the tail it builds stands at the least-area angle of NACA TR-823 eq. (16), 38° here: 24% heavy on the lift+cruise | **−6.9%** | −16.8% |
 
 The first three corrections each removed a load the aircraft cannot generate,
 and each made the headline worse. The fourth removed a set of guessed inputs
 and made the headline better again — to −5.2%, inside AFDD's own 6.1%, and by
 any conventional reading a validation success for the second time. It is not:
-the aggregate is now built from a rotor group 21.4% heavy and a remainder 15.2%
+the aggregate is now built from a rotor group 21.4% heavy and a remainder 16.8%
 light, and the two cancel. The original −0.7% was manufactured by two unrelated
-over-weight errors in groups nobody was scoring; the present −5.7% is
+over-weight errors in groups nobody was scoring; the present −6.9% is
 manufactured inside the group itself.
 
 **What is left is not yet a clean diagnosis, and the paper says so.** After
@@ -143,10 +145,10 @@ mission variables, not one:
 
 | configuration | W_P/W_E at 161 km | crossover range | W_P/W_E at 10 km |
 |---|---|---|---|
-| lift+cruise | 0.748 | 114.6 km | 1.482 |
+| lift+cruise | 0.748 | 114.3 km | 1.482 |
 | hybrid (tilt+lift) | 0.771 | 119.2 km | 1.403 |
-| hybrid pusher | 0.716 | 108.7 km | 1.293 |
-| tiltrotor | 0.734 | 110.5 km | 1.076 |
+| hybrid pusher | 0.716 | 108.4 km | 1.291 |
+| tiltrotor | 0.733 | 110.2 km | 1.075 |
 | side-by-side | 0.328 | none in 2–161 km | 0.754 |
 | multicopter | 0.236 | none in 2–161 km | 0.547 |
 

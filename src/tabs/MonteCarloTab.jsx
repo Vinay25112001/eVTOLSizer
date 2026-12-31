@@ -36,7 +36,11 @@ function spanAxis(lo0, hi0, marks, k = 1) {
   const t = niceTicks(lo, hi, k);
   const shown = marks.filter((m) => Number.isFinite(m.x) && m.x >= lo && m.x <= hi);
   const { rows, n, padR } = labelRows(shown.map((m) => ({ ...m, fontSize: m.fs || 9 })), lo, hi);
-  return { domain: [lo, hi], ticks: t.ticks, fmt: t.fmt, top: rowsMargin(n), padR,
+  /* A tick number is centred on its tick too, so the last one, at or near the right end of the axis, needs the
+     same room as a marker label there (CHG-135: "1700" ran 2 px past the battery chart's edge once the tiltrotor's
+     numbers moved). Rows do not matter for ticks: only their right margin is taken. */
+  const tickPad = labelRows(t.ticks.map((x) => ({ x, text: t.fmt(x), fontSize: 9 })), lo, hi).padR;
+  return { domain: [lo, hi], ticks: t.ticks, fmt: t.fmt, top: rowsMargin(n), padR: Math.max(padR, tickPad),
            marks: shown.map((m, i) => ({ ...m, row: rows[i] })) };
 }
 const histAxis = (h, marks, k) => spanAxis(h[0].x0, h[h.length - 1].x1, marks, k);

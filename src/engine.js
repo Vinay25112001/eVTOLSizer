@@ -1229,12 +1229,24 @@ function runSizingCore(p0) {
       const xACwing_i=fusLenEff*(p.wingLEfrac??0.2589)+Xac_i;  // @formula FORMULA-SIZING-245
       const lv_i=Math.max(0.5,fusLenEff*0.88-xACwing_i);  // @formula FORMULA-SIZING-246
       // V-tail panel area at this MTOW (same relations used after the loop)
-      const gam_i=p.vtGamma*Math.PI/180;  // @formula FORMULA-SIZING-247
-      const cos2_i=Math.max(1e-3,Math.cos(gam_i)**2), sin2_i=Math.max(1e-3,Math.sin(gam_i)**2);  // @formula FORMULA-SIZING-248
       /* No wing to reference a tail volume to, and NDARC 2-7 gives a
          multicopter nTail=0 outright. */
       const Shr_i=hasWing?p.vtCh*Swing_i*MAC_i/lv_i:0;  // @formula FORMULA-SIZING-249
       const Svr_i=hasWing?p.vtCv*Swing_i*bW_i/lv_i:0;  // @formula FORMULA-SIZING-250
+      /* THE LOOP COSTS THE TAIL AT THE ANGLE IT IS BUILT (F-135, CHG-135).
+         This line took the dihedral INPUT (45 deg by default) while the tail
+         sized, reported and drawn after the loop stands at the least-area
+         angle, so MTOW converged on a V-tail 4-6 kg heavier than the one
+         built (0.5-0.7 % of MTOW on the three V-tail layouts). It now takes
+         the same angle as gammaUsed below: tan^2 G = Sv/Sh, at which one
+         panel area meets both axes and the vee's area equals Sh + Sv
+         [SRC] NACA TR-823 (Purser & Campbell 1945) eq. (13)-(16), equal
+         lift-curve slopes assumed, as the area relations here assume.
+         Svr/Shr = Cv b / (Ch MAC) does not depend on MTOW, so this is the
+         post-loop angle at every iteration, not only at convergence.
+         autoVtGamma:false keeps the input, as it does after the loop. */
+      const gam_i=(p.autoVtGamma===false||!(Svr_i/Shr_i>=0))?p.vtGamma*Math.PI/180:Math.atan(Math.sqrt(Svr_i/Shr_i));  // @formula FORMULA-SIZING-247
+      const cos2_i=Math.max(1e-3,Math.cos(gam_i)**2), sin2_i=Math.max(1e-3,Math.sin(gam_i)**2);  // @formula FORMULA-SIZING-248
       const Svtp_i=Math.max(Shr_i/(2*cos2_i),Svr_i/(2*sin2_i));  // @formula FORMULA-SIZING-251
       /* TAIL WEIGHT MUST FOLLOW THE TAIL THAT IS ACTUALLY BUILT. This is the
          weight the sizing loop converges on, so if it kept costing a V-tail
@@ -1243,6 +1255,11 @@ function runSizingCore(p0) {
          surface at its own aspect ratio. */
       const convTail_i = (p.tailType ?? cfgOut?.capabilities?.tailType ?? "vee") === "conventional";
       const ARfin_i = p.finAR ?? 1.103, ARstab_i = p.stabAR ?? 2.50;
+      /* N-227, LEFT FOR THE HYBRID'S TAIL CHANGE (found by CHG-135): this
+         default still costs v01_003's ventral fin at aspect ratio 4.28,
+         about 0.5 kg, where the tail built after the loop (ventralFrac
+         there) carries none. Fixing it alone moves every pin of the default
+         design, which the hybrid's V-tail (next) moves again. */
       const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);  // @formula FORMULA-SIZING-252
       const wS_i = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;  // @formula FORMULA-SIZING-253
       const Sven_i = Svr_i * (vFrac_i / (1 + vFrac_i));  // @formula FORMULA-SIZING-254
@@ -1945,7 +1962,8 @@ function runSizingCore(p0) {
      falls slightly (2837 -> 2816 kg) because the tail is smaller.
 
      `autoVtGamma:false` restores the fixed angle for anyone who wants to
-     impose one. */
+     impose one. Since CHG-135 the sizing loop's tail weight (gam_i) and the
+     trim deflections below take this same angle (F-135). */
   const gammaUsed = (p.autoVtGamma === false || !isFinite(vtGamma_opt_deg))
     ? vtGamma : vtGamma_opt_deg * Math.PI / 180;  // @formula FORMULA-SIZING-326
   const cos2=Math.cos(gammaUsed)**2, sin2=Math.sin(gammaUsed)**2;  // @formula FORMULA-SIZING-327
@@ -2089,7 +2107,11 @@ function runSizingCore(p0) {
   /* Wetted area. The 0.09 here was a bare literal with "NACA 0009" in a
      comment, while the IDENTICAL wing expression used the registered p.tc.
      It is now the computed tail thickness. */
-  const Swvt=2*Svt_panel*(1+0.25*vtTC*(1+taper_vt*0.25));  // @formula FORMULA-SIZING-350
+  /* BOTH PANELS, BOTH SIDES (F-135 item 3, CHG-135). The wetted area of a
+     surface is about twice its planform area; this took twice ONE panel's,
+     so the reported V-tail drag counted half the tail. Reported only, not
+     in CD0tot, whose tail term is computed separately. */
+  const Swvt=2*Svt_total*(1+0.25*vtTC*(1+taper_vt*0.25));  // @formula FORMULA-SIZING-350
   const Revt=rhoCr*p.vCruise*MAC_vt/muCr;  // @formula FORMULA-SIZING-351
   const Cfvt=0.455/Math.log10(Revt)**2.58/(1+0.144*Mach**2)**0.65;  // @formula FORMULA-SIZING-352
   /* Raymer component form factor. The two 0.09s were the same undeclared
@@ -2112,7 +2134,6 @@ function runSizingCore(p0) {
   const SM_vt=(xNP_vt-xCGtotal)/MAC;  // @formula FORMULA-SIZING-356
 
   // Ruddervator symmetric (elevator) deflection for pitch trim at cruise
-  // δ_e_equiv = δ_rv × cos(Γ)  → δ_rv = δ_e_equiv / cos(Γ)
   /* ── RUDDERVATOR DEFLECTION FOR CRUISE PITCH TRIM ─────────────────────
      THIS WAS DIMENSIONALLY WRONG. The expression below is a required tail
      LIFT COEFFICIENT -- every term in it is dimensionless -- and the old code
@@ -2140,12 +2161,25 @@ function runSizingCore(p0) {
   const dCL_trim=-(CM_ac*Swing*MAC)/(eta_vt*Sh_eff*lv);   // required tail dCL, dimensionless  // @formula FORMULA-SIZING-357
   const tau_rv=tauEffectiveness(ruddervator_chord_frac);
   const delta_e_equiv=dCL_trim/Math.max(1e-9,CLaH*tau_rv);      // equivalent elevator, rad  // @formula FORMULA-SIZING-358
-  const delta_rv_rad=delta_e_equiv/Math.cos(vtGamma);           // ruddervator deflection rad  // @formula FORMULA-SIZING-359
+  /* ── THE VEE'S CONTROL FACTOR, FROM NACA TR-823 (N-226, CHG-135) ──────
+     delta_e_equiv is the deflection that trims on the pitch-EFFECTIVE area
+     Sh_eff = S_vee cos^2 G, the equivalent conventional tail of eq. (13).
+     The vee deflects its whole area: each panel's normal force resolves
+     to cos G of lift, so its pitch control power is S_vee CLa tau cos G
+     against Sh_eff CLa tau, i.e. 1/cos G greater at equal stability
+     [SRC] Purser & Campbell 1945, NACA TR-823 eq. (17a), and the
+     effectiveness it needs is cos G times the conventional tail's, eq.
+     (18a). So delta_rv = delta_e_equiv * cos G. This line divided by
+     cos G, which is right only against a horizontal tail of the vee's
+     WHOLE area, so it overstated the trim by 1/cos^2 G (1.6x at 38 deg),
+     and it took the INPUT dihedral rather than the one built (F-135).
+     A conventional tail's elevator stands at G = 0: factor 1. */
+  const delta_rv_rad=delta_e_equiv*Math.cos(tailConventional?0:gammaUsed);           // ruddervator deflection rad  // @formula FORMULA-SIZING-359
   const delta_rv_deg=delta_rv_rad*180/Math.PI;  // @formula FORMULA-SIZING-360
   /* The smallest published chord fraction that would trim inside the
      deflection allowance, so the shipped value can be compared with what the
      requirement actually asks for. null = even 40% chord cannot do it. */
-  const rvChordRequired=requiredChordFraction({dCLreq:dCL_trim,CLalpha:CLaH,gamma:vtGamma});
+  const rvChordRequired=requiredChordFraction({dCLreq:dCL_trim,CLalpha:CLaH,gamma:tailConventional?0:gammaUsed});
 
   /* ── DIFFERENTIAL DEFLECTION FOR YAW TRIM AT SIDESLIP ─────────────────
      THE OLD FORM WAS DIMENSIONALLY INCONSISTENT: it read
@@ -2158,9 +2192,16 @@ function runSizingCore(p0) {
         dCL_v * Sv_eff = |CY_beta| * beta * Swing
 
      -- followed by the same lift-slope-and-effectiveness conversion the pitch
-     axis now uses, and the V-tail's 1/sin(gamma) differential factor (the
-     yaw-effective area is the sin^2 component, so yaw authority vanishes as
-     the dihedral goes flat, exactly as pitch authority vanishes at 90 deg).
+     axis now uses, and the vee's differential factor sin G: opposed
+     deflections cancel in lift and add in side force, so the vee's yaw
+     control power is S_vee CLa tau sin G against Sv_eff = S_vee sin^2 G
+     [SRC] NACA TR-823 eq. (10), (14), (17b); the deflection is therefore
+     the equivalent fin's times sin G. Until CHG-135 this DIVIDED by sin G
+     at the input angle, overstating yaw trim by 1/sin^2 G (2.6x at 38 deg,
+     N-226). Yaw authority still vanishes as the dihedral goes flat, because
+     Sv_eff does. A conventional tail's rudder stands at 90 deg: factor 1.
+     The side-force slope is taken equal to the lift slope (P&C's K = 1),
+     the same equal-slope assumption the area relations make.
 
      BOTH REMAINING INPUTS ARE STILL ASSUMPTIONS AND ARE RECORDED AS SUCH in
      the provenance entry: CY_beta = -0.30 is described in the original code
@@ -2169,8 +2210,8 @@ function runSizingCore(p0) {
   const CY_beta=-0.30;  // [LAY] uncited "typical" side-force derivative
   const beta_trim=2*Math.PI/180;  // [LAY] 2 deg sideslip estimate  // @formula FORMULA-SIZING-361
   const dCL_yaw=Math.abs(CY_beta)*beta_trim*Swing/Math.max(1e-9,Sv_eff);  // @formula FORMULA-SIZING-362
-  const sinG=Math.max(1e-6,Math.sin(vtGamma));  // @formula FORMULA-SIZING-363
-  const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)/sinG*180/Math.PI;  // @formula FORMULA-SIZING-364
+  const sinG=tailConventional?1:Math.max(1e-6,Math.sin(gammaUsed));  // @formula FORMULA-SIZING-363
+  const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)*sinG*180/Math.PI;  // @formula FORMULA-SIZING-364
 
   /* Propulsion */
   const Ttot=MTOW*g0*TW,Trotor=Ttot/p.nPropHover,Protor_W=Phov*1000/p.nPropHover;  // @formula FORMULA-SIZING-365
@@ -3335,7 +3376,7 @@ function runSizingCore(p0) {
       const ok = ratio >= 0.20 && ratio <= 0.55;
       let advice = "";
       if (!ok && ratio > 0.55 && hasWing) {
-        const gam = (p.vtGamma ?? 45) * Math.PI / 180;  // @formula FORMULA-SIZING-459
+        const gam = gammaUsed;  // the angle built, not the input (F-135)  // @formula FORMULA-SIZING-459
         const c2 = Math.max(1e-3, Math.cos(gam) ** 2), s2 = Math.max(1e-3, Math.sin(gam) ** 2);  // @formula FORMULA-SIZING-460
         /* Svt_total/Swing = max(Ch·MAC/(lv·c2), Cv·b/(lv·s2)); solve for lv. */
         const lvReq = Math.max((p.vtCh ?? 0.45) * MAC / c2,  // @formula FORMULA-SIZING-461

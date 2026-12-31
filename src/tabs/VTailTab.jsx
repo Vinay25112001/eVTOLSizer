@@ -210,18 +210,18 @@ function tailPlots(SR, params, U) {
 
   const split = spaced(10, 90, 80).map((x) => ({ x, pitch: 100 * Math.cos(x * Math.PI / 180) ** 2, yaw: 100 * Math.sin(x * Math.PI / 180) ** 2 }));
   const area = curve(spaced(gLo, gHi, 100, gB, gIn), M.areaAt);
-  const pitch = curve(spaced(gLo, gHi, 100, gIn), (g) => M.pitchDeg(g));
+  const pitch = curve(spaced(gLo, gHi, 100, gB, gIn), (g) => M.pitchDeg(g));
   const yaw = curve(spaced(0, 10, 50, BETA_TRIM_DEG), (b) => M.yawDeg(b));
   const cf = SR.rvChordFrac * 100, req = SR.rvChordRequired == null ? null : SR.rvChordRequired * 100;
-  const chord = curve(spaced(CHORD_BAND[0] * 100, CHORD_BAND[1] * 100, 60, cf), (c) => M.pitchDeg(gIn, c / 100));
+  const chord = curve(spaced(CHORD_BAND[0] * 100, CHORD_BAND[1] * 100, 60, cf), (c) => M.pitchDeg(gB, c / 100));
   return { M,
     split: { data: split, x: numberAxis(10, 90, 1, 4), xLabel: "Γ (°)", y: numberAxis(0, 100, 1, 5), yLabel: "%", marks: angles, legend: true, height: 190,
       lines: [{ key: "pitch", col: SC.blue, name: "Pitch cos²Γ", text: (v) => `${v.toFixed(1)}%` }, { key: "yaw", col: SC.red, name: "Yaw sin²Γ", text: (v) => `${v.toFixed(1)}%` }] },
     area: { data: area, x: numberAxis(gLo, gHi, 1, 5), xLabel: "Γ (°)", height: 190, marks: angles,
       y: numberAxis(...niceSpan([0, ...area.map((r) => r.v), SR.Svt_total], U.areaK, 4), U.areaK, 4), yLabel: U.areaU, dot: { x: gB, y: SR.Svt_total },
       lines: [{ key: "v", col: SC.amber, name: "Both panels", text: (v) => `${U.area(v)} ${U.areaU}` }] },
-    pitch: { data: pitch, x: numberAxis(gLo, gHi, 1, 5), xLabel: "Γ input (°)", y: yOf(pitch, pLim, SR.delta_rv_deg), yLabel: "δ (°)", limit: pLim,
-      marks: [mark(gIn, `input ${gIn}°`, SC.amber)], dot: { x: gIn, y: SR.delta_rv_deg }, lines: [{ key: "v", col: SC.blue, name: "δ pitch", text: deg }] },
+    pitch: { data: pitch, x: numberAxis(gLo, gHi, 1, 5), xLabel: "Γ built (°)", y: yOf(pitch, pLim, SR.delta_rv_deg), yLabel: "δ (°)", limit: pLim,
+      marks: angles, dot: { x: gB, y: SR.delta_rv_deg }, lines: [{ key: "v", col: SC.blue, name: "δ pitch", text: deg }] },
     yaw: { data: yaw, x: numberAxis(0, 10, 1, 5), xLabel: "β (°)", y: yOf(yaw, lim, SR.delta_yaw_rv_deg), yLabel: "δ (°)", limit: lim,
       marks: [mark(BETA_TRIM_DEG, `β = ${BETA_TRIM_DEG}°`, SC.amber)], dot: { x: BETA_TRIM_DEG, y: SR.delta_yaw_rv_deg }, lines: [{ key: "v", col: SC.teal, name: "δ yaw", text: deg }] },
     chord: { data: chord, x: numberAxis(CHORD_BAND[0] * 100 - 5, CHORD_BAND[1] * 100, 1, 5), xLabel: "Ruddervator chord (% of tail chord)", y: yOf(chord, pLim, SR.delta_rv_deg), yLabel: "δ (°)", limit: pLim,
@@ -393,7 +393,7 @@ export function VTailTab(ctx) {
                 <Panel title="Ruddervator Deflection Analysis">
                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
                     <div>
-                      <div style={cap_}>Pitch trim δ against the dihedral input (both surfaces together)</div>
+                      <div style={cap_}>Pitch trim δ of a tail built at Γ (both surfaces together)</div>
                       <TailChart TTP={TTP} {...T.pitch}/>
                     </div>
                     <div>
@@ -406,7 +406,7 @@ export function VTailTab(ctx) {
                     </div>
                   </div>
                   <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",marginTop:6,lineHeight:1.5}}>
-                    The sizing's own relations: tail built at Γ {built}°, trim angles taken at the dihedral input {params.vtGamma}°.
+                    The sizing's own relations, NACA TR-823 eq. (17): tail built and trimmed at Γ {built}°; the vee needs cos Γ of the equivalent elevator's travel in pitch and sin Γ of the rudder's in yaw.
                     Pitch trim carries the section's pitching moment alone; the CG's arm and the tail's incidence are not in it.
                     Yaw uses an assumed side-force slope of {CY_BETA.toFixed(2)} per radian.
                   </div>

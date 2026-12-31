@@ -191,8 +191,11 @@ export function tailThickness(wingTC) {
 
    dCLreq  required tail lift-coefficient increment (dimensionless)
    CLalpha tail lift-curve slope, per radian
-   gamma   dihedral, radians (0 for a conventional tail; a V-tail ruddervator
-           must deflect further than the equivalent elevator by 1/cos gamma) */
+   gamma   dihedral, radians (0 for a conventional tail). dCLreq is taken on
+           the pitch-effective area S_vee cos^2 gamma, and the vee deflects
+           its whole area, so it needs cos gamma of the equivalent elevator's
+           deflection [SRC] NACA TR-823 eq. (17a), (18a). Until CHG-135 this
+           divided by cos gamma (N-226). */
 export function requiredChordFraction({ dCLreq, CLalpha, gamma = 0,
     limitDeg = ELEVATOR_DEFLECTION_MAX_DEG }) {
   const need = Math.abs(dCLreq);
@@ -201,7 +204,7 @@ export function requiredChordFraction({ dCLreq, CLalpha, gamma = 0,
   const cosG = Math.max(1e-6, Math.cos(gamma));  // @formula FORMULA-GEOM-155
   /* tau rises monotonically with cf/c, so the deflection falls monotonically
      and a bisection on the published band is exact to the tolerance. */
-  const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) / cosG;  // @formula FORMULA-GEOM-156
+  const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) * cosG;  // @formula FORMULA-GEOM-156
   if (deflectionAt(RUDDERVATOR_CHORD_FRAC_MAX) > allowRad) return null;
   let lo = RUDDERVATOR_CHORD_FRAC_MIN, hi = RUDDERVATOR_CHORD_FRAC_MAX;
   if (deflectionAt(lo) <= allowRad) return lo;

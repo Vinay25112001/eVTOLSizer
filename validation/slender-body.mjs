@@ -105,10 +105,32 @@ const rebuilt = DESIGNS.map(([name, over]) => {
   const { P, SR } = run(over), F = fuselageMoment(SR, P);
   const row = (SR.checks ?? []).find((c) => c.label === "Fuselage pitch moment in NP")?.val ?? "";
   const cma = +(row.match(/Cm_alpha,fus = \+([\d.]+)\/rad/)?.[1] ?? NaN), fwd = row.match(/forward ([\d.]+) m = ([\d.]+)% MAC/), vol = +(row.match(/equivalent volume ([\d.]+) m/)?.[1] ?? NaN);
-  const ok = F.status === "ok" && Math.abs(F.CmaSizer - cma) < 6e-4 && !!fwd && Math.abs(-F.dxSizer - +fwd[1]) < 6e-4
-    && Math.abs((-100 * F.dxSizer) / F.MAC - +fwd[2]) < 0.06 && Math.abs(F.vol - vol) < 0.06;
-  return { name, ok, F, SR, P, txt: `${name}: ${F.CmaSizer?.toFixed(4)} vs ${cma}, ${(-F.dxSizer).toFixed(4)} vs ${fwd?.[1]}, vol ${F.vol?.toFixed(2)} vs ${vol}` };
+  return { name, ok: agrees(F, SR, cma, fwd, vol), F, SR, P, cma, fwd, vol,
+    txt: `${name}: ${F.CmaSizer?.toFixed(4)} vs ${cma}, ${(-F.dxSizer).toFixed(4)} vs ${fwd?.[1]}, vol ${F.vol?.toFixed(2)} vs ${vol}` };
 });
+/* THE TOLERANCES ARE THE ROUNDING, figure by figure (CHG-135). The row prints
+   Cm_alpha and the shift to 3 decimals, % MAC and the volume to 1; this rebuild
+   reads Swing (2 decimals), MAC (3), CLaW (4) and, for the volume, the
+   fuselage length (3) from the result, while the
+   engine's row uses them unrounded. So each bound is the print's half step plus
+   the value times the relative half steps of the outputs it is built from. A
+   fixed 6e-4 had only 1e-4 above the print's own half step: the tiltrotor's
+   Swing 14.94 and MAC 1.350 are worth 0.0008 on its Cm_alpha 1.096, and the
+   default's 11.0500 m3 from the length 8.613 sits on the print's 11.05 step
+   that the engine's unrounded length falls just below (it prints 11.0). */
+function agrees(F, SR, cma, fwd, vol) {
+  if (F.status !== "ok" || !fwd) return false;
+  const rS = 0.005 / SR.Swing, rC = 0.0005 / SR.MAC, rA = 0.00005 / SR.CLaW, rV = F.volTyped ? 0 : 0.0005 / F.L;
+  const pct = (-100 * F.dxSizer) / F.MAC;
+  return Math.abs(F.CmaSizer - cma) <= 5e-4 + Math.abs(F.CmaSizer) * (rS + rC + rV) + 1e-9
+    && Math.abs(-F.dxSizer - +fwd[1]) <= 5e-4 + Math.abs(F.dxSizer) * (rS + rA + rV) + 1e-9
+    && Math.abs(pct - +fwd[2]) <= 0.05 + Math.abs(pct) * (rS + rC + rA + rV) + 1e-9 && Math.abs(F.vol - vol) <= 0.05 + F.vol * rV + 1e-9;
+}
+/* ...and they are tight enough to see a formula drift: the same rebuild moved
+   by 0.5 % (Cm_alpha, the shift with it) must fail on every design. */
+const drift = rebuilt.filter((q) => agrees({ ...q.F, CmaSizer: q.F.CmaSizer * 1.005, dxSizer: q.F.dxSizer * 1.005 }, q.SR, q.cma, q.fwd, q.vol));
+check("the bounds are each figure's rounding, and a 0.5 % drift in the rebuilt Cm_alpha fails on every design",
+  drift.length === 0, drift.map((q) => q.name).join(", ") || `${rebuilt.length} designs`);
 check("for nine designs (sections, prismatic coefficients held as the engine holds them, a typed volume, three layouts, a short fuselage) the sizer's Cm_alpha, its neutral-point shift in m and % MAC and its volume are the engine's printed figures",
   rebuilt.every((q) => q.ok), rebuilt.filter((q) => !q.ok).map((q) => q.txt).join(" | ") || rebuilt.map((q) => q.txt).slice(0, 3).join(" | "));
 const D = rebuilt[0].F;

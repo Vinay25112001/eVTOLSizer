@@ -23878,3 +23878,185 @@ the switch. `rls-rollback.sql` puts back exactly the 23 rules production had.
   `wing-planform`, `wing-station`, `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-135 — The V-tail is sized, costed, drawn and trimmed at one dihedral, by NACA TR-823: the sizing carried a heavier tail than it built, and the ruddervator's control factor was inverted
+
+**Findings:** N-226 opened and closed here: the ruddervator trim divided by cos Γ (pitch) and sin Γ (yaw) where NACA
+TR-823 multiplies, so every V-tail trim deflection was overstated by 1/cos²Γ in pitch (1.6× at 38°) and 1/sin²Γ in yaw
+(2.6×); `requiredChordFraction` carried the same inversion. F-135 (PASS A, LOW, "Not repaired") is closed in all three
+of its items: the sizing loop's tail weight, the trim deflections and the tail-arm advice now take the angle the tail
+is built at, and the reported V-tail drag wets both panels. N-227 (LOW) opened here and LEFT OPEN for the
+hybrid's tail change, the next sizing change, which re-pins the default design anyway: the conventional tail's loop
+weight (SIZING-252) still costs a ventral fin (v01_003's, AR 4.28) that the tail built after the loop does not have,
+17.50 kg against 17.00 kg on the hybrid. It is marked at the line and printed as KNOWN by the new gate; fixing it here
+alone moved the app default (2,428.50 to 2,426.93 kg) and with it the pins of about ten gates, for half a kilogram.
+N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN; N-225 (the side-by-side
+tail volumes) stays reserved for the change that sizes that tail.
+
+**Decision:** the user, 2026-12-30: "Without your yes I can still draw the parts, but not size them. but real
+engineer design should be a sized one right figure it out properly with good research". Read as two things: every
+part is sized (mass, drag, loads) from primary sources that have been read, and the holder's yes to edit
+FORMULA-REGISTER expression cells where a sizing change has to alter a registered formula, each row listed below,
+old and new. Earlier the same day: "fix everything ... you need to work everything by yourself".
+
+**The source, read for this change.** Purser & Campbell 1945, "Experimental verification of a simplified vee-tail
+theory and analysis of available data on complete models with vee tails", NACA Report 823 (NTRS 19930091901),
+p.242: eq. (9)-(12), the vee's stability and control parameters, each panel's normal force resolved by cos Γ into
+lift and sin Γ into side force; eq. (13)-(16), S_h = S_vee cos²Γ, S_v = S_vee sin²Γ, S_h + S_v = S_vee at equal
+lift-curve slopes; eq. (17a/b), at equal area and equal τ the vee's control parameters are 1/cos Γ and 1/sin Γ times
+the conventional tail's; eq. (18a), τ_vee/τ_h = cos Γ. The simplified theory is stated for dihedrals up to about 40°;
+every default's least-area angle is 38.0°.
+
+### BEFORE
+
+- The sizing loop (engine.js, SIZING-247) costed the vee at the dihedral INPUT, 45° by default, while the tail sized,
+  reported and drawn after the loop stood at the least-area 38.0°: tail in the weight table 28.04 / 26.29 / 22.41 kg
+  against 22.60 / 21.20 / 18.00 kg built (liftcruise / tiltrotor / hybridPusher).
+- Pitch trim `delta_rv = delta_e_equiv / cos(vtGamma)` and yaw trim `/ sin(vtGamma)`, at the input angle, with
+  `delta_e_equiv` taken on the pitch-effective area S_vee cos²Γ: right only against a horizontal tail of the vee's
+  whole area. The hybrid's conventional elevator and rudder were divided by cos 45° and sin 45° as well.
+- The reported V-tail drag `CD0vt` took the wetted area of one panel; the 3-D model drew the vee at the optimum even
+  when `autoVtGamma:false` kept the input; the V-tail tab's trim curves followed the engine's two angles.
+
+### AFTER
+
+- `src/engine.js`: SIZING-247 moved below 249/250 and takes Γ = atan √(Svr/Shr) (Svr/Shr = Cv b/(Ch MAC), independent
+  of MTOW) or the input when `autoVtGamma === false`; SIZING-359
+  `delta_e_equiv * cos(Γ built)`, factor 1 on a conventional tail; the least-chord call takes the same angle;
+  SIZING-363/364 `* sin(Γ built)`, factor 1 on a conventional tail; SIZING-459 the advice at `gammaUsed`;
+  SIZING-350 `Swvt = 2 * Svt_total * (...)`. Comments cite eq. (10), (13)-(18).
+- `src/engine/control-surfaces.js`: GEOM-156 `* cosG`, its doc comment rewritten.
+- `src/engine/geometry.js`: the vee is drawn at the input when `autoVtGamma === false`, otherwise at the optimum.
+- `src/lib/vtail-plots.js`, `src/tabs/VTailTab.jsx`: the pitch trim curve is the trim of a tail BUILT at Γ, the design
+  dot at the angle built; captions say so. `src/App.jsx`: the dihedral slider's note says the input is not used while
+  the angle is automatic.
+- `validation/chart-markers.mjs`: the pitch curve compared with the engine told to keep each angle; the V-tail mutants
+  re-anchored to the new text, plus three new ones (both N-226 factors, the dot at the input).
+- `validation/vtail-sizing.mjs` (new), in `npm test` after control-surfaces and in the harness manifest.
+
+### MOVED NUMBERS
+
+| layout | MTOW, kg | tail in the weight table / built, kg | pitch trim, deg | yaw trim, deg | CD0vt |
+|---|---|---|---|---|---|
+| liftcruise | 2,718.3 → 2,699.9 (−0.68 %) | 28.04 / 22.60 → 22.29 / 22.30 | 6.02 → 3.35 | 3.66 → 1.60 | 0.00145 → 0.00288 |
+| tiltrotor | 2,686.1 → 2,670.0 (−0.60 %) | 26.29 / 21.20 → 20.93 / 20.90 | 3.51 → 1.96 | 3.86 → 1.69 | 0.00128 → 0.00254 |
+| hybridPusher | 2,378.6 → 2,366.2 (−0.52 %) | 22.41 / 18.00 → 17.87 / 17.80 | 5.51 → 3.07 | 4.01 → 1.75 | 0.00131 → 0.00261 |
+| hybrid (conventional) | 2,421.9, unchanged | 17.50 / 17.00, unchanged (N-227) | 5.51 → 3.90 | 4.03 → 2.85 | 0.00130 → 0.00260 |
+
+The trim ratios are the theory's exactly: cos 38°·cos 45° = 0.557 in pitch, sin 38°·sin 45° = 0.435 in yaw, cos 45°
+= 0.707 on the conventional tail. CD0vt is reported only; CD0tot's tail term is computed separately and is unchanged.
+The app default (the hybrid, DEFAULT_PARAMS) does not move: MTOW 2,428.50 kg and CD0tot 0.0336583, before and after.
+
+**Re-baselined, each looked at before it was re-recorded:**
+- `validation/golden-master.snapshot.json` (`--record`): 7,794 differences over 451 fields in 120 of 277 cases. MTOW
+  moved in 40 cases, every one a V-tail and every one lighter (−0.04 % to −14.5 %); no conventional-tail case moved.
+  The largest are sweep points at payload fractions of 4-15 %, where a mass growth factor of 7-23 multiplies a loop
+  that costed both the tail's weight and its drag area at the input angle: sweep-78 4,664.6 → 3,986.2 kg (payload
+  fraction 0.044 → 0.052; the loop's tail drag area 0.165 → 0.128 m²), sweep-81 −13.9 %, sweep-44 −12.4 %;
+  default-buildup 4,379.28 → 4,338.29 kg.
+- `src/lib/validation-domain.js` (`--record`): the lift+cruise reference errors MTOW −12.4 → −13.1 %, empty
+  −14.4 → −15.2 %, structures −5.7 → −6.9 %.
+- `validation/renders/`, 12 of 27 views (render-freeze `--record`, looked at as old / new / difference sheets): the
+  three V-tail layouts' iso and top views and six mission frames of the lift+cruise and the tiltrotor. The same
+  aircraft, a fraction of a percent smaller in the wing and rotors, and the descent a pixel shorter; no part moved,
+  appeared or vanished. The hybrid's views are byte-identical.
+- `paper/VFS-Forum-83-abstract.md` (paper-claims, 42 of 42): structures 1,103.1 → 1,089.8 kg (−5.7 → −6.9 %, now just
+  outside AFDD's 6.1 %, and the abstract says so), the implied remainder 735.3 → 722.0 kg (−15.2 → −16.8 %), a revision
+  row for this change, and the sentence that said no structures term had ever moved rewritten: this is the first
+  that does. Crossovers: lift+cruise 114.6 → 114.3 km, hybrid pusher 108.7 → 108.4, tiltrotor 110.5 → 110.2; the
+  tiltrotor's ratios 0.734 → 0.733 at 161 km and 1.076 → 1.075 at 10 km; the hybrid pusher's 1.293 → 1.291 at 10 km.
+
+**Three gates corrected, each with a check or self-test shown to fail, and one chart margin:**
+- `validation/evtol-build-lab.mjs`: the tiltrotor's loaded-rotor ratio fell to 1.1167 and so printed as the "1.12"
+  of its fuselage's 1.12 m width. A unitless hidden result followed by a length unit is now passed over (eight
+  unitless fields only; m, mm, ft, in only). Five sentences written in the gate prove that the ratio printed as the
+  engine prints it ("1.12×") or bare, and a hidden length in metres (xCGtotal), are still caught.
+- `validation/slender-body.mjs`: the fixed 6e-4 bound sat 1e-4 above the print's half step, and the tiltrotor's
+  rounded Swing 14.94 and MAC 1.350 are worth 0.0008 on its Cm_alpha. Each bound is now the print's half step plus the
+  value times the relative half steps of the rounded outputs it is rebuilt from (Swing, MAC, CLaW, the fuselage
+  length); a 0.5 % drift in the rebuilt Cm_alpha fails on all nine designs.
+- `validation/general-arrangement.mjs`: it bundled into `node_modules/.gagate-*` and never removed the folder, so every
+  run left one behind (208 since 2026-11-18; removed, with 13 leftovers of other gates' interrupted runs). The folder now goes
+  in a `finally` once the bundle is loaded, and a new check says it is gone; a copy without the removal fails it.
+- `src/tabs/MonteCarloTab.jsx`: the histogram's right margin covered the marker labels only, and the last tick
+  ("1700", the tiltrotor's battery mass in imperial units) ran 1-2 px past the edge (chart-markers). It now covers
+  the tick labels as well.
+
+### FORMULA / SOURCE
+
+Expression cells of FORMULA-REGISTER.md edited under the holder's yes quoted above (expression cells only):
+
+| row | old expression | new expression |
+|---|---|---|
+| FORMULA-SIZING-247 | `const gam_i=p.vtGamma*Math.PI/180;` | `const gam_i=(p.autoVtGamma===false\|\|!(Svr_i/Shr_i>=0))?p.vtGamma*Math.PI/180:Math.atan(Math.sqrt(Svr_i/Shr_i));` |
+| FORMULA-SIZING-350 | `const Swvt=2*Svt_panel*(1+0.25*vtTC*(1+taper_vt*0.25));` | `const Swvt=2*Svt_total*(1+0.25*vtTC*(1+taper_vt*0.25));` |
+| FORMULA-SIZING-359 | `const delta_rv_rad=delta_e_equiv/Math.cos(vtGamma);` | `const delta_rv_rad=delta_e_equiv*Math.cos(tailConventional?0:gammaUsed);` |
+| FORMULA-SIZING-363 | `const sinG=Math.max(1e-6,Math.sin(vtGamma));` | `const sinG=tailConventional?1:Math.max(1e-6,Math.sin(gammaUsed));` |
+| FORMULA-SIZING-364 | `const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)/sinG*180/Math.PI;` | `const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)*sinG*180/Math.PI;` |
+| FORMULA-SIZING-459 | `const gam = (p.vtGamma ?? 45) * Math.PI / 180;` | `const gam = gammaUsed;` |
+| FORMULA-GEOM-156 | `const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) / cosG;` | `const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) * cosG;` |
+
+Line cells: 378 in FORMULA-REGISTER.md and 160 sites in PHASE-2-LEDGER.md rewritten by `node tools/formula-lines.mjs
+--write`; the ledger is byte-equal apart from those line numbers. The ledger's verdict cells for SIZING-247, 359, 364,
+459 and GEOM-156 still carry their F-135 WARNINGs. They are holder-only and were not edited; after this change they
+describe code that is gone.
+
+### LIMITS
+
+- A vee KEPT off its least-area angle (`autoVtGamma:false`, which only a design file can set) is larger than the
+  conventional areas the sizing's tail drag uses (Sh + Sv); its weight follows the tail built, its drag does not.
+- The side-force slope is taken equal to the lift slope (P&C's K = 1), the same equal-slope assumption the area
+  relations make. The conventional tail's trim uses CLaH at vtAR, not the stabilator's or the fin's own slope.
+- η 0.90, CY_β −0.30 and the 2° sideslip remain the engine's recorded assumptions.
+
+### VALIDATION
+
+- **`validation/vtail-sizing.mjs`**: on every winged default, a vee kept at a 30° input and a small tail (Ch 0.045)
+  whose least chord lies inside the band: the tail weight in the sizing is the tail built (1 %); eq. (16) at the
+  least-area angle; the pitch and yaw trims equal a force balance written in the gate (the vee's control force
+  q S_vee CLa τ cos Γ and sin Γ), not the engine's equivalence; the least chord is the least by that balance, and
+  `requiredChordFraction` returns exactly 32 % for a case built to trim there at 38°; the 3-D model is drawn at the
+  angle sized; the reported V-tail drag area is within 20 % of the sizing's own tail drag area (1.049-1.057 on the
+  defaults; the two take skin friction at different Reynolds numbers).
+- **Mutants, 12, all caught**: the loop at the input angle; the loop dropping a ventral fin asked for; the tail sized at the input
+  angle; pitch 1/cos again; pitch at the input; the vee factor on an elevator; yaw 1/sin again; yaw at the input; the
+  least chord at the input; the least chord 1/cos again; drawn at the optimum when the input is kept; drag wetting one
+  panel.
+- Gates run on this tree, all exit 0 (205): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -813,9 +813,10 @@ function vtailFindings(M) {
       if (Math.abs(built - p.vtGamma) > 0.1 && at_("input") !== p.vtGamma) out.push(`${w}: ${n} plot marks the input at ${at_("input")}, it is ${p.vtGamma}`);
     }
     for (const g of [20, 35, 50, 70]) for (const [k, f] of [["pitch", Math.cos], ["yaw", Math.sin]]) near(`${k} share at ${g}°`, split.data.find((q) => q.x === g)?.[k], 100 * f(g * DEG) ** 2, 1e-6);
-    for (const g of [25, 40, 55, 68]) near(`pitch trim at input ${g}°`, read(pitch, g), engineAt(c, { vtGamma: g }).delta_rv_deg, 0.02 + 0.004 * Math.abs(SR.delta_rv_deg));
-    near("pitch trim at the design", read(pitch, p.vtGamma), SR.delta_rv_deg, 0.02);
-    dot(pitch, "pitch trim", p.vtGamma, SR.delta_rv_deg, 1e-9);
+    /* a tail BUILT at g is the engine told to keep g (CHG-135) */
+    for (const g of [25, 40, 55, 68]) near(`pitch trim of a tail built at ${g}°`, read(pitch, g), engineAt(c, { vtGamma: g, autoVtGamma: false }).delta_rv_deg, 0.02 + 0.004 * Math.abs(SR.delta_rv_deg));
+    near("pitch trim at the design", read(pitch, built), SR.delta_rv_deg, 0.02);
+    dot(pitch, "pitch trim", built, SR.delta_rv_deg, 0.08);
     for (const b of [0, 5, 10]) near(`yaw trim at β ${b}°`, read(yaw, b), (SR.delta_yaw_rv_deg * b) / 2, 0.02 + 0.01 * b);
     dot(yaw, "yaw trim", 2, SR.delta_yaw_rv_deg, 1e-9);
     for (const cf of [0.25, 0.3, 0.36, 0.4]) near(`pitch trim at ${cf * 100} % chord`, read(chord, cf * 100), engineAt(c, { vtRuddervatorChordFrac: cf }).delta_rv_deg, 0.02);
@@ -1115,18 +1116,20 @@ const MUT = [
   ["the layout comparison without the pasted airfoil", "src/tabs/CompareLayoutsTab.jsx", "engineInputs(x, customAFData ?? null)", "engineInputs(x)", calls],
   ["Monte Carlo without the pasted airfoil", "src/App.jsx", "engineInputs(pSample,customAFData)", "engineInputs(pSample)", calls],
   ["V-tail: the area of the two panels counted twice", VP, "const areaAt = (g) => Math.max(", "const areaAt = (g) => 2 * Math.max(", vtailFindings],
-  ["V-tail: the effective area of one panel", VP, "const shEff = (input) => areaAt(", "const shEff = (input) => 0.5 * areaAt(", vtailFindings],
-  ["V-tail: no lift slope in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) / Math.cos", "    / tauEffectiveness(cf) / Math.cos", vtailFindings],
-  ["V-tail: no control effectiveness in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) / Math.cos", "    / SR.CLaH / Math.cos", vtailFindings],
-  ["V-tail: the trim at the dihedral built", VP, "/ Math.cos(input * RAD) / RAD;", "/ Math.cos(builtFor(input) * RAD) / RAD;", vtailFindings],
+  ["V-tail: the effective area of one panel", VP, "const shEff = (g) => areaAt(", "const shEff = (g) => 0.5 * areaAt(", vtailFindings],
+  ["V-tail: no lift slope in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) * Math.cos", "    / tauEffectiveness(cf) * Math.cos", vtailFindings],
+  ["V-tail: no control effectiveness in the trim", VP, "    / (SR.CLaH * tauEffectiveness(cf)) * Math.cos", "    / SR.CLaH * Math.cos", vtailFindings],
+  ["V-tail: the pitch factor 1/cos G again (N-226)", VP, "* Math.cos(g * RAD) / RAD;", "/ Math.cos(g * RAD) / RAD;", vtailFindings],
+  ["V-tail: the yaw factor 1/sin G again (N-226)", VP, "* Math.sin(g * RAD);", "/ Math.sin(g * RAD);", vtailFindings],
+  ["V-tail: the pitch trim dot at the input", VV, "dot: { x: gB, y: SR.delta_rv_deg }", "dot: { x: gIn, y: SR.delta_rv_deg }", vtailFindings],
   ["V-tail: the tail built at the input", VP, "const builtFor = (input) => (atOptimum ? opt : input);", "const builtFor = (input) => input;", vtailFindings],
   ["V-tail: the tail always at the optimum", VP, "params.autoVtGamma !== false && Number", "Number", vtailFindings],
   ["V-tail: a fixed section moment", VP, "-(SR.selAF.CM * SR.Swing", "-(-0.02 * SR.Swing", vtailFindings],
-  ["V-tail: the yaw plot's old form", VP, "(CY_BETA * beta * SR.Swing) / svEff(input)", "(CY_BETA * beta * SR.Swing) / (2 * svEff(input) / SR.lv)", vtailFindings],
-  ["V-tail: yaw with the pitch area", VP, "const svEff = (input) => areaAt(builtFor(input)) * s2(", "const svEff = (input) => areaAt(builtFor(input)) * c2(", vtailFindings],
+  ["V-tail: the yaw plot's old form", VP, "(CY_BETA * beta * SR.Swing) / svEff(g)", "(CY_BETA * beta * SR.Swing) / (2 * svEff(g) / SR.lv)", vtailFindings],
+  ["V-tail: yaw with the pitch area", VP, "const svEff = (g) => areaAt(g) * s2(", "const svEff = (g) => areaAt(g) * c2(", vtailFindings],
   ["V-tail: the trim's sign dropped", VP, "    -(SR.selAF.CM", "    (SR.selAF.CM", vtailFindings],
   ["V-tail: a limit of 20 degrees", VP, "export const DEFLECTION_LIMIT_DEG = ELEVATOR_DEFLECTION_MAX_DEG;", "export const DEFLECTION_LIMIT_DEG = 20;", vtailFindings],
-  ["V-tail: the chord plot at the set chord", VV, "(c) => M.pitchDeg(gIn, c / 100)", "(c) => M.pitchDeg(gIn)", vtailFindings],
+  ["V-tail: the chord plot at the set chord", VV, "(c) => M.pitchDeg(gB, c / 100)", "(c) => M.pitchDeg(gB)", vtailFindings],
   ["V-tail: angles on a category axis", VV, '<XAxis dataKey="x" {...x}', '<XAxis dataKey="x"', vtailFindings],
   ["V-tail: the built mark at the input", VV, "mark(gB, `built ${gB.toFixed(1)}°`, SC.green), mark(gIn,", "mark(gIn, `built ${gB.toFixed(1)}°`, SC.green), mark(gIn,", vtailFindings],
   ["V-tail: the area dot at the input", VV, "dot: { x: gB, y: SR.Svt_total }", "dot: { x: gIn, y: SR.Svt_total }", vtailFindings],

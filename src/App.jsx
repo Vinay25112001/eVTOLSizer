@@ -2018,7 +2018,7 @@ export default function App(){
           </Acc>
           <Acc title="V-Tail Design" icon="">
             <Slider label="Dihedral Angle Γ" unit="°" value={params.vtGamma} min={20} max={70} step={1} onChange={set("vtGamma")}
-              note={SR?`Optimal: ${SR.vtGamma_opt}°`:""}/>
+              note={SR?(params.autoVtGamma===false?`Kept; the least-area angle is ${SR.vtGamma_opt}°`:`Not used: the tail is built at the least-area ${SR.vtGamma_opt}° (NACA TR-823)`):""}/>
             <Slider label="H-Tail Vol. Coeff Ch" unit="" value={params.vtCh} min={0.15} max={1.00} step={0.01} onChange={set("vtCh")} note="NASA RAVEN 0.85 / SWFT 0.70, measured from their OpenVSP geometry"/>
             <Slider label="V-Tail Vol. Coeff Cv" unit="" value={params.vtCv} min={0.015} max={0.10} step={0.002} onChange={set("vtCv")} note="NASA RAVEN 0.0574 / SWFT 0.0589, measured"/>
             <Slider label="Panel Aspect Ratio" unit="" value={params.vtAR} min={1.5} max={4.0} step={0.1} onChange={set("vtAR")} note="Typical 2.0–3.0"/>

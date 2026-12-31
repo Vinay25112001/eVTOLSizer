@@ -1185,7 +1185,9 @@ export function aircraftGeometry(p = {}, SR = null) {
         z: zVT,
         span: Number(SR.bvt_panel) || bW * 0.28, rootChord: CrVT, tipChord: CtVT,
         sweepDeg: Number(SR.sweep_vt) || 0,
-        dihedralDeg: Number(SR.vtGamma_opt) || Number(p.vtGamma) || 45,
+        /* drawn at the angle sized: the optimum, or the input when the
+           sizing was told to keep it (autoVtGamma:false, CHG-135) */
+        dihedralDeg: (p.autoVtGamma === false ? Number(p.vtGamma) : Number(SR.vtGamma_opt)) || Number(p.vtGamma) || 45,
         thickRatio: Number(SR.vtTC) || 0.10 };
       bodies.push(vtRef);
     }

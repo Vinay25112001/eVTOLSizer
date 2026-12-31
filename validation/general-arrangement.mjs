@@ -36,7 +36,7 @@
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -68,6 +68,8 @@ writeFileSync(entry, [
   `export { gearOf } from ${src("src/classes/aircraft/gear.js")};`,
 ].join("\n"));
 const outfile = join(dir, "bundle.mjs");
+let MOD;
+try {
 await build({
   entryPoints: [entry], outfile, bundle: true, format: "esm", platform: "node",
   jsx: "automatic", logLevel: "silent",
@@ -76,7 +78,12 @@ await build({
 });
 globalThis.window = { location: { search: "", pathname: "/" }, history: { replaceState() {} },
                       matchMedia: () => ({ matches: true }) };
-const MOD = await import(pathToFileURL(outfile).href);
+MOD = await import(pathToFileURL(outfile).href);
+} finally {
+  /* the bundle is loaded: its folder goes, on success and on a failed build alike (until CHG-135 every run left one
+     node_modules/.gagate-* behind, 208 of them since 2026-11-18) */
+  rmSync(dir, { recursive: true, force: true });
+}
 
 const gaSrc = readFileSync(new URL("../src/classes/aircraft/GeneralArrangement.jsx", import.meta.url), "utf8");
 const BAD = /\bNaN\b|\bundefined\b|Infinity|\[object Object\]/;
@@ -251,6 +258,7 @@ for (const [type, { html }] of Object.entries(rendered)) {
   }
 }
 
+check(!existsSync(dir), "the bundle's temporary folder is removed", dir);
 console.log("");
 console.log(fails.length ? `GENERAL ARRANGEMENT GATE FAILED: ${fails.length} check(s)\n  ${fails.join("\n  ")}`
                          : `GENERAL ARRANGEMENT GATE PASSED (${passes} checks)`);

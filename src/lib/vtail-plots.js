@@ -11,11 +11,12 @@
    numbers, and validation/chart-markers.mjs compares each curve with the
    engine run at that input. Nothing feeds back into sizing.
 
-   TWO ANGLES. The tail is built at the dihedral of least area; the engine
-   takes the trim deflections at the dihedral INPUT (F-135, N-62, open).
-   The curves follow the engine in both places, so a curve "against the
-   dihedral input" moves the deflection and not the tail. When the engine
-   has one angle these functions change with it, or the gate fails.
+   ONE ANGLE (CHG-135). The engine sizes, costs, draws and trims the tail
+   at one dihedral: the least-area one, or the input when autoVtGamma is
+   false (F-135 closed). So the trim curve is now "a tail BUILT at G",
+   the design trade, and the design is the point on it at the angle
+   built. The control factors are NACA TR-823's: cos G in pitch, sin G in
+   yaw, multiplying, not dividing (N-226).
    ===================================================================== */
 import {
   tauEffectiveness, ELEVATOR_DEFLECTION_MAX_DEG,
@@ -37,23 +38,27 @@ export function vtailModel(SR, params) {
   const opt = Math.atan(Math.sqrt(SR.Sv_req / SR.Sh_req)) / RAD;
   const atOptimum = params.autoVtGamma !== false && Number.isFinite(opt);
   const builtFor = (input) => (atOptimum ? opt : input);
+  const built = builtFor(gammaIn);
   const c2 = (g) => Math.cos(g * RAD) ** 2, s2 = (g) => Math.sin(g * RAD) ** 2;
 
   /* both panels, m^2: what either axis needs, whichever is more */
   const areaAt = (g) => Math.max(SR.Sh_req / c2(g), SR.Sv_req / s2(g));
-  const shEff = (input) => areaAt(builtFor(input)) * c2(builtFor(input));
-  const svEff = (input) => areaAt(builtFor(input)) * s2(builtFor(input));
+  /* a tail built at g: its pitch- and yaw-effective areas */
+  const shEff = (g) => areaAt(g) * c2(g);
+  const svEff = (g) => areaAt(g) * s2(g);
 
-  /* degrees of ruddervator, both together, that trim the section's Cm_ac */
-  const pitchDeg = (input, cf = SR.rvChordFrac) =>
-    -(SR.selAF.CM * SR.Swing * SR.MAC) / (ETA_TAIL * shEff(input) * SR.lv)
-    / (SR.CLaH * tauEffectiveness(cf)) / Math.cos(input * RAD) / RAD;
-  /* degrees of ruddervator, opposed, that hold a sideslip of beta degrees */
-  const yawDeg = (beta, input = gammaIn) =>
-    (CY_BETA * beta * SR.Swing) / svEff(input)
-    / (SR.CLaH * tauEffectiveness(SR.rvChordFrac)) / Math.sin(input * RAD);
+  /* degrees of ruddervator, both together, that trim the section's Cm_ac
+     on a tail built at g: the equivalent elevator's times cos g */
+  const pitchDeg = (g = built, cf = SR.rvChordFrac) =>
+    -(SR.selAF.CM * SR.Swing * SR.MAC) / (ETA_TAIL * shEff(g) * SR.lv)
+    / (SR.CLaH * tauEffectiveness(cf)) * Math.cos(g * RAD) / RAD;
+  /* degrees of ruddervator, opposed, that hold a sideslip of beta degrees:
+     the equivalent rudder's times sin g */
+  const yawDeg = (beta, g = built) =>
+    (CY_BETA * beta * SR.Swing) / svEff(g)
+    / (SR.CLaH * tauEffectiveness(SR.rvChordFrac)) * Math.sin(g * RAD);
 
-  return { gammaIn, built: builtFor(gammaIn), atOptimum, areaAt, pitchDeg, yawDeg };
+  return { gammaIn, built, atOptimum, areaAt, pitchDeg, yawDeg };
 }
 
 /* n + 1 evenly spaced values from lo to hi, and every extra value in range */

@@ -48,9 +48,9 @@ export default {
     "vCruise": 57.62,
     "MTOW": 3724,
     "errorPct": {
-     "MTOW": -12.4,
-     "empty": -14.4,
-     "struct": -5.7
+     "MTOW": -13.1,
+     "empty": -15.2,
+     "struct": -6.9
     },
     "errorModel": "nasa-configs.mjs (NASA technology inputs)"
    },
@@ -65,7 +65,7 @@ export default {
     "vCruise": 42.7,
     "MTOW": 4301,
     "errorPct": {
-     "MTOW": 4.7
+     "MTOW": -2.7
     },
     "errorModel": "validate.mjs, build-up weight model"
    },
@@ -80,7 +80,7 @@ export default {
     "vCruise": 89.4,
     "MTOW": 2404,
     "errorPct": {
-     "MTOW": -1
+     "MTOW": -1.5
     },
     "errorModel": "validate.mjs, build-up weight model"
    },
@@ -125,9 +125,9 @@ export default {
     "vCruise": 62.76,
     "MTOW": 2727,
     "errorPct": {
-     "MTOW": -10.7,
-     "empty": -17.8,
-     "fuel": 1.8
+     "MTOW": -11.1,
+     "empty": -18.4,
+     "fuel": 1.4
     },
     "errorModel": "validation/turboelectric.mjs (NASA technology inputs)"
    }

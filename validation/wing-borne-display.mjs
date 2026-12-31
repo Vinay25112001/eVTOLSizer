@@ -145,9 +145,16 @@ const DESIGNS = Object.keys(CONFIG_DEFAULTS).map((key) => {
   const SR = M0.runSizing(engineInputs(p));
   return { key, p, SR, wing: capabilitiesFor(key, p.nPropHover).hasWing !== false };
 });
+/* the hybrid's other tail, NASA RAVEN's fin and all-moving stabilator: no
+   layout's default since CHG-136, so its tab is rendered as a design here */
+{
+  const h = DESIGNS.find((x) => x.key === "hybrid"), p = { ...h.p, tailType: "conventional" };
+  DESIGNS.push({ key: "hybrid+conventional", p, SR: M0.runSizing(engineInputs(p)), wing: true });
+}
 const WINGLESS = DESIGNS.filter((d) => !d.wing), WINGED = DESIGNS.filter((d) => d.wing);
 for (const d of DESIGNS) console.log(`  ${d.key}: ${d.wing ? `SM ${(d.SR.SM * 100).toFixed(1)} %, with the tail ${(d.SR.SM_vt * 100).toFixed(1)} %, Vs ${d.SR.Vstall}, Va ${d.SR.VA}` : "no wing"}`);
-check(WINGLESS.length === 2 && WINGED.length === 4, "two layouts without a wing and four with one");
+check(WINGLESS.length === 2 && WINGED.filter((d) => !d.key.includes("+")).length === 4 && WINGED.length === 5,
+  "two layouts without a wing and four with one, and the hybrid's fin and stabilator");
 check(WINGLESS.every((d) => d.SR.SM === null && d.SR.SM_vt === null && d.SR.Vstall === 0 && d.SR.VA === 0), "the engine publishes null margins and zero speeds for them (what the displays must not print)");
 
 const noop = () => {};
@@ -215,7 +222,7 @@ function tabFindings(M) {
     if (!kpiText(ov).includes(`ref ${bandWords(g.lo, g.hi)}`)) out.push(`${w}: Overview KPI does not name the band: "${kpiText(ov)}"`);
     const cc = colourAfter(cv, "SM", `${f1(g.sm)}%`); if (cc !== COL[g.want]) out.push(`${w}: Convergence SM colour ${cc}, not ${COL[g.want]}`);
     if (!visible(ce).includes(`band is ${bandWords(g.lo, g.hi)} MAC`)) out.push(`${w}: Certification does not name the band`);
-    for (const key of ["liftcruise", "hybrid"]) {
+    for (const key of ["liftcruise", "hybrid", "hybrid+conventional"]) {
       const dd = DESIGNS.find((x) => x.key === key), vt = el("VTailTab", dd, false, { ...dd.SR, SM: g.sm, SM_vt: g.sm, smMin: g.lo, smMax: g.hi });
       const lbl = vt.includes(">Static Margin (w/ Vtail)<") ? "Static Margin (w/ Vtail)" : "Static Margin";
       const vc = colourAfter(vt, lbl, f1(g.sm)); if (vc !== wantK) out.push(`${w}: ${key} tail tab KPI colour ${vc}, not ${wantK}`);

@@ -462,19 +462,29 @@ export const CONFIG_CAPABILITIES = {
     ndarc: "nearest 2-6 Compound",
   },
   hybrid: {
-    /* ── TAIL TYPE — SET BY WHAT THE REFERENCE AIRCRAFT ACTUALLY HAS ──
-       This layout IS RAVEN's, and neither RAVEN has a V-tail: both carry a
-       vertical fin plus an all-moving stabilator (see RAVEN_TAIL_CONVENTIONAL
-       in geometry.js). So this configuration is sized and drawn with one.
+    /* ── TAIL TYPE — SET BY WHAT THE REFERENCE AIRCRAFT ACTUALLY HAVE ──
+       A V-TAIL (CHG-136). The two industrial aircraft this layout is scored
+       against in validation/reference-aircraft.js, Archer Midnight (6 tilt /
+       6 lift-only) and Vertical Aerospace VX4 (4 / 4), both fly V-tails, and
+       the user's reference picture of this layout (HTL-VTOL-3V-02) draws one
+       at 38 deg with elevons on the tail cone and no fin. The engine's
+       least-area angle for this tail (NACA TR-823 eq. 16, CHG-135) is 38.0.
 
-       IT IS NOT THE DEFAULT EVERYWHERE, and the benchmark says why. Joby S4,
-       Archer Midnight and Beta ALIA — the aircraft the other layouts are
-       scored against — all fly V-tails. Making conventional the global
-       default moved the industrial component-buildup MAE from 13.4% to 14.7%,
-       because it contradicts the reference aircraft. RAVEN is the outlier
-       among eVTOLs here, not the rule, and the tail follows the referent
-       rather than a preference. */
-    tailType: "conventional",
+       UNTIL CHG-136 this layout carried NASA RAVEN's vertical fin and
+       all-moving stabilator, because the layout began as RAVEN's. RAVEN is
+       the outlier for this layout, not its rule; the same argument once
+       kept conventional from being made the default everywhere (it moved the
+       industrial component-buildup MAE from 13.4% to 14.7%). RAVEN's tail is
+       still drawn and checked wherever RAVEN is the referent: those cases
+       ask for tailType "conventional" (see RAVEN_TAIL_CONVENTIONAL in
+       geometry.js). */
+    tailType: "vee",
+    /* The tails this layout may be built with, the first the default: its
+       referents fly both (Archer, VX4 the vee; RAVEN the fin and
+       stabilator), so the choice is the designer's (params.tailType, read
+       by resolveTailType below). A layout without this list builds only
+       its tailType. */
+    tailTypes: ["vee", "conventional"],
     /* Can this layout be built with COAXIAL (contra-rotating) rotor
        pairs? not seen in the field on this layout.
        [SRC] Yang et al., Aerospace 2024 11:200 sec.1: coplanar and
@@ -1014,6 +1024,17 @@ export function capabilitiesFor(key, nRotors) {
     rotorLiftShare: c.rotorLiftShare(nRotors),
     boomCount: c.boomCount ? c.boomCount(nRotors) : 2,
   };
+}
+
+/** THE TAIL THIS AIRCRAFT IS BUILT WITH, "vee" or "conventional": the one
+    answer the sizing loop, the tail built after it, the tab's label, its
+    body and the input all read (CHG-136), so none of them can disagree.
+    params.tailType counts only where the layout lists it in tailTypes; a
+    choice left over from another layout falls back to this layout's own. */
+export function resolveTailType(p, cap) {
+  const want = p?.tailType, allowed = cap?.tailTypes;
+  if (want != null && Array.isArray(allowed) && allowed.includes(want)) return want;
+  return cap?.tailType ?? "vee";
 }
 
 /** Minimum installed thrust-to-weight so the aircraft still hovers with one

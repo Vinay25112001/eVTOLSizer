@@ -90,6 +90,12 @@ for (const key of ["raven", "swft"]) {
       ? `closed at ${M} kg in ${out.iters} iteration(s)`
       : `status "${out.status}" after ${out.iters} iteration(s) — ${out.note}`);
   if (out.status !== "converged" || !R) continue;
+  /* The tail the file carries (CHG-136: the hybrid's default became the vee,
+     so a replica that does not ask for its tail is built with the wrong one). */
+  const hasVentral = VSP_MODELS[key].tails.some((t) => t.name === "Ventral Fin");
+  check(R.tailType === "conventional" && (R.ventralArea > 0) === hasVentral,
+    `${key}: built with the file's tail, a fin and a stabilator${hasVentral ? " with its ventral fin" : ", no ventral fin"}`,
+    `tail ${R.tailType}, ventral ${R.ventralArea} m^2`);
   console.log(`   gross weight ${M.toFixed(0)} kg and cruise ${V.toFixed(1)} m/s are RESULTS —`
     + ` the .vsp3 publishes no mass, power or mission`);
   const c = compareToModel(key, R);

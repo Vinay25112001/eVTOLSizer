@@ -1454,6 +1454,25 @@ export default function App(){
                   {lab}
                 </button>))}
             </div>
+            {/* TAIL — a choice only where the layout's referents fly both
+                (configuration.js tailTypes, CHG-136): the hybrid's V-tail
+                (Archer Midnight, Vertical VX4) or NASA RAVEN's fin and
+                all-moving stabilator. Each is sized in the loop. */}
+            {(cfgCap.tailTypes?.length>1)&&(<>
+              <div style={{fontSize:11,color:SC.muted,fontFamily:"'IBM Plex Sans',system-ui,sans-serif",marginBottom:5}}>Tail</div>
+              <div data-tail-toggle="1" style={{display:"flex",gap:4,marginBottom:6}}>
+                {cfgCap.tailTypes.map(k=>[k,k==="conventional"?"Fin + stabilator":"V-tail"]).map(([k,lab])=>{
+                  const on=ENGINE_CFG.resolveTailType(params,cfgCap)===k;
+                  return (
+                  <button key={k} type="button" onClick={()=>set("tailType")(k)} aria-pressed={on}
+                    style={{flex:1,padding:"4px 6px",fontSize:9,borderRadius:4,cursor:"pointer",
+                      fontFamily:"'IBM Plex Sans',system-ui,sans-serif",fontWeight:600,
+                      background:on?`${SC.amber}22`:SC.panel,color:on?SC.amber:SC.muted,
+                      border:`1px solid ${on?SC.amber+"66":SC.border}`}}>
+                    {lab}
+                  </button>);})}
+              </div>
+            </>)}
             {params.powertrain==="turboelectric"&&SR&&(
               <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.5,marginBottom:8}}>
                 Turboshaft {SR.turboshaftRatedKW} kW (SLS) · {SR.turboshaftMassKg} kg · generator {SR.generatorMassKg} kg<br/>
@@ -2168,7 +2187,7 @@ export default function App(){
                 return(
                   <button key={i} type="button" onClick={()=>{setTab(i);tap("selection");}}
                     className="gc-sub" aria-current={isActive?"page":undefined}>
-                    {i===TAB.TAIL?tailTabLabel(cfgCap):TABS[i]}
+                    {i===TAB.TAIL?tailTabLabel(cfgCap,params):TABS[i]}
                   </button>
                 );
               })}

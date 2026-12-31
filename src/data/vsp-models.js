@@ -113,12 +113,15 @@ export const VSP_MODELS = {
 export const VSP_META = {
   raven: { label: "NASA RAVEN v01_003",
     subtitle: "6 rotors — 4 tilt + 2 lift-only, piloted scale",
-    configType: "hybrid", isEVTOL: true,
+    /* the file's tail: a vertical fin and an all-moving stabilator (Sh 1.090,
+       Sv 0.8392 m^2, validation/tail-geometry.mjs). The hybrid layout's own
+       default is the V-tail since CHG-136, so the replication must say so. */
+    configType: "hybrid", tailType: "conventional", isEVTOL: true,
     src: "NASA Open eVTOL RAVEN, released 19 May 2026. Work of the U.S. "
        + "Government, not subject to copyright protection in the United States." },
   swft:  { label: "NASA RAVEN SWFT",
     subtitle: "6 proprotors — 4 tilt + 2 lift-only, large tiltrotor class",
-    configType: "hybrid", isEVTOL: true,
+    configType: "hybrid", tailType: "conventional", isEVTOL: true,   // fin + stabilator, as RAVEN
     src: "NASA RAVEN SWFT VSP public release (090225)." },
   bd6:   { label: "Bede BD-6 (donor airframe)",
     subtitle: "conventional single-prop light aircraft — NOT an eVTOL",
@@ -202,9 +205,16 @@ export function paramsFromModel(key, base = {}) {
   if (!m || !meta) return null;
   const d = derived(m);
   if (!meta.isEVTOL) return null;      // BD-6 is a fixed-wing control case
+  const tailArea = (n) => m.tails?.find((t) => t.name === n)?.area_m2;
+  const ventral = tailArea("Ventral Fin"), fin = tailArea("Vertical Tail");
   return {
     ...base,
     configType: meta.configType,
+    /* The model's own tail, where the layout offers a choice (CHG-136), and
+       its ventral fin where the file has one (RAVEN v01_003; SWFT has none):
+       the engine costs a ventral fin only when asked (N-227). */
+    ...(meta.tailType ? { tailType: meta.tailType } : {}),
+    ...(ventral && fin ? { ventralOverFin: ventral / fin } : {}),
     /* Rotor set, exactly as modelled. */
     nPropHover: d.nRotors,
     propDiam:   d.rotorDiam_m,

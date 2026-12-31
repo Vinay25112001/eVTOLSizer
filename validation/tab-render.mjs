@@ -202,13 +202,20 @@ const library = []; let libraryRead = false;
    fin-and-stabilator aircraft. */
 const VTAIL_ONLY = /Ruddervator Area|Ruddervator \/ panel|Optimal Dihedral|Total V-Tail Area|V-tail total mass|Ruddervator trim/;
 
-let rendered = 0;
+let rendered = 0, convTailTabs = 0;
 /* Both powertrains since 2026-09-16: a turboelectric design reaches every
-   tab too, and the battery tabs must not print nonsense for it. */
-for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k, "battery"], [k, "turboelectric"]])) {
-  const tag = powertrain === "turboelectric" ? `${key}+TE` : key;
+   tab too, and the battery tabs must not print nonsense for it. Every tail
+   a layout offers since CHG-136 (capabilities tailTypes): the hybrid's
+   fin and stabilator is no layout's default any more, so it is rendered as
+   a case of its own, "+conventional". */
+for (const [key, powertrain, tailType] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => {
+  const c = CFG.capabilitiesFor(k, CFG.CONFIG_DEFAULTS[k].nRotors);
+  const tails = [null, ...(c.tailTypes ?? []).filter(t => t !== c.tailType)];
+  return tails.flatMap(t => [[k, "battery", t], [k, "turboelectric", t]]);
+})) {
+  const tag = (powertrain === "turboelectric" ? `${key}+TE` : key) + (tailType ? `+${tailType}` : "");
   const d = CFG.CONFIG_DEFAULTS[key];
-  const p0 = { ...B, configType: key, powertrain, nPropHover: d.nRotors,
+  const p0 = { ...B, configType: key, powertrain, nPropHover: d.nRotors, ...(tailType ? { tailType } : {}),
     vCruise: d.vCruise_ms ?? B.vCruise, tipSpeed: d.tipSpeed_ms ?? B.tipSpeed,
     LD: d.LD_target ?? B.LD, etaHov: d.etaHov ?? B.etaHov,
     ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}) };
@@ -292,7 +299,9 @@ for (const [key, powertrain] of Object.keys(CFG.CONFIGURATIONS).flatMap(k => [[k
           falseCross.push(`${tag}: the geometry reports the pusher in the V-tail and no row does`);
     }
     /* V-tail vocabulary on a conventional tail. */
-    if (t.idx === TAB.TAIL && cap.tailType === "conventional" && VTAIL_ONLY.test(html))
+    const convTail = t.idx === TAB.TAIL && CFG.resolveTailType(params, cap) === "conventional";
+    if (convTail) convTailTabs++;
+    if (convTail && VTAIL_ONLY.test(html))
       tailWording.push(`${tag}/${t.file}: "${html.match(VTAIL_ONLY)[0]}" on a `
         + `${tailTabLabel(cap)} aircraft`);
   }
@@ -409,10 +418,11 @@ check(libraryRead && library.length === 0,
     : library.length ? library.join("; ")
     : "236 kW peak and 28 kg with the inverter, as Flying reported them; continuous power, efficiency and speed shown "
     + "as not published; the button disabled and saying why");
-check(tailWording.length === 0, "tail content matches the tail the layout actually carries",
-  tailWording.length ? tailWording.join("; ")
-    : "no dihedral or ruddervator wording on a fin-and-stabilator aircraft — the tab LABEL "
-    + "already switched on cap.tailType and the CONTENT now does too");
+check(convTailTabs >= 2 && tailWording.length === 0, "tail content matches the tail the layout actually carries",
+  convTailTabs < 2 ? `${convTailTabs} fin-and-stabilator tail tabs rendered, want the hybrid's 2 (battery, turboelectric)`
+    : tailWording.length ? tailWording.join("; ")
+    : `no dihedral or ruddervator wording on the ${convTailTabs} fin-and-stabilator tail tabs — the tab LABEL `
+    + "and the CONTENT both follow resolveTailType");
 
 console.log("");
 if (fails) { console.log(`TAB RENDER GATE FAILED: ${fails}`); process.exit(1); }

@@ -1743,21 +1743,50 @@ export function aircraftGeometry(p = {}, SR = null) {
              the booms and with them the aft rotors, into a V-tail that rises
              from the tail boom. The aft disc then grazed the tail skin by
              7 mm. A V-tail panel at lateral offset |y| stands at
-             z = z_root + |y| tan(gamma) out to its tip at span cos(gamma), so
-             the height under the disc is that evaluated across the swept
-             band. Geometry only, as above: hub height feeds no mass model. */
-          if (vtRef && Math.abs(st.x - vtRef.x) < Rrot + vtRef.rootChord) {
+             z = z_root + |y| tan(gamma) out to its tip at span cos(gamma).
+             Geometry only, as above: hub height feeds no mass model.
+
+             WHERE THE DISC LIES OVER THE PANEL, NOT OVER A BOX (N-228, found
+             by CHG-136). This used to treat the panel as a box: any disc
+             lapping the ROOT chord's x-range had to clear the panel's TIP
+             height, and the sweep that carries the tip aft (34 deg, 1.7 m on
+             the default) was ignored, as was the disc being round. On the
+             hybrid's V-tail that lifted the inner aft rotors 0.42 m, and the
+             level-boom rule below took two whole booms above the wing, where
+             no reference drawing has a boom; it lifted the lift+cruise's and
+             the hybrid pusher's aft rotors too, whose discs lie over no part
+             of the panel at all. And it never looked behind the root chord,
+             where the swept tip is. Now, at each lateral station y across the
+             panel, the disc's chord in plan (grown by the same 0.0775 D, for
+             a margin round it as well as above) is tested against the
+             panel's own chord there, leading edge x_root + s tan(sweep) at
+             s = y / cos(gamma) along the panel, chord tapering root to tip;
+             the hub clears the highest station where they overlap. Disc and
+             panel are both convex in plan, so where they overlap is one band
+             of y; its outer edge is found by a scan down from the tip and a
+             bisection, exact where a scan alone fell up to 11 mm short. */
+          if (vtRef) {
             const gm = ((vtRef.dihedralDeg ?? 45) * Math.PI) / 180;  // @formula FORMULA-GEOM-252
             const yTip = vtRef.span * Math.cos(gm);  // @formula FORMULA-GEOM-253
-            const lapsTail = st.x + Rrot > vtRef.x  // @formula FORMULA-GEOM-254
-                          && st.x - Rrot < vtRef.x + vtRef.rootChord;
-            if (lapsTail) {
-              const yIn = Math.max(0, Math.abs(yb) - Rrot);  // @formula FORMULA-GEOM-255
-              const yOut = Math.min(yTip, Math.abs(yb) + Rrot);  // @formula FORMULA-GEOM-256
-              if (yOut >= yIn) {
-                const zTail = vtRef.z + Math.min(yOut, yTip) * Math.tan(gm);  // @formula FORMULA-GEOM-257
-                zThis = Math.max(zThis, zTail + 0.0775 * D);  // @formula FORMULA-GEOM-258
-              }
+            const Rc = Rrot + 0.0775 * D;  // @formula FORMULA-GEOM-254
+            const tanSw = Math.tan(((vtRef.sweepDeg ?? 0) * Math.PI) / 180), cosG = Math.cos(gm);
+            const cTip = vtRef.tipChord ?? vtRef.rootChord;
+            const laps = (y) => {
+              const dy = y - Math.abs(yb);
+              if (Math.abs(dy) >= Rc) return false;
+              const hw = Math.sqrt(Rc * Rc - dy * dy);  // @formula FORMULA-GEOM-255
+              const sp = cosG > 1e-9 ? y / cosG : 0, xLE = vtRef.x + sp * tanSw;  // @formula FORMULA-GEOM-256
+              const c = vtRef.rootChord + (cTip - vtRef.rootChord) * (sp / vtRef.span);
+              return xLE < st.x + hw && xLE + c > st.x - hw;
+            };
+            let yHi = null;
+            for (let i = 200; i >= 0 && yHi == null; i--) if (laps((yTip * i) / 200)) yHi = (yTip * i) / 200;
+            if (yHi != null) {
+              let a = yHi, b2 = Math.min(yTip, yHi + yTip / 200);
+              for (let k = 0; k < 40 && b2 > a; k++) { const m = (a + b2) / 2; if (laps(m)) a = m; else b2 = m; }
+              if (laps(b2)) a = b2;
+              const zTail = vtRef.z + a * Math.tan(gm);  // @formula FORMULA-GEOM-257
+              zThis = Math.max(zThis, zTail + 0.0775 * D);  // @formula FORMULA-GEOM-258
             }
           }
           plan.push({ st, yb, tilt, nm, zThis });

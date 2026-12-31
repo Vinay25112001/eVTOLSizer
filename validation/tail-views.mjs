@@ -201,8 +201,11 @@ function findings(V, p, SR) {
 const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
 const CASES = [
   ["default (hybrid)", { ...DEFAULT_PARAMS }],
-  /* RAVEN v01_003's ventral-to-fin area ratio (engine.js:2037) */
-  ["with a ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
+  /* the hybrid's other tail, NASA RAVEN's fin and all-moving stabilator,
+     no layout's default since CHG-136 */
+  ["fin and stabilator", { ...DEFAULT_PARAMS, tailType: "conventional" }],
+  /* RAVEN v01_003's ventral-to-fin area ratio, on the fin and stabilator */
+  ["with a ventral fin", { ...DEFAULT_PARAMS, tailType: "conventional", ventralOverFin: 0.2533 / 0.8392 }],
   ...Object.keys(CFG.CONFIGURATIONS).map((k) => [k, appSwitch(k, SR0)]),
 ].map(([name, p]) => ({ name, p, SR: runSizing(engineInputs(p)) }));
 

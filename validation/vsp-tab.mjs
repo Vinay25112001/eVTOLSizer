@@ -124,7 +124,10 @@ function appSwitch(key, SR0) {
 const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
 const CASES = [
   ["default", { ...DEFAULT_PARAMS }],
-  ["with a ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
+  /* the hybrid's other tail, NASA RAVEN's fin and all-moving stabilator,
+     no layout's default since CHG-136 */
+  ["fin and stabilator", { ...DEFAULT_PARAMS, tailType: "conventional" }],
+  ["with a ventral fin", { ...DEFAULT_PARAMS, tailType: "conventional", ventralOverFin: 0.2533 / 0.8392 }],
   ...Object.keys(CFG.CONFIGURATIONS).map((k) => [k, appSwitch(k, SR0)]),
   ["tiltrotor, two stopped", { ...appSwitch("tiltrotor", SR0), nRotorsStopped: 2 }],
 ].map(([name, p]) => { const SR = runSizing(engineInputs(p)); return { name, p, SR, bodies: aircraftGeometry(p, SR).bodies }; });
@@ -260,7 +263,7 @@ const DOCTOR = [
   ["Every part off the centreline", "liftcruise", (c) => ({ xml: setParm(c.xml, "Main gear 1 strut", "Z_Rotation", 12) })],
   ["Every part off the centreline", "default", (c) => ({ xml: setParm(c.xml, "Boom 3", "(?:Ellipse|Super)_Width", 0.1) })],
   ["Rotor discs clear the fuselage", "default", (c) => ({ bodies: moveRotor(c.bodies, "Lift AL4", fusMid(c)) })],
-  ["Rotor discs clear the tail", "default", (c) => { const f = c.bodies.find((b) => b.kind === "vfin"); return { bodies: moveRotor(c.bodies, "Lift AL4", { x: f.x + f.rootChord, y: 0, z: f.z + f.span / 2 }) }; }],
+  ["Rotor discs clear the tail", "fin and stabilator", (c) => { const f = c.bodies.find((b) => b.kind === "vfin"); return { bodies: moveRotor(c.bodies, "Lift AL4", { x: f.x + f.rootChord, y: 0, z: f.z + f.span / 2 }) }; }],
   ["Wing and tail roots", "default", (c) => ({ xml: setParm(c.xml, "MainWing", "X_Location", -1) })],
   ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, SM_vt: 0.30 } })],
   ["Static margin inside", "default", (c) => ({ SR: { ...c.SR, SM_vt: -0.2 } })],
@@ -411,7 +414,7 @@ function tabFindings(M, cases = CASES) {
 const M0 = await load();
 for (const c of [...CASES, ...AUG]) c.xml = M0.generateVSP3File(c.p, c.SR);
 const SECTIONS = [["clearance", clearanceFindings], ["checklist", checklistFindings], ["tab", tabFindings]];
-const FEW = { clearance: ["default", "liftcruise"], checklist: ["default", "liftcruise", "multicopter"], tab: ["default", "liftcruise"] };
+const FEW = { clearance: ["default", "liftcruise"], checklist: ["default", "liftcruise", "multicopter"], tab: ["default", "liftcruise", "fin and stabilator"] };
 console.log("\nTHE TAB AND ITS CHECKLIST AGAINST THE FILE AND THE DRAWN BODIES");
 for (const [n, f] of SECTIONS) { const bad = f(M0); check(!bad.length, `${n}, ${CASES.length} designs`, bad.slice(0, 6).join("\n          ") || "agrees"); }
 const cutting = CASES.filter((c) => measured(c).tails.some((t) => t.cut)).map((c) => c.name);

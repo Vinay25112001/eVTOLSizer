@@ -35,7 +35,7 @@ import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustB
          SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR } from "./engine/loadcases.js";
 import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL } from "./engine/battery-thermal.js";
 import { sizeTurboelectric, referredLapse, TURBOELECTRIC_DEFAULTS } from "./engine/turboelectric.js";
-import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, downloadInAircraftFM, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor } from "./engine/configuration.js";
+import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, downloadInAircraftFM, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor, resolveTailType } from "./engine/configuration.js";
 import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor } from "./engine/coaxial.js";
 import { acai, ringRotors, failRotor, torqueToThrustRatio } from "./engine/controlauthority.js";
 import { rotorcraftTailArea, ROTORCRAFT_BODY_LEN_OVER_R as SBS_BODY_LEN_OVER_R,
@@ -1253,14 +1253,13 @@ function runSizingCore(p0) {
          while the aircraft carried a fin and a stabilator, MTOW would settle
          on a tail the tool does not draw. Same Raymer form, applied per
          surface at its own aspect ratio. */
-      const convTail_i = (p.tailType ?? cfgOut?.capabilities?.tailType ?? "vee") === "conventional";
+      const convTail_i = resolveTailType(p, cfgOut?.capabilities) === "conventional";
       const ARfin_i = p.finAR ?? 1.103, ARstab_i = p.stabAR ?? 2.50;
-      /* N-227, LEFT FOR THE HYBRID'S TAIL CHANGE (found by CHG-135): this
-         default still costs v01_003's ventral fin at aspect ratio 4.28,
-         about 0.5 kg, where the tail built after the loop (ventralFrac
-         there) carries none. Fixing it alone moves every pin of the default
-         design, which the hybrid's V-tail (next) moves again. */
-      const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);  // @formula FORMULA-SIZING-252
+      /* Same default as the tail built after the loop (ventralFrac there):
+         no ventral fin, SWFT's arrangement. Until CHG-136 this line costed
+         v01_003's ventral fin at aspect ratio 4.28, about 0.5 kg the tail
+         built does not carry (N-227, found by CHG-135). */
+      const vFrac_i = p.ventralOverFin ?? 0;  // @formula FORMULA-SIZING-252
       const wS_i = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;  // @formula FORMULA-SIZING-253
       const Sven_i = Svr_i * (vFrac_i / (1 + vFrac_i));  // @formula FORMULA-SIZING-254
       const Wvt_i = convTail_i
@@ -2033,7 +2032,7 @@ function runSizingCore(p0) {
      Aspect ratios and stations are RAVEN's, measured on both vehicles and
      agreeing to 0.1% on fin AR and 0.4% on stabilator station. The AREAS stay
      this aircraft's own; using RAVEN's percentages would draw NASA's tail. */
-  const tailConventional = (p.tailType ?? cfgOut?.capabilities?.tailType ?? "vee") === "conventional";
+  const tailConventional = resolveTailType(p, cfgOut?.capabilities) === "conventional";
   const AR_fin = p.finAR ?? 1.103;      // [SRC] RAVEN both vehicles
   const AR_stab = p.stabAR ?? 2.50;     // [SRC] RAVEN mean of 2.361 / 2.635
   /* ── NO VENTRAL FIN BY DEFAULT, AND THE EVIDENCE SAYS WHY ────────────

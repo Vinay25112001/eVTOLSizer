@@ -97,6 +97,9 @@ function appSwitch(key) {
 }
 const KEYS = Object.keys(CFG.CONFIGURATIONS);
 const CASES = Object.fromEntries(KEYS.map((k) => { const p = appSwitch(k); const r = runSizing(engineInputs(p)); return [k, { p, r, plan: P.buildPlan(p, r) }]; }));
+/* the hybrid's other tail, NASA RAVEN's fin and all-moving stabilator: no
+   layout's default since CHG-136, so it is built as a case of its own */
+const FS = (() => { const p = { ...appSwitch("hybrid"), tailType: "conventional" }; const r = runSizing(engineInputs(p)); return { p, r, plan: P.buildPlan(p, r) }; })();
 const LC = CASES.liftcruise;
 /* Each layout's build, as the step list the student sees. */
 const WINGED = ["parts", "fuselage", "cabin", "wing", "tail"];
@@ -370,16 +373,18 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
 
 console.log("\n2. True scale, in Node with three.js, on every layout");
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
-const BUILT = Object.fromEntries(KEYS.map((k) => {
-  const plan = CASES[k].plan, ev = E.buildEvtol(plan);
+const buildOne = (plan) => {
+  const ev = E.buildEvtol(plan);
   ev.group.updateMatrixWorld(true);
   const { fromWorld } = E.worldFrame(plan);
   const boxAc = (o) => {
     const b = new THREE.Box3().setFromObject(o), a = fromWorld(b.min), c = fromWorld(b.max);
     return [0, 1, 2].map((i) => [Math.min(a[i], c[i]), Math.max(a[i], c[i])]);
   };
-  return [k, { plan, ev, fromWorld, boxAc, item: (key) => ev.items.find((i) => i.userData.itemKey === key), itemsOf: (g) => ev.items.filter((i) => i.userData.groupKey === g) }];
-}));
+  return { plan, ev, fromWorld, boxAc, item: (key) => ev.items.find((i) => i.userData.itemKey === key), itemsOf: (g) => ev.items.filter((i) => i.userData.groupKey === g) };
+};
+const BUILT = Object.fromEntries(KEYS.map((k) => [k, buildOne(CASES[k].plan)]));
+BUILT["hybrid+conventional"] = buildOne(FS.plan);
 const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
 {
   const rows = eachB(({ plan }) => {
@@ -410,8 +415,9 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
 }
 {
   const withTail = KEYS.filter((k) => BUILT[k].plan.present.has("tail"));
-  const rows = eachB(({ plan, boxAc, item }) => {
+  const rows = eachB(({ plan, boxAc, item }, k) => {
     const b = plan.geo.bodies, vt = b.find((x) => x.kind === "vtail"), fin = b.find((x) => x.kind === "vfin"), st = b.find((x) => x.kind === "htail"), why = [];
+    if (k === "hybrid+conventional" && !(fin && st && !vt)) why.push("the hybrid's fin and stabilator are not what is built");
     if (vt) {
       const g = (vt.dihedralDeg * Math.PI) / 180, [, by] = boxAc(item("tail:V-tail"));
       const want = vt.span * Math.cos(g), tol = vt.tipChord * (vt.thickRatio ?? 0.12) * 0.6 + 1e-6;
@@ -421,9 +427,9 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
     if (st) { const [, by] = boxAc(item(`tail:${st.label}`)); if (!near(by[0], -st.span / 2) || !near(by[1], st.span / 2)) why.push(`stabilator ${by.map((v) => v.toFixed(4))}`); }
     if (!vt && !fin && !st) why.push("no tail surface");
     return why.length === 0 || why.join(", ");
-  }, withTail);
+  }, [...withTail, "hybrid+conventional"]);
   check("every tail is at its span: a V-tail's panels reach span·cos γ to each side, a fin stands its height, a stabilator spans its span",
-    withTail.length === 4 && failing(rows).length === 0, failing(rows).join(" | ") || withTail.join(", "));
+    withTail.length === 4 && failing(rows).length === 0, failing(rows).join(" | ") || [...withTail, "hybrid+conventional"].join(", "));
 }
 {
   const rows = eachB(({ plan, ev }) => {

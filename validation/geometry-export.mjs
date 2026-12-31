@@ -34,8 +34,12 @@ const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.2
   climbLDPenalty:0.13, deltaISA:0, sedCell:300, etaBat:0.9, socMin:0.19,
   ewf:0.5, weightModel:"buildup", autoPositionWing:true, targetSM:0.15, fusLen:7.2,
   fusDiam:1.65, vtGamma:45, vtCh:0.45, vtCv:0.032, vtAR:2.5 };
-const CASES = [["hybrid",[6,8,12]], ["tiltrotor",[4,6]], ["liftcruise",[4,6,8]],
+/* The third element, when there is one, is laid over the inputs: the
+   hybrid's other tail, NASA RAVEN's fin and all-moving stabilator, is no
+   layout's default since CHG-136 and is checked as a case of its own. */
+const CASES = [["hybrid",[6,8,12]], ["hybrid",[6,8,12],{ tailType: "conventional" }], ["tiltrotor",[4,6]], ["liftcruise",[4,6,8]],
                ["hybridPusher",[6,8]], ["multicopter",[4,6,8]], ["sideBySide",[2]]];
+const tagOf = (cfg, over) => cfg + (over?.tailType ? "+" + over.tailType : "");
 
 /* COAXIAL cases, run through every geometric check the coplanar ones face.
    A contra-rotating pair is COINCIDENT IN PLAN by construction, so the
@@ -54,14 +58,14 @@ console.log("GEOMETRY & EXPORT GATE");
 
 /* ── 1. no rotor overlaps another, on any layout at any count ─────────── */
 let worstRatio = Infinity, worstAt = "";
-for (const [cfg, ns] of CASES) for (const n of ns) {
-  const p = { ...B, configType: cfg, nPropHover: n };
+for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+  const p = { ...B, configType: cfg, nPropHover: n, ...over };
   const g = aircraftGeometry(p, runSizing(p));
   const rs = g.bodies.filter(b => b.kind === "rotor");
   for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
     const d = Math.hypot(rs[i].x - rs[j].x, rs[i].y - rs[j].y);
     const need = rs[i].radius + rs[j].radius;
-    if (need > 0 && d / need < worstRatio) { worstRatio = d / need; worstAt = `${cfg} n=${n}`; }
+    if (need > 0 && d / need < worstRatio) { worstRatio = d / need; worstAt = `${tagOf(cfg, over)} n=${n}`; }
   }
 }
 check(worstRatio >= 1.0, "no rotor overlaps another, across every layout and rotor count",
@@ -205,8 +209,8 @@ const posedBox = (b, g, tiltDeg) => {
 };
 
 let floatTotal = 0, floatAt = "";
-for (const [cfg, ns] of CASES) for (const n of ns) for (const tilt of [90, 0]) {
-  const p = { ...B, configType: cfg, nPropHover: n };
+for (const [cfg, ns, over = {}] of CASES) for (const n of ns) for (const tilt of [90, 0]) {
+  const p = { ...B, configType: cfg, nPropHover: n, ...over };
   const g = aircraftGeometry(p, runSizing(p));
   const boxes = g.bodies.map(b => posedBox(b, g, tilt));
   const att = g.bodies.map(b => b.kind === "fuselage");
@@ -223,7 +227,7 @@ for (const [cfg, ns] of CASES) for (const n of ns) for (const tilt of [90, 0]) {
   const loose = g.bodies.filter((_, i) => !att[i]);
   if (loose.length) {
     floatTotal += loose.length;
-    if (!floatAt) floatAt = `${cfg} n=${n} at ${tilt} deg: `
+    if (!floatAt) floatAt = `${tagOf(cfg, over)} n=${n} at ${tilt} deg: `
       + loose.slice(0, 3).map(b => b.label || b.kind).join(", ");
   }
 }
@@ -247,8 +251,8 @@ check(floatTotal === 0, "every body is structurally connected back to the fusela
 {
   let total = 0, first = "";
   const mismatches = [];
-  for (const [cfg, ns] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n };
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    const p = { ...B, configType: cfg, nPropHover: n, ...over };
     const g = aircraftGeometry(p, runSizing(p));
     total += g.collisions.length;
     if (!first && g.collisions.length)
@@ -275,15 +279,15 @@ check(floatTotal === 0, "every body is structurally connected back to the fusela
 
 /* ── 2. the export carries EXACTLY the geometry's rotor stations ──────── */
 let maxDev = 0, devAt = "";
-for (const [cfg, ns] of CASES) for (const n of ns) {
-  const p = { ...B, configType: cfg, nPropHover: n };
+for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+  const p = { ...B, configType: cfg, nPropHover: n, ...over };
   const R = runSizing(p);
   const g = aircraftGeometry(p, R);
   const xml = generateVSP3File(p, R);
   for (const r of g.bodies.filter(b => b.kind === "rotor")) {
     /* Find this rotor by name in the file and compare its station. */
     const i = xml.indexOf(`<Name>${r.label}</Name>`);
-    if (i < 0) { maxDev = Infinity; devAt = `${cfg} n=${n}: "${r.label}" missing`; continue; }
+    if (i < 0) { maxDev = Infinity; devAt = `${tagOf(cfg, over)} n=${n}: "${r.label}" missing`; continue; }
     const seg = xml.slice(i, i + 2600);
     const gx = (k) => {
       const m = seg.match(new RegExp(`<${k} Value="([-0-9.eE+]+)"`));
@@ -295,7 +299,7 @@ for (const [cfg, ns] of CASES) for (const n of ns) {
     const at = h ? [h.x - (r.z - h.z), h.y + (r.y - h.y), h.z + (r.x - h.x)] : [r.x, r.y, r.z];
     for (const [k, want] of [["X_Location", at[0]], ["Y_Location", at[1]], ["Z_Location", at[2]]]) {
       const dev = Math.abs(gx(k) - want);
-      if (!(dev <= 1e-6)) { if (!(dev <= maxDev)) { maxDev = dev; devAt = `${cfg} n=${n} ${r.label} ${k}`; } }
+      if (!(dev <= 1e-6)) { if (!(dev <= maxDev)) { maxDev = dev; devAt = `${tagOf(cfg, over)} n=${n} ${r.label} ${k}`; } }
     }
   }
 }
@@ -423,8 +427,8 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
    only approximating. */
 {
   const offWing = [];
-  for (const [cfg, ns] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n };
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    const p = { ...B, configType: cfg, nPropHover: n, ...over };
     const g = aircraftGeometry(p, runSizing(p));
     const w = g.bodies.find(b => b.kind === "wing");
     if (!w || !(w.span > 0)) continue;
@@ -514,8 +518,8 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
     return { le, te: le + ch, ch, z: b.z + run * Math.sin(gam) };
   };
 
-  for (const [cfg, ns] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n };
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    const p = { ...B, configType: cfg, nPropHover: n, ...over };
     const g = aircraftGeometry(p, runSizing(p));
     const D = Number(p.propDiam) || 2.4;
     const surfaces = g.bodies.filter(b =>
@@ -612,8 +616,8 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
 
   /* and they must actually appear on the aircraft the app draws */
   const missing = [];
-  for (const [cfg, ns] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n };
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    const p = { ...B, configType: cfg, nPropHover: n, ...over };
     const g = aircraftGeometry(p, runSizing(p));
     if (!g.bodies.some(b => b.kind === "wing")) continue;
     const cs = g.bodies.filter(b => b.kind === "control" && b.surface === "wing");
@@ -696,8 +700,8 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
    This checks rotor against lifting SURFACE. */
 {
   const embedded = [];
-  for (const [cfg, ns] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n };
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    const p = { ...B, configType: cfg, nPropHover: n, ...over };
     const g = aircraftGeometry(p, runSizing(p));
     const panels = g.bodies.filter(b => b.kind === "wing" || b.kind === "vtail");
     for (const r of g.bodies.filter(b => b.kind === "rotor")) {
@@ -714,7 +718,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
            through it, inside the disc radius? */
         const chordOverlap = r.x + r.radius > le && r.x - r.radius < le + c;
         if (chordOverlap && Math.abs(r.z - zP) < thick + 0.02)
-          embedded.push(cfg + " n=" + n + " " + r.label + ": hub z=" + r.z.toFixed(2) +
+          embedded.push(tagOf(cfg, over) + " n=" + n + " " + r.label + ": hub z=" + r.z.toFixed(2) +
             " but " + s.label + " skin is at z=" + zP.toFixed(2) +
             " (standoff " + (r.z - zP).toFixed(3) + " m) and the disc spans its chord");
       }

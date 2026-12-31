@@ -24060,3 +24060,213 @@ describe code that is gone.
   `wing-planform`, `wing-station`, `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-136 — The hybrid flies the V-tail its referents fly, the fin and stabilator stay a designer's choice, and a rotor clears the tail where its disc lies over the panel
+
+**Findings:** N-227 (opened by CHG-135) is CLOSED: the conventional tail's loop weight (SIZING-252) no longer costs
+v01_003's ventral fin unless it is asked for, the default the tail built after the loop has always taken (17.56 kg in
+the loop against 17.01 kg built on the default design with a fin and stabilator; now 17.01 against 17.01). N-228
+opened and closed here (LOW, geometry only): the rotor-to-V-tail clearance in `src/engine/geometry.js` (GEOM-252..258)
+raised every rotor whose disc reached the tail's root chord in x to clear the tail's TIP height, whatever the panel's
+sweep and the disc's round edge; it never looked behind the root chord. On the lift+cruise and the hybrid pusher it
+put the aft booms above the wing (1.776 and 1.759 m against a wing at 1.587 m), where every reference drawing has them
+under it, and with the hybrid on its V-tail it did the same to two of the default design's booms (1.844 m). No mass,
+drag or performance number reads those heights; the drawing, the exports and the clearance rows do. N-229 opened (LOW, a harness's inputs): `validation/hover-dynamics.mjs` sizes its six layouts from its own 30-key set,
+which leaves out the six tail inputs (`vtGamma`, `vtCh`, `vtCv`, `vtAR`, `vtTaper`, `vtRuddervatorChordFrac`). Every
+tailed layout there carries no tail weight, before this change and after it. Since this change its hybrid flies a vee
+drawn from the fallbacks (45°, 3.486 m panels), and N-228's clearance lifts four of its booms over it (1.27 → 2.51 and
+2.71 m, above its wing at 1.385 m). That moves the hybrid's Ixx 12,570.5 → 14,668.5 kg m², Iyy 4,169.8 → 6,296.4,
+Lp −1.7874 → −1.5317 and Mq −1.5139 → −1.0026, and the damping-agility Spearman ρ −0.94 → −1.00. No app design is
+affected: the app always passes the tail inputs. The fix (the harness takes the app's tail inputs) moves the whole
+handling paragraph of the paper, so it is its own change. OPEN.
+N-31, N-214,
+N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN; N-225 stays reserved for the side-by-side tail.
+
+**Decision:** the user, 2026-12-30: "Without your yes I can still draw the parts, but not size them. but real
+engineer design should be a sized one right figure it out properly with good research", read as in CHG-135 (every
+part sized from read sources; the holder's yes to edit FORMULA-REGISTER expression cells, listed below old and new).
+The hybrid's default tail is decided by its referents, recorded by me under the standing "decide with the recommended
+option" instruction: Archer Midnight (6 tilt + 6 lift-only) and Vertical Aerospace VX4 (4 + 4) both fly V-tails, and
+the user's reference picture of this layout (HTL-VTOL-3V-02) draws one at 38° with elevons and no fin; the engine's
+least-area angle for it (NACA TR-823 eq. 16) is 38.0°. NASA RAVEN, which this layout began as, flies a fin and an
+all-moving stabilator, so that tail stays available on this layout only, as the designer's choice.
+
+### BEFORE
+
+- `CONFIGURATIONS.hybrid.tailType` was "conventional", and `params.tailType` was read nowhere in the sizing: the
+  engine, the tail tab's label and its content each read the layout's fixed tail, so the hybrid could not be built
+  with the tail its industrial referents carry, and a design file's `tailType` was silently ignored on the hybrid
+  but honoured on any layout (a stale "conventional" on the lift+cruise built a fin and stabilator: 3,557.36 kg).
+- SIZING-252 `const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);` against `ventralFrac = p.ventralOverFin ?? 0`
+  after the loop (N-227).
+- GEOM-254..258: `lapsTail = st.x + Rrot > vtRef.x`, then the hub to `vtRef.z + min(yOut, yTip) tan Γ + 0.0775 D`
+  (N-228).
+- The NASA RAVEN and SWFT replications (`src/data/vsp-models.js`) named the hybrid layout and took whatever tail it
+  carried, and the loop costed a ventral fin on SWFT, whose file has none.
+
+### AFTER
+
+- `src/engine/configuration.js`: hybrid `tailType: "vee"`, `tailTypes: ["vee", "conventional"]` (the first the
+  default); `resolveTailType(p, cap)`: `params.tailType` counts only where the layout lists it, else the layout's own.
+- `src/engine.js`: the loop's tail (SIZING-255's `convTail_i`) and the tail built after it (`tailConventional`) both
+  take `resolveTailType`; SIZING-252 `p.ventralOverFin ?? 0` (N-227).
+- `src/lib/tabvisibility.js` (`tailTabLabel(cap, params)`), `src/tabs/VTailTab.jsx`: label and content from the same
+  resolver. `src/App.jsx`: a "Tail" toggle under the powertrain toggle, shown only where a layout lists two tails
+  ("V-tail" / "Fin + stabilator"), stored with undo like every input.
+- `src/engine/geometry.js` (N-228): the clearance is the exact plan-view test. At each lateral station y of the panel,
+  the disc's half-chord in plan √(Rc² − (y − |y_b|)²), Rc = R + 0.0775 D, is laid against the panel's chord there
+  (leading edge x_root + s tan Λ, s = y / cos Γ, tapered root to tip); disc and panel are both convex in plan, so
+  the overlap is one band of y, whose outer edge is found by a 200-step scan down from the tip and a 40-step bisection;
+  the hub clears that station's height, z_root + y tan Γ, by 0.0775 D. A fin and stabilator is tested as a flat panel.
+- `src/data/vsp-models.js`: RAVEN and SWFT replicate with `tailType: "conventional"`, and with the ventral fin where
+  the file has one (RAVEN v01_003, 0.2533 against a 0.8392 m² fin; SWFT none).
+
+### MOVED NUMBERS
+
+| design | tail | MTOW, kg | tail in the weight table, kg | pitch / yaw trim, deg |
+|---|---|---|---|---|
+| app default (hybrid) | fin + stabilator → V-tail 38.0° | 2,428.50 → 2,430.74 (+0.09 %) | 17.56 → 18.35 | 3.90 / 2.85 → 3.07 / 1.75 |
+| app default, fin + stabilator asked for | fin + stabilator | 2,428.50 → 2,426.93 (N-227) | 17.56 → 17.01 | 3.90 / 2.85, unchanged |
+| app default + v01_003's ventral fin | fin + stabilator + ventral | 2,428.50, unchanged | 17.56, unchanged | unchanged |
+| hybrid (layout switch) | fin + stabilator → V-tail | 2,421.95 → 2,424.23 | 17.50 → 18.29 | |
+| RAVEN v01_003 replication | fin + stabilator + ventral | 985.64, unchanged | | |
+| RAVEN SWFT replication | fin + stabilator | 6,899.44 → 6,895.77 (N-227) | | |
+| lift+cruise stale `tailType: "conventional"` | now ignored | 3,557.36 → 3,562.63 (its own vee) | 32.40 → 33.88 | |
+
+CD0tot of the app default 0.0336583 → 0.0336462. Every other layout's default is unchanged in every sizing number.
+
+N-228, drawn heights (layout switch as the app does it; wing at z 1.587 m):
+
+| layout | booms, z m | rotor hubs, z m |
+|---|---|---|
+| lift+cruise | 1.776 (above the wing) → 1.514 (under it) | 2.543 → 2.281 |
+| hybrid pusher | 1.759 (above) → 1.415 (under) | 2.364 / 2.406 → 2.020 / 2.406 |
+| app default (hybrid), on its V-tail | box rule: two of six at 1.844 (above) → all at 1.445 (under) | 2.500 / 2.344 → 2.101 / 1.945 |
+| hybrid (layout switch), on its V-tail | box rule: two at 1.886 (above) → all at 1.465 (under) | 2.449 / 2.315 → 2.028 / 1.894 |
+| tiltrotor, multicopter, side-by-side | unchanged | unchanged |
+
+Industrial benchmark (`validation/validate.mjs`, component buildup): mean absolute error 10.4 % → 10.4 %; mass class
+(MTOW, EWF) 4.3 % → 4.2 %; Archer Midnight MTOW −9.1 % → −9.0 % (2,885.5 → 2,888.26 kg against 3,175 kg); the hybrid
+row 22.3 % → 22.3 %.
+
+### RE-PINNED
+
+- Re-recorded with each gate's own `--record`, not edited by hand, after looking at what moved:
+  - `validation/golden-master.snapshot.json`: 30 of 277 cases moved, all of them hybrid. 28 fly the vee where they flew
+    the fin and stabilator; two that stop at the MTOW ceiling take one iteration fewer (sweep-36 89 → 88, sweep-50
+    6 → 5). No other layout's case moved.
+  - `src/lib/validation-domain.js`: Archer Midnight's MTOW error −9.1 % → −9.0 %, nothing else.
+  - `validation/renders/`: 9 of 27 views. `hybrid-iso`/`-top` show the V-tail. `hybridPusher-iso`/`-top` show its aft
+    booms under the wing (N-228). The five `mission-liftcruise-*` views show the icon's rotors at one height, where the
+    aft set stood raised (N-228). Each was looked at, before against after, first.
+- Pins set by hand, old → new, each from the gate's own measured line on this tree:
+  - `gear-drag`: the default 2,428.50 → 2,430.74 kg, CD0tot 0.0336583 → 0.0336462, L/D 11.80 → 11.81. Fixed gear
+    2,729.58 → 2,748.34 kg, CD0tot 0.0440985 → 0.0440162, L/D 9.64 → 9.65; the default's lead 11.03 % → 11.56 %.
+    - The fixed-gear aircraft moves most because its main tyre crosses a catalogue step: 2,917 lb required against the
+      2,900 lb tyre it had (2,898 lb before). The 3,300 lb tyre is fitted and the gear grows 66.28 → 71.17 kg; the vee
+      alone adds 1.14 kg to its tail.
+    - The table in the gate's header gains the CHG-136 rows (faired 2,277.77 → 2,279.70 kg).
+    - The two L/D bounds tightened from 0.01 to 0.005: L/D is printed to two places, and 11.81 sat on the old bound.
+  - `round1-seed`: the default's MTOW 2,428.50 → 2,430.74 kg. MTOW1 (1,597.2) and itersR1 (50) did not move: Round 1
+    holds no tail term. A comment says so, as CHG-063's does.
+  - `rotor-bem`: the thrust a rotor must give 2,142.06 → 2,144.04 N; trimmed 2,142.1 → 2,144.0 N at 12.28 → 12.29 deg,
+    FM 0.7243 unchanged. Power 500.0 → 500.7 kW for the twelve; the sizer's hover power 489.4 → 490.0 kW (BEM still
+    2.2 % more). The sized solidity 0.1793 → 0.1794. The tab's text moves with them.
+  - `rotor-polars`: 37.873 → 37.925 kW a rotor (454.5 → 455.1 kW); FM 0.7968 and −7.1 % unchanged. The empirical polar
+    on the same blade 500 → 500.7 kW.
+  - `wing-lattice`: slope 4.94288 → 4.94338 per radian, e 0.99482 → 0.99481, aerodynamic centre 0.81398 → 0.81394 m,
+    centre of lift 0.42948 → 0.42949 of the semi-span. The sizer's aerodynamic centre sits 0.7 → 0.8 % MAC aft of the
+    lattice's.
+  - `slender-body`: the body is unchanged (5.50236 diameters, 11.05003 m³); the wing it is divided by grows a little.
+    Cm_α 0.87384 → 0.87224 (Munk 0.74677 → 0.74540), Munk's margin 0.17521 → 0.17517. The panel's rows 0.747/0.874 →
+    0.745/0.872, the neutral-point shift 0.216 → 0.215 m.
+  - `flow-elements`: the hover disc loading 485.6 → 486.0 N/m²; the cruise induced speed in knots 0.99 → 0.991.
+  - `wing-winglet`: e ratio 1.1814893 → 1.1815233, root-moment ratio 1.0382552 → 1.0382584, the equal-moment extension
+    0.264714 → 0.264919 m, merit 2.122594 → 2.123031.
+  - `section-rans`: the default's NACA 2412 at its wing's cruise Re (6,165,874 → 6,168,726). CL 0.6596134126 →
+    0.6596178159, CD 0.009706326558 → 0.009705776137.
+- `paper/VFS-Forum-83-abstract.md`: the damping-agility Spearman ρ −0.94 → −1.00, as `hover-dynamics` now prints it.
+  Why it moved is N-229 (Findings); the number is that harness's, so the paper follows it.
+
+### FORMULA / SOURCE
+
+Expression cells of FORMULA-REGISTER.md edited under the holder's yes quoted above (expression cells only):
+
+| row | old expression | new expression |
+|---|---|---|
+| FORMULA-SIZING-252 | `const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);` | `const vFrac_i = p.ventralOverFin ?? 0;` |
+| FORMULA-GEOM-254 | `const lapsTail = st.x + Rrot > vtRef.x` | `const Rc = Rrot + 0.0775 * D;` |
+| FORMULA-GEOM-255 | `const yIn = Math.max(0, Math.abs(yb) - Rrot);` | `const hw = Math.sqrt(Rc * Rc - dy * dy);` |
+| FORMULA-GEOM-256 | `const yOut = Math.min(yTip, Math.abs(yb) + Rrot);` | `const sp = cosG > 1e-9 ? y / cosG : 0, xLE = vtRef.x + sp * tanSw;` |
+| FORMULA-GEOM-257 | `const zTail = vtRef.z + Math.min(yOut, yTip) * Math.tan(gm);` | `const zTail = vtRef.z + a * Math.tan(gm);` |
+
+GEOM-252, 253 and 258 keep their expressions. Line cells rewritten by `node tools/formula-lines.mjs --write`
+(332 in FORMULA-REGISTER.md, 169 sites in PHASE-2-LEDGER.md); 2,429 rows, as before.
+
+### LIMITS
+
+- A design that leaves the tail inputs out (as `hover-dynamics` does, N-229) gets no tail weight, and on a vee a
+  drawing from the fallbacks that the clearance then answers; the app always passes them.
+- The tail choice exists only where a layout's referents fly both tails (the hybrid). Elsewhere a design file's
+  `tailType` is ignored, on purpose.
+- On a V-tail a design file's `ventralOverFin` still yields a reported `ventralArea`; nothing costs, draws or prints
+  it there (the weight, the drawing and the report all sit behind the fin-and-stabilator test).
+- RAVEN's dorsal fin (1.1691 m²) and strakes (0.1569 m²) are not costed, as before.
+- The clearance is a plan-view test against the panel's planform at its own height; the panel's thickness and the
+  disc's coning are inside the 0.0775 D margin, as before.
+
+### VALIDATION
+
+- **`validation/vtail-sizing.mjs`**: two new cases, the hybrid with a fin and stabilator and with v01_003's ventral fin
+  (the count of fin-and-stabilator cases is checked: 2); check 8, new: every rotor stands at least the height its disc
+  needs over the V-tail, worked in the gate by its own 4,000-station plan test, and on the drawn designs (each
+  layout's default and the hybrid's two tails) every boom runs under the wing; a case ("lift+cruise, twice the tail
+  volume") where the clearance binds, with a count so the check cannot go blind. Mutants, 19, all caught, new among
+  them: a ventral fin costed when not asked for (N-227); a vee costed on a fin and stabilator; the designer's tail
+  choice ignored; the box rule put back (N-228); the tail's sweep left out; the overlap's edge from the scan alone;
+  the rotor left in the V-tail.
+- **`validation/vsp-models.mjs`**: each replica is built with its file's tail (fin and stabilator; RAVEN's ventral
+  fin, none on SWFT); two mutants of `paramsFromModel` (the tail not asked for; the ventral fin not asked for) fail it.
+- **`validation/tab-visibility.mjs`**: the label follows the resolver on every layout and on the hybrid's second
+  tail; a label that ignores the params fails it.
+- Coverage moved, not lost: `tab-render`, `report-closure`, `vsp-export`, `vsp-tab`, `wing-borne-display`,
+  `tail-views`, `three-view`, `geometry-export` and `evtol-build-lab` took their fin-and-stabilator coverage from the
+  hybrid's default; each now asks for that tail by name (`tailType: "conventional"`) and checks it got it.
+- Gates run on this tree, all exit 0 (205): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

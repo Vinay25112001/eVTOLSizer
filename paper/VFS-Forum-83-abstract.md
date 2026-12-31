@@ -336,7 +336,7 @@ Two results follow that no absolute value was needed to obtain:
   (M_q = −0.50 against L_p = −5.80), because two rotors abreast have no
   fore-aft separation. It falls out of the geometry; nothing was assumed.
 - the damping and agility rankings are **strongly inverted** across the six
-  layouts (Spearman ρ = −0.94), which is the stability-versus-manoeuvrability
+  layouts (Spearman ρ = −1.00), which is the stability-versus-manoeuvrability
   trade stated in the rotorcraft literature, recovered rather than imposed.
 
 **A ranking that flips under a plausible perturbation was never a finding; it

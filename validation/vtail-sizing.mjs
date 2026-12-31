@@ -23,13 +23,12 @@
    30 deg input, and a small tail whose ruddervator chord binds:
    1. The tail weight the sizing loop converges on is the tail built:
       weightGroups.vtail against Wvt_total, or tailWeightConventional on
-      a hybrid that asks for v01_003's ventral fin (p.ventralOverFin), so
-      that the loop and the tail built both carry it. Before CHG-135 the vee
-      was costed at the 45 deg input (24 % heavy, F-135).
-      KNOWN, NOT CHECKED HERE (N-227): the DEFAULT hybrid's loop still costs that
-      ventral fin while its built tail has none, about 0.5 kg (3 %). It is
-      printed, and it is closed by the hybrid's tail change, which re-pins
-      the default design once instead of twice.
+      the hybrid built with its other tail, NASA RAVEN's fin and
+      all-moving stabilator (params.tailType "conventional", CHG-136), with
+      and without v01_003's ventral fin (p.ventralOverFin). Before CHG-135
+      the vee was costed at the 45 deg input (24 % heavy, F-135); before
+      CHG-136 the fin and stabilator's loop costed a ventral fin the tail
+      built does not carry, about 0.5 kg (N-227).
    2. eq. (16): at the least-area angle the vee's area is Sh_req + Sv_req.
    3. Pitch trim from a force balance written here, not the engine's
       equivalence: the tail lift the section moment needs is
@@ -50,6 +49,15 @@
       drag area to 20 %. The two take skin friction at different Reynolds
       numbers (the tail's chord, the wing's), about 13 % apart on a small
       tail; the defect this guards against is a factor of 2.
+   8. A rotor clears the V-tail where its disc lies over the panel, and the
+      booms run under the wing as every reference drawing has them
+      (research/3d-design-spec.md). The height needed is worked here from
+      the drawn panel: at 4000 lateral stations the disc's chord in plan,
+      radius grown by 0.0775 D, against the panel's chord there (leading
+      edge x_root + s tan(sweep), s = y / cos G, tapered root to tip); the
+      hub must stand 0.0775 D above the highest station where they overlap.
+      Before CHG-136 the engine took a box to the tip's height instead
+      (N-228), which put two of the default's booms above the wing.
    KNOWN LIMIT, RECORDED NOT FIXED: the sizing's tail drag area is the
    conventional tail's (Sh + Sv), which a vee at tan^2 G = Sv/Sh matches
    exactly (eq. 16). A vee KEPT at another angle (autoVtGamma:false, which
@@ -113,8 +121,7 @@ async function engineWith(mutants = []) {
 
 /* every check, on one build of the engine; returns the failures */
 function findings(E) {
-  const out = [], known = [];
-  findings.known = known;
+  const out = [];
   const near = (what, got, want, rel, abs = 0) => {
     if (!(Math.abs(got - want) <= rel * Math.abs(want) + abs)) out.push(`${what}: ${(+got).toFixed(4)}, want ${(+want).toFixed(4)}`);
   };
@@ -130,28 +137,35 @@ function findings(E) {
     if (SR.Svt_total > 0 && SR.Swing > 0) cases.push({ name: key, p, SR });
   }
   if (cases.length < 4) out.push(`only ${cases.length} winged layouts`);
+  /* THE HYBRID'S OTHER TAIL. Since CHG-136 no default layout builds a fin
+     and stabilator, so those checks run only on these two cases; the count
+     below fails if the choice stops reaching the engine. */
   const hy = cases.find((c) => c.name === "hybrid");
-  if (!hy || hy.SR.tailType !== "conventional") out.push("no conventional-tail case (the hybrid)");
-  else {
-    const p = { ...hy.p, ventralOverFin: 0.2533 / 0.8392 };
-    cases.push({ name: "hybrid, v01_003's ventral fin", p, SR: E.runSizing(E.engineInputs(p, null)) });
+  if (!hy) out.push("no hybrid case");
+  else for (const [name, over] of [["hybrid, fin + stabilator", { tailType: "conventional" }],
+      ["hybrid, fin + stabilator + v01_003's ventral fin", { tailType: "conventional", ventralOverFin: 0.2533 / 0.8392 }]]) {
+    const p = { ...hy.p, ...over };
+    cases.push({ name, p, SR: E.runSizing(E.engineInputs(p, null)) });
   }
+  const nConv = cases.filter((c) => c.SR.tailType === "conventional").length;
+  if (nConv !== 2) out.push(`${nConv} fin-and-stabilator cases, want the hybrid's 2`);
   const lc = cases.find((c) => c.name === "liftcruise");
   if (lc) for (const [name, over] of [["liftcruise, input 30 deg kept", { autoVtGamma: false, vtGamma: 30 }],
-                                       ["liftcruise, Ch 0.045", { vtCh: 0.045 }]]) {
+                                       ["liftcruise, Ch 0.045", { vtCh: 0.045 }],
+                                       /* twice the tail volume: the aft discs lie over the panel high up, so the
+                                          rotor clearance of check 8 binds */
+                                       ["liftcruise, twice the tail volume", { vtCh: 0.9, vtCv: 0.064 }]]) {
     const p = { ...lc.p, ...over };
     cases.push({ name, p, SR: E.runSizing(E.engineInputs(p, null)) });
   }
-  let interior = 0;
+  let interior = 0, binds = 0;
   const dragRatio = [];
   for (const { name, p, SR } of cases) {
     const conv = SR.tailType === "conventional";
     const G = p.autoVtGamma === false ? p.vtGamma * RAD : Math.atan(Math.sqrt(SR.Sv_req / SR.Sh_req));
     /* 1 */
     const built = conv ? SR.tailWeightConventional : SR.Wvt_total;
-    if (conv && p.ventralOverFin == null)
-      known.push(`${name}: the loop's tail ${(+SR.weightGroups.vtail).toFixed(2)} kg, the tail built ${(+built).toFixed(2)} kg (the ventral fin)`);
-    else near(`${name}: tail weight in the sizing against the tail built`, SR.weightGroups.vtail, built, 0.01, 0.06);
+    near(`${name}: tail weight in the sizing against the tail built`, SR.weightGroups.vtail, built, 0.01, 0.06);
     /* 2 */
     if (!conv && p.autoVtGamma !== false)
       near(`${name}: eq. (16) vee area against Sh_req + Sv_req`, SR.Svt_total, SR.Sh_req + SR.Sv_req, 0.002, 0.002);
@@ -179,6 +193,29 @@ function findings(E) {
       if (!vt) out.push(`${name}: no V-tail in the 3-D model`);
       else near(`${name}: V-tail drawn at, deg`, vt.dihedralDeg, G / RAD, 0, 0.051);
     }
+    /* 8 */
+    const wingB = (g.bodies ?? []).find((b) => b.kind === "wing");
+    const booms = (g.bodies ?? []).filter((b) => b.kind === "boom" && b.stations);
+    /* the designs the reference drawings show: each layout's default and the hybrid's two tails */
+    const drawn = !!E.CONFIG_DEFAULTS[name] || name.startsWith("hybrid,");
+    if (drawn && wingB && booms.length && !booms.every((b) => b.z < wingB.z))
+      out.push(`${name}: booms at z ${booms.map((b) => b.z.toFixed(3)).join(" ")}, the wing at ${wingB.z.toFixed(3)}: not all under it`);
+    if (vt) {
+      const gm = vt.dihedralDeg * RAD, tw = Math.tan((vt.sweepDeg ?? 0) * RAD), yTip = vt.span * Math.cos(gm);
+      for (const r of (g.bodies ?? []).filter((b) => b.kind === "rotor")) {
+        const R0 = r.radius ?? r.diameter / 2, D = 2 * R0, Rc = R0 + 0.0775 * D;
+        let need = -Infinity;
+        for (let i = 0; i <= 4000; i++) {
+          const y = yTip * i / 4000, dy = y - Math.abs(r.y);
+          if (Math.abs(dy) >= Rc) continue;
+          const hw = Math.sqrt(Rc * Rc - dy * dy), sp = y / Math.cos(gm), xle = vt.x + sp * tw;
+          const c = vt.rootChord + (vt.tipChord - vt.rootChord) * sp / vt.span;
+          if (xle < r.x + hw && xle + c > r.x - hw) need = Math.max(need, vt.z + y * Math.tan(gm) + 0.0775 * D);
+        }
+        if (r.z < need - 0.005) out.push(`${name}: ${r.label} hub at z ${r.z.toFixed(3)}, its disc over the V-tail needs ${need.toFixed(3)}`);
+        if (Math.abs(r.z - need) <= 0.005) binds++;
+      }
+    }
     /* 7 */
     if (!conv && E.CONFIG_DEFAULTS[name]) {
       near(`${name}: reported V-tail drag area against the sizing's tail drag area`, SR.CD0vt * SR.Swing, SR.fDqTailSizing, 0.20);
@@ -186,6 +223,7 @@ function findings(E) {
     }
   }
   if (interior < 1) out.push("no case where the least chord lies inside the band: check 5 would be blind");
+  if (binds < 1) out.push("no rotor whose height the V-tail sets: check 8's clearance would be blind");
   if (dragRatio.length < 3) out.push(`check 7 ran on ${dragRatio.length} vee defaults`);
   findings.note = `drag ratio ${Math.min(...dragRatio).toFixed(3)}-${Math.max(...dragRatio).toFixed(3)}, ${interior} case(s) with the least chord inside the band`;
   /* 5, the function itself at 38 deg, where cos G matters */
@@ -202,7 +240,13 @@ const MUTANTS = [
     from: "const gam_i=(p.autoVtGamma===false||!(Svr_i/Shr_i>=0))?p.vtGamma*Math.PI/180:Math.atan(Math.sqrt(Svr_i/Shr_i));",
     to: "const gam_i=p.vtGamma*Math.PI/180;" },
   { name: "the loop drops the ventral fin asked for", file: "src/engine.js",
-    from: "const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);", to: "const vFrac_i = 0;" },
+    from: "const vFrac_i = p.ventralOverFin ?? 0;", to: "const vFrac_i = 0;" },
+  { name: "the loop costs a ventral fin not asked for (N-227)", file: "src/engine.js",
+    from: "const vFrac_i = p.ventralOverFin ?? 0;", to: "const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);" },
+  { name: "the loop costs a vee on a fin and stabilator", file: "src/engine.js",
+    from: "const convTail_i = resolveTailType(p, cfgOut?.capabilities) === \"conventional\";", to: "const convTail_i = false;" },
+  { name: "the designer's tail choice ignored", file: "src/engine/configuration.js",
+    from: "if (want != null && Array.isArray(allowed) && allowed.includes(want)) return want;", to: "if (false) return want;" },
   { name: "the tail sized at the input angle", file: "src/engine.js",
     from: "const gammaUsed = (p.autoVtGamma === false ||", to: "const gammaUsed = (true ||" },
   { name: "pitch: 1/cos G again (N-226)", file: "src/engine.js",
@@ -221,6 +265,14 @@ const MUTANTS = [
     from: "need / (CLalpha * tauEffectiveness(cfc)) * cosG;", to: "need / (CLalpha * tauEffectiveness(cfc)) / cosG;" },
   { name: "drawn at the optimum when the input is kept", file: "src/engine/geometry.js",
     from: "dihedralDeg: (p.autoVtGamma === false ? Number(p.vtGamma) : Number(SR.vtGamma_opt))", to: "dihedralDeg: (Number(SR.vtGamma_opt))" },
+  { name: "the rotor clears a box to the tail's tip again (N-228)", file: "src/engine/geometry.js",
+    from: "return xLE < st.x + hw && xLE + c > st.x - hw;", to: "return true;" },
+  { name: "the overlap's edge from the scan alone, no bisection", file: "src/engine/geometry.js",
+    from: "for (let k = 0; k < 40 && b2 > a; k++)", to: "for (let k = 0; k < 0 && b2 > a; k++)" },
+  { name: "the rotor left in the V-tail", file: "src/engine/geometry.js",
+    from: "zThis = Math.max(zThis, zTail + 0.0775 * D);", to: "zThis = zThis;" },
+  { name: "the tail's sweep left out of the rotor clearance", file: "src/engine/geometry.js",
+    from: "xLE = vtRef.x + sp * tanSw;", to: "xLE = vtRef.x + sp * 0;" },
   { name: "V-tail drag wets one panel", file: "src/engine.js",
     from: "const Swvt=2*Svt_total*(1+", to: "const Swvt=2*Svt_panel*(1+" },
 ];
@@ -232,7 +284,6 @@ try {
   console.log("V-tail sizing (NACA TR-823, CHG-135): the engine as it is");
   if (f0.length) { fail = true; for (const x of f0) console.log("  FAIL  " + x); }
   else console.log("  PASS  every check, on every winged default, a kept 30 deg input and a binding chord (" + findings.note + ")");
-  for (const k of findings.known) console.log("  KNOWN " + k + " - N-227, left for the hybrid's tail change");
   console.log("\nMutants: each must be caught");
   for (const m of MUTANTS) {
     const f = findings(await engineWith([m]));

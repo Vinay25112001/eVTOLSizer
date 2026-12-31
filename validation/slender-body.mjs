@@ -139,8 +139,8 @@ check("the ellipsoid has the body's length and volume, and its length in diamete
 check("Munk's moment is k2 - k1 times the sizer's, and the margin moves by (1 - (k2 - k1)) Cm_alpha / CL_alpha",
   rebuilt.every(({ F, SR }) => Math.abs(F.CmaSizer - (2 * F.vol) / (SR.Swing * SR.MAC)) < 1e-12 && Math.abs(F.CmaMunk - F.k * F.CmaSizer) < 1e-12
     && Math.abs(F.SMmunk - F.SM - ((1 - F.k) * F.CmaSizer) / SR.CLaW) < 1e-12 && F.SM === SR.SM));
-const pin = { f: 5.50236, k: 0.85459, vol: 11.05003, CmaSizer: 0.87384, CmaMunk: 0.74677, SMmunk: 0.17521 };
-check("the default design: 5.502 diameters, k2 - k1 0.8546, 11.05 m3, Cm_alpha 0.8738 (Munk 0.7468), margin 15.0 % (Munk 17.52 %)",
+const pin = { f: 5.50236, k: 0.85459, vol: 11.05003, CmaSizer: 0.87224, CmaMunk: 0.74540, SMmunk: 0.17517 };
+check("the default design: 5.502 diameters, k2 - k1 0.8546, 11.05 m3, Cm_alpha 0.8722 (Munk 0.7454), margin 15.0 % (Munk 17.52 %)",
   Object.entries(pin).every(([k, v]) => Math.abs(D[k] - v) < 1e-5) && D.SM === 0.15, JSON.stringify(Object.fromEntries(Object.keys(pin).map((k) => [k, +D[k].toFixed(6)]))));
 const { P: P0, SR: S0 } = run({}), before = JSON.stringify(S0), pBefore = JSON.stringify(P0);
 fuselageMoment(S0, P0);
@@ -177,10 +177,10 @@ try {
   check("SI: the body in words: 8.613 m long and 1.65 m across, 11.05 m³ (0.60 of the cylinder), the ellipsoid 1.565 m across and 5.50 diameters long, k2 - k1 0.855",
     !!bodySI && bodySI.includes("8.613 m long and 1.65 m across, with a volume of 11.05 m³ (0.60 of the cylinder of that length and diameter)")
     && bodySI.includes("1.565 m across, 5.50 diameters long") && bodySI.includes("is 0.855. The sizer takes the long-body value, 1."), bodySI);
-  const want = { cma: "Fuselage Cm_α, per radian (destabilising) 0.747 0.874 +17.0 %",
-    dx: "Neutral point moved forward by the fuselage 0.216 m (14.8 % MAC) 0.252 m (17.3 % MAC) +2.5 % MAC",
+  const want = { cma: "Fuselage Cm_α, per radian (destabilising) 0.745 0.872 +17.0 %",
+    dx: "Neutral point moved forward by the fuselage 0.215 m (14.8 % MAC) 0.252 m (17.3 % MAC) +2.5 % MAC",
     sm: "Static margin at the sized wing station 17.5 % MAC 15.0 % MAC −2.5 % MAC" };
-  check("SI: the three rows: Cm_alpha 0.747 against 0.874, the neutral point moved 14.8 % MAC against 17.3 %, the margin 17.5 % against 15.0 %",
+  check("SI: the three rows: Cm_alpha 0.745 against 0.872, the neutral point moved 14.8 % MAC against 17.3 %, the margin 17.5 % against 15.0 %",
     Object.entries(want).every(([k, v]) => rowText(hSI, k) === v), Object.keys(want).map((k) => rowText(hSI, k)).join(" | "));
   const bodyUS = part(hUS, "body");
   check("imperial: the lengths in feet and the volume in cubic feet (28.26 ft, 5.41 ft, 390.2 ft³, 5.14 ft); the ratios as in SI",

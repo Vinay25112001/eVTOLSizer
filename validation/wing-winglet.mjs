@@ -161,7 +161,7 @@ console.log("\n4. TP-1020's findings, on the sized wing");
 
 console.log("\n5. The default design, every winged layout, the refusals");
 {
-  const PIN = { eRatio: 1.1814892594313888, MrRatio: 1.0382552195908292, d: 0.2647137597514606, merit: 2.1225941656380094 };
+  const PIN = { eRatio: 1.181523267606196, MrRatio: 1.0382584106230552, d: 0.26491860128679223, merit: 2.1230313001048513 };
   check("the default design: span efficiency, root bending moment, the equal-moment extension and the merit, pinned",
     Math.abs(W0.chosen.eRatio - PIN.eRatio) < 1e-9 && Math.abs(W0.chosen.MrRatio - PIN.MrRatio) < 1e-9 && Math.abs(W0.extension.d - PIN.d) < 1e-9 && Math.abs(W0.merit - PIN.merit) < 1e-9,
     `e ${f(W0.chosen.eRatio, 6)}, Mr ${f(W0.chosen.MrRatio, 6)}, d ${f(W0.extension?.d, 6)} m, merit ${f(W0.merit, 4)}`);

@@ -223,7 +223,7 @@ check("the multicopter and the side-by-side fly their rotors edgewise: no workin
 const idle0 = C0.discs.filter((d) => !d.working), on0 = C0.discs.filter((d) => d.working);
 check("the default (hybrid) in cruise: 6 of 12 discs working at 0.510 m/s induced, V/v 131, far wake 0.9962 R; the 6 stopped ones drawn idle; in hover 12 at 14.09 m/s",
   on0.length === 6 && idle0.length === 6 && on0[0].v.toFixed(3) === "0.510" && Math.round(on0[0].Vv) === 131 && on0[0].ratio.toFixed(4) === "0.9962"
-  && idle0.every((d) => d.profile === null) && H0.discs.length === 12 && H0.discs[0].v.toFixed(2) === "14.09" && H0.DL === 485.6,
+  && idle0.every((d) => d.profile === null) && H0.discs.length === 12 && H0.discs[0].v.toFixed(2) === "14.09" && H0.DL === 486,
   `${on0[0].v} ${on0[0].Vv} ${on0[0].ratio} ${H0.discs[0].v}`);
 
 /* ── 7. Nothing changed, the refusals, the imports ────────────────── */
@@ -283,8 +283,8 @@ try {
   ];
   check("SI, hover: the rotor and body rows as pinned", rowsTxt(H0, SI).join("\n") === wantH.join("\n"), rowsTxt(H0, SI).join(" || "));
   const us = rowsTxt(C0, IMP).join(" || "), usH = rowsTxt(H0, IMP).join(" || ");
-  check("imperial: the speeds in knots (130 kts, 0.99 kts at the disc; hover 27.4 kts at the disc, 54.8 kts far below); the ratios as in SI",
-    us.includes("at 130 kts") && us.includes("induced 0.99 kts at the disc") && us.includes("V/v 131") && us.includes("far wake 0.9962 R")
+  check("imperial: the speeds in knots (130 kts, 0.991 kts at the disc; hover 27.4 kts at the disc, 54.8 kts far below); the ratios as in SI",
+    us.includes("at 130 kts") && us.includes("induced 0.991 kts at the disc") && us.includes("V/v 131") && us.includes("far wake 0.9962 R")
     && usH.includes("induced 27.4 kts at the disc, 54.8 kts far below") && usH.includes("far wake 0.7071 R") && part(hUS, "banner") === part(hSI, "banner"), `${us} ## ${usH}`);
   /* the picture's rule since CHG-091 (flow-lbm checks it on the tab outside The section in flight, CHG-119): no lift, drag or moment figure; here on every layout's rows */
   const allRows = CASES.flatMap((c) => [c.cr, c.hv].flatMap((P) => [SI, IMP].flatMap((u) => M.flowRows(P, u))));

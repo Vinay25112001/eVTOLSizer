@@ -31,6 +31,8 @@
                     these depend on a lifting surface.
    ===================================================================== */
 
+import { resolveTailType } from "../engine/configuration.js";
+
 /* Tab indices, from src/lib/tabs.js. Named so a reordering of TABS is a
    one-line change here rather than a hunt for magic numbers. */
 export const TAB = {
@@ -71,13 +73,14 @@ export function hiddenTabs(cap = {}) {
 }
 
 /**
- * The tail tab's label, which is not fixed: this tool builds a V-tail on
- * most layouts and RAVEN's fin + all-moving stabilator on the hybrid, and
- * calling the second one "V-Tail" would be simply wrong.
+ * The tail tab's label, which is not fixed: this tool builds a V-tail by
+ * default and RAVEN's fin + all-moving stabilator where the layout offers
+ * it and the designer picks it (the hybrid, CHG-136), and calling the
+ * second one "V-Tail" would be simply wrong. resolveTailType decides.
  */
-export function tailTabLabel(cap = {}) {
+export function tailTabLabel(cap = {}, params = {}) {
   if (Number(cap.nTail ?? 0) <= 0) return "Tail";
-  return cap.tailType === "conventional" ? "Fin & Stabilator" : "V-Tail";
+  return resolveTailType(params, cap) === "conventional" ? "Fin & Stabilator" : "V-Tail";
 }
 
 /** Convenience: is a given tab index visible for these capabilities? */

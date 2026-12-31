@@ -563,9 +563,10 @@ void Scale(double curr_scale )
                           tailSec(b)));
       else if (b.kind === "vfin") {
         /* THE CONVENTIONAL TAIL WAS NEVER EXPORTED (CHG-019). The hybrid
-           layout, the app's default, carries a vertical fin and an all-moving
-           stabilator; this loop had no branch for either, so its .vsp3 had
-           no tail at all. A fin is a half wing stood on its root: one panel,
+           layout, the app's default, then carried a vertical fin and an
+           all-moving stabilator (since CHG-136 its default is the V-tail and
+           this tail the designer's choice); this loop had no branch for
+           either, so its .vsp3 had no tail at all. A fin is a half wing stood on its root: one panel,
            no planar symmetry, turned about x. +90 deg takes the panel's span
            direction (+y) to +z, so the fin stands up; the ventral fin, which
            the geometry carries with a negative span, takes -90 and hangs

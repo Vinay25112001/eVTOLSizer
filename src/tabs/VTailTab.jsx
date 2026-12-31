@@ -13,7 +13,7 @@ import {
 } from "recharts";
 import { KPI, Panel } from "../ui/primitives.jsx";
 import { SC } from "../lib/theme.js";
-import { capabilitiesFor } from "../engine/configuration.js";
+import { capabilitiesFor, resolveTailType } from "../engine/configuration.js";
 import { smPct, smText, smColour } from "../lib/wing-borne.js";
 import { numberAxis, niceSpan, labelRows, rowLabel, rowsMargin } from "../ui/axis-ticks.js";
 import { vtailModel, spaced, DEFLECTION_LIMIT_DEG, CHORD_BAND, GAMMA_INPUT, BETA_TRIM_DEG, CY_BETA } from "../lib/vtail-plots.js";
@@ -75,7 +75,7 @@ function smTargetSub(SR, params) {
    RAVEN's layout, which the hybrid carries. It was being shown the V-tail
    panel below -- dihedral sweeps, ruddervator area, ruddervator trim and an
    SVG of a V-tail -- none of which this aircraft has. The tab LABEL already
-   switched on cap.tailType (App.jsx renders "Fin & Stabilator"); the CONTENT
+   switched on the tail type (App.jsx renders "Fin & Stabilator"); the CONTENT
    did not, so the heading said one aircraft and the body described another.
 
    The numbers here were already being computed and simply never displayed:
@@ -231,11 +231,11 @@ function tailPlots(SR, params, U) {
 
 export function VTailTab(ctx) {
   const { SR, TTP, U, params, tab } = ctx;
-  /* WHICH TAIL THIS AIRCRAFT ACTUALLY HAS. Driven by capabilitiesFor, the
-     same source App.jsx uses for the tab's label, so the heading and the
-     body cannot disagree again. */
+  /* WHICH TAIL THIS AIRCRAFT ACTUALLY HAS. resolveTailType, the same
+     answer App.jsx uses for the tab's label and the engine sizes, so the
+     heading, the body and the numbers cannot disagree again. */
   const cap = capabilitiesFor(params.configType, params.nPropHover);
-  if (cap.tailType === "conventional")
+  if (resolveTailType(params, cap) === "conventional")
     return <ConventionalTail SR={SR} U={U} params={params}/>;
   const T = tailPlots(SR, params, U), lim = DEFLECTION_LIMIT_DEG;
   const built = T.M.built.toFixed(1), both = Math.abs(SR.delta_rv_deg) + Math.abs(SR.delta_yaw_rv_deg);

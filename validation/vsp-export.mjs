@@ -4,8 +4,9 @@
    The .vsp3 file is meant to be the aircraft the 3-D view shows and the
    sizing analysed. Before CHG-019 it was not:
 
-   - the hybrid layout (the app's default) carries a vertical fin and an
-     all-moving stabilator, and the exporter had no branch for either, so
+   - the hybrid layout (the app's default) carried a vertical fin and an
+     all-moving stabilator (its default until CHG-136, its other tail
+     since), and the exporter had no branch for either, so
      its file had NO TAIL. A ventral fin, when the design has one, was
      dropped the same way;
    - the V-tail was written with Sweep 0 against the sizing's 34.44 deg,
@@ -324,9 +325,12 @@ function findings(xml, p, SR) {
 const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
 const CASES = [
   ["default (hybrid)", { ...DEFAULT_PARAMS }],
+  /* the hybrid's other tail, NASA RAVEN's fin and all-moving stabilator,
+     no layout's default since CHG-136 */
+  ["fin and stabilator", { ...DEFAULT_PARAMS, tailType: "conventional" }],
   ["payload 600 kg", { ...DEFAULT_PARAMS, payload: 600 }],
-  /* RAVEN v01_003's ventral-to-fin area ratio (engine.js:2037) */
-  ["with a ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
+  /* RAVEN v01_003's ventral-to-fin area ratio, on the fin and stabilator */
+  ["with a ventral fin", { ...DEFAULT_PARAMS, tailType: "conventional", ventralOverFin: 0.2533 / 0.8392 }],
   /* a section OpenVSP has no parametric form for */
   ["a wing with an own section", { ...DEFAULT_PARAMS, customAirfoil: { name: "Own section 15", tc: 0.15, CLmax: 1.7, CLd: 0.55, CDmin: 0.0036, CM: -0.05 } }],
   ...Object.keys(CFG.CONFIGURATIONS).map((k) => [k, appSwitch(k, SR0)]),

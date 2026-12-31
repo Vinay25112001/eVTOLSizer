@@ -220,12 +220,12 @@ console.log("\n4. THE SIZED WING: geometry, Schrenk, the default design, every l
     && Math.abs(schrenkYcp(WING) - m1 / m0 / WING.b2) < 1e-7 && Math.abs(ELLIPSE_YCP - 4 / (3 * Math.PI)) < 1e-15 && rel(m0 * 2, WING.S) < 1e-6,
     `${schrenkYcp(WING).toFixed(7)} against the integral ${(m1 / m0 / WING.b2).toFixed(7)}`);
   const W = wingLattice(SR), C = Object.fromEntries(W.compare.map((r) => [r.key, r]));
-  const pin = { CLa: 4.94288, e: 0.99482, xac: 0.81398, ycp: 0.42948 };
-  check("the default design, pinned: lattice slope 4.9429 per radian, span efficiency 0.9948, aerodynamic centre 0.8140 m, centre of lift 0.4295 of the semi-span",
+  const pin = { CLa: 4.94338, e: 0.99481, xac: 0.81394, ycp: 0.42949 };
+  check("the default design, pinned: lattice slope 4.9434 per radian, span efficiency 0.9948, aerodynamic centre 0.8139 m, centre of lift 0.4295 of the semi-span",
     W.status === "ok" && Object.entries(pin).every(([k, v]) => Math.abs(W.best[k] - v) < 2e-5), Object.keys(pin).map((k) => `${k} ${W.best[k].toFixed(6)}`).join(", "));
-  check("against the sizer: its slope (Raymer 12.6) 2.0 % above the lattice's, Howe's Oswald factor 16.8 % below, its aerodynamic centre 0.7 % MAC aft, Schrenk's centre of lift 0.3 % outboard",
+  check("against the sizer: its slope (Raymer 12.6) 2.0 % above the lattice's, Howe's Oswald factor 16.8 % below, its aerodynamic centre 0.8 % MAC aft, Schrenk's centre of lift 0.3 % outboard",
     C.CLa.sizer === SR.CLaW && C.e.sizer === SR.eOsw && C.xac.sizer === SR.Xac && C.ycp.sizer === schrenkYcp(WING)
-    && C.CLa.diff.toFixed(3) === "0.020" && C.e.diff.toFixed(3) === "-0.168" && (100 * C.xac.diff).toFixed(1) === "0.7" && (100 * C.ycp.diff).toFixed(1) === "0.3"
+    && C.CLa.diff.toFixed(3) === "0.020" && C.e.diff.toFixed(3) === "-0.168" && (100 * C.xac.diff).toFixed(1) === "0.8" && (100 * C.ycp.diff).toFixed(1) === "0.3"
     && C.xac.diff === (SR.Xac - W.best.xac) / SR.MAC && C.e.diff === SR.eOsw / W.best.e - 1,
     W.compare.map((r) => `${r.key} ${(100 * r.diff).toFixed(2)} ${r.unit}`).join(", "));
   const before = JSON.stringify(SR);

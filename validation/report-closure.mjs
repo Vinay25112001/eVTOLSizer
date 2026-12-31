@@ -182,7 +182,11 @@ const designs = [
   ["three hops", { ...DEFAULT_PARAMS, missionHops: 3 }],
   ["pack-usable SED", { ...DEFAULT_PARAMS, sedBasis: "packUsable" }],
   ["turboelectric", { ...DEFAULT_PARAMS, powertrain: "turboelectric" }],
-  ["ventral fin", { ...DEFAULT_PARAMS, ventralOverFin: 0.2533 / 0.8392 }],
+  /* the default (hybrid) built with its other tail, NASA RAVEN's fin and
+     all-moving stabilator (CHG-136: no layout's default any more), with and
+     without v01_003's ventral fin */
+  ["fin and stabilator", { ...DEFAULT_PARAMS, tailType: "conventional" }],
+  ["ventral fin", { ...DEFAULT_PARAMS, tailType: "conventional", ventralOverFin: 0.2533 / 0.8392 }],
 ];
 for (const key of Object.keys(CFG.CONFIG_DEFAULTS)) {
   const d = CFG.CONFIG_DEFAULTS[key];
@@ -312,8 +316,9 @@ check("section 9 and the tail rows of section 1 fit the tail on every design", t
   tailBad.length ? tailBad.slice(0, 5).join("; ") : runs.length + " designs: " + kinds.join(", "));
 /* the section as it was: a V-tail at the entered dihedral on every winged layout */
 const lc = runs.find((r) => r.tag === "layout liftcruise"), mc = runs.find((r) => r.tag === "layout multicopter");
+const fs = runs.find((r) => r.tag === "fin and stabilator");
 for (const [tag, base, mutate] of [
-  ["a V-tail section on an aircraft with a fin and a stabilator", isa, (S) => { S.tailType = "vee"; }],
+  ["a V-tail section on an aircraft with a fin and a stabilator", fs, (S) => { S.tailType = "vee"; }],
   ["a fin and a stabilator on an aircraft with a V-tail", lc, (S) => { S.tailType = "conventional"; }],
   ["the entered dihedral where the sizing used the least-area one", lc, (S) => { S.drv.inp = { ...S.drv.inp, autoVtGamma: false }; }],
   ["a tail on a rotor-borne layout", mc, (S) => { S.drv.hasWing = true; S.Swing = 17; }],
@@ -346,13 +351,18 @@ mutantFails("a panel area without the factor 2 (the old section 9's formula)", l
   (S) => { S.Svt_panel *= 2; }, "Area of one V-tail panel");
 mutantFails("a fin sized on the whole vertical area beside a ventral fin", runs.find((r) => r.tag === "ventral fin"),
   (S) => { S.finArea = S.Sv_req; }, "Fin area");
-mutantFails("a stabilator at the fin's aspect ratio", isa, (S) => { S.stabAR = S.finAR; }, "Stabilator span");
+mutantFails("a stabilator at the fin's aspect ratio", fs, (S) => { S.stabAR = S.finAR; }, "Stabilator span");
 
 /* ── power: the bound is tight enough to fail ────────────────────────── */
 console.log("\n-- 6. the bound is tight: a 0.5 % error in a printed answer is caught --");
 let caught = 0, total = 0;
 const slack = [];
-for (const c of isa.cl) {
+/* the default's equations and, since CHG-136 moved the default to a V-tail,
+   the fin, stabilator and ventral rows of the fin-and-stabilator designs */
+const finRows = runs.filter((r) => r.tag === "fin and stabilator" || r.tag === "ventral fin")
+  .flatMap((r) => r.cl.filter((c) => /^(Fin|Stabilator|Ventral)/.test(c.note)));
+if (finRows.length < 6) check("the fin-and-stabilator rows are found for the bound", false, `${finRows.length} rows`);
+for (const c of [...isa.cl, ...finRows]) {
   if (!c.ok || c.a === 0) continue;
   if (/\\lceil|\\operatorname\{round\}/.test(c.plug)) continue;   // integer results: a 0.5 % move is not a value they can take
   total++;
@@ -360,7 +370,7 @@ for (const c of isa.cl) {
   if (Math.abs(c.v - a2) > c.tol) caught++;
   else slack.push(`${c.note.slice(0, 34)} (±${(100 * c.tol / Math.abs(c.a)).toFixed(2)} %)`);
 }
-check("at least 95 % of the default report's equations reject their answer moved by 0.5 %",
+check("at least 95 % of the default report's equations, and its fin and stabilator rows, reject their answer moved by 0.5 %",
   total > 0 && caught / total >= 0.95, `${caught} of ${total} (${(100 * caught / Math.max(1, total)).toFixed(1)} %)`
     + (slack.length ? `; looser: ${slack.join("; ")}` : ""));
 

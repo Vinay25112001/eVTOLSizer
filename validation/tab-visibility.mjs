@@ -63,7 +63,7 @@ for (const key of Object.keys(CFG.CONFIGURATIONS)) {
   const R = runSizing(p);
   const cap = CFG.capabilitiesFor(key, d.nRotors) || {};
   const hid = hiddenTabs(cap);
-  rows.push({ key, R, cap, hid });
+  rows.push({ key, R, cap, hid, p });
   console.log(`   ${key.padEnd(14)} wing ${String(cap.hasWing).padEnd(5)} tail ${cap.nTail}` +
     `  tab 7 reads "${tailTabLabel(cap)}"` +
     `  hidden: ${hid.size ? [...hid.keys()].join(", ") : "none"}`);
@@ -95,13 +95,23 @@ check(leaked.length === 0, "every hidden tab is hidden because its physics is ab
     : "nothing is hidden that still has a number — the rule follows the layout, "
       + "not a hand-written list");
 
-/* 3. the tail tab must not call a fin-and-stabilator a V-tail */
-const mislabel = rows.filter(r => Number(r.cap.nTail ?? 0) > 0
-  && ((r.cap.tailType === "conventional") !== (tailTabLabel(r.cap) !== "V-Tail")));
-check(mislabel.length === 0, "the tail tab is named after the tail the layout has",
+/* 3. the tail tab must not call a fin-and-stabilator a V-tail: its label
+   against the tail the ENGINE built (R.tailType), on every layout and on
+   every other tail a layout offers (the hybrid's fin and stabilator, no
+   layout's default since CHG-136, so without that row the label's other
+   branch would go unchecked) */
+const tailRows = [...rows];
+for (const r of rows) for (const t of (r.cap.tailTypes ?? []).filter(t => t !== r.cap.tailType)) {
+  const p = { ...r.p, tailType: t };
+  tailRows.push({ key: `${r.key}+${t}`, R: runSizing(p), cap: r.cap, p });
+}
+const winged = tailRows.filter(r => Number(r.cap.nTail ?? 0) > 0);
+const mislabel = winged.filter(r => (r.R.tailType === "conventional") !== (tailTabLabel(r.cap, r.p) !== "V-Tail"));
+const nConv = winged.filter(r => r.R.tailType === "conventional").length;
+check(mislabel.length === 0 && nConv > 0, "the tail tab is named after the tail the layout has",
   mislabel.length ? mislabel.map(r => r.key).join(", ")
-    : rows.filter(r => Number(r.cap.nTail ?? 0) > 0)
-        .map(r => `${r.key}="${tailTabLabel(r.cap)}"`).join(", "));
+    : nConv === 0 ? "no layout or tail choice built a fin and stabilator, so the label's other branch went unchecked"
+    : winged.map(r => `${r.key}="${tailTabLabel(r.cap, r.p)}"`).join(", "));
 
 /* 4. every layout keeps at least one tab in some group */
 const empty = rows.filter(r => r.hid.size >= 29);

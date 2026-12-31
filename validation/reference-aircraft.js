@@ -464,6 +464,15 @@ export const TECH_BASELINE = {
   LD:             14,    // cruise L/D target
   AR:             9,
   eOsw:           0.85,
+  /* NO WINGLETS, AS FLOWN (CHG-137). The lift+cruise and hybrid layouts are
+     built with Whitcomb winglets by default (the user's pictures), but none of
+     these aircraft flies an upturned winglet: NASA's lift+cruise NDARC deck has
+     no wing extension ("Eind = 0.85 !Taper and tip shaping good"); no source
+     shows one on Archer Midnight; BETA ALIA-250 has "tapered wing-tips"
+     (airport-technology.com); VX4's tips are downturned "winglet and anhedral
+     surfaces" (evtol.news), which this model does not represent. An aircraft
+     that flies them sets winglets: true in its techOverrides. */
+  winglets:       false,
   clDesign:       0.55,
   taper:          0.45,
   tc:             0.15,

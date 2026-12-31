@@ -21,6 +21,7 @@
 import { runSizing } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
 import { generateVSPScript } from "../src/export/vspscript.js";
+import { aircraftGeometry } from "../src/engine/geometry.js";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -119,6 +120,18 @@ check(pts.length >= 4,
   "VSPAERO returns a converged polar on the exported model",
   pts.length ? `${pts.length} alpha points solved` : `no polar — solver output:\n${out.slice(-400)}`);
 if (pts.length < 4) { console.log("\nVSPAERO GATE FAILED"); process.exit(1); }
+
+/* ── 0. The winglets are out of the solve, every one (CHG-137, N-231) ──
+   This lattice cannot join a separate geom to the wing it touches (e 2.4,
+   spread 69 % with them in). It solves the wing and the tail; the checks
+   below are theirs. A winglet that slipped into the set would move all four. */
+const nWlDrawn = aircraftGeometry(p, SR).bodies.filter((b) => b.kind === "winglet").length;
+const nWlOut = +((out.match(/@@WINGLETS_OUT (\d+)/) || [])[1] ?? -1);
+const nThin = +((out.match(/@@THIN (\d+)/) || [])[1] ?? -1);
+check(nWlOut === nWlDrawn && nThin >= 1,
+  "the winglets are left out of the solve, every one, and the wing is in it",
+  `${nWlOut} winglet geoms left out against ${nWlDrawn} drawn; ${nThin} surfaces solved (wing and tail). `
+  + `N-231: written as separate geoms they cannot be solved by this lattice; as sections of the wing they can`);
 
 console.log("");
 console.log("    alpha      CL        CDi       CDtot     CDi/CL^2");

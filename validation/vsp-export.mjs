@@ -114,8 +114,9 @@ function appSwitch(key, SR0) {
 }
 
 /* ── reading the file ─────────────────────────────────────────────────── */
-const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "vtail", "vfin", "htail", "rotor", "pusher"]);
+const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "winglet", "vtail", "vfin", "htail", "rotor", "pusher"]);
 const surfaceName = (b) => b.kind === "wing" ? "MainWing" : b.kind === "vtail" ? "VTail"
+  : b.kind === "winglet" ? (b.side > 0 ? "WingletR" : "WingletL")
   : b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
   : b.kind === "htail" ? (b.allMoving ? "Stabilator" : "HorizontalTail") : null;
 
@@ -169,7 +170,14 @@ function findings(xml, p, SR) {
     const name = surfaceName(b), w = wingParms(xml, name);
     if (!w) continue;
     const vertical = b.kind === "vfin";
-    const want = {
+    /* A WINGLET (CHG-137) is its own Wing geom on its tip, no planar symmetry, turned 90 - cant about x on the
+       right and 90 + cant on the left, its sweep written in the panel's plane, atan(cos(cant) tan(side-view sweep)). */
+    const D2R = Math.PI / 180;
+    const want = b.kind === "winglet" ? {
+      X: b.x, Y: b.y, Z: b.z, Xrot: 90 - b.side * b.cantDeg, sym: 0, span: b.span, cr: b.rootChord, ct: b.tipChord,
+      sweep: Math.atan(Math.cos(b.cantDeg * D2R) * Math.tan(b.sweepDeg * D2R)) / D2R, sweepLoc: 0, dihedral: 0,
+      tc: b.thickRatio, nCtrl: 0,
+    } : {
       X: b.x, Y: 0, Z: b.z,
       Xrot: vertical ? (b.span >= 0 ? 90 : -90) : 0,
       sym: vertical ? 0 : 2,

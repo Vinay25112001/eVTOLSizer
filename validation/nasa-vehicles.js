@@ -200,6 +200,10 @@ export function paramsFor(v) {
     socMin: 0.19, etaBat: 0.90,   // suppressed by sedBasis packUsable
     etaHov: v.FM,
     configType: v.configType,
+    /* As NASA modelled them: the lift+cruise decks have no wing extension
+       (lift-cruiseE6.list, Wing: "Eind = 0.85 !Taper and tip shaping good"),
+       so the layout's default winglets (CHG-137) are not fitted. */
+    winglets: false,
     /* NASA's own battery basis: 400 Wh/kg installed usable pack. */
     /* NASA's 400 Wh/kg "installed usable pack" is DERIVED, and the derivation
        is published: Exploration of Design Drivers for the RVLT Lift+Cruise

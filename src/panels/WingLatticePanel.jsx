@@ -25,7 +25,7 @@ const signed = (v, d) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
 const shown = (row, v, U) => (row.key === "xac" ? `${U.len(v)} ${U.lenU}` : v.toFixed(3));
 
 export function WingLatticePanel({ SR, U }) {
-  const W = useMemo(() => wingLattice(SR), [SR?.Swing, SR?.bWing, SR?.Cr_, SR?.Ct_, SR?.Mach, SR?.CLaW, SR?.eOsw, SR?.Xac, SR?.MAC, SR?.Ymac]);
+  const W = useMemo(() => wingLattice(SR), [SR?.Swing, SR?.bWing, SR?.Cr_, SR?.Ct_, SR?.Mach, SR?.CLaW, SR?.eOsw, SR?.eOswPlain, SR?.Xac, SR?.MAC, SR?.Ymac]);
   if (W.status === "no-wing") {
     return (
       <Panel title="Wing on a Vortex Lattice — Check of the Sizer's Wing Numbers">

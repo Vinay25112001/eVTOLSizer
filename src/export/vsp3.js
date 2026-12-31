@@ -234,7 +234,7 @@ void Scale(double curr_scale )
   const wingGeom = (label, R,G,B, xLoc,zLoc, xRot,
                     rC,tC,halfSpan,swDeg,dihed,twist,
 
-                    tessW, sym, subs = '', sec = null) => {
+                    tessW, sym, subs = '', sec = null, yLoc = 0) => {
     /* The totals are the panels' own (CHG-027). The V-tail's were one panel's
        area and the span not foreshortened by its dihedral, and OpenVSP, which
        takes a total as given, rescaled the tail to them: a panel of 2.67 m
@@ -260,7 +260,7 @@ void Scale(double curr_scale )
           ${V('Abs_Or_Relitive_flag',1)}${V('Last_Scale',1)}${V('Origin',0)}${V('Scale',1)}
           ${V('X_Location',xLoc)}${V('X_Rel_Location',xLoc)}
           ${V('X_Rel_Rotation',xRot)}${V('X_Rotation',xRot)}
-          ${V('Y_Location',0)}${V('Y_Rel_Location',0)}
+          ${V('Y_Location',yLoc)}${V('Y_Rel_Location',yLoc)}
           ${V('Y_Rel_Rotation',0)}${V('Y_Rotation',0)}
           ${V('Z_Location',zLoc)}${V('Z_Rel_Location',zLoc)}
           ${V('Z_Rel_Rotation',0)}${V('Z_Rotation',0)}
@@ -583,6 +583,21 @@ void Scale(double curr_scale )
                                        c.eta0, c.eta1, c.chord)).join('') : '',
                           tailSec(b)));
       }
+      else if (b.kind === "winglet") {
+        /* A WINGLET (CHG-137), one geom per tip, no planar symmetry: a panel
+           of the slant length turned about x so its span runs up and out at
+           the cant (90 - cant on the right, 90 + cant on the left; the
+           section is symmetric, so the flip of the left one changes nothing).
+           The sweep is written in the panel's own plane, atan(cos(cant)
+           tan(sweep)), so the tip lands where the views put it: the sizing
+           states the sweep as the tip's aft shift per unit height. */
+        const cant = b.cantDeg ?? 15, D = Math.PI / 180;
+        const swPlane = Math.atan(Math.cos(cant * D) * Math.tan((b.sweepDeg ?? 38) * D)) / D;
+        out.push(wingGeom(b.side < 0 ? 'WingletL' : 'WingletR', 0,0,255,
+                          b.x, b.z, b.side < 0 ? 90 + cant : 90 - cant,
+                          b.rootChord, b.tipChord, b.span, swPlane, 0, 0,
+                          9, 0, '', SYM_SEC(b.thickRatio ?? 0.13), b.y));
+      }
       else if (b.kind === "htail")
         /* All-moving: the surface IS the control, so no sub-surface. Mirrored
            like the main wing, from a half span. */
@@ -647,6 +662,17 @@ void Scale(double curr_scale )
       const span = b.kind === "vtail" ? `panel span ${f(b.span, 3)} m, dihedral ${f(b.dihedralDeg ?? 45, 1)} deg`
         : b.kind === "vfin" ? `height ${f(Math.abs(b.span), 3)} m` : `span ${f(b.span, 3)} m`;
       lines.push(`${name}: ${span}, LE sweep ${f(b.sweepDeg ?? 0, 2)} deg, ${sec}${b.allMoving ? ", all-moving" : ""}.`);
+    }
+    const wls = GEO.bodies.filter(b => b.kind === "winglet");
+    if (wls.length && SR.winglets?.on)
+      lines.push(`Winglets: ${wls.length} (WingletR, WingletL), height ${f(SR.winglets.h, 3)} m, root ${f(SR.winglets.rootChord, 3)} m, `
+        + `tip ${f(SR.winglets.tipChord, 3)} m, cant ${f(SR.winglets.cantDeg, 1)} deg, side-view LE sweep ${f(SR.winglets.sweepDeg, 1)} deg, `
+        + `symmetric t/c ${f(SR.winglets.tc, 3)}; sized: e ${f(SR.winglets.eOswPlain, 4)} to ${f(SR.winglets.eOsw, 4)}, ${f(SR.winglets.massKg, 1)} kg.`);
+    for (const b of (SR.winglets?.on ? wls : [])) {
+      const D = Math.PI / 180, cant = b.cantDeg ?? 15;
+      const swPlane = Math.atan(Math.cos(cant * D) * Math.tan((b.sweepDeg ?? 38) * D)) / D;
+      lines.push(`${b.side < 0 ? "WingletL" : "WingletR"}: span ${f(b.span, 3)} m along the panel (height ${f(b.h, 3)} m), `
+        + `cant ${f(cant, 1)} deg outboard, LE sweep ${f(swPlane, 2)} deg in the panel's plane, symmetric, t/c ${f(b.thickRatio ?? 0.13, 3)}.`);
     }
     const discs = GEO.bodies.filter(b => b.kind === "rotor" || b.kind === "pusher");
     if (discs.length) {

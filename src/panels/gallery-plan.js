@@ -61,11 +61,11 @@ export function planShapes(geo) {
       const mate = b.kind === "nacelle" ? bodies.filter((o) => o.kind === "rotor" && o.label === String(b.label || "").replace(/ nacelle$/, "")) : [];
       const all = aircraftPolys({ bodies: [b, ...mate] }, HELICOPTER), own = all.slice(0, all.length - mate.length);
       const flat = own.map((q) => q.pts.map(([x, y]) => [x, y]));
-      const surface = b.kind === "wing" || b.kind === "htail" || b.kind === "vtail" || b.kind === "vfin";
+      const surface = b.kind === "wing" || b.kind === "htail" || b.kind === "vtail" || b.kind === "vfin" || b.kind === "winglet";
       if (b.kind === "vfin") {
         const pts = flat.flat(), xs = pts.map((p) => p[0]);
         if (pts.length) out.push({ kind: "line", role: "tail", pts: [[Math.min(...xs), pts[0][1]], [Math.max(...xs), pts[0][1]]] });
-      } else if (surface) for (const pts of flat) out.push({ kind: "area", role: b.kind === "wing" ? "wing" : "tail", pts });
+      } else if (surface) for (const pts of flat) out.push({ kind: "area", role: (b.kind === "wing" || b.kind === "winglet") ? "wing" : "tail", pts });
       else if (flat.length) out.push({ kind: "area", role: "member", pts: hullOf(flat.flat()) });
     }
   }

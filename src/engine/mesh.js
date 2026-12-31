@@ -9,6 +9,8 @@
    Aircraft axes: +x aft along the fuselage, +y right, +z up.
    ===================================================================== */
 
+import { wingletFrame } from "./winglet.js";
+
 /** Ring of points around the x-axis at station x, half-width w, half-height h. */
 /* A cross-section ring. `r` is the CORNER RADIUS as a fraction of the half
    width; 0 gives the ellipse this function used to draw unconditionally.
@@ -61,6 +63,20 @@ function loftFaces(b, seg, colour) {
   /* Cap the ends so the body reads as solid from any angle. */
   out.push({ v: rings[0].slice().reverse(), colour });
   out.push({ v: rings[rings.length - 1], colour });
+  return out;
+}
+
+/** A WINGLET (CHG-137): a near-vertical panel canted outboard, its thickness
+    across the panel, on the points engine/winglet.js's wingletFrame gives. */
+function wingletFaces(b, colour) {
+  const F = wingletFrame(b), tc = b.thickRatio ?? 0.13, n = F.n;
+  const box = (P, ch, t) => [[P[0], P[1] - n[1] * t, P[2] - n[2] * t], [P[0] + ch, P[1] - n[1] * t, P[2] - n[2] * t],
+    [P[0] + ch, P[1] + n[1] * t, P[2] + n[2] * t], [P[0], P[1] + n[1] * t, P[2] + n[2] * t]];
+  const root = box(F.root, b.rootChord, (b.rootChord * tc) / 2), tip = box(F.tip, b.tipChord, (b.tipChord * tc) / 2);
+  const out = [];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; out.push({ v: [root[i], root[j], tip[j], tip[i]], colour }); }
+  out.push({ v: root.slice().reverse(), colour });
+  out.push({ v: tip, colour });
   return out;
 }
 
@@ -146,6 +162,8 @@ export function tiltAngleRad(b, tiltDeg) {
 }
 
 export { tiltPt };
+/* the winglet's drawn frame, for the build lab's parts, which read the engine through this file only */
+export { wingletFrame };
 
 
 /* =====================================================================
@@ -409,6 +427,7 @@ export function buildMesh(geo, palette, opts = {}) {
         ? tiltFaces(nf, tiltAngleRad(b, tiltDeg), pivot) : nf));
     }
     else if (b.kind === "wing") faces.push(...panelFaces(b, P.wing));
+    else if (b.kind === "winglet") faces.push(...wingletFaces(b, P.wing));
     else if (b.kind === "vtail")
       /* THE V-TAIL WAS DRAWN AT HALF ITS SIZE. `span` on a vtail body is
          `bvt_panel`, the span of ONE PANEL - that is how the engine computes

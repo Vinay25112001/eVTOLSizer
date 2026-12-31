@@ -26,6 +26,7 @@ import { generateVSP3File } from "../src/export/vsp3.js";
 import * as CFG from "../src/engine/configuration.js";
 import { buildMesh, PALETTE, tiltAngleRad, tiltPt } from "../src/engine/mesh.js";
 import { CG_STATIONS } from "../src/engine/cg.js";
+import { wingletFrame } from "../src/engine/winglet.js";
 
 const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.24,
   reserveMinutes:20, LD:8.5, AR:9, eOsw:0.85, taper:0.45, tc:0.15, wingLoadingNm2:1371,
@@ -126,6 +127,15 @@ function aabb(b) {
     const [z0, z1] = mm(b.z, b.z + b.span);
     return { x: [b.x, b.x + b.rootChord + Math.max(0, sw)],
              y: [-t, t], z: [z0, z1] };
+  }
+  /* A WINGLET (CHG-137) stands on the wing's tip, canted and swept: the box of
+     the four corners every renderer draws (wingletFrame), its thickness added.
+     Without this case it read as floating the moment it was built. */
+  if (b.kind === "winglet") {
+    const F = wingletFrame(b), t = b.rootChord * (b.thickRatio || 0.13) / 2;
+    const P = [F.root, F.rootTE, F.tip, F.tipTE];
+    const r = (k) => [Math.min(...P.map(q => q[k])) - t, Math.max(...P.map(q => q[k])) + t];
+    return { x: r(0), y: r(1), z: r(2) };
   }
   if (b.kind === "htail") {
     const t = Math.max(b.rootChord, b.tipChord) * (b.thickRatio || 0.10) / 2;

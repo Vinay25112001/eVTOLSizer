@@ -76,7 +76,7 @@ check(badSeg.errors.length === 1 && badSeg.feasible === false,
    cruise leg in the mission editor is quietly wrong. */
 const rhoCr = makeISA(P.deltaISA ?? 0)(P.cruiseAlt).rho;
 const Pdesign = cruisePowerAt(R, P.vCruise,
-  { rho: rhoCr, AR: P.AR, eOsw: P.eOsw, etaSys: P.etaSys });
+  { rho: rhoCr, AR: P.AR, eOsw: R.eOsw, etaSys: P.etaSys });   // the e the design flew, winglets in (CHG-137), as App.jsx passes it
 check(Pdesign != null && Math.abs(Pdesign - R.Pcr) / R.Pcr < 0.01,
   "the off-design polar reproduces Pcr at the design speed",
   Pdesign != null ? Pdesign.toFixed(1) + " vs " + R.Pcr.toFixed(1) + " kW ("

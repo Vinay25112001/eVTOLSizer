@@ -180,6 +180,7 @@ export function generateVSPScript(p = {}, SR = null, opts = {}) {
   const vtail = geo.bodies.find(b => b.kind === "vtail");
   const vfins = geo.bodies.filter(b => b.kind === "vfin");
   const htail = geo.bodies.find(b => b.kind === "htail");
+  const winglets = geo.bodies.filter(b => b.kind === "winglet");
   const rotors = geo.bodies.filter(b => b.kind === "rotor");
   const pusher = geo.bodies.find(b => b.kind === "pusher");
   const booms = geo.bodies.filter(b => b.kind === "boom" && /^(Boom|Arm) /.test(b.label || ""));
@@ -419,6 +420,29 @@ export function generateVSPScript(p = {}, SR = null, opts = {}) {
       w(`    SetParmVal( fin${i}, "EtaEnd",   "SS_Control_1", 1.00000 );`);
       w(`    SetParmVal( fin${i}, "Length_C_Start", "SS_Control_1", 0.21570 );`);
     }
+    w("    Update();");
+  });
+  /* WINGLETS (CHG-137): one geom per tip, not mirrored, as the .vsp3 file
+     writes them: the slant panel turned about x to stand at the cant, its
+     sweep in its own plane so the tip lands where the views put it. */
+  winglets.forEach((b, i) => {
+    const cant = b.cantDeg ?? 15, D = Math.PI / 180;
+    const swPlane = Math.atan(Math.cos(cant * D) * Math.tan((b.sweepDeg ?? 38) * D)) / D;
+    w(`    // ${q(b.label)}: sized (height ${f(b.h)} m, cant ${f(cant, 1)} deg)`);
+    w(`    string wl${i} = AddGeom( "WING", "" );`);
+    w(`    SetGeomName( wl${i}, "${b.side < 0 ? "WingletL" : "WingletR"}" );`);
+    w(`    SetParmVal( wl${i}, "Sym_Planar_Flag", "Sym", 0 );`);
+    w(`    SetDriverGroup( wl${i}, 1, SPAN_WSECT_DRIVER, ROOTC_WSECT_DRIVER, TIPC_WSECT_DRIVER );`);
+    w("    Update();");
+    w(`    SetParmVal( wl${i}, "Span",       "XSec_1", ${f(b.span)} );`);
+    w(`    SetParmVal( wl${i}, "Root_Chord", "XSec_1", ${f(b.rootChord)} );`);
+    w(`    SetParmVal( wl${i}, "Tip_Chord",  "XSec_1", ${f(b.tipChord)} );`);
+    w(`    SetParmVal( wl${i}, "Sweep", "XSec_1", ${f(swPlane, 3)} );`);
+    w(`    SetParmVal( wl${i}, "X_Rel_Location", "XForm", ${f(b.x)} );`);
+    w(`    SetParmVal( wl${i}, "Y_Rel_Location", "XForm", ${f(b.y)} );`);
+    w(`    SetParmVal( wl${i}, "Z_Rel_Location", "XForm", ${f(b.z)} );`);
+    w(`    SetParmVal( wl${i}, "X_Rel_Rotation", "XForm", ${f(b.side < 0 ? 90 + cant : 90 - cant, 3)} );`);
+    emitSymAirfoil(`wl${i}`, q(b.label).toUpperCase(), b.thickRatio ?? 0.13);
     w("    Update();");
   });
   if (htail) {

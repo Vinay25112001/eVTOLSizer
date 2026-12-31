@@ -208,6 +208,10 @@ function planFindings(V) {
       } else if (b.kind === "vfin") {
         const t = b.x + Math.abs(b.span) * Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180);
         want.push([b.label, Math.min(b.x, t), Math.max(b.x + b.rootChord, t + b.tipChord), y, y]);
+      } else if (b.kind === "winglet") {
+        /* CHG-137: one panel on its tip, the tip h tan(sweep) aft and h tan(cant) outboard, chords streamwise */
+        const xT = b.x + b.h * Math.tan((b.sweepDeg * Math.PI) / 180), yT = b.y + b.side * b.h * Math.tan((b.cantDeg * Math.PI) / 180);
+        want.push([b.label, b.x, Math.max(b.x + b.rootChord, xT + b.tipChord), Math.min(b.y, yT), Math.max(b.y, yT)]);
       } else if (b.kind === "boom") {
         const r = Math.max(b.radius || 0.1, (Number(b.chord) || 0) / 2);
         want.push([b.label, Math.min(b.x0, b.x1), Math.max(b.x0, b.x1), Math.min(b.y0 ?? y, y), Math.max(b.y0 ?? y, y), r]);

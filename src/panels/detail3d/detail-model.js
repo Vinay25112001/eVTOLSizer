@@ -112,7 +112,7 @@ export function buildDetailModel(geo, design, { tiltDeg = 0, materials = null, a
 
   /* ── Lifting surfaces and their controls ── */
   const wing = bodies.find((b) => b.kind === "wing");
-  for (const b of bodies.filter((q) => ["wing", "htail", "vtail", "vfin"].includes(q.kind))) {
+  for (const b of bodies.filter((q) => ["wing", "htail", "vtail", "vfin", "winglet"].includes(q.kind))) {
     const P = newPart(b.label ?? b.kind, b.kind);
     for (const secs of surfaceSections(b)) addMesh(P, geom(surfaceRings(secs, { np: 36 })), "skin");
   }

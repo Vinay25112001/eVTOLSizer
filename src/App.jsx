@@ -22,6 +22,7 @@ import { constraintDiagram } from "./engine/constraints.js";
 import { uncertaintyBand } from "./engine/uncertainty.js";
 import { compareConfigurations } from "./engine/explore.js";
 import * as ENGINE_CFG from "./engine/configuration.js";
+import { wingletsOn } from "./engine/winglet.js";
 
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -620,7 +621,11 @@ export default function App(){
     });
     const ev = evaluateProfile(SR, segs, {
       vCruise: params.vCruise,
-      polar: {rho: rhoCr, AR: params.AR, eOsw: params.eOsw, etaSys: params.etaSys},
+      /* THE e THE SIZING FLEW (CHG-137, N-230): SR.eOsw is the computed or typed plain e with the
+         winglets' gain. params.eOsw was passed before, and it is EMPTY on every design whose e is
+         computed (the default since 13bf0f2), so a custom-speed cruise leg was charged the design
+         speed's power and labelled SPEED IGNORED. */
+      polar: {rho: rhoCr, AR: params.AR, eOsw: SR.eOsw ?? params.eOsw, etaSys: params.etaSys},
     });
     const phases = customPhases.map((ph,i) => {
       const r = ev.segments[i] || {};
@@ -1473,6 +1478,25 @@ export default function App(){
                   </button>);})}
               </div>
             </>)}
+            {/* WING TIPS (CHG-137) — Whitcomb winglets or plain tips, on any
+                layout with a wing; the lift+cruise and hybrid are built with
+                winglets (the user's pictures). Either way they are SIZED in the
+                loop: induced and profile drag, own mass, the wing's bending. */}
+            {(cfgCap.hasWing!==false)&&(<>
+              <div style={{fontSize:11,color:SC.muted,fontFamily:"'IBM Plex Sans',system-ui,sans-serif",marginBottom:5}}>Wing tips</div>
+              <div data-winglet-toggle="1" style={{display:"flex",gap:4,marginBottom:6}}>
+                {[[true,"Winglets"],[false,"Plain tips"]].map(([k,lab])=>{
+                  const on=(SR?.winglets ? SR.winglets.on===true : wingletsOn(params,cfgCap,resolveConfiguration(params,params.nPropHover)))===k;
+                  return (
+                  <button key={lab} type="button" onClick={()=>set("winglets")(k)} aria-pressed={on}
+                    style={{flex:1,padding:"4px 6px",fontSize:9,borderRadius:4,cursor:"pointer",
+                      fontFamily:"'IBM Plex Sans',system-ui,sans-serif",fontWeight:600,
+                      background:on?`${SC.amber}22`:SC.panel,color:on?SC.amber:SC.muted,
+                      border:`1px solid ${on?SC.amber+"66":SC.border}`}}>
+                    {lab}
+                  </button>);})}
+              </div>
+            </>)}
             {params.powertrain==="turboelectric"&&SR&&(
               <div style={{fontSize:9,color:SC.muted,fontFamily:"'IBM Plex Mono',monospace",lineHeight:1.5,marginBottom:8}}>
                 Turboshaft {SR.turboshaftRatedKW} kW (SLS) · {SR.turboshaftMassKg} kg · generator {SR.generatorMassKg} kg<br/>
@@ -1503,6 +1527,7 @@ export default function App(){
                 setParams(q=>{
                   const next={...q,configType:key};
                   delete next.nRotorsStopped;
+                  delete next.winglets;   // the new layout's own wing tips (CHG-137)
                   if(dflt){
                     next.nPropHover=dflt.nRotors;
                     /* SOLVE the rotor diameter with MTOW rather than evaluating it

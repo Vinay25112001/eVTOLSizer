@@ -60,14 +60,18 @@ export const vspArea = (w) => ((w.mirrored ? 2 : 1) * w.span * (w.root + w.tip))
 
 /* Two geoms that are each other's image in the plane y = 0. */
 const eq = (a, b) => Math.abs(a - b) < 1e-5, turn = (a, b) => eq(Math.cos(((a - b) * Math.PI) / 180), 1);
+/* A body's image is turned -rx about x. A wing panel's span runs +y in its own
+   frame, so its image is turned 180 - rx (CHG-137, the winglets): that flips the
+   section, the same shape only for a symmetric one, and changes the twist's sign. */
 const twins = (a, b) => a.type === b.type && eq(a.x, b.x) && eq(a.y, -b.y) && eq(a.z, b.z)
-  && turn(a.rx, -b.rx) && turn(a.ry, b.ry) && turn(a.rz, -b.rz)
+  && (a.type === "Wing" ? turn(a.rx, 180 - b.rx) && eq(a.twist ?? 0, -(b.twist ?? 0)) && eq(a.sweep, b.sweep) && eq(a.dihedral, b.dihedral) && eq(a.tc, b.tc)
+    : turn(a.rx, -b.rx)) && turn(a.ry, b.ry) && turn(a.rz, -b.rz)
   && ["length", "width", "height", "diameter", "span", "root", "tip"].every((k) => (a[k] == null ? b[k] == null : eq(a[k], b[k])));
 /** The geoms off the centreline that have no image on the other side. */
 export const vspUnpaired = (geoms) =>
   geoms.filter((g) => Math.abs(g.y) > 1e-5 && !g.mirrored && !geoms.some((h) => twins(g, h)));
 
-const HUB = / (hub|spacer|motor)$/;
+const HUB = / (hub|spacer|motor)$/, WINGLET = /^Winglet[RL]$/;
 /** The surfaces, bodies and discs a reader looks for, counted from the file. */
 export function vspSummary(xml) {
   const all = vspGeoms(xml);
@@ -75,7 +79,9 @@ export function vspSummary(xml) {
     count: all.length,
     fuselage: all.find((g) => g.name === "Fuselage") ?? null,
     wing: all.find((g) => g.name === "MainWing") ?? null,
-    tail: all.filter((g) => g.type === "Wing" && g.name !== "MainWing"),
+    /* the winglets (CHG-137) are the wing's, one geom per tip */
+    winglets: all.filter((g) => g.type === "Wing" && WINGLET.test(g.name)),
+    tail: all.filter((g) => g.type === "Wing" && g.name !== "MainWing" && !WINGLET.test(g.name)),
     unpaired: vspUnpaired(all),
     open: all.filter((g) => g.type === "Fuselage" && !g.capped),
     discs: all.filter((g) => g.diameter != null),

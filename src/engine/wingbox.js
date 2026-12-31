@@ -190,6 +190,18 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
     Mb += V * dy;
     yy[i] = y; VV[i] = V; MM[i] = Mb;
   }
+  /* A WINGLET'S BENDING (CHG-137). At equal lift a winglet moves load
+     outboard and adds its own moment at the tip, so the wing's bending grows,
+     most of all outboard. g.bendingAdd(eta) is that increment at
+     eta = y / semispan, as a fraction of the plain wing's root moment, from
+     the nonplanar lattice (engine/winglet.js). It is added to this wing's own
+     Schrenk moments, so the root moment grows by the lattice's ratio r_M and
+     every station is sized, and bends, under it. The shear at the root is the
+     same lift and is left as it is. */
+  if (typeof g.bendingAdd === "function") {
+    const M0 = MM[0];
+    for (let i = 0; i < N; i++) MM[i] += g.bendingAdd(yy[i] / semi) * M0;
+  }
 
   /* ── 3-5. Size each station ───────────────────────────────────────── */
   /* Rib pitch is needed inside the station loop for the buckling panel size,

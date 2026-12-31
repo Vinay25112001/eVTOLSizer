@@ -749,7 +749,12 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
     boomOut = { ...sbsRotorSupport(p, { MTOW: g.MTOW, nRotors: g.nRotors, tipKg }), tube: boomOut };
     booms = boomOut.mass;
   }
-  const structGroups = { wing, fuselage, vtail, gear, booms, nacelle };
+  /* WINGLETS (CHG-137): their own mass and the wing's extra bending
+     material (engine/winglet.js), in the wing group, as NDARC adds a wing
+     extension's weight S_ext U_ext to the wing's primary structure (Johnson,
+     NASA TP-20220000355 sec. 29-1.2). */
+  const winglets = (g.hasWing === false) ? 0 : Math.max(0, g.wingletKg ?? 0);
+  const structGroups = { wing: wing + winglets, fuselage, vtail, gear, booms, nacelle };
   const propGroups   = { motors, inverters, rotors, cruisePropulsion, driveSys };
   const sysGroups    = { flightControls, electrical, ecs };
   for (const k of Object.keys(structGroups)) structGroups[k] *= tf;
@@ -758,7 +763,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
 
   const groups = { ...scaled, avionics: avionicsMass, furnishings };
   const total = Object.values(groups).reduce((a, b) => a + b, 0);
-  return { groups, total, techFactor: tf, propTechFactor: tfp, nzUltimateUsed: Nz, boomDetail: boomOut, gearDetail: gearOut, avionicsDetail: avOut, driveDetail: driveOut, nacelleDetail: nacOut, rotorDetail: rotorOut, fcDetail: fcOut,
+  return { groups, total, techFactor: tf, wingletKg: winglets * tf, propTechFactor: tfp, nzUltimateUsed: Nz, boomDetail: boomOut, gearDetail: gearOut, avionicsDetail: avOut, driveDetail: driveOut, nacelleDetail: nacOut, rotorDetail: rotorOut, fcDetail: fcOut,
            cruiseRatingKW,
     motorTorqueNm: +motorTauNm.toFixed(1), motorModelExtrapolated: motorExtrapolated,
         sizingConditions: sizeCond, PmotInstalledKW: PmotKW,

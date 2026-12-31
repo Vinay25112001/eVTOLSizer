@@ -38,6 +38,7 @@
      side-by-side   non-overlap radius
    ===================================================================== */
 import { resolveConfiguration } from "./configuration.js";
+import { wingletFrame } from "./winglet.js";
 import { bladeCountFor } from "./rotorgroup.js";
 import { COAX_DISK_GAP_OVER_D, ringRadiusFor, hubSpacingFor, interleavedFor,
          SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D, ringTurnFor } from "./coaxial.js";
@@ -1018,6 +1019,18 @@ export function aircraftGeometry(p = {}, SR = null) {
     bodies.push({ kind: "wing", label: "Wing", x: xWingLE, z: zWing, span: bW,
       rootChord: Cr, tipChord: Ct, sweepDeg: Number(SR.sweep) || 0,
       dihedralDeg: 0, thickRatio: Number(p.tc) || 0.15 });
+
+    /* WINGLETS (CHG-137), as the loop sized them (SR.winglets, engine/winglet.js):
+       Whitcomb's upper winglet on each tip, its root trailing edge on the wing's
+       trailing edge, h high, canted outboard, its own mass carried for the inertia. */
+    const WLs = SR.winglets;
+    if (WLs?.on && WLs.h > 0) {
+      const xTE = xWingLE + (bW / 2) * Math.tan(((Number(SR.sweep) || 0) * Math.PI) / 180) + Ct;
+      for (const s of [1, -1]) bodies.push({ kind: "winglet", label: s > 0 ? "Winglet R" : "Winglet L", side: s,
+        x: xTE - WLs.rootChord, y: s * bW / 2, z: zWing, h: WLs.h, span: WLs.length,
+        rootChord: WLs.rootChord, tipChord: WLs.tipChord, sweepDeg: WLs.sweepDeg, cantDeg: WLs.cantDeg,
+        thickRatio: WLs.tc, massKg: (WLs.ownKg ?? 0) / 2 });
+    }
 
     /* V-TAIL — AT THE TAIL ARM THE STABILITY SOLUTION CHOSE.
        x = xACwing + lv - 0.25 Cr_vt. The previous version put it at a flat
@@ -2418,8 +2431,44 @@ export function aircraftGeometry(p = {}, SR = null) {
     }
   }
 
+  /* ROTOR TO WINGLET (CHG-137). A winglet stands up from the tip, where the
+     outer booms of the hybrid sit, so a disc can reach it. Where the disc's
+     plane (as drawn, the hover attitude) cuts the winglet, the clearance is the
+     plan distance from the hub to that chord less the radius; where the
+     winglet is wholly above or below the plane, it is the vertical gap if the
+     disc covers it in plan, else the plan distance less the radius. A disc
+     that reaches a winglet is a collision; every clearance is reported. */
+  const wingletClearance = [];
+  for (const wb of bodies.filter((b) => b.kind === "winglet")) {
+    const F = wingletFrame(wb);
+    const at = (t) => [F.root[0] + t * (F.tip[0] - F.root[0]), F.root[1] + t * (F.tip[1] - F.root[1])];
+    const segDist = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      const u = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+      return Math.hypot(px - ax - u * dx, py - ay - u * dy);
+    };
+    const chordDist = (r, t) => { const [x, y] = at(t), c = wb.rootChord + t * (wb.tipChord - wb.rootChord); return segDist(r.x, r.y, x, y, x + c, y); };
+    for (const r of bodies.filter((b) => b.kind === "rotor")) {
+      const t = (r.z - F.root[2]) / (F.tip[2] - F.root[2]);
+      let clear;
+      if (t >= 0 && t <= 1) clear = chordDist(r, t) - r.radius;
+      else {
+        let dMin = Infinity;
+        for (let k = 0; k <= 20; k++) dMin = Math.min(dMin, chordDist(r, k / 20));
+        clear = dMin < r.radius ? Math.min(Math.abs(r.z - F.root[2]), Math.abs(r.z - F.tip[2])) : dMin - r.radius;
+      }
+      wingletClearance.push({ rotor: r.label, winglet: wb.label, clearanceM: +clear.toFixed(4) });
+      if (clear <= 0)
+        collisions.push({ kind: "rotor-winglet", a: r.label, b: wb.label,
+          detail: `the disc reaches the winglet (clearance ${clear.toFixed(2)} m)` });
+    }
+  }
   /* Bounding box, for auto-fitting the view. */
   const xs = [0, fL], ys = [0], zs = [-fD / 2, fD * 0.9];  // @formula FORMULA-GEOM-317
+  for (const b of bodies.filter((q) => q.kind === "winglet")) {
+    const F = wingletFrame(b);
+    xs.push(F.root[0], F.rootTE[0], F.tipTE[0]); ys.push(F.tip[1]); zs.push(F.tip[2]);
+  }
   for (const b of bodies) {
     if (b.kind === "wing" || b.kind === "vtail") {
       ys.push(b.span / 2, -b.span / 2); xs.push(b.x, b.x + b.rootChord); zs.push(b.z);
@@ -2606,6 +2655,7 @@ export function aircraftGeometry(p = {}, SR = null) {
     bodies, extents, config: cfg, layout: NASA_LAYOUT,
     rotorsOverlap: overlapped,
     collisions,
+    wingletClearance,
     boomCountMismatch, boomStretched, tailArmShort, splitRounded,
     counts: { rotors: nRot, tilting: cfg.nTilting ?? 0, stopped: cfg.nStopped ?? 0,
               sponsons: bodies.filter(b => b.kind === "sponson").length,

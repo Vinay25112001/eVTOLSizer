@@ -192,7 +192,8 @@ function measured(c) {
   const discs = drawnDiscs(c.bodies), fus = c.bodies.find((b) => b.kind === "fuselage");
   const body = buildMesh({ bodies: [fus] }, PALETTE, { seg: 64 }).filter((f) => f.v.length === 4).map((f) => patch(f.v, 8));
   /* the tail as the exported file has it: flat panels through the chord lines */
-  const tails = readFile(c.xml).filter((g) => g.type === "Wing" && g.name !== "MainWing").map((g) => {
+  /* the winglets (CHG-137) are the wing's, not a tail surface */
+  const tails = readFile(c.xml).filter((g) => g.type === "Wing" && g.name !== "MainWing" && !/^Winglet[RL]$/.test(g.name)).map((g) => {
     const last = (k) => g.all(k).at(-1), span = last("Span"), cr = last("Root_Chord"), ct = last("Tip_Chord");
     const sweep = Math.tan((last("Sweep") * Math.PI) / 180), dih = ((last("Dihedral") + g.rx) * Math.PI) / 180;
     const sides = g.sym === 2 ? [1, -1] : [1];
@@ -262,6 +263,9 @@ const DOCTOR = [
   ["Every part off the centreline", "default", (c) => ({ xml: setParm(c.xml, "Boom 3", "Z_Location", 9) })],
   ["Every part off the centreline", "liftcruise", (c) => ({ xml: setParm(c.xml, "Main gear 1 strut", "Z_Rotation", 12) })],
   ["Every part off the centreline", "default", (c) => ({ xml: setParm(c.xml, "Boom 3", "(?:Ellipse|Super)_Width", 0.1) })],
+  /* the winglets (CHG-137): the left one turned like the right one, or its tip chord changed, is no image */
+  ["Every part off the centreline", "default", (c) => ({ xml: setParm(c.xml, "WingletL", "X_Rotation", 75) })],
+  ["Every part off the centreline", "default", (c) => ({ xml: setParm(c.xml, "WingletL", "Tip_Chord", 0.2) })],
   ["Rotor discs clear the fuselage", "default", (c) => ({ bodies: moveRotor(c.bodies, "Lift AL4", fusMid(c)) })],
   ["Rotor discs clear the tail", "fin and stabilator", (c) => { const f = c.bodies.find((b) => b.kind === "vfin"); return { bodies: moveRotor(c.bodies, "Lift AL4", { x: f.x + f.rootChord, y: 0, z: f.z + f.span / 2 }) }; }],
   ["Wing and tail roots", "default", (c) => ({ xml: setParm(c.xml, "MainWing", "X_Location", -1) })],
@@ -443,7 +447,10 @@ const MUTANTS = [
   ["the panel's own 2 % floor back (N-82)", "checklist", m(CK, 'st === "ok",', "SR.SM_vt > 0.02,")],
   ["the margin of the horizontal-tail model, not SM_vt", "checklist", m(CK, "const st = smStatus(SR?.SM_vt, SR);", "const st = smStatus(SR?.SM, SR);")],
   ["the ends of a body not read", "checklist", m(VG, 'capped: VALUE(s, "CapUMinOption") === 1 && VALUE(s, "CapUMaxOption") === 1,', "capped: true,")],
-  ["pairs matched by place alone", "checklist", m(VG, "&& turn(a.rx, -b.rx) && turn(a.ry, b.ry) && turn(a.rz, -b.rz)", "")],
+  ["pairs matched by place alone", "checklist", m(VG, `&& (a.type === "Wing" ? turn(a.rx, 180 - b.rx) && eq(a.twist ?? 0, -(b.twist ?? 0)) && eq(a.sweep, b.sweep) && eq(a.dihedral, b.dihedral) && eq(a.tc, b.tc)
+    : turn(a.rx, -b.rx)) && turn(a.ry, b.ry) && turn(a.rz, -b.rz)`, "")],
+  /* CHG-137: a wing panel's image turned -rx, as a body's is, leaves the winglets alone */
+  ["a winglet's image turned as a body's", "checklist", m(VG, `a.type === "Wing" ? turn(a.rx, 180 - b.rx)`, `a.type === "Wing" ? turn(a.rx, -b.rx)`)],
   ["metres under a heading in feet (N-84)", "tab", m(TB, "{[g.name,U.len(g.x),U.len(g.y),U.len(g.z),", "{[g.name,SR&&+g.x.toFixed(2),+g.y.toFixed(2),+g.z.toFixed(2),")],
   ["a file name without the layout", "tab", m(TB, "const fileName = vspFileName(params.configType);", 'const fileName = "eVTOL.vsp3";')],
   ["a tail area of one panel", "tab", m(VG, "((w.mirrored ? 2 : 1) * w.span", "(w.span")],

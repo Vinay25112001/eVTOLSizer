@@ -34,7 +34,8 @@ import { runSizing } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
 import { generateVSPScript } from "../src/export/vspscript.js";
 import { findOpenVSP } from "./lib/openvsp.mjs";
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { aircraftGeometry } from "../src/engine/geometry.js";
+import { writeFileSync, mkdirSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,7 +54,7 @@ console.log("=".repeat(72));
 const dir = join(tmpdir(), "evtol-vsp-run");
 mkdirSync(dir, { recursive: true });
 
-const keys = Object.keys(CFG.CONFIGURATIONS);
+const keys = Object.keys(CFG.CONFIGURATIONS), WINGLETS = {};
 for (const k of keys) {
   const d = CFG.CONFIG_DEFAULTS[k];
   const p0 = { ...B, configType: k, nPropHover: d.nRotors,
@@ -61,8 +62,10 @@ for (const k of keys) {
     LD: d.LD_target ?? B.LD, etaHov: d.etaHov ?? B.etaHov,
     ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}) };
   const p = { ...p0, propDiam: CFG.solveRotorDiameter(k, p0, runSizing)?.propDiam };
+  const SR = runSizing(p);
+  WINGLETS[k] = aircraftGeometry(p, SR).bodies.filter((b) => b.kind === "winglet").length;
   writeFileSync(join(dir, `${k}.vspscript`),
-    generateVSPScript(p, runSizing(p), { outFile: `${k}.vsp3` }));
+    generateVSPScript(p, SR, { outFile: `${k}.vsp3` }));
 }
 console.log(`  ${keys.length} scripts written to ${dir}`);
 
@@ -81,6 +84,7 @@ console.log("");
 let bad = 0;
 for (const k of keys) {
   let out = "";
+  rmSync(join(dir, `${k}.vsp3`), { force: true });   // a file from an earlier run is not this build's
   try {
     out = execFileSync(exe, ["-script", `${k}.vspscript`],
       { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
@@ -89,13 +93,16 @@ for (const k of keys) {
   }
   const errs = [...new Set(out.split("\n").filter(l => /Error/i.test(l)).map(l => l.trim()))];
   const wrote = existsSync(join(dir, `${k}.vsp3`));
-  if (errs.length || !wrote) {
+  /* the winglets (CHG-137): one Wing geom per tip in what OpenVSP built, as many as the geometry draws */
+  const wl = wrote ? (readFileSync(join(dir, `${k}.vsp3`), "utf8").match(/<Name>Winglet[RL]<\/Name>/g) || []).length : 0;
+  if (errs.length || !wrote || wl !== WINGLETS[k]) {
     bad++;
     console.log(`  FAIL  ${k}`);
     if (!wrote) console.log("          no .vsp3 was written");
+    else if (wl !== WINGLETS[k]) console.log(`          ${wl} winglet geoms built, ${WINGLETS[k]} drawn`);
     for (const e of errs.slice(0, 4)) console.log(`          ${e}`);
   } else {
-    console.log(`  PASS  ${k}  — OpenVSP built it and wrote ${k}.vsp3`);
+    console.log(`  PASS  ${k}  — OpenVSP built it and wrote ${k}.vsp3${WINGLETS[k] ? `, with its ${WINGLETS[k]} winglets` : ""}`);
   }
 }
 

@@ -159,6 +159,12 @@ function expected(b, bodies, heli) {
     for (const [dx, dy, dz] of tip) pts.push([b.x + dx, (b.y ?? 0) + dy, b.z + dz], [b.x + dx + b.tipChord, (b.y ?? 0) + dy, b.z + dz]);
     return { box: boxOf(pts), tol: 1e-9 };
   }
+  /* A WINGLET (CHG-137): root on the tip, the tip h higher, h tan(sweep) aft and h tan(cant) outboard, the
+     chords streamwise. Worked here from the body's numbers, not from wingletFrame, which the views use. */
+  if (b.kind === "winglet") {
+    const tip = [b.x + b.h * Math.tan(rad(b.sweepDeg)), b.y + b.side * b.h * Math.tan(rad(b.cantDeg)), b.z + b.h];
+    return { box: boxOf([[b.x, b.y, b.z], [b.x + b.rootChord, b.y, b.z], tip, [tip[0] + b.tipChord, tip[1], tip[2]]]), tol: 1e-9 };
+  }
   if (b.kind === "wheel") return { box: [b.x - b.radius, b.x + b.radius, b.y - b.width / 2, b.y + b.width / 2, b.z - b.radius, b.z + b.radius], tol: [0.03 * b.radius, 1e-9, 0.03 * b.radius] };
   if (b.kind === "control") return { box: boxOf(b.quad), tol: 0.0121 };   // drawn 12 mm proud of its panel, as in the 3-D view
   /* a straight member: both its ends inside the box, and no further than its own thickness from them */

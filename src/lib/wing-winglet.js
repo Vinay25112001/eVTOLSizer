@@ -51,30 +51,17 @@ import { solveNonplanar, nonplanarCoefficients, alphaForCL } from "../engine/vlm
 
 const D = Math.PI / 180;
 
-/** Whitcomb's upper winglet, NASA TN D-8260 fig. 3: lengths as fractions of the wing's tip chord, angles in degrees. */
-export const WHITCOMB_WINGLET = { height: 1, rootChord: 0.65, tipChord: 0.21, sweepDeg: 38, cantDeg: 15 };
+/* Whitcomb's upper winglet (NASA TN D-8260 fig. 3) and the wing and winglet as
+   surfaces of nonplanar.js live in engine/winglet.js since CHG-137, where the
+   sizing loop uses them too; this view uses the same ones. */
+import { WHITCOMB_WINGLET, wingSurface, wingletSurface } from "../engine/winglet.js";
+export { WHITCOMB_WINGLET, wingSurface, wingletSurface };
 /** Rows of equal width on the wing and on the winglet or tip extension, and panels chordwise, for the two lattices. */
 export const WINGLET_ROWS = [{ wing: 40, tip: 12, nc: 4 }, { wing: 80, tip: 24, nc: 4 }];
 /** The toe angles the page scans, degrees of aerodynamic incidence, positive toe-in (TP-1020 fig. 35's range). */
 export const WINGLET_TOES = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 /** Winglet heights the page offers, as fractions of the tip chord. */
 export const WINGLET_HEIGHTS = [0.5, 0.75, 1, 1.25, 1.5];
-
-/** The wing as a surface of nonplanar.js: leading edge from the root (x 0) to the tip (x = c_r - c_t), straight TE. */
-export function wingSurface(wing, ns, nc) {
-  return { le0: [0, 0, 0], le1: [wing.cr - wing.ct, wing.b2, 0], c0: wing.cr, c1: wing.ct, ns, nc };
-}
-
-/** Whitcomb's winglet on the wing's tip, height h as a fraction of c_t, toe in radians. */
-export function wingletSurface(wing, { height = WHITCOMB_WINGLET.height, toe = 0 } = {}, ns = 12, nc = 4) {
-  const w = WHITCOMB_WINGLET, h = height * wing.ct, c0 = w.rootChord * wing.ct, c1 = w.tipChord * wing.ct;
-  const x0 = wing.cr - c0;                     // the winglet's root trailing edge on the wing's trailing edge
-  return {
-    le0: [x0, wing.b2, 0],
-    le1: [x0 + h * Math.tan(w.sweepDeg * D), wing.b2 + h * Math.tan(w.cantDeg * D), h],
-    c0, c1, ns, nc, eps0: toe, eps1: toe,
-  };
-}
 
 /** A tip extension of length d along the span: the wing's leading edge and chord carried on in a straight line. */
 export function extensionSurface(wing, d, ns = 12, nc = 4) {

@@ -460,6 +460,12 @@ export const CONFIG_CAPABILITIES = {
     failureCriteria: ["oei", "cruiseThrustLoss"],
     boomsFromRotors: true,   // two rotors per boom — see resolveConfiguration
     ndarc: "nearest 2-6 Compound",
+    /* WINGLETS (CHG-137): the user's reference picture of this layout
+       (LC-VTOL-3V-01) draws upturned tips, so the layout is built with them; params.winglets
+       true/false is the designer's choice on any winged layout. They are SIZED, not
+       drawn: engine/winglet.js carries their induced and profile drag, their mass and
+       the wing's extra bending into the loop. */
+    winglets: true,
   },
   hybrid: {
     /* ── TAIL TYPE — SET BY WHAT THE REFERENCE AIRCRAFT ACTUALLY HAVE ──
@@ -505,6 +511,12 @@ export const CONFIG_CAPABILITIES = {
     failureCriteria: ["oei", "cruiseThrustLoss"],
     boomsFromRotors: true,   // two rotors per boom — see resolveConfiguration
     ndarc: "nearest 2-6 Compound; no exact NDARC or VFS slot",
+    /* WINGLETS (CHG-137): the user's reference picture of this layout
+       (HTL-VTOL-3V-02) draws upturned tips, so the layout is built with them; params.winglets
+       true/false is the designer's choice on any winged layout. They are SIZED, not
+       drawn: engine/winglet.js carries their induced and profile drag, their mass and
+       the wing's extra bending into the loop. */
+    winglets: true,
   },
   hybridPusher: {
     /* Can this layout be built with COAXIAL (contra-rotating) rotor

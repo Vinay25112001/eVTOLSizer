@@ -187,8 +187,17 @@ const CHECKS = [
   /* Previously written against p.clDesign, which made CDi the SAME NUMBER for
      every design in the sweep — the wing had been sized to force it. It now
      varies with the aircraft, which is what makes this relation meaningful. */
+  /* e IS THE ONE THE DESIGN FLEW (CHG-137): with winglets on, R.eOsw carries their gain and
+     p.eOsw, if given, is only the plain wing's. Its make-up is the next relation. */
   { name:"induced drag coefficient", units:"1", source:"CDi = CL²/(πARe), Prandtl lifting line",
-    f:(p,R)=>[R.CDi, R.CLcruise**2/(Math.PI*p.AR*p.eOsw)] },
+    f:(p,R)=>[R.CDi, R.CLcruise**2/(Math.PI*p.AR*R.eOsw)] },
+
+  /* THE WINGLETS CHANGE ONLY THE VORTEX PART OF 1/e (CHG-137): 1/e = 1/e_plain - 1/e_inv0 +
+     1/(e_inv0 r_e), r_e and e_inv0 from the lattice. Without winglets e IS the plain wing's,
+     and a designer's explicit eOsw IS that plain e. Written out here, not called. */
+  { name:"span efficiency with the winglets", units:"1", source:"1/e additive: inviscid part from the nonplanar lattice, the rest unchanged",
+    f:(p,R)=>{ const e0 = p.eOsw ?? R.eOswPlain, W = R.winglets;
+      return [R.eOsw, W && W.on ? 1/(1/e0 - 1/W.eInv0 + 1/(W.eInv0*W.eRatio)) : e0]; } },
 
   { name:"total drag = CD0 + CDi", units:"1", source:"drag decomposition",
     f:(p,R)=>[R.CDtot, R.CD0tot+R.CDi] },

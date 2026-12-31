@@ -136,7 +136,7 @@ Battery mass is sized as the heavier of two requirements — energy for the
 mission, and power to hover: `W_battery = max(W_E, W_P)`. Reporting that a tool
 applies "dual energy and power constraints" says nothing about which of them
 ever governs. Measured across all six configurations at the reference mission,
-**energy binds on every one**, with W_P/W_E between 0.236 and 0.771. The `max`
+**energy binds on every one**, with W_P/W_E between 0.236 and 0.787. The `max`
 never selects W_P, so no weight difference at that mission is attributable to
 the power constraint, however prominently the dual formulation is described.
 
@@ -145,8 +145,8 @@ mission variables, not one:
 
 | configuration | W_P/W_E at 161 km | crossover range | W_P/W_E at 10 km |
 |---|---|---|---|
-| lift+cruise | 0.748 | 114.3 km | 1.482 |
-| hybrid (tilt+lift) | 0.771 | 119.2 km | 1.403 |
+| lift+cruise | 0.770 | 118.3 km | 1.521 |
+| hybrid (tilt+lift) | 0.787 | 121.7 km | 1.432 |
 | hybrid pusher | 0.716 | 108.4 km | 1.291 |
 | tiltrotor | 0.733 | 110.2 km | 1.075 |
 | side-by-side | 0.328 | none in 2–161 km | 0.754 |
@@ -204,7 +204,7 @@ bad convergence. It is what allowed the −46.7% to be attributed to the
 equation rather than to the tool — and, once the reference's own input decks
 were read, to the inputs rather than to the equation, which is where it belonged.
 
-**Machine-readable provenance on every output.** All 473 registered engine
+**Machine-readable provenance on every output.** All 475 registered engine
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
@@ -336,7 +336,7 @@ Two results follow that no absolute value was needed to obtain:
   (M_q = −0.50 against L_p = −5.80), because two rotors abreast have no
   fore-aft separation. It falls out of the geometry; nothing was assumed.
 - the damping and agility rankings are **strongly inverted** across the six
-  layouts (Spearman ρ = −1.00), which is the stability-versus-manoeuvrability
+  layouts (Spearman ρ = −0.94), which is the stability-versus-manoeuvrability
   trade stated in the rotorcraft literature, recovered rather than imposed.
 
 **A ranking that flips under a plausible perturbation was never a finding; it
@@ -352,7 +352,7 @@ The Call for Papers weighs completion status, so it is stated precisely.
 the seventeen-harness verification suite, all gated in continuous integration; the
 39 published comparisons reported in §2; component-level testing of every
 weight model against all eight NASA concept variants; provenance registration of
-all 473 outputs; the generated validation report with its staleness gate; and the
+all 475 outputs; the generated validation report with its staleness gate; and the
 NASA-STD-7009B assessment; and the analysis layers of §6, including an
 inertia tensor built from the drawn geometry, hover attitude dynamics after
 Malpica et al., and the robustness testing that decides which comparisons may

@@ -31,7 +31,7 @@
    5. both ends of every body are closed.
 
    OpenVSP is not a dependency of this project, so the gate SKIPS when it is
-   not here and says so. Six source mutants, each must be caught.
+   not here and says so. Eight source mutants, each must be caught.
 
    Run:  node validation/vsp-open.mjs
    ===================================================================== */
@@ -118,10 +118,11 @@ const script = (file) => `void main(){
   while ( GetNumTotalErrors() > 0 ) { ErrorObj e = PopLastError(); Print( "E|" + e.GetErrorString() ); }
 }`;
 
-const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "vtail", "vfin", "htail", "rotor", "pusher"]);
+const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "vtail", "vfin", "htail", "rotor", "pusher", "winglet"]);
 const nameOf = (b) => b.kind === "fuselage" ? "Fuselage" : b.kind === "wing" ? "MainWing" : b.kind === "vtail" ? "VTail"
   : b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
-  : b.kind === "htail" ? (b.allMoving ? "Stabilator" : "HorizontalTail") : b.kind === "pusher" ? "CruisePusher" : b.label;
+  : b.kind === "htail" ? (b.allMoving ? "Stabilator" : "HorizontalTail") : b.kind === "pusher" ? "CruisePusher"
+  : b.kind === "winglet" ? (b.side > 0 ? "WingletR" : "WingletL") : b.label;
 const posed = (b, [x, y, z]) => (b.tilting && b.hinge
   ? tiltPt(x - b.hinge.x, y - b.hinge.y, z - b.hinge.z, b.hinge.x, b.hinge.y, b.hinge.z, tiltAngleRad(b, 90)) : [x, y, z]);
 const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
@@ -190,6 +191,19 @@ function findings(gen, p, SR, tag) {
       /* u = 0 and u = 1 are the middle lines of the two end caps, so the centre
          is halfway between w = 0 and w = 0.5 */
       for (const [k, want] of [[0, A], [1, E]]) if (gap(g.ends[k], want) > 0.001) out.push(`${n}: end ${k + 1} is ${(gap(g.ends[k], want) * 1000).toFixed(0)} mm from the part's`);
+    } else if (b.kind === "winglet") {
+      /* CHG-137: one panel on its tip, no mirror. Its tip h tan(sweep) aft and h tan(cant) outboard, h up;
+         the panel's thickness, normal to it and nearly along y, is the slack across. */
+      const D = Math.PI / 180, xT = b.x + b.h * Math.tan(b.sweepDeg * D), yT = b.y + b.side * b.h * Math.tan(b.cantDeg * D), zT = b.z + b.h;
+      const slack = 0.02 * b.rootChord, half = (b.thickRatio * b.rootChord) / 2 + slack;
+      const want = [["front", g.lo[0], b.x, slack], ["back", g.hi[0], Math.max(b.x + b.rootChord, xT + b.tipChord), slack],
+        ["inboard", b.side > 0 ? g.lo[1] : g.hi[1], b.y, half], ["outboard", b.side > 0 ? g.hi[1] : g.lo[1], yT, half],
+        ["foot", g.lo[2], b.z, half], ["top", g.hi[2], zT, half]];
+      if (g.surfs[1] !== g.surfs[0]) out.push(`${n}: ${g.surfs[1]} surfaces in OpenVSP for 1 side`);
+      for (const [k, v] of [["Span", b.span], ["Root_Chord", b.rootChord], ["Tip_Chord", b.tipChord],
+        ["Sweep", Math.atan(Math.cos(b.cantDeg * D) * Math.tan(b.sweepDeg * D)) / D], ["Sweep_Location", 0], ["Dihedral", 0], ["Twist", 0], ["ThickChord", b.thickRatio]])
+        if (!(Math.abs(g.V[k] - v) <= 1e-4 * Math.max(1, Math.abs(v)))) out.push(`${n}: ${k} ${g.V[k]} in OpenVSP against ${v}`);
+      for (const [k, got, w, tol] of want) if (Math.abs(got - w) > tol) out.push(`${n}: ${k} at ${got.toFixed(3)} m against ${w.toFixed(3)} m`);
     } else if (b.kind === "rotor" || b.kind === "pusher") {
       const c = posed(b, [b.x, b.y, b.z]), up = b.kind === "pusher" || b.tilting, R = b.radius;
       const half = up ? [0, R, R] : [R, R, 0];
@@ -239,6 +253,9 @@ const MUTANTS = [
   ["one panel's area as the V-tail's total (the old totals)", CASES.find((c) => c.name === "liftcruise"), [{ from: "totArea = totSpan * totChord;", to: "totArea = halfSpan * totChord;" }]],
   ["the span not foreshortened (the old total)", CASES.find((c) => c.name === "liftcruise"), [{ from: "totSpan * Math.cos(dihed * Math.PI / 180)", to: "totSpan" }]],
   ["every section an ellipse (the old sections)", multi, [{ from: "n: sectionExponent(st.r),", to: "n: 2," }]],
+  /* CHG-137 */
+  ["the left winglet turned as the right one", dflt, [{ from: "b.side < 0 ? 90 + cant : 90 - cant", to: "90 - cant" }]],
+  ["the winglet's side-view sweep written as its panel's", dflt, [{ from: "b.rootChord, b.tipChord, b.span, swPlane, 0, 0,", to: "b.rootChord, b.tipChord, b.span, b.sweepDeg ?? 38, 0, 0," }]],
 ];
 for (const [name, c, m] of MUTANTS) {
   let f, why;

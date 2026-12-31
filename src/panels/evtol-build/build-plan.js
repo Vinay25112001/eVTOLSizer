@@ -48,7 +48,7 @@ export const READY_LAYOUTS = Object.freeze(["liftcruise", "multicopter", "sideBy
 export const SR_FIELDS = Object.freeze([
   "r2Converged", "fusLen", "bWing", "Swing", "Cr_", "Ct_", "sweep",
   "bvt_panel", "Cr_vt", "Ct_vt", "vtGamma_opt", "TipSpd", "ChordBl", "solidityUsed",
-  "tyreMain", "tyreNose", "cgStations",
+  "tyreMain", "tyreNose", "cgStations", "winglets",
 ]);
 /* Under open audit findings (AUDIT/FINDINGS.md and the domain audits it
    indexes): F-19, F-117, F-128, F-R03p (mass); F-25, F-142 (motor); F-13
@@ -88,7 +88,7 @@ export const GROUPS = Object.freeze({
   gear:     { label: "Landing gear" },
 });
 /* The order the parts are laid out on the floor, and fitted. */
-export const GROUP_ORDER = Object.freeze(["fuselage", "wing", "tail", "booms", "pylons", "arms", "controls", "rotors", "pusher", "motors", "nacelles", "gear", "seats", "battery"]);
+export const GROUP_ORDER = Object.freeze(["fuselage", "wing", "winglets", "tail", "booms", "pylons", "arms", "controls", "rotors", "pusher", "motors", "nacelles", "gear", "seats", "battery"]);
 
 /* Which item, and which group, a geometry body belongs to. One item is
    one physical part: a rotor with its hub, a motor with its spacer, a
@@ -105,6 +105,7 @@ export function itemOf(b) {
   switch (b.kind) {
     case "fuselage": return { key: "fuselage", group: "fuselage", label: "Fuselage" };
     case "wing": return { key: "wing", group: "wing", label: "Wing" };
+    case "winglet": return { key: `winglet:${label}`, group: "winglets", label };
     case "control": return { key: `control:${label}`, group: "controls", label };
     case "vtail": case "vfin": case "htail": return { key: `tail:${label}`, group: "tail", label };
     case "rotor": return { key: `rotor:${label}`, group: "rotors", label: rotorName(label) };
@@ -130,7 +131,7 @@ export function itemOf(b) {
 
 /* ── Steps ──────────────────────────────────────────────────────────── */
 export const STEP_FITS = Object.freeze({
-  fuselage: ["fuselage"], cabin: ["seats", "battery"], wing: ["wing", "controls"], tail: ["tail"],
+  fuselage: ["fuselage"], cabin: ["seats", "battery"], wing: ["wing", "winglets", "controls"], tail: ["tail"],
   booms: ["booms", "pylons"], arms: ["arms"], motors: ["motors", "nacelles"], rotors: ["rotors"], pusher: ["pusher"], gear: ["gear"],
 });
 const STEP_ORDER = ["fuselage", "cabin", "wing", "tail", "booms", "arms", "motors", "rotors", "pusher", "gear"];
@@ -371,6 +372,12 @@ export function buildPlan(p, SR) {
     switch (g) {
       case "fuselage": return { qty: 1, text: `Fuselage: ${N.L} long, ${N.W} wide, ${N.H} tall` };
       case "wing": return { qty: 1, text: `Wing: ${N.b} span, ${N.S}` };
+      case "winglets": {
+        const W = sr(SR, "winglets");   // their mass stays hidden, like every mass here
+        return { qty: count("winglets"), note: "sized", text: W?.on
+          ? `Winglets: ${m(W.h)} tall, ${m(W.rootChord)} root and ${m(W.tipChord)} tip chord, canted ${deg(W.cantDeg)}`
+          : "Winglets" };
+      }
       case "controls": return { qty: count("controls"), text: `Control surfaces: ${ctrlText}`, note: "spans drawn" };
       case "tail": return tailRow();
       case "booms": return { qty: count("booms"), text: `Rotor booms, ${m(2 * booms[0].radius)} across` };

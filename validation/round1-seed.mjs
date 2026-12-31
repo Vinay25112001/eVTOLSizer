@@ -191,7 +191,13 @@ check(OK.some((c) => c.r.r2Diverged !== c.r.mtowFromR1Seed),
 console.log("\n-- 6. the design that closes is untouched --");
 {
   const c = OK.find((x) => x.label === "default");
-  /* MTOW MOVED 2428.50 -> 2430.74 (+0.09 %) UNDER CHG-136, DELIBERATELY.
+  /* MTOW MOVED 2430.74 -> 2429.46 (-0.05 %) UNDER CHG-137, DELIBERATELY.
+     The default flies winglets sized on its own wing (NASA TN D-8260): e
+     0.8278 -> 0.9449, the wing group 204.71 -> 216.49 kg, CD0 0.0336462 ->
+     0.0340859, the cruise induced drag 0.012900 -> 0.011301.
+     MTOW1 AND itersR1 DID NOT MOVE: Round 1's recurrence holds no wing term.
+
+     MTOW MOVED 2428.50 -> 2430.74 (+0.09 %) UNDER CHG-136, DELIBERATELY.
      The default hybrid flies the V-tail its referents fly, 38.0 deg, not the
      fin and stabilator: the vee weighs 18.35 kg in the loop against 17.56 kg,
      and the parasite drag falls a little (CD0 0.0336583 -> 0.0336462).
@@ -228,7 +234,7 @@ console.log("\n-- 6. the design that closes is untouched --");
      term at all -- only LD, etaSys, sedCell, range and payload. If a change to
      an atmospheric constant ever moves MTOW1, something has reached into Round 1
      that has no business there, and these two pins are what would catch it. */
-  for (const [field, want] of [["MTOW", 2430.74], ["MTOW1", 1597.2], ["itersR1", 50]]) {
+  for (const [field, want] of [["MTOW", 2429.46], ["MTOW1", 1597.2], ["itersR1", 50]]) {
     check(c && Math.abs(c.r[field] - want) < 5e-3,
       `default: ${field} unchanged at ${want}`,
       c ? `got ${c.r[field]}` : "case missing");

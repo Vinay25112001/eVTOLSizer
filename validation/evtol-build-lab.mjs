@@ -140,7 +140,10 @@ const sameAsInput = (k, SR, p) => QUOTED_INPUTS.some((q) => Number(p[q]) === SR[
    which stays caught, and so do hidden lengths (xCGtotal) printed in m. */
 const UNITLESS_HIDDEN = ["hoverLoadedRotorRatio", "nLimit", "nUltimate", "CrateHov", "CrateCr", "Ncells", "Nseries", "Npar"];
 const LENGTH_AFTER = /^\s(?:m|mm|ft|in)(?![A-Za-z\/²³])/;
-function hiddenValueHits(txt, SR, p) {
+/* rebuild(SR') gives the same text from a result with one field moved: a number
+   that does not move with the hidden result is not it (a boom station 3.56 m out
+   against the hybrid's xCG of 3.558 m, CHG-137), the test the twins below use. */
+function hiddenValueHits(txt, SR, p, rebuild) {
   const hits = [];
   for (const k of P.HIDDEN_FIELDS) {
     const v = SR[k];
@@ -152,7 +155,7 @@ function hiddenValueHits(txt, SR, p) {
       if (!f) continue;
       const re = new RegExp(`(?<![\\d.,])(?<![A-Z]-)${f.replace(/[.,]/g, (c) => "\\" + c)}(?![\\d])`, "g");
       const at = [...txt.matchAll(re)].filter((m) => !(UNITLESS_HIDDEN.includes(k) && LENGTH_AFTER.test(txt.slice(m.index + f.length))));
-      if (at.length) hits.push(`${k}=${f}`);
+      if (at.length && !(rebuild && rebuild({ ...SR, [k]: v * 1.37 + 3.1 }) === txt)) hits.push(`${k}=${f}`);
     }
   }
   return hits;
@@ -214,7 +217,7 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
   });
   check("the plan reads the sizing result through the allowed fields only, on every layout", failing(reads).length === 0, failing(reads).join(" | ") || "6 layouts");
   const shown = each(({ p, r, plan }) => {
-    const txt = planText(plan), vals = hiddenValueHits(txt, r, p), word = txt.match(HIDDEN_WORDS)?.[0];
+    const txt = planText(plan), vals = hiddenValueHits(txt, r, p, (Rm) => planText(P.buildPlan(p, Rm))), word = txt.match(HIDDEN_WORDS)?.[0];
     return (!word && vals.length === 0 && !BAD.test(txt)) || (word ? `"${word}"` : vals.length ? vals.join(", ") : BAD.exec(txt)?.[0]);
   });
   check("no hidden result is named or shown on any layout: no MTOW, power, energy, torque, C-rate or disk loading, and none of their values", failing(shown).length === 0,
@@ -226,8 +229,11 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
   const selfTest = [["loaded pair 1.12× even split", 1], ["the ratio is 1.12", 1], ["its centre of gravity sits 4.37 m aft", 1],
     ["1.12 m wide, 1.90 m tall", 0], ["Its widest section is 1.12 m across", 0]]
     .filter(([s, want]) => (hiddenValueHits(s, probe, none).length > 0) !== (want === 1)).map(([s]) => s);
+  /* with a rebuild: a printed hidden length that moves is still caught; the same number that does not move is set aside */
+  if (hiddenValueHits("cg 4.37 m aft", probe, none, (Rm) => `cg ${Rm.xCGtotal.toFixed(2)} m aft`).length !== 1) selfTest.push("a moving printed xCG");
+  if (hiddenValueHits("a boom 4.37 m out", probe, none, () => "a boom 4.37 m out").length !== 0) selfTest.push("a boom station equal to the xCG");
   check("the value check still catches a ratio printed as a ratio or bare, and a hidden length in m; a unitless result's number with a length after it is the length", selfTest.length === 0,
-    selfTest.join(" | ") || "5 sentences");
+    selfTest.join(" | ") || "5 sentences, and 2 with a rebuild");
   /* A hidden result that equals a quoted input, moved to another value:
      the text does not move, so the number on screen is the input's. */
   const twinsAll = [];
@@ -582,7 +588,7 @@ const render = (props) => {
       const { txt, err, html } = render({ params: p, SR: r, initialStep: i });
       const need = [MOD.LAB_TITLE, plan.stepText(s).heading, `Step ${i + 1} of ${plan.steps.length}`, "Loading the 3D hangar", "Sized now", plan.layout, ...plan.notes, ...plan.actions(s)];
       const miss = need.filter((x) => !txt.includes(x));
-      const word = txt.match(HIDDEN_WORDS)?.[0], vals = hiddenValueHits(txt, r, p);
+      const word = txt.match(HIDDEN_WORDS)?.[0], vals = hiddenValueHits(txt, r, p, (Rm) => render({ params: p, SR: Rm, initialStep: i }).txt);
       if (err || BAD.test(txt) || miss.length || word || vals.length || !/data-evtol-build-lab/.test(html))
         bad.push(`${s}: ${err || BAD.exec(txt)?.[0] || word || vals.join(",") || ""} missing [${miss.join(" / ").slice(0, 120)}]`);
     });

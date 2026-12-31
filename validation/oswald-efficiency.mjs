@@ -120,10 +120,17 @@ check(runs.every(({ r }) => Math.abs(r.eOsw - 0.85) > 0.01),
 
 /* ── 5. THE OVERRIDE IS HONOURED AND DECLARED ─────────────────────────── */
 console.log("\n5. An explicit override is honoured AND declared:\n");
-const ovr = runSizing(build("liftcruise", { eOsw: 0.92 }));
+const ovr = runSizing(build("liftcruise", { eOsw: 0.92, winglets: false }));
 check(Math.abs(ovr.eOsw - 0.92) < 1e-9 && ovr.eOswOverridden === true,
   "a supplied eOsw is used and the run says so",
   "a sourced model that can be replaced without saying so is not a sourced model");
+/* With winglets (CHG-137) a supplied e is the plain wing's: the run reports it
+   as eOswPlain and flies it with the winglets' induced gain on top. */
+const ovrW = runSizing(build("liftcruise", { eOsw: 0.92 }));
+check(ovrW.winglets?.on === true && Math.abs(ovrW.eOswPlain - 0.92) < 1e-9 && ovrW.eOswOverridden === true
+  && ovrW.eOsw > 0.92 && Math.abs(ovrW.eOsw - ovrW.winglets.eOsw) < 1e-6,
+  "with winglets, a supplied eOsw is the plain wing's e, said so, and flown with their gain",
+  `eOswPlain ${ovrW.eOswPlain}, flown ${ovrW.eOsw}`);
 
 /* ── 6. IT REACHES THE DRAG POLAR ──────────────────────────────────────── */
 console.log("\n6. It reaches the polar — induced drag responds:\n");

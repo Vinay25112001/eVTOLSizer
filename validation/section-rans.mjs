@@ -277,7 +277,7 @@ export { SectionRansView, RansResult, RansStatus, wingUnits, settledShare, polar
 /* ── 6. Pins ──────────────────────────────────────────────────────── */
 console.log("\n6. Regression pins (CHG-126's numbers)");
 {
-  const PIN = { sel: "2412", CL: 0.6596178159, CD: 0.009705776137 };
+  const PIN = { sel: "2412", CL: 0.6596153089, CD: 0.009706089517 };
   const r = PIN_RUN?.r;
   check(`the default design's section (NACA ${PIN_RUN?.sel}) at 4 degrees, its wing's cruise Re: converged, CL and CD pinned`, !!r && r.converged && PIN_RUN.sel === PIN.sel
     && near(r.coefficients.CL, PIN.CL, 1e-6) && near(r.coefficients.CD, PIN.CD, 1e-6), r ? `${r.iterations} steps, CL ${r.coefficients.CL.toPrecision(10)}, CD ${r.coefficients.CD.toPrecision(10)}` : "");

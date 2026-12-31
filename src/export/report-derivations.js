@@ -267,10 +267,13 @@ export function reportDerivations(SR, h) {
   else {
     const lf = d.fL / d.fD, M4 = x(SR.Mach, 4), Sw = x(Sref, 4);
     const raymer = lf > FUSELAGE_RAYMER_MIN_FINENESS;
+    const WLr = SR.winglets?.on ? SR.winglets : null;   // CHG-137
     const C = (name, Cf, FF, Swet, CD0) => eq(L`C_{D_0,\text{${name}}} = \frac{C_f\,FF\,S_{wet}}{S_w} = \frac{${sci(Cf, 5)}\times ${x(FF, 4)}\times ${x(Swet, 4)}}{${Sw}} = ${sci(CD0, 5)}`, "");
     const comp = [["Wing", d.Cfw, d.FFw, d.Sww, d.CD0w], ["Fuselage", d.Cff, d.FFf, d.Swf, d.CD0f],
       ["Horizontal tail", d.Cfw, d.FFtail, d.Swhs, d.CD0h], ["Vertical tail", d.Cfw, d.FFtail, d.Swvs, d.CD0v],
-      [`Nacelles (×${N})`, d.Cfw, 1.30, d.Swn, d.CD0n]];
+      [`Nacelles (×${N})`, d.Cfw, 1.30, d.Swn, d.CD0n],
+      /* CHG-137: the winglets' own Cf (their mean-chord Re) and FF, both panels */
+      ...(WLr ? [["Winglets (×2)", WLr.Cf, WLr.FF, 2 * WLr.SwetEach, WLr.CD0]] : [])];
     out.sd6 = sec("dragbuildup", "D6. Fuselage Sizing & Drag Component Buildup (Raymer)", `
   <p>Fuselage length and diameter are the engine's effective values (L<sub>f</sub> = ${x(d.fL, 3)} m, D<sub>f</sub> = ${x(d.fD, 3)} m).</p>
   ${eq(L`\lambda_f = \frac{L_f}{D_f} = \frac{${x(d.fL, 4)}}{${x(d.fD, 4)}} = ${x(lf, 4)}`, "Fuselage fineness ratio")}
@@ -292,7 +295,8 @@ export function reportDerivations(SR, h) {
     `<tr><td>Miscellaneous</td><td colspan="4">Gaps, protuberances</td><td>${x(d.CD0m, 5)}</td></tr>`,
     `<tr style="font-weight:700"><td>Total C<sub>D0</sub></td><td colspan="4"></td><td>${x(SR.CD0tot, 5)}</td></tr>`,
   ])}
-  ${eq(L`C_{D_0} = ${[d.CD0w, d.CD0f, d.CD0h, d.CD0v, d.CD0n, d.CD0g, d.CD0hub, d.CD0blade, d.CD0m].map((v) => x(v, 7)).join(" + ")} = ${x(SR.CD0tot, 7)}`, "Parasite drag — sum of the components")}
+  ${eq(L`C_{D_0} = ${[d.CD0w, d.CD0f, d.CD0h, d.CD0v, d.CD0n, d.CD0g, d.CD0hub, d.CD0blade, d.CD0m, ...(WLr ? [WLr.CD0] : [])].map((v) => x(v, 7)).join(" + ")} = ${x(SR.CD0tot, 7)}`, "Parasite drag — sum of the components")}
+  ${WLr ? eq(L`e = \frac{1}{\frac{1}{e_{osw}}+\frac{1}{e_{inv,0}}\left(\frac{1}{r_e}-1\right)} = \frac{1}{\frac{1}{${x(WLr.eOswPlain, 6)}}+\frac{1}{${x(WLr.eInv0, 6)}}\left(\frac{1}{${x(WLr.eRatio, 6)}}-1\right)} = ${x(SR.eOsw, 6)}`, "Span efficiency with the winglets — only the vortex part of e changes (r<sub>e</sub>, e<sub>inv,0</sub> from the nonplanar lattice; NASA TM-81892)") : ""}
   ${eq(L`C_{D_i} = \frac{C_L^2}{\pi\,AR\,e} = \frac{${x(SR.CLcruise, 6)}^2}{\pi\times ${x(pe.AR, 2)}\times ${x(SR.eOsw, 6)}} = ${x(SR.CDi, 7)}`, "Induced drag at the cruise C<sub>L</sub>")}
   ${eq(L`(L/D)_{cr} = \frac{C_L}{C_{D_0}+C_{D_i}} = \frac{${x(SR.CLcruise, 6)}}{${x(SR.CD0tot, 7)}+${x(SR.CDi, 7)}} = ${x(SR.LDact, 2)}`, `Cruise L/D (the converged loop used ${x(d.LDcr, 4)}; target input ${x(pe.LD, 2)})`)}`);
   }

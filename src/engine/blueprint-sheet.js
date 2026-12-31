@@ -10,6 +10,7 @@
 
    WHAT A DIMENSION SAYS IS READ, NEVER WORKED OUT HERE
      wingspan            the sized wing's span (geometry.js wing.span)
+     winglets            the sized winglets' height and cant (geometry.js)
      rotor diameter      twice the sized rotor radius
      fuselage length     the sized fuselage, nose to tail
      overall length,     the drawn model's own extremes (every vertex the
@@ -302,6 +303,8 @@ export function buildSheet(geo, design, { points = [], layoutKey = "hybrid", til
   const T = LAYOUT_TITLES[layoutKey] ?? { name: String(layoutKey).toUpperCase(), dwg: "EV-3V-00" };
   const spec = [];
   if (wing) spec.push(`WINGSPAN ${fmtLen(wing.span)}`);
+  const wlt = bodies.find((b) => b.kind === "winglet");
+  if (wlt) spec.push(`2 WINGLETS ${fmtLen(wlt.h)} TALL, ${(Math.round(wlt.cantDeg * 10) / 10).toFixed(1)}\u00b0 CANT`);
   spec.push(`LENGTH ${fmtLen(ext.x1 - ext.x0)}`, `HEIGHT ${fmtLen(ext.z1 - F.zG)}`);
   if (lift.length) {
     const nT = lift.filter((d) => d.tilting).length, nS = lift.filter((d) => d.stopped).length, nL = lift.length - nT - nS;

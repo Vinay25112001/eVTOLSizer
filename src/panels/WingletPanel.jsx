@@ -72,6 +72,19 @@ export function WingletPanel({ SR, U }) {
   return (
     <Panel title={TITLE}>
       <div data-wlt="panel">
+        {SR.winglets?.on ? (
+          <div style={{ ...note(), marginBottom: 8 }} data-wlt="design" data-wlt-on="1">
+            This design carries winglets (Wing tips: Winglets), sized into the result at h/c<sub>t</sub> = {SR.winglets.height.toFixed(2)}:
+            each {U.len(SR.winglets.h)} {U.lenU} tall, the span efficiency {SR.winglets.eOswPlain.toFixed(4)} → {SR.winglets.eOsw.toFixed(4)},
+            {" "}{U.mass(SR.winglets.massKg)} {U.massU} on the wing group ({U.mass(SR.winglets.ownKg)} {U.massU} of winglet and {U.mass(SR.winglets.wingBoxKg)} {U.massU} of
+            extra wing-box material for the larger root bending moment), and their own profile drag. The study below compares any height on a finer lattice.
+            {SR.winglets.ldFlown === false ? <span data-wlt="target-ld"> This design flies a target L/D, so the winglets' drag saving does not reach the mission energy: only their mass is charged.</span> : null}
+          </div>
+        ) : (
+          <div style={{ ...note(), marginBottom: 8 }} data-wlt="design" data-wlt-on="0">
+            This design flies with plain tips (Wing tips: Plain tips), so the winglets below are a study and not in the result. Choose Winglets to size them in.
+          </div>
+        )}
         <div style={{ ...note(), marginBottom: 8 }}>
           Whitcomb's winglet (NASA TN D-8260, fig. 3) on the sized wing's tip, scaled to its tip chord c<sub>t</sub> = {U.len(ct)} {U.lenU}: root chord 0.65 c<sub>t</sub>,
           tip chord 0.21 c<sub>t</sub>, leading edge swept {WHITCOMB_WINGLET.sweepDeg}°, canted {WHITCOMB_WINGLET.cantDeg}° outward from the vertical, its trailing edge on the

@@ -49,15 +49,23 @@ void main()
     ReadVSPFile( model );
     Update();
 
-    /* Lifting surfaces into a thin set; the thick set is left EMPTY. */
+    /* Lifting surfaces into a thin set; the thick set is left EMPTY.
+       THE WINGLETS ARE LEFT OUT (CHG-137, N-231). The file writes each as its
+       own Wing geom butted against the tip, and this lattice does not join
+       two geoms: solved with them it gave e = 2.4 and CDi/CL^2 spread 69 %,
+       which no wing can do. OpenVSP's way is a winglet written as sections of
+       the wing itself; until the file does that, the solve is the wing's. */
     array<string> g = FindGeoms();
-    int nThin = 0;
+    int nThin = 0, nWl = 0;
     for ( uint i = 0 ; i < g.length() ; i++ )
     {
-        if ( GetGeomTypeName( g[i] ) == "Wing" ) { SetSetFlag( g[i], 3, true ); nThin++; }
+        if ( GetGeomTypeName( g[i] ) != "Wing" ) continue;
+        if ( GetGeomName( g[i] ).substr( 0, 7 ) == "Winglet" ) { nWl++; continue; }
+        SetSetFlag( g[i], 3, true ); nThin++;
     }
     Update();
     Print( "@@THIN " + nThin );
+    Print( "@@WINGLETS_OUT " + nWl );
     if ( nThin == 0 ) { Print( "@@NOWING" ); return; }
 
     string cg = "VSPAEROComputeGeometry";

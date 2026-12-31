@@ -6,8 +6,10 @@
      - lift-curve slope SR.CLaW, Raymer eq. 12.6 without sweep or Mach
        (engine.js; the SC-VTOL gust load factor, the polar and the
        downwash gradient use it);
-     - Oswald factor SR.eOsw, Howe 2000 eq. 6.14a (engine/wing.js; the
-       induced drag uses it);
+     - Oswald factor SR.eOswPlain, Howe 2000 eq. 6.14a (engine/wing.js) for
+       the plain wing; the induced drag uses SR.eOsw, the same number unless
+       winglets are fitted (CHG-137), and the lattice, a planar wing with no
+       winglets, is set against the plain wing's;
      - aerodynamic centre SR.Xac, a quarter of the mean aerodynamic chord;
      - spanwise lift by Schrenk's approximation (engine/wingbox.js; the
        wing box's root bending moment comes from it).
@@ -64,7 +66,8 @@ export function sizedWingOf(SR) {
   const b2 = b / 2, cr = (2 * S) / (b * (1 + taper)), ct = cr * taper;
   const chord = (y) => cr + (ct - cr) * (y / b2);
   return { S, b2, cr, ct, taper, AR: (b * b) / S, mach: SR.Mach ?? 0, chord, xLE: (y) => cr - chord(y),
-    MAC: SR.MAC, Ymac: SR.Ymac, Xac: SR.Xac, CLaW: SR.CLaW, eOsw: SR.eOsw };
+    MAC: SR.MAC, Ymac: SR.Ymac, Xac: SR.Xac, CLaW: SR.CLaW,
+    eOsw: SR.eOswPlain ?? SR.eOsw };   // the plain wing's Howe factor: the lattice has no winglets (CHG-137)
 }
 
 /** One lattice solution of a wing { S, b2, chord, xLE, mach }. ycp as a fraction of the semi-span, xac in metres. */
@@ -105,7 +108,7 @@ export function wingLattice(SR) {
   const ySch = schrenkYcp(wing);
   const compare = [
     { key: "CLa", what: "Lift-curve slope, per radian", lattice: best.CLa, sizer: wing.CLaW, sizerFrom: "Raymer eq. 12.6 without sweep or Mach (SR.CLaW): the gust load factor, the polar and the downwash use it", diff: wing.CLaW / best.CLa - 1, unit: "%" },
-    { key: "e", what: "Span efficiency", lattice: best.e, sizer: wing.eOsw, sizerFrom: "Howe's Oswald factor (SR.eOsw), which also carries the profile drag that grows with lift: it should be the lower", diff: wing.eOsw / best.e - 1, unit: "%" },
+    { key: "e", what: "Span efficiency", lattice: best.e, sizer: wing.eOsw, sizerFrom: "Howe's Oswald factor of the plain wing (SR.eOswPlain: winglets, which the lattice does not model, are not in it), which also carries the profile drag that grows with lift: it should be the lower", diff: wing.eOsw / best.e - 1, unit: "%" },
     { key: "xac", what: "Aerodynamic centre, aft of the root leading edge", lattice: best.xac, sizer: wing.Xac, sizerFrom: "a quarter of the mean aerodynamic chord (SR.Xac)", diff: (wing.Xac - best.xac) / wing.MAC, unit: "% MAC" },
     { key: "ycp", what: "Spanwise centre of lift, fraction of the semi-span", lattice: best.ycp, sizer: ySch, sizerFrom: "Schrenk's loading, which the wing box sizes to: the root bending moment of the air load goes with it", diff: ySch / best.ycp - 1, unit: "%" },
   ];

@@ -63,7 +63,7 @@ export function cfdChecks({ file, bodies, SR, U }) {
   onWing("Symmetry", "Wing is one half, mirrored in the XZ plane", (w) => [w.mirrored && w.y === 0, w.mirrored ? "Sym_Planar_Flag 2 in the file" : "not mirrored in the file"]);
   add("Symmetry", "Fuselage on the aircraft centreline (y = 0)", !!fus && fus.y === 0 && fus.rz === 0,
     fus ? `y ${m(fus.y)}, ${fus.rz}° about z in the file` : "no fuselage in the file");
-  const off = [...file.discs, ...file.bodies, ...file.stacks].filter((g) => Math.abs(g.y) > 1e-5 && !g.mirrored);
+  const off = [...file.discs, ...file.bodies, ...file.stacks, ...file.winglets].filter((g) => Math.abs(g.y) > 1e-5 && !g.mirrored);
   add("Symmetry", "Every part off the centreline has its mirror image", off.length ? file.unpaired.length === 0 : NA,
     !off.length ? "n/a: every part is on the centreline"
       : file.unpaired.length ? `alone: ${file.unpaired.map((g) => g.name).join(", ")}` : `${off.length} parts, all in pairs`);

@@ -220,14 +220,19 @@ console.log("\n4. THE SIZED WING: geometry, Schrenk, the default design, every l
     && Math.abs(schrenkYcp(WING) - m1 / m0 / WING.b2) < 1e-7 && Math.abs(ELLIPSE_YCP - 4 / (3 * Math.PI)) < 1e-15 && rel(m0 * 2, WING.S) < 1e-6,
     `${schrenkYcp(WING).toFixed(7)} against the integral ${(m1 / m0 / WING.b2).toFixed(7)}`);
   const W = wingLattice(SR), C = Object.fromEntries(W.compare.map((r) => [r.key, r]));
-  const pin = { CLa: 4.94338, e: 0.99481, xac: 0.81394, ycp: 0.42949 };
-  check("the default design, pinned: lattice slope 4.9434 per radian, span efficiency 0.9948, aerodynamic centre 0.8139 m, centre of lift 0.4295 of the semi-span",
+  const pin = { CLa: 4.94414, e: 0.99482, xac: 0.81408, ycp: 0.42946 };
+  check("the default design, pinned: lattice slope 4.9441 per radian, span efficiency 0.9948, aerodynamic centre 0.8141 m, centre of lift 0.4295 of the semi-span",
     W.status === "ok" && Object.entries(pin).every(([k, v]) => Math.abs(W.best[k] - v) < 2e-5), Object.keys(pin).map((k) => `${k} ${W.best[k].toFixed(6)}`).join(", "));
-  check("against the sizer: its slope (Raymer 12.6) 2.0 % above the lattice's, Howe's Oswald factor 16.8 % below, its aerodynamic centre 0.8 % MAC aft, Schrenk's centre of lift 0.3 % outboard",
-    C.CLa.sizer === SR.CLaW && C.e.sizer === SR.eOsw && C.xac.sizer === SR.Xac && C.ycp.sizer === schrenkYcp(WING)
-    && C.CLa.diff.toFixed(3) === "0.020" && C.e.diff.toFixed(3) === "-0.168" && (100 * C.xac.diff).toFixed(1) === "0.8" && (100 * C.ycp.diff).toFixed(1) === "0.3"
-    && C.xac.diff === (SR.Xac - W.best.xac) / SR.MAC && C.e.diff === SR.eOsw / W.best.e - 1,
+  check("against the sizer: its slope (Raymer 12.6) 1.9 % above the lattice's, Howe's Oswald factor 16.8 % below, its aerodynamic centre 0.7 % MAC aft, Schrenk's centre of lift 0.3 % outboard",
+    C.CLa.sizer === SR.CLaW && C.e.sizer === SR.eOswPlain && C.xac.sizer === SR.Xac && C.ycp.sizer === schrenkYcp(WING)
+    && C.CLa.diff.toFixed(3) === "0.019" && C.e.diff.toFixed(3) === "-0.168" && (100 * C.xac.diff).toFixed(1) === "0.7" && (100 * C.ycp.diff).toFixed(1) === "0.3"
+    && C.xac.diff === (SR.Xac - W.best.xac) / SR.MAC && C.e.diff === SR.eOswPlain / W.best.e - 1,
     W.compare.map((r) => `${r.key} ${(100 * r.diff).toFixed(2)} ${r.unit}`).join(", "));
+  /* CHG-137 fits the default with winglets, so its SR.eOsw (0.9449) carries their gain; the lattice is the planar
+     wing, so the row sets it against the plain wing's Howe factor, SR.eOswPlain (0.8278), as its text says. */
+  check("the default flies winglets, so its e is not Howe's: the span-efficiency row reads the plain wing's Howe factor (SR.eOswPlain), not the winglet aircraft's SR.eOsw",
+    !!SR.winglets && SR.eOsw > SR.eOswPlain + 0.05 && C.e.sizer === SR.eOswPlain && C.e.sizerFrom.includes("SR.eOswPlain"),
+    `eOsw ${SR.eOsw}, eOswPlain ${SR.eOswPlain}, row ${C.e.sizer}`);
   const before = JSON.stringify(SR);
   wingLattice(SR);
   check("it changes nothing: the sizing result is the same after the lattice has run", JSON.stringify(SR) === before);
@@ -270,16 +275,16 @@ try {
     xac: `Aerodynamic centre, aft of the root leading edge ${SI.len(C.xac.lattice)} ${SI.lenU} ${SI.len(C.xac.sizer)} ${SI.lenU} ${sgn(100 * C.xac.diff, 1)} % MAC`,
     ycp: `Spanwise centre of lift, fraction of the semi-span ${C.ycp.lattice.toFixed(3)} ${C.ycp.sizer.toFixed(3)} ${sgn(100 * C.ycp.diff, 1)} %`,
   };
-  check("its four rows print what lib/wing-lattice.js gives: 4.943 against 5.040 (+2.0 %), 0.995 against 0.828 (−16.8 %), the centres, each with where the sizer's value comes from",
+  check("its four rows print what lib/wing-lattice.js gives: 4.944 against 5.040 (+1.9 %), 0.995 against 0.828 (−16.8 %), the centres, each with where the sizer's value comes from",
     Object.entries(want).every(([k, v]) => row(html, k).startsWith(v)) && row(html, "CLa").includes("Raymer eq. 12.6") && row(html, "e").includes("Howe's Oswald factor")
-    && row(html, "ycp").includes("Schrenk's loading") && want.CLa.includes("4.943 5.040 +2.0 %") && want.e.includes("0.995 0.828 −16.8 %"),
+    && row(html, "ycp").includes("Schrenk's loading") && want.CLa.includes("4.944 5.040 +1.9 %") && want.e.includes("0.995 0.828 −16.8 %"),
     Object.keys(want).map((k) => row(html, k).slice(0, 70)).join(" | "));
   const imp = tab(IMP);
   check("in imperial the aerodynamic centre is in feet, and the other rows are as in SI",
     IMP.lenU !== SI.lenU && row(imp, "xac").includes(`${IMP.len(C.xac.lattice)} ${IMP.lenU} ${IMP.len(C.xac.sizer)} ${IMP.lenU}`) && !row(imp, "xac").includes(` ${SI.lenU} `)
     && row(imp, "CLa") === row(html, "CLa") && row(imp, "e") === row(html, "e"), row(imp, "xac").slice(0, 70));
   const t = text(html), reading = text((/data-wl="reading">([\s\S]*?)<\/div>/.exec(html) ?? [])[1] ?? "");
-  const flipped = text((/data-wl="reading">([\s\S]*?)<\/div>/.exec(panel({ ...SR, eOsw: 1 })) ?? [])[1] ?? "");
+  const flipped = text((/data-wl="reading">([\s\S]*?)<\/div>/.exec(panel({ ...SR, eOsw: 1, eOswPlain: 1 })) ?? [])[1] ?? "");
   check("the sentence under the table reads the span efficiencies the right way round, and says so the other way when Howe's factor is not below",
     reading.startsWith("Howe's Oswald factor is below the lattice's span efficiency, as it should be") && reading.includes(`Schrenk's puts it ${sgn(100 * C.ycp.diff, 1)} % from the lattice's.`)
     && flipped.startsWith("Howe's Oswald factor is not below the lattice's span efficiency, which it should be"), reading.slice(0, 90));

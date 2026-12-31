@@ -105,7 +105,7 @@ export function OpenVSPTab(ctx) {
                 <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8}}>
                   {[
                     ["Fuselage",file.fuselage?`${file.fuselage.sections} sections`:"not in the file",file.fuselage?`${L(file.fuselage.length)} long, ${L(file.fuselage.width)} wide, ${L(file.fuselage.height)} deep`:"","#64748b"],
-                    ["Main wing",file.wing?"MainWing, one half mirrored":"none on this layout",file.wing?`S ${U.area(vspArea(file.wing))} ${U.areaU}, b ${L(2*file.wing.span)}`:"rotor-borne","#3b82f6"],
+                    ["Main wing",file.wing?`MainWing, one half mirrored${file.winglets.length?`, and ${file.winglets.map(g=>g.name).join(" + ")}`:""}`:"none on this layout",file.wing?`S ${U.area(vspArea(file.wing))} ${U.areaU}, b ${L(2*file.wing.span)}`:"rotor-borne","#3b82f6"],
                     ["Tail",tailNames||"none on this layout",tailArea?`S ${tailArea}`:"rotor-borne","#8b5cf6"],
                     ["Rotor discs",`${file.discs.length} Disk geoms`,`D: ${discText}`,"#22c55e"],
                     ["Control surfaces",`${file.controls.length} sub-surfaces`,file.controls.length?[...new Set(file.controls.map(c=>c.on))].join(" + "):"none on this layout","#f59e0b"],
@@ -132,7 +132,7 @@ export function OpenVSPTab(ctx) {
                         </tr>
                       </thead>
                       <tbody>
-                        {[file.fuselage,file.wing,...file.tail,...file.bodies,...file.discs].filter(Boolean).map((g,i)=>(
+                        {[file.fuselage,file.wing,...file.winglets,...file.tail,...file.bodies,...file.discs].filter(Boolean).map((g,i)=>(
                           <tr key={g.name+i} style={{background:i%2===0?SC.bg:"transparent",
                             borderBottom:`1px solid ${SC.border}22`}}>
                             {[g.name,U.len(g.x),U.len(g.y),U.len(g.z),
@@ -162,7 +162,7 @@ export function OpenVSPTab(ctx) {
                       {[
                         ...(file.fuselage?[{label:"Fuselage",col:"#94a3b8",
                           detail:`${file.fuselage.sections} sections, ${file.fuselage.capped?"closed":"open"} at the ends`}]:[]),
-                        ...[file.wing,...file.tail].filter(Boolean).map(g=>({label:g.name,col:g===file.wing?SC.blue:"#8b5cf6",
+                        ...[file.wing,...file.winglets,...file.tail].filter(Boolean).map(g=>({label:g.name,col:g===file.wing||file.winglets.includes(g)?SC.blue:"#8b5cf6",
                           detail:`${g.mirrored?"half span":"span"} ${L(g.span)}, root ${L(g.root)}, tip ${L(g.tip)}, LE sweep ${deg(g.sweep,2)}, twist ${deg(g.twist)}, t/c ${(g.tc*100).toFixed(1)} %`
                             +(g.controls.length?`; ${g.controls.map(c=>c.replace(/_/g," ")).join(", ")}`:"")})),
                         ...[["Booms and arms",/^(Boom|Arm) \d+$/],["Nacelles",/nacelle$/],["Pylons and shafts",/pylon$|shaft$/i],["Sponsons",/sponson/i],["Landing gear struts",/ strut$/]]
@@ -197,7 +197,7 @@ export function OpenVSPTab(ctx) {
                     {[
                       ["1","Download",`Click the blue button to download ${fileName}.`],
                       ["2","Open File","In OpenVSP: File, Open, select the file. The model loads at once; nothing has to be run."],
-                      ["3","Verify",`The Geom Browser lists ${file.count} geoms: `+[file.fuselage&&"the fuselage",file.wing&&"the wing",tailNames&&`the tail (${tailNames})`,
+                      ["3","Verify",`The Geom Browser lists ${file.count} geoms: `+[file.fuselage&&"the fuselage",file.wing&&(file.winglets.length?`the wing and its ${file.winglets.length} winglets`:"the wing"),tailNames&&`the tail (${tailNames})`,
                         `${file.bodies.length+file.stacks.length} other bodies`,`${file.discs.length} rotor discs`].filter(Boolean).join(", ")+"."],
                       ["4","References",file.wing?"The file carries no mass model. The notes beside this list give Sref, bref, cref and Xcg: enter them in VSPAERO's reference panel."
                         :"The file carries no mass model, and a layout without a wing has no Sref, bref or cref. The notes beside this list give Xcg."],

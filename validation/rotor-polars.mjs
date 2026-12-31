@@ -179,12 +179,12 @@ const RUN = runTabBEM(SR, PI_, { ...INPUTS, stations: SET });
   check("the run is trimmed to the required thrust, inside the computed angles at every annulus, and passes its own checks",
     RUN.ok === true && RUN.trimmed === true && rel(RUN.T_total, Z.Treq) < 1e-3 && RUN.computed === true && RUN.worstMomentum <= MOMENTUM_TOL,
     RUN.fatal ?? `T ${RUN.T_total} N, theta75 ${RUN.theta75_deg} deg, momentum ${RUN.worstMomentum?.toExponential(1)}`);
-  check("pinned: 37.93 kW a rotor (455.1 kW for the twelve), figure of merit 0.797, 7.1 % below the sizing's hover power",
-    RUN.ok && Math.abs(RUN.P_rotor - 37.925) < 0.02 && Math.abs(RUN.FM - 0.7968) < 0.0005 && RUN.delta_pct === -7.1,
+  check("pinned: 37.90 kW a rotor (454.7 kW for the twelve), figure of merit 0.797, 7.1 % below the sizing's hover power",
+    RUN.ok && Math.abs(RUN.P_rotor - 37.895) < 0.02 && Math.abs(RUN.FM - 0.7968) < 0.0005 && RUN.delta_pct === -7.1,
     `${RUN.P_rotor} kW a rotor, ${RUN.P_BEM_kW} kW, FM ${RUN.FM}, ${RUN.delta_pct} %`);
   const E = runTabBEM(SR, PI_, INPUTS);
-  check("the empirical polar on the same blade is unchanged by the switch: 500.7 kW, figure of merit 0.7243 (CHG-103)",
-    E.ok && E.P_BEM_kW === 500.7 && E.FM === 0.7243 && E.computed === false);
+  check("the empirical polar on the same blade is unchanged by the switch: 500.3 kW, figure of merit 0.7243 (CHG-103)",
+    E.ok && E.P_BEM_kW === 500.3 && E.FM === 0.7243 && E.computed === false);
   /* The held values only keep the bracket search continuous: change them and nothing accepted moves. */
   const z = sizedRotorOf(SR, PI_), Om = z.RPM * Math.PI / 30, twistAt = (x) => -8 * D * (x - 0.75);
   const base = (polar) => ({ R: z.R, rHub: 0.10, B: z.B, Omega: Om, rho: z.rho, polar, chordAt: () => CHORD_R * z.R, nStations: 40, mu: z.air.mu, aSound: z.air.a });

@@ -289,9 +289,9 @@ console.log("\n11. TRIM — the collective for the required thrust, and its refu
 /* ── 12. The default design ─────────────────────────────────────────── */
 console.log("\n12. THE DEFAULT DESIGN — what the tab shows for the sized rotor");
 {
-  check("trimmed to the sized rotor's thrust: 2144.0 N, collective 12.29 deg, FM 0.7243, 500.7 kW for the twelve rotors",
-    OUT.ok && OUT.trimmed && Math.abs(OUT.T_total - 2144.0) < 0.051 && Math.abs(OUT.theta75_deg - 12.29) < 0.011
-    && Math.abs(OUT.FM - 0.7243) < 0.0006 && Math.abs(OUT.P_BEM_kW - 500.7) < 0.6,
+  check("trimmed to the sized rotor's thrust: 2142.9 N, collective 12.28 deg, FM 0.7243, 500.3 kW for the twelve rotors",
+    OUT.ok && OUT.trimmed && Math.abs(OUT.T_total - 2142.9) < 0.051 && Math.abs(OUT.theta75_deg - 12.28) < 0.011
+    && Math.abs(OUT.FM - 0.7243) < 0.0006 && Math.abs(OUT.P_BEM_kW - 500.3) < 0.6,
     `T ${OUT.T_total} N, theta ${OUT.theta75_deg} deg, FM ${OUT.FM}, ${OUT.P_BEM_kW} kW`);
   const st = OUT.stations, Vt = Z.RPM * Math.PI / 30 * Z.R;
   const mod = rotorBEM({ R: Z.R, rHub: 0.10, B: Z.B, Omega: Z.RPM * Math.PI / 30, rho: Z.rho, polar: tabPolar(5.73, 0.011),
@@ -301,8 +301,8 @@ console.log("\n12. THE DEFAULT DESIGN — what the tab shows for the sized rotor
     st.length === 40 && st[0].rR > 0.10 && st[39].rR < 1 && st.every((s, i) => i === 0 || s.rR > st[i - 1].rR)
     && st.every((s, i) => Math.abs(s.lam - mod.stations[i].u / Vt) < 2e-3 * Math.abs(s.lam) + 1e-5) && st.every((s) => s.F <= 1 && s.F_tip <= 1 && s.F_root <= 1)
     && rel(sumT, OUT.T_total) < 2e-3, `inflow ratio at 0.75 R ${st[27].lam}; dT/dr sums to ${sumT.toFixed(1)} N`);
-  check("set beside the sizing's hover power from its assumed figure of merit: 490.0 kW at FM 0.74, BEM 2.2 % more",
-    OUT.P_sizer_kW === 490.0 && OUT.FM_sizer === 0.74 && OUT.delta_pct === 2.2 && rel(OUT.P_sizer_kW, SR.Phov) < 1e-3, `${OUT.P_sizer_kW} kW, ${OUT.delta_pct} %`);
+  check("set beside the sizing's hover power from its assumed figure of merit: 489.7 kW at FM 0.74, BEM 2.2 % more",
+    OUT.P_sizer_kW === 489.7 && OUT.FM_sizer === 0.74 && OUT.delta_pct === 2.2 && rel(OUT.P_sizer_kW, SR.Phov) < 1e-3, `${OUT.P_sizer_kW} kW, ${OUT.delta_pct} %`);
   /* CHG-102 solved the tab's old inputs (c/R 0.08, 12 deg, rho 1.225) independently: 1226.7 N, 18.224 kW, FM 0.7171. */
   const o = rotorBEM({ R: Z.R, rHub: 0.10, B: 3, Omega: Z.RPM * Math.PI / 30, rho: 1.225, polar: tabPolar(5.73, 0.011),
     chordAt: () => 0.08 * Z.R, thetaAt: (x) => 12 * D - 8 * D * (x - 0.75), nStations: 40 });
@@ -318,9 +318,9 @@ console.log("\n12. THE DEFAULT DESIGN — what the tab shows for the sized rotor
 /* ── 13. The tab ────────────────────────────────────────────────────── */
 console.log("\n13. THE TAB — the rotor it starts from, its refusals, and the tab rendered");
 {
-  check("the sized rotor: 3 blades, chord from the sized solidity 0.1794, hover density, weight plus 7.35 % download over 12 rotors",
-    Z.B === 3 && rel(Z.chordR, 0.1794 * Math.PI / 3) < 1e-12 && Z.rho === SR.rhoHov && Z.nRot === 12
-    && rel(Z.Treq, SR.MTOW * G0 / (1 - SR.downloadFraction) / 12) < 1e-12 && Math.abs(Z.Treq - 2144.04) < 0.01, `T_req ${Z.Treq.toFixed(2)} N`);
+  check("the sized rotor: 3 blades, chord from the sized solidity 0.1793, hover density, weight plus 7.35 % download over 12 rotors",
+    Z.B === 3 && rel(Z.chordR, 0.1793 * Math.PI / 3) < 1e-12 && Z.rho === SR.rhoHov && Z.nRot === 12
+    && rel(Z.Treq, SR.MTOW * G0 / (1 - SR.downloadFraction) / 12) < 1e-12 && Math.abs(Z.Treq - 2142.91) < 0.01, `T_req ${Z.Treq.toFixed(2)} N`);
   const fb = sizedRotorOf(null, { propDiam: 2, nPropHover: 4 });
   check("without a sizing it falls back to the parameters and the old tab values", fb.R === 1 && fb.nRot === 4 && fb.B === 3 && fb.chordR === 0.08 && fb.rho === 1.225 && fb.kDL === 0);
   const good = { ok: true, worstMomentum: 1e-14, FM: 0.72 };
@@ -361,7 +361,7 @@ console.log("\n13. THE TAB — the rotor it starts from, its refusals, and the t
     globalThis.__rbShow = null; globalThis.__rbOut = null; globalThis.__rbWarn = null;
     const before = text(renderToStaticMarkup(el(P, SR)));
     check("before a run: the sized rotor's line, the trim box and the reset button, and no results",
-      before.includes("B=3") && before.includes("σ=0.1794") && before.includes("T_req/rotor=2144N (weight + 7.35% download)")
+      before.includes("B=3") && before.includes("σ=0.1793") && before.includes("T_req/rotor=2143N (weight + 7.35% download)")
       && before.includes("Trim collective to the required thrust") && before.includes("Use the sized rotor") && !before.includes("Figure of Merit"),
       before.slice(before.indexOf("From sizing"), before.indexOf("From sizing") + 160));
     const err = console.error; console.error = () => {};
@@ -370,8 +370,8 @@ console.log("\n13. THE TAB — the rotor it starts from, its refusals, and the t
     check("pressing Run gives exactly what lib/bem-panel.js gives for the same inputs", ran != null && JSON.stringify(r1) === JSON.stringify(r2) && JSON.stringify(s1) === JSON.stringify(s2));
     globalThis.__rbShow = ran;
     const after = text(renderToStaticMarkup(el(P, SR)));
-    check("after a run: FM 0.7243 trimmed at 12.29 deg, the momentum check and the tunnel band on the page, no 4.25",
-      after.includes("0.7243") && after.includes("θ₀.₇₅ (trimmed)") && after.includes("12.29°") && after.includes("agree to")
+    check("after a run: FM 0.7243 trimmed at 12.28 deg, the momentum check and the tunnel band on the page, no 4.25",
+      after.includes("0.7243") && after.includes("θ₀.₇₅ (trimmed)") && after.includes("12.28°") && after.includes("agree to")
       && after.includes(`Against the NACA TN-626 hover tests (Knight & Hefner, 1937) this solver gives ${TN626_TORQUE_BAND[0]}–${TN626_TORQUE_BAND[1]} % less torque than measured at the measured thrust, so its figure of merit reads high.`) && !after.includes("4.25"),
       after.slice(after.indexOf("✓"), after.indexOf("✓") + 200));
     globalThis.__rbShow = null; globalThis.__rbOut = null; globalThis.__rbWarn = null;

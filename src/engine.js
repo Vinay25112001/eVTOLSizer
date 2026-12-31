@@ -31,6 +31,7 @@ import { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX } from "./engine/wingPo
 import { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT,
          oswaldEfficiency } from "./engine/wing.js";
 import { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS } from "./engine/wingbox.js";
+import { wingletRatios, wingletOswald, bendingIncrement, wingletDragArea, wingletOwnMass, wingletsOn, WINGLET_TC, WINGLET_LEFT_OUT, WHITCOMB_WINGLET } from "./engine/winglet.js";
 import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustBorneLimitFactor,
          SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR } from "./engine/loadcases.js";
 import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL } from "./engine/battery-thermal.js";
@@ -759,6 +760,7 @@ function runSizingCore(p0) {
      when the in-loop copy has drifted back to a fixed fraction of wing
      area — which is exactly what a mutant demonstrated. */
   let fDqTailSizingOut=0, tailDragResolvedOut=false, tailDragFFOut=0;
+  let wlDragLoopOut=null, wlMassOut=null;   // the winglets as the loop sized them (CHG-137)
   /* ── OSWALD SPAN EFFICIENCY, COMPUTED ────────────────────────────────
      e was a flat 0.85 input and ranked THIRD of thirteen unverified inputs
      by leverage, at 6.9% of MTOW. It is not a free constant: it follows
@@ -769,7 +771,18 @@ function runSizingCore(p0) {
      reports which applied so a substitution cannot pass in silence. */
   const machCr_=p.vCruise/Math.sqrt(1.4*287.05287*(288.15-0.0065*(p.cruiseAlt??0)));  // @formula FORMULA-SIZING-186
   const oswald_=oswaldEfficiency({AR:p.AR,taper:p.taper,tc:p.tc,mach:machCr_});
-  const eOswUsed=p.eOsw!=null?p.eOsw:(oswald_.e??0.85);
+  const eOswPlain=p.eOsw!=null?p.eOsw:(oswald_.e??0.85);
+  /* WINGLETS (CHG-137), where the layout is built with them or the designer
+     asks for them (engine/winglet.js). Only the vortex part of e changes:
+     1/e = 1/e_osw + (1/e_inv0)(1/r_e - 1), r_e and e_inv0 from the nonplanar
+     lattice on this wing's aspect ratio and taper, so a user's own e is
+     carried through the same way. Checked against NASA TM-81892's flight
+     test in validation/winglet-sizing.mjs. */
+  const wingletOn_=hasWing && wingletsOn(p, cfgOut.capabilities, cfgOut) && p.AR>0 && p.taper>0;
+  const wlH_=p.wingletHeight ?? WHITCOMB_WINGLET.height, wlTc_=p.wingletTc ?? WINGLET_TC;
+  const wlR_=wingletOn_ ? wingletRatios({ AR:p.AR, taper:p.taper, height:wlH_ }) : null;
+  const wlBend_=wlR_ ? bendingIncrement(wlR_) : null;
+  const eOswUsed=wlR_ ? wingletOswald(eOswPlain, wlR_) : eOswPlain;
   const eOswOverridden=p.eOsw!=null;
   let cHoverOut=null, cDerateOut=0, kPeukertOut=PEUKERT_K_DEFAULT, cOverriddenOut=false;
   let etaBatEffOut=1, EvertOut=0;
@@ -916,14 +929,18 @@ function runSizingCore(p0) {
     /* Dimensional areas straight from drag.js — no wing round-trip. */
     const fDqRotor_i=(extra_i.hubArea||0)+(extra_i.stoppedArea||0)  // @formula FORMULA-SIZING-207
                     +(extra_i.gearArea||0)+(extra_i.miscArea||0);
-    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it  // @formula FORMULA-SIZING-208
+    /* The winglets' own profile drag (CHG-137): the wing's build-up at the
+       winglet's mean chord Reynolds number and t/c, two panels. */
+    const wlDrag_i=wlR_ && Cr_i>0 ? wingletDragArea({ ct:Cr_i*p.taper, height:wlH_, tc:wlTc_, rho:rhoCr, V:p.vCruise, mu:muCr, a:aCr }) : null;
+    const fDqWinglet_i=wlDrag_i ? wlDrag_i.dragArea : 0; wlDragLoopOut=wlDrag_i;
+    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it  // @formula FORMULA-SIZING-208
     /* CD0 needs a reference area. With no wing there is none, and NDARC says
        so outright — "if no reference area is indicated, then the input is only
        drag area D/q". Null is the honest value; fDq_i carries the physics. */
     const CD0_i = hasWing ? fDq_i/Swing_i : null;  // @formula FORMULA-SIZING-209
     dragAreasOut={ wing:(Swing_i>0 && isFinite(Swing_i)) ? +fDqWing_i.toFixed(4) : null, fuselage:+fDqFus_i.toFixed(4),
       tail:+fDqTail_i.toFixed(4), nacelles:+fDqNac_i.toFixed(4),
-      rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
+      rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), ...(wlDrag_i ? { winglets: +fDqWinglet_i.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
     /* Cruise CL is DERIVED from the wing the aircraft actually has, not asserted.
        Using p.clDesign here was circular: the wing was sized to make CL equal
        clDesign, so CDi was constant for every design. */
@@ -1275,14 +1292,26 @@ function runSizingCore(p0) {
         ? loadCases(p,{MTOW, Swing:Swing_i, MAC:MAC_i, rho:rhoCr, rho0:1.225,
                        CLaW, vCruise:p.vCruise})
         : null);
+      /* THE WINGLETS' MASS (CHG-137): their own panels at TM-81892's unit
+         mass, plus the wing's extra bending material - this wing box sized
+         at this iteration's load factor with and without the winglet's
+         bending increment, the difference charged (NASA TP-1020 fig. 24:
+         the wing's weight increase follows its root bending moment). */
+      let wlOwn_i=0, wlBox_i=0;
+      if (wlR_ && Cr_i>0) {
+        const gb={ MTOW, Swing:Swing_i, bWing:bW_i, nz:alf_i.nUltimate };
+        wlOwn_i=wingletOwnMass(Cr_i*p.taper, wlH_);
+        wlBox_i=Math.max(0, wingBox(p, { ...gb, bendingAdd:wlBend_ }).mass - wingBox(p, gb).mass);
+      }
       const cw=componentWeights({...p,solidity:solidityEff,propDiam:propDiamEff,fusLen:fusLenEff,fusDiam:fusDiamArea,fusWidthM:p.fusDiam},{
         MTOW, Swing:Swing_i, bWing:bW_i, MAC:MAC_i, sweepLE_deg:sweepLE_i,
         nzUltimate:alf_i.nUltimate,
         lv:lv_i, Wvt:Wvt_i, rhoCr, vCruise:p.vCruise,
         Phov, nRotors:p.nPropHover, Pcr, Thov:T_hov, packSystems:packSysPrev,
         WbatPrev,
-        rhoHov, hasWing,
+        rhoHov, hasWing, wingletKg:wlOwn_i+wlBox_i,
       });
+      wlMassOut=wlR_ ? { ownKg:wlOwn_i, wingBoxKg:wlBox_i, chargedKg:cw.wingletKg } : null;
       sizeCondOut=cw.sizingConditions; nzWeightsOut=cw.nzUltimateUsed; PmotInstalledOut=cw.PmotInstalledKW; cruiseRatingKWOut=cw.cruiseRatingKW ?? 0; motorTauOut=cw.motorTorqueNm ?? 0; motorExtrapOut=!!cw.motorModelExtrapolated;
       /* ── THE GUARD MUST NOT BE SILENT ────────────────────────────────
          This falls back to the ewf fraction whenever the buildup returns
@@ -1776,9 +1805,12 @@ function runSizingCore(p0) {
   const CD0hub=dragExtra.hub;     // NDARC hub drag, referenced to disk area
   const CD0blade=dragExtra.stopped;// NDARC stopped-blade drag
   const CD0m=dragExtra.misc;
+  /* The winglets' profile drag at the final wing (CHG-137), as in the loop. */
+  const wlDragPost=wlR_ && Ct_>0 ? wingletDragArea({ ct:Ct_, height:wlH_, tc:wlTc_, rho:rhoCr, V:p.vCruise, mu:muCr, a:aCr }) : null;
+  const CD0wl=wlDragPost ? wlDragPost.dragArea/Swing : 0;
   /* Every CD0 term above is null without a wing to reference it to. The drag
      itself is not null — it lives in dragAreas as a dimensional D/q. */
-  const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m):null;  // @formula FORMULA-SIZING-299
+  const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m+CD0wl):null;  // @formula FORMULA-SIZING-299
   // Induced drag — Oswald efficiency method (Raymer §12.6)
   // NOTE: rotor-wing aerodynamic interference not modelled (can add 5-15% to CDi for eVTOL)
   // Non-planar lift effects (winglets, distributed lift) also neglected
@@ -2563,9 +2595,10 @@ function runSizingCore(p0) {
     : ewNames.map((wn,i)=>({name:wn,val:+(ewFracs[i]*Wempty).toFixed(1)}));
   const weightBreakBasis=weightGroups?"Raymer component buildup":"Roskam empty-weight fractions";
 
-  /* Drag pie */
+  /* Drag pie. The Wing slice carries the winglets' profile drag (CHG-137): they
+     are part of the wing group, and the slices must still add up to CD0tot. */
   const dragComp=[
-    {name:"Wing",val:rn(CD0w,5)},{name:"Fuselage",val:rn(CD0f,5)},
+    {name:"Wing",val:rn(CD0w+CD0wl,5)},{name:"Fuselage",val:rn(CD0f,5)},
     {name:"H-Stab",val:rn(CD0h,5)},{name:"V-Stab",val:rn(CD0v,5)},
     {name:"Nacelles",val:rn(CD0n,5)},{name:"Rotor Hubs",val:rn(CD0hub,5)},
     {name:"Stopped Blades",val:rn(CD0blade,5)},
@@ -2599,7 +2632,7 @@ function runSizingCore(p0) {
                      CLaW, vCruise: p.vCruise, CLmax: selAF.CLmax })
     : null;
   const wbox = hasWing
-    ? wingBox(p, { MTOW, Swing, bWing, nz: lcase.nUltimate })
+    ? wingBox(p, { MTOW, Swing, bWing, nz: lcase.nUltimate, ...(wlBend_ ? { bendingAdd: wlBend_ } : {}) })
     : null;
 
   /* A WINGLESS AIRCRAFT STILL HAS A LIMIT LOAD FACTOR. lcase is null above
@@ -4016,7 +4049,21 @@ function runSizingCore(p0) {
     sweep_vt:+sweep_vt.toFixed(2),Srv:+Srv.toFixed(3),Wvt_total:+Wvt_total.toFixed(1),
     CD0vt:+CD0vt.toFixed(6),SM_vt:+SM_vt.toFixed(4),delta_rv_deg:+delta_rv_deg.toFixed(2),
     fDqTailSizing:+fDqTailSizingOut.toFixed(6), tailDragResolved:tailDragResolvedOut,
-    eOsw:+eOswUsed.toFixed(6), eOswOverridden:eOswOverridden,
+    eOsw:+eOswUsed.toFixed(6), eOswOverridden:eOswOverridden, eOswPlain:+eOswPlain.toFixed(6),
+    /* THE WINGLETS AS SIZED (CHG-137): what they cost and what they buy, at the cruise point. */
+    winglets: (wlR_ && wlDragPost) ? (() => {
+      const dK = (1/eOswPlain - 1/eOswUsed)/(Math.PI*p.AR), CDiSaved = CLcruise**2*dK;
+      return { on:true, height:wlH_, tc:wlTc_, shape:"Whitcomb upper winglet, NASA TN D-8260 fig. 3",
+        h:wlDragPost.h, rootChord:wlDragPost.c0, tipChord:wlDragPost.c1, length:wlDragPost.len, areaEach:wlDragPost.area,
+        mac:wlDragPost.mac, lateral:wlDragPost.lateral, sweepDeg:wlDragPost.sweepDeg, cantDeg:wlDragPost.cantDeg,
+        spanOverWinglets:bWing + 2*wlDragPost.lateral,
+        eRatio:wlR_.eRatio, MrRatio:wlR_.MrRatio, eInv0:wlR_.eInv0, eOswPlain, eOsw:eOswUsed,
+        Re:wlDragPost.Re, Cf:wlDragPost.Cf, FF:wlDragPost.FF, SwetEach:wlDragPost.SwetEach, dragArea:wlDragPost.dragArea, CD0:CD0wl,
+        CDiSaved, netCD:CD0wl - CDiSaved, crossoverCL:dK>0 ? Math.sqrt(CD0wl/dK) : null,
+        ldFlown:p.useTargetLD!==true,   // a target L/D (NASA's validation decks) flies none of the drag saving, only the mass
+        ownKg:wlMassOut?.ownKg ?? 0, wingBoxKg:wlMassOut?.wingBoxKg ?? 0, massKg:wlMassOut?.chargedKg ?? 0,
+        lattice:{ ...wlR_.rows }, leftOut:[...WINGLET_LEFT_OUT] };
+    })() : { on:false },
     eOswInDomain:oswald_.inDomain,
     tailDragFF:+tailDragFFOut.toFixed(6),
     /* The three constants that used to be hardcoded, now reported so the

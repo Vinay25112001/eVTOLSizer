@@ -34,7 +34,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { tiltAngleRad, tiltPt } from "../../engine/mesh.js";
+import { tiltAngleRad, tiltPt, wingletFrame } from "../../engine/mesh.js";
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const DEG = Math.PI / 180;
@@ -182,6 +182,11 @@ export function surfaceSections(b) {
       sec([b.x + lat * sw, y + s * lat, b.z + up], b.tipChord, [0, -s * Math.sin(g), Math.cos(g)]),
     ]);
   }
+  if (b.kind === "winglet") {
+    /* CHG-137: root and tip sections on wingletFrame's points, thickness across the panel. */
+    const F = wingletFrame(b), tcw = b.thickRatio ?? 0.13;
+    return [[{ le: F.root, c: b.rootChord, tc: tcw, n: F.n }, { le: F.tip, c: b.tipChord, tc: tcw, n: F.n }]];
+  }
   if (b.kind === "vfin") {
     const y = b.y ?? 0;
     return [[sec([b.x, y, b.z], b.rootChord, [0, 1, 0]), sec([b.x + Math.abs(b.span) * sw, y, b.z + b.span], b.tipChord, [0, 1, 0])]];
@@ -322,7 +327,7 @@ export function buildEvtol(plan) {
         }
         return [mesh(ringsGeometry(rings, W), M.white, b.kind)];
       }
-      case "wing": case "htail": case "vtail": case "vfin":
+      case "wing": case "htail": case "vtail": case "vfin": case "winglet":
         return surfaceSections(b).map((secs) => mesh(ringsGeometry(surfaceRings(secs), W), M.surface, b.kind));
       case "control": {
         const q = b.quad; if (!q || q.length !== 4) return [];

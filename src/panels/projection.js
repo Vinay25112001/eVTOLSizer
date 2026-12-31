@@ -30,6 +30,7 @@ import { SC } from "../lib/theme.js";
 /* The section ring the 3-D view lofts with: the same stations, the same
    RAVEN rounded-rectangle shape (CHG-020). mesh.js imports nothing. */
 import { ring, tiltPt, tiltAngleRad, boomFaces, wheelFaces, controlFaces } from "../engine/mesh.js";
+import { wingletFrame } from "../engine/winglet.js";
 
 /* Orthographic projection with yaw/pitch, aircraft axes -> screen. */
 export function project(pt, yaw, pitch) {
@@ -125,6 +126,10 @@ export function bodyPolys(b) {
         [xT + b.tipChord, yT, zT], [xT, yT, zT]],
         fill: col, stroke: col, op: 0.55 });
     }
+  } else if (b.kind === "winglet") {
+    /* A WINGLET (CHG-137): one body per tip, on wingletFrame's points, in the wing's colour. */
+    const F = wingletFrame(b);
+    P.push({ pts: [F.root, F.rootTE, F.tipTE, F.tip], fill: SC.blue, stroke: SC.blue, op: 0.55 });
   } else if (b.kind === "vtail") {
     /* A V-TAIL PANEL'S SPAN RUNS ALONG THE SURFACE (bvt_panel) and its sweep
        is in the panel's own plane (sweep_vt), so the tip sits at

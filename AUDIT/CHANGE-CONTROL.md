@@ -24270,3 +24270,284 @@ GEOM-252, 253 and 258 keep their expressions. Line cells rewritten by `node tool
   `wing-planform`, `wing-station`, `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-137 — The lift+cruise and the hybrid fly sized winglets: their induced saving, profile drag, own mass and the wing's extra bending material all in the sizing, checked against NASA's Bonanza flight test
+
+**Findings:** two opened, one of them closed here.
+
+- N-230 opened and CLOSED (MEDIUM, since 13bf0f2, "Compute the span efficiency and the tail drag instead of assuming
+  them"): the mission editor passed the off-design polar the designer's `params.eOsw`. Since e is computed, that is
+  EMPTY on every design that does not type one, the default included. So a custom-speed cruise leg was charged the
+  design speed's power and labelled "SPEED IGNORED, no polar data supplied". Measured on the default, a 20 km leg at
+  50 m/s: 148.8 kW charged, against 94.4 kW from the polar. `src/App.jsx` now passes `SR.eOsw`, the e the sizing
+  flew, winglets in. `validation/analysis-layers.mjs` passes the same, and its check that the polar returns Pcr at
+  the design speed (227.1 against 220.9 kW, 2.83 %, with the plain e) holds again.
+- N-231 opened (MEDIUM), left OPEN, fixed in a change of its own: VSPAERO's vortex lattice cannot solve the winglets as both
+  exports write them, one Wing geom per tip butted against the wing. Solved with them, the lift+cruise gave
+  e = 2.445 and CDi/CL^2 spread 69 %; with full-chord roots e = 3.16. No wing can do either. OpenVSP's own guidance is
+  to write an up winglet as further sections of the wing, through an intermediate section. Measured here
+  (OpenVSP 3.51.3; the measuring scripts enter the repo as that change's gate):
+  - written so (a fillet whose trailing edge runs on, swept 80° at the leading edge, then the sized panel, its tip
+    where the views put it) it solves cleanly at every resolution tried. At 48 strips on the wing and 24 on the
+    winglet, VSPAERO's surface-integrated e rises 1.188 times with the winglets, against the engine's lattice 1.179
+    and the Trefftz optimum for that wake, 1.192 (Blackwell, NASA SP-405, the repo's own solver).
+  - VSPAERO's two measures do not agree on a nonplanar system: its wake-integrated e rises 1.09–1.10 times. That one
+    also moved with the fillet's span (1.107 to 1.143 from 6 to 20 cm), where the surface measure did not
+    (1.188–1.189). At 72 strips the surface ratio reads 1.174. So VSPAERO brackets the engine's gain; it does not pin
+    it.
+  - Until that change, `validation/vspaero.mjs` solves the wing and tail with the winglet geoms left out and counted. A
+    new check fails if any winglet enters the solve; the mutant that lets them in fails it and three others.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN;
+N-225 stays reserved for the side-by-side tail. Noted, not a defect: NASA's validation decks fly a target L/D
+(`useTargetLD`, 8.5), so on them a winglet could only cost mass; the result now says so (`SR.winglets.ldFlown`), and
+the referents fly without winglets in any case (below).
+
+**Decision:** the user, 2026-12-30: "Without your yes I can still draw the parts, but not size them. but real
+engineer design should be a sized one right figure it out properly with good research", read as in CHG-135 and
+CHG-136 (every part sized from read sources; the holder's yes to edit FORMULA-REGISTER expression cells, listed below
+old and new). Recorded by me under the standing "decide with the recommended option" instruction: the winglets are
+ON by default on the two layouts whose reference pictures draw upturned tips (LC-VTOL-3V-01, HTL-VTOL-3V-02), the
+designer's "Wing tips" switch turns them off or on on any winged layout, and no wingless layout can carry them. The
+referents keep the tips they fly: NASA's NDARC lift+cruise deck has no wing extension ("Eind = 0.85 !Taper and tip
+shaping good"); no source shows winglets on Archer Midnight; BETA ALIA-250 has tapered wing-tips
+(airport-technology.com); the VX4's downturned "winglet and anhedral surfaces" (evtol.news, 2020) are not an upper
+winglet and are not modelled.
+
+### BEFORE
+
+- CHG-129 drew Whitcomb's winglet (NASA TN D-8260 fig. 3) on the Wing & Aero tab as a study only: no sizing number,
+  no drawing, no export and no mass knew of it.
+- `const eOswUsed=p.eOsw!=null?p.eOsw:(oswald_.e??0.85);`; SIZING-208 and SIZING-299 had no winglet term; the wing
+  box carried the Schrenk moments of a plain wing.
+
+### AFTER
+
+- `src/engine/winglet.js` (new): Whitcomb's panel scaled to the sized tip chord (height h c_t, default h = 1; root
+  0.65 c_t, tip 0.21 c_t, leading edge 38° in side view, cant 15°, root trailing edge on the wing's, no toe);
+  `wingletRatios` solves the bent lattice of CHG-128 (24/8/3 rows) on a unit wing of the design's aspect ratio and
+  taper for r_e (span efficiency at equal lift, area and span), r_M (root bending moment) and dM(η) (the station-wise
+  bending increment over the plain wing's root moment), memoised; `wingletOswald`; `bendingIncrement`;
+  `panelDragArea` / `wingletDragArea`; `wingletOwnMass`; `wingletFrame` (the drawn panel's points, for every
+  renderer); `wingletsOn(p, cap, cfg)`.
+- `src/lib/wing-winglet.js` (the CHG-129 study): Whitcomb's shape and the two lattice surfaces moved to
+  `src/engine/winglet.js` and are re-exported from here, so the study and the sizing solve the same panels.
+- `src/engine.js`: induced, 1/e = 1/e_osw + (1/e_inv0)(1/r_e − 1), only the vortex part of e changes, so a
+  designer's own e is carried through the same way; profile, the engine's Cf (SIZING-199 form) at the winglet's
+  mean-chord Reynolds number × FF (SIZING-201 form) × Swet (SIZING-194 form), both winglets, in the loop's drag area
+  (SIZING-208) and the post-loop CD0 (SIZING-299); mass, 2 × 13.9 kg/m² × panel area (NASA TM-81892: glass skins on
+  full-depth foam) plus the wing box sized at the loop's ultimate load factor with and without dM(η) (NASA TP-1020
+  fig. 24: the wing's weight rise follows its bending moment), both charged to the wing group (NDARC: W_prim) at the
+  structure's technology factor; the post-loop wing box carries dM(η); `SR.winglets` reports every number, the
+  crossover lift coefficient, the net cruise ΔCD, `ldFlown` and what is left out. The drag pie's Wing slice carries
+  the winglets' profile drag, so the slices still add up to CD0tot.
+- Where a rotor stands on the tip there is no default winglet: `tipRotorPair(cfg)` (engine/winglet.js) is geometry.js's
+  own tip-pair test (FORMULA-GEOM-233, RAVEN's small-count hybrid, a tilting rotor just outboard of each tip), and
+  `wingletsOn(p, cap, cfg)` fits them by default only where it gives none; the designer can still ask for them, and the
+  geometry then reports the rotor in the winglet. On the hybrid at 6 rotors the default is plain tips.
+- `src/App.jsx`: the Wing tips toggle shows what the sizing carries (`SR.winglets.on`); the mission builder flies the
+  sizing's e when the designer gave one (a designer's e is the plain wing's, and the sizing adds the winglets' gain).
+- `src/export/report-derivations.js`: D6 carries the winglets' row (their own Cf at their Re, FF, both panels' Swet),
+  their term in the CD0 sum, and the flown e worked from e_osw, e_inv,0 and r_e.
+- `src/engine/wingbox.js` (`bendingAdd`), `src/engine/weights.js` (`wingletKg` into the wing group),
+  `src/engine/configuration.js` (`winglets: true` on liftcruise and hybrid), `src/App.jsx` ("Wing tips" toggle:
+  Winglets / Plain tips; cleared on a layout switch).
+- Drawn as sized: `src/engine/geometry.js` (two "winglet" bodies on the tips with their own mass; a rotor-to-winglet
+  clearance for every rotor, reported, a collision where a disc reaches one; the extents), `src/engine/mesh.js`,
+  `src/panels/projection.js`, `src/panels/gallery-plan.js`, `src/panels/evtol-build/evtol-parts.js` (the panel's
+  points from `wingletFrame`, taken through mesh.js, the parts' one engine module) and `build-plan.js` (a "winglets"
+  part group fitted in the wing step; its parts-list row gives height, chords and cant, read through `sr()`, and no
+  mass, as the lab shows no mass),
+  `src/panels/detail3d/detail-model.js`, `src/engine/inertia.js` (the winglets' own mass at the panel centres, taken
+  out of the wing's spread so the total is kept), `src/export/vsp3.js` and `src/export/vspscript.js` (WingletR and
+  WingletL Wing geoms, no planar symmetry, turned 90 ∓ cant about x, the sweep written in the panel's own plane,
+  atan(cos cant · tan 38°), so the tip lands where the views put it), `src/engine/blueprint-sheet.js` (the spec
+  names them: "2 WINGLETS 0.86 m TALL, 15.0° CANT"), `src/panels/WingletPanel.jsx` (says whether this design carries
+  them, and when a target L/D flies none of their saving). The OpenVSP tab (`src/export/vsp-geoms.js`,
+  `src/lib/cfd-checks.js`, `src/tabs/OpenVSPTab.jsx`) lists the winglets with the wing, not as tail surfaces, and its
+  mirror test now pairs a single wing panel with its image: a panel's span runs +y in its own frame, so the image is
+  turned 180 − rx about x, not −rx as a body's is, and its twist changes sign.
+- `validation/reference-aircraft.js` (`TECH_BASELINE.winglets: false`), `validation/nasa-vehicles.js`
+  (`paramsFor(v).winglets: false`).
+- `src/lib/wing-lattice.js` and `src/panels/WingLatticePanel.jsx`: the span-efficiency row reads the plain wing's Howe
+  factor (`SR.eOswPlain`), not the flown e (added at the port, see VALIDATION).
+
+### MOVED NUMBERS
+
+| design | MTOW, kg | wing group, kg | e | CD0tot / CDi at cruise | L/D | pack, kWh | root moment, kN·m |
+|---|---|---|---|---|---|---|---|
+| app default (hybrid), plain tips → winglets | 2,430.74 → 2,429.46 (−0.05 %) | 204.71 → 216.49 | 0.8278 → 0.9449 | 0.033646 / 0.012900 → 0.034086 / 0.011301 | 11.81 → 12.11 | 149.11 → 145.48 | 173.5 → 179.4 |
+| lift+cruise (the default inputs, configType liftcruise) | 3,562.63 → 3,557.25 (−0.15 %) | 307.53 → 325.86 | 0.8278 → 0.9449 | 0.037020 / 0.012900 → 0.037456 / 0.011301 | 11.01 → 11.27 | 234.37 → 228.79 | 307.9 → 317.9 |
+| hybrid pusher, tilt-rotor, multicopter, side-by-side | unchanged | unchanged | unchanged | unchanged | | | |
+
+The winglets on the app default: 0.862 m tall (= c_t), chords 0.561 / 0.181 m, 0.893 m along the panel, 0.331 m²
+each; span over them 12.97 m against the wing's 12.51 m; r_e 1.1793, r_M 1.0350; Re 1.71 × 10⁶, Cf 0.00404, FF 1.353,
+D/q 0.00749 m² for the pair; ΔCD0 +0.000431 against CDi −0.001599 at the cruise CL 0.549, net −0.001168; crossover
+CL 0.285; 9.21 kg of winglets + 2.67 kg of wing box = 11.89 kg on the wing group. On the lift+cruise: 1.044 m tall,
+13.48 + 5.32 = 18.82 kg, crossover 0.280. The saving is small on these designs because hover, not cruise, sizes most
+of the pack.
+
+The referents fly as built, so neither benchmark moves: `validation/validate.mjs` and `validation/nasa-configs.mjs`
+print byte-identical output on the CHG-136 and CHG-137 trees (NASA: 39 published comparisons, mean 10.9 %, worst
+−26.4 %; industrial: component buildup MAE 10.4 %). What a winglet would do to NASA's lift+cruise (L+C-E), a what-if,
+not a validation: at its target L/D of 8.5 only the mass reaches the mission, MTOW 3,236.1 → 3,288.3 kg (+1.61 %);
+with the L/D it computes, 2,907.5 → 2,866.7 kg (−1.40 %), pack 245.8 → 231.4 kWh (−5.9 %), L/D 10.16 → 10.58.
+
+### RE-PINNED
+
+- Re-recorded with each gate's own `--record`, not edited by hand, after looking at what moved:
+  - `validation/golden-master.snapshot.json`: 177 of 277 cases moved. 59 move in their values, all of them lift+cruise
+    (36) or hybrid (23), the designs that now fly winglets; no case's iteration count changed. The other 118 only gain
+    the two outputs this change adds (`eOswPlain`, `winglets`): none of their values moves, so the hybrid pusher,
+    tilt-rotor, multicopter and side-by-side cases are as they were.
+  - `validation/renders/`: 9 of 27 views. `liftcruise-iso`/`-top` and `hybrid-iso`/`-top` show the winglets on the
+    tips. The five `mission-liftcruise-*` views show the icon's winglets; the time grid and the climb and descent lines
+    move by about a pixel, because the re-sized lift+cruise flies its legs in slightly different times. Each was looked
+    at, before against after, first.
+  - `src/lib/validation-domain.js` did not move.
+- Pins set by hand, old → new, each from the gate's own measured line on this tree:
+  - `gear-drag`: the default 2,430.74 → 2,429.46 kg, CD0tot 0.0336462 → 0.0340859, L/D 11.81 → 12.11. Fixed gear
+    2,748.34 → 2,747.77 kg, CD0tot 0.0440162 → 0.0444461, L/D 9.65 → 9.86, the gear 34.0 → 33.7 % of its parasite
+    drag; the default's lead 11.56 % → 11.58 %. The table in the gate's header gains the CHG-137 rows (faired
+    2,279.70 → 2,278.26 kg).
+  - `round1-seed`: the default's MTOW 2,430.74 → 2,429.46 kg. MTOW1 (1,597.2) and itersR1 (50) did not move: Round 1
+    holds no wing term. A comment says so, as CHG-136's does.
+  - `rotor-bem`: the thrust a rotor must give 2,144.04 → 2,142.91 N; trimmed 2,144.0 → 2,142.9 N at 12.29 → 12.28 deg,
+    FM 0.7243 unchanged. Power 500.7 → 500.3 kW for the twelve; the sizer's hover power 490.0 → 489.7 kW (BEM still
+    2.2 % more). The sized solidity 0.1794 → 0.1793. The tab's text moves with them.
+  - `rotor-polars`: 37.925 → 37.895 kW a rotor (455.1 → 454.7 kW); FM 0.797 and −7.1 % unchanged. The empirical polar
+    on the same blade 500.7 → 500.3 kW.
+  - `wing-lattice`: slope 4.94338 → 4.94414 per radian, e 0.99481 → 0.99482, aerodynamic centre 0.81394 → 0.81408 m,
+    centre of lift 0.42949 → 0.42946 of the semi-span. The sizer's slope sits 2.0 → 1.9 % above the lattice's, its
+    aerodynamic centre 0.8 → 0.7 % MAC aft. The span-efficiency row stays 0.995 against 0.828 (−16.8 %): it reads the
+    plain wing's Howe factor (VALIDATION, found at the port).
+  - `slender-body`: the body is unchanged (5.50236 diameters, 11.05003 m³); the wing it is divided by grows a little.
+    Cm_α 0.87224 → 0.87334 (Munk 0.74540 → 0.74634), Munk's margin 0.17517 → 0.17520. The panel's rows 0.745/0.872 →
+    0.746/0.873, the neutral-point shift 0.215 → 0.216 m.
+  - `flow-elements`: the default's six working cruise discs 0.510 → 0.498 m/s induced (0.991 → 0.968 kts), V/v
+    131 → 135, far wake 0.9962 → 0.9963 R: the winglet aircraft needs less thrust in cruise. The hover disc loading
+    486.0 → 485.8 N/m²; the check now holds it to one decimal, as it is printed.
+  - `section-rans`: the default's NACA 2412 at its wing's cruise Re (6,168,726 → 6,167,102). CL 0.6596178159 →
+    0.6596153089, CD 0.009705776137 → 0.009706089517.
+- `paper/VFS-Forum-83-abstract.md`, each number as its harness now prints it:
+  - the binding-constraint table: lift+cruise W_P/W_E at 161 km 0.748 → 0.770, crossover 114.3 → 118.3 km, at 10 km
+    1.482 → 1.521; hybrid 0.771 → 0.787, 119.2 → 121.7 km, 1.403 → 1.432; the column's range "0.236 and 0.771" →
+    "0.787";
+  - the registered outputs 473 → 475 (twice): this change registers `eOswPlain` and `winglets`;
+  - the damping-agility Spearman ρ −1.00 → −0.94. `validation/hover-dynamics.mjs` sizes its lift+cruise and hybrid
+    with this change's default winglets. The hybrid's Ixx 14,668.5 → 14,999.3 kg m² and Lp −1.5317 → −1.4721, now
+    just under the tilt-rotor's −1.53, so the two swap in the roll-damping rank. The spreads the paper quotes
+    (119.5–1097.2 %) do not move.
+
+### FORMULA / SOURCE
+
+Cells of FORMULA-REGISTER.md edited under the holder's yes quoted above:
+
+| row | cell | old | new |
+|---|---|---|---|
+| FORMULA-SIZING-208 | expression | `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;` | `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i;` |
+| FORMULA-SIZING-299 | expression | `const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m):null;` | `const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m+CD0wl):null;` |
+| FORMULA-SIZING-299 | variables | `... CD0blade=1 (dimensionless); CD0m=1 (dimensionless)` | `... CD0blade=1 (dimensionless); CD0m=1 (dimensionless); CD0wl=1 (dimensionless)` |
+
+The new winglet lines carry no register row (the 2,429-row count is pinned); the gate below holds each of them. Line
+cells rewritten by `node tools/formula-lines.mjs --write` (625 in FORMULA-REGISTER.md, 267 sites in
+PHASE-2-LEDGER.md); 2,429 rows, as before.
+
+### LIMITS
+
+Left out, and listed in `SR.winglets.leftOut`: junction interference drag (no general-aviation value found; a 90°
+juncture measured −3 % of the isolated boundary-layer drag, NASA CR-3811); inertia relief; the winglet's own side
+force and aeroelastic loads (CR-3677 found they doubled a transport's first strengthening estimate); flutter (it
+dominated the 747 and DC-10 winglet penalties; this tool cannot size flutter); compressibility; viscous effects on the
+lattice; laminar flow. The ratios are solved on a unit wing of the design's aspect ratio and taper with no twist
+(NASA TP-1020: washout lowers a winglet's gain). The sizing uses Whitcomb's shape at height h c_t; any other shape is
+a study on the Wing & Aero tab.
+
+The OpenVSP files carry the winglets as separate geoms that VSPAERO's lattice cannot solve (N-231): the geometry is
+right, the vortex-lattice result on it is not. The gate solves the wing without them until that change.
+
+### VALIDATION
+
+- Gates taught the new body, each shown to fail when it should: `geometry-export.mjs` (the winglet's box, so its
+  attachment to the wing is tested; moving the winglets 0.3 m off the tip fails it: floating on every design),
+  `vsp-export.mjs` (WingletR/WingletL counted, named, every parameter against its body, a notes line each),
+  `three-view.mjs` (where a winglet is, worked from its own numbers, not from the frame the views use),
+  `oswald-efficiency.mjs` (a supplied e checked exact on plain tips, and as the plain wing's e with winglets),
+  `gallery.mjs` (a winglet's plan box from its own numbers, one shape per winglet), `vsp-tab.mjs` (the winglets out
+  of the tail reference; the left winglet turned as the right one, or its tip chord changed, must break the pair, and
+  so must a mutant that turns a wing panel's image as a body's), `vsp-open.mjs` (the files opened in OpenVSP itself:
+  one geom per tip, its box and its span, chords, in-plane sweep, dihedral, twist and t/c against the body; two new
+  mutants, the left winglet turned as the right one and the side-view sweep written as the panel's, both caught),
+  `vsp-run.mjs` (the script built in OpenVSP holds as many winglet geoms as the geometry draws, and the file from
+  an earlier run is removed first; a script without the winglets fails it on the lift+cruise and the hybrid),
+  `evtol-build-lab.mjs` (its hidden-value check now sets aside a number that does not move when the hidden result is
+  moved: a boom station 3.56 m out on the hybrid against its 3.558 m centre of gravity; two self-test sentences prove
+  a moving printed value is still caught).
+  `wing-winglet.mjs` re-pinned (the default's sized wing moved, S 17.39 → 17.38 m²).
+- **`validation/winglet-sizing.mjs`** (new): NASA TM-81892, the Bonanza A36 flown with and without winglets (Table I's
+  wing and winglet; fig. 7's e 0.621 → 0.702; the crossover CL 0.266 the text states; 1524 m, W = 16 014 N): e ratio
+  1.1299 against 1.1304 (bound ±3 %; the shortcut e × r_e, 1.2321, is shown to fall outside it), zero-lift ΔCD
+  6.02 × 10⁻⁴ against the 6.76 × 10⁻⁴ the flight's e and crossover imply (±20 %), crossover 0.251 against 0.266
+  (±15 %); the sizing lattice against 80/24/4 on four wings (worst 0.47 %, bound 0.6 %); TP-1020's ordering with
+  height; which designs carry them; every sizing identity on the default and the lift+cruise and with a designer's
+  own e; the referents; drawn as sized (bodies, place, inertia, extents, .vsp3, rotor clearance, with the tilt-rotor's
+  tip rotors in the winglets as the case that must be caught; the blueprint sheet's spec; no default winglet beside a tip rotor, by geometry.js's own rule, on every layout and
+  count; the app's toggle and mission builder wiring). Twenty-five mutants, all caught: e × r_e; the induced gain
+  left out; the ratios of a rectangular wing; a lattice too coarse; no profile drag in the loop; none after it; CD0tot
+  without it; one winglet's drag; no own weight; no bending increment; the post-loop box without it; the weights
+  dropping the winglets (drawn, not sized); the designer's plain tips ignored; a reference aircraft with winglets; a
+  NASA vehicle with them; the winglet off the trailing edge; the clearance without the radius; the inertia counting
+  them twice; the target-L/D case claiming the saving; the blueprint sheet without them; default winglets beside a tip rotor; the tip-rotor rule drifted from geometry.js;
+  the toggle from the params alone; the mission builder on the plain-wing e; the .vsp3 without them.
+- Found at the port (2026-12-31, by the CHG-141 tree's gate run): the gate's wiring check and its mutant "the mission
+  builder on the plain-wing e" still asked for the App.jsx line that this change's own N-230 fix replaced, so the check
+  failed and the mutant found no pattern. Both now hold the line App.jsx carries (`eOsw: SR.eOsw ?? params.eOsw`, the
+  e the sizing flew on every design); run on this change's tree: every check passes, all twenty-five mutants caught,
+  that one by the wiring check.
+- Found at the port (2026-12-31, by this change's port tree): the wing-lattice tab's span-efficiency row compared the
+  lattice's plain wing (0.995) with what it calls Howe's Oswald factor, read from `SR.eOsw`. With winglets on,
+  `SR.eOsw` is the winglet aircraft's flown e (0.9449), not Howe's, and the row read 0.995 against 0.945 (−5.0 %)
+  while naming Howe. It now reads `SR.eOswPlain` (0.8278), the plain wing's factor that this change publishes, so it
+  still compares like with like: 0.995 against 0.828 (−16.8 %), as before this change. The edits are in
+  `src/lib/wing-lattice.js` (`sizedWingOf`, the row's source text), `src/panels/WingLatticePanel.jsx` (its memo key)
+  and `validation/wing-lattice.mjs`. In that gate the row's two checks read `SR.eOswPlain`. The flipped-sentence case
+  sets both factors. A new check holds the default to winglets and the row to the plain wing's factor. A mutant made
+  on disk, the library reading `SR.eOsw` again, is caught by the new check and by both row checks.
+- Gates run on this tree, all exit 0 (206): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

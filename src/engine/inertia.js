@@ -100,6 +100,21 @@ export function inertiaTensor(groups = {}, bodies = [], cg = { x: 0, y: 0, z: 0 
   const T = { Ixx: 0, Iyy: 0, Izz: 0, Ixz: 0, m: 0 };
   const c = { x: cg.x || 0, y: cg.y || 0, z: cg.z || 0 };
   const placed = [], unplaced = [];
+  /* WINGLETS (CHG-137): their own mass is in the wing group but sits at the
+     tips. Each winglet body carries its share (massKg); that much leaves the
+     wing's spread and is placed at the panel's centre, so the total is kept. */
+  const wlBodies = bodies.filter((b) => b.kind === "winglet" && b.massKg > 0);
+  const wlAsked = wlBodies.reduce((a, b) => a + b.massKg, 0);
+  const wlKg = Math.min(Number(groups.wing) || 0, wlAsked);
+  if (wlKg > 0) {
+    groups = { ...groups, wing: groups.wing - wlKg };
+    for (const b of wlBodies) {
+      const m = (b.massKg * wlKg) / wlAsked, s = b.side ?? 1, cant = ((b.cantDeg ?? 15) * Math.PI) / 180;
+      const x = b.x + 0.5 * (b.h * Math.tan(((b.sweepDeg ?? 38) * Math.PI) / 180)) + 0.25 * (b.rootChord + b.tipChord);
+      addPoint(T, m, x, b.y + s * 0.5 * b.h * Math.tan(cant), b.z + 0.5 * b.h, c);
+      placed.push({ group: "wing", body: b.label || "winglet", mass: +m.toFixed(1) });
+    }
+  }
 
   for (const [group, mass] of Object.entries(groups)) {
     if (!isFinite(mass) || mass <= 0) continue;

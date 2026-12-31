@@ -136,7 +136,7 @@ export const MIN_GAUGE_BY_CLASS = Object.freeze({
   trainer:   { thicknessM: 0.51e-3, note: "0.020 in, assumed" },
 });
 
-const lerp = (a, b, t) => a + (b - a) * t;
+const lerp = (a, b, t) => a + (b - a) * t;  // @formula FORMULA-AERO-010
 
 /* ── the analysis ──────────────────────────────────────────────────────
    Everything in SI. `opts` carries the material id, the ultimate load
@@ -150,7 +150,7 @@ export function wingBox(result, opts = {}) {
 
   const taper = p.wingTaper ?? 0.4;
   const tc = p.wingTc ?? 0.12;
-  const sweepRad = ((p.wingSweep ?? 0) * Math.PI) / 180;
+  const sweepRad = ((p.wingSweep ?? 0) * Math.PI) / 180;  // @formula FORMULA-AERO-011
   const matId = opts.material && MATERIALS[opts.material] ? opts.material : "2024-T3";
   const mat = MATERIALS[matId];
   /* The ultimate load factor is NOT defaulted here. Every load factor in this
@@ -166,7 +166,7 @@ export function wingBox(result, opts = {}) {
   if (!(nUlt > 0)) return { unavailable: true,
     reason: "This class does not carry an ultimate load factor, and none is assumed here. "
           + "A wing box cannot be sized without the load case it is sized for." };
-  const nLimit = nUlt / 1.5;
+  const nLimit = nUlt / 1.5;  // @formula FORMULA-AERO-012
   const wBar = opts.boxWidthRatio ?? 0.50;
   const kBuckle = opts.edgeRestraint === "clamped" ? 6.98 : 4.00;
   const fWadd = opts.nonBoxFraction ?? 0.64;
@@ -184,10 +184,10 @@ export function wingBox(result, opts = {}) {
   const layout = LAYOUT_BY_CLASS[type] ?? LAYOUT_BY_CLASS.transport;
   const spars = SPARS_BY_CLASS[type] ?? SPARS_BY_CLASS.transport;
 
-  const W = result.mtowKg * G;                       // design weight, N
+  const W = result.mtowKg * G;                       // design weight, N  // @formula FORMULA-AERO-013
   if (![result.mtowKg, b, S, taper, tc, nUlt].every(Number.isFinite)) return null;
-  const semi = b / 2;
-  const cRoot = (2 * S) / (b * (1 + taper));
+  const semi = b / 2;  // @formula FORMULA-AERO-014
+  const cRoot = (2 * S) / (b * (1 + taper));  // @formula FORMULA-AERO-015
 
   /* Station grid, root (eta 0) to tip (eta 1). */
   const N = 41;
@@ -219,35 +219,35 @@ export function wingBox(result, opts = {}) {
   const reportedWingKg = finite(
     result.weightGroups?.find((g) => /^wing/i.test(g.name))?.kg,
     result.raw?.weights?.structure?.wing * 0.45359237);
-  const wingMassKg = reportedWingKg > 0 ? reportedWingKg : 0.09 * finite(result.oewKg);
+  const wingMassKg = reportedWingKg > 0 ? reportedWingKg : 0.09 * finite(result.oewKg);  // @formula FORMULA-AERO-016
   const fuelFrac = opts.fuelInWingFraction ?? 0.85;
-  const boxMid = (spars.front + spars.rear) / 2;
+  const boxMid = (spars.front + spars.rear) / 2;  // @formula FORMULA-AERO-017
 
   /* ── ONE CASE, EVALUATED ─────────────────────────────────────────────
      Lift by Schrenk at the case's gross weight and load factor, less the
      inertia relief of the wing structure and whatever fuel the case leaves
      in the wing, integrated inboard from the tip. */
   function evaluate({ grossKg, fuelInWingKg, nUltCase }) {
-    const liftTotal = nUltCase * grossKg * G / 2;             // per semi-span
+    const liftTotal = nUltCase * grossKg * G / 2;             // per semi-span  // @formula FORMULA-AERO-018
     const lift = eta.map((_, i) =>
       0.5 * (liftTotal * chord[i] / areaChord + liftTotal * ellipse[i] / areaEll));
-    const reliefKg = (wingMassKg + fuelInWingKg) / 2;         // per semi-span
+    const reliefKg = (wingMassKg + fuelInWingKg) / 2;         // per semi-span  // @formula FORMULA-AERO-019
     const relief = boxVol.map((v) => nUltCase * reliefKg * G * v / volInt);
     const load = lift.map((l, i) => l - relief[i]);
     const shear = new Array(N).fill(0), moment = new Array(N).fill(0);
     for (let i = N - 2; i >= 0; i--) {
-      const dy = y[i + 1] - y[i];
-      shear[i] = shear[i + 1] + 0.5 * (load[i] + load[i + 1]) * dy;
-      moment[i] = moment[i + 1] + 0.5 * (shear[i] + shear[i + 1]) * dy;
+      const dy = y[i + 1] - y[i];  // @formula FORMULA-AERO-020
+      shear[i] = shear[i + 1] + 0.5 * (load[i] + load[i + 1]) * dy;  // @formula FORMULA-AERO-021
+      moment[i] = moment[i + 1] + 0.5 * (shear[i] + shear[i + 1]) * dy;  // @formula FORMULA-AERO-022
     }
     /* Torsion about the box mid-chord: the lift acts at the section quarter
        chord, the box centroid sits between the spars. Swept wings also carry
        the root bending into torque; that coupling is NOT modelled here. */
     const torsion = new Array(N).fill(0);
     for (let i = N - 2; i >= 0; i--) {
-      const dy = y[i + 1] - y[i];
-      const arm = (boxMid - 0.25) * chord[i];
-      torsion[i] = torsion[i + 1] + 0.5 * (load[i] * arm + load[i + 1] * (boxMid - 0.25) * chord[i + 1]) * dy;
+      const dy = y[i + 1] - y[i];  // @formula FORMULA-AERO-023
+      const arm = (boxMid - 0.25) * chord[i];  // @formula FORMULA-AERO-024
+      torsion[i] = torsion[i + 1] + 0.5 * (load[i] * arm + load[i + 1] * (boxMid - 0.25) * chord[i + 1]) * dy;  // @formula FORMULA-AERO-025
     }
     return { lift, relief, load, shear, moment, torsion, nUltCase, grossKg, fuelInWingKg };
   }
@@ -276,7 +276,7 @@ export function wingBox(result, opts = {}) {
   const mtowKg = finite(result.mtowKg);
   /* The least wing fuel that still reaches maximum take-off mass: the rest
      of the mass is payload, capped at MZFW. */
-  const fuelAtMzfw = mzfwKg > 0 ? Math.max(0, mtowKg - mzfwKg) : fuelKg;
+  const fuelAtMzfw = mzfwKg > 0 ? Math.max(0, mtowKg - mzfwKg) : fuelKg;  // @formula FORMULA-AERO-026
 
   const caseDefs = [
     { id: "design", label: "Design mission at maximum take-off mass",
@@ -334,16 +334,16 @@ export function wingBox(result, opts = {}) {
 
   /* Box section at each station, and the material to carry the load. */
   const allowCapU = mat.ftu, allowCapL = mat.fcy;    // ultimate vs limit (compression)
-  const allowWebU = mat.fsu, allowWebL = mat.fsu * 0.577 / 0.577;  // shear allowable is Fsu in both
+  const allowWebU = mat.fsu, allowWebL = mat.fsu * 0.577 / 0.577;  // shear allowable is Fsu in both  // @formula FORMULA-AERO-027
   const stations = eta.map((e, i) => {
     const c = chord[i];
-    const boxW = wBar * c;
-    const h = tc * c;                                 // box depth, aerofoil thickness
-    const hEff = Math.max(h * 0.92, 1e-4);            // caps sit inside the skin line
+    const boxW = wBar * c;  // @formula FORMULA-AERO-028
+    const h = tc * c;                                 // box depth, aerofoil thickness  // @formula FORMULA-AERO-029
+    const hEff = Math.max(h * 0.92, 1e-4);            // caps sit inside the skin line  // @formula FORMULA-AERO-030
 
     /* Caps: sized by the governing of the two 25.305 checks. */
-    const capAreaU = Math.abs(moment[i]) / (allowCapU * hEff);   // ultimate, Ftu
-    const capAreaL = Math.abs(moment[i]) / 1.5 / (allowCapL * hEff); // limit, Fcy
+    const capAreaU = Math.abs(moment[i]) / (allowCapU * hEff);   // ultimate, Ftu  // @formula FORMULA-AERO-031
+    const capAreaL = Math.abs(moment[i]) / 1.5 / (allowCapL * hEff); // limit, Fcy  // @formula FORMULA-AERO-032
     const capArea = Math.max(capAreaU, capAreaL);
     const governedBy = capAreaL > capAreaU ? "limit (25.305(a), Fcy)" : "ultimate (25.305(b), Ftu)";
     /* ONE cover per side. Its thickness is the worst of three demands, not
@@ -352,29 +352,29 @@ export function wingBox(result, opts = {}) {
        between ribs and stringers buckles. Treating the buckling skin as a
        SECOND layer on top of the cap double-counts the cover, which is the
        mistake that made a trainer's box come out five times too heavy. */
-    const tCapStrength = capArea / Math.max(boxW, 1e-6);
+    const tCapStrength = capArea / Math.max(boxW, 1e-6);  // @formula FORMULA-AERO-033
     const panelB0 = Math.min(layout.stringerPitchM, layout.ribPitchM);
-    const sigmaAllow = Math.min(allowCapU, allowCapL * 1.5);
-    const tBuckle = panelB0 * Math.sqrt(sigmaAllow * 12 * (1 - mat.nu * mat.nu)
-                                        / (kBuckle * Math.PI * Math.PI * mat.E));
+    const sigmaAllow = Math.min(allowCapU, allowCapL * 1.5);  // @formula FORMULA-AERO-034
+    const tBuckle = panelB0 * Math.sqrt(sigmaAllow * 12 * (1 - mat.nu * mat.nu)  // @formula FORMULA-AERO-035
+                                        / (kBuckle * Math.PI * Math.PI * mat.E));  // @formula FORMULA-AERO-036
     const tCap = Math.max(tCapStrength, minGaugeM, tBuckle);
     const gaugeGoverns = minGaugeM >= tCapStrength && minGaugeM >= tBuckle;
     const buckleGoverns = tBuckle > tCapStrength && tBuckle > minGaugeM;
 
     /* Webs: two, each carrying half the shear. */
-    const tWeb = Math.max(Math.abs(shear[i]) / (2 * hEff * allowWebU), minGaugeM);
+    const tWeb = Math.max(Math.abs(shear[i]) / (2 * hEff * allowWebU), minGaugeM);  // @formula FORMULA-AERO-037
 
     /* Skin panel: bounded by rib pitch and stringer pitch, must not buckle
        below the working compression stress. */
     const tSkin = tBuckle;                      // the buckling demand on the cover, reported
 
     /* Second moment, caps only (this is what makes the deflection high). */
-    const capAreaActual = tCap * boxW;
-    const I = (boxW / 12) * (Math.pow(hEff, 3) - Math.pow(Math.max(hEff - 2 * tCap, 0), 3));
+    const capAreaActual = tCap * boxW;  // @formula FORMULA-AERO-038
+    const I = (boxW / 12) * (Math.pow(hEff, 3) - Math.pow(Math.max(hEff - 2 * tCap, 0), 3));  // @formula FORMULA-AERO-039
 
-    const sigmaUlt = capAreaActual > 0 ? Math.abs(moment[i]) / (capAreaActual * hEff) : 0;
-    const sigmaLim = sigmaUlt / 1.5;
-    const tauUlt = tWeb > 0 ? Math.abs(shear[i]) / (2 * hEff * tWeb) : 0;
+    const sigmaUlt = capAreaActual > 0 ? Math.abs(moment[i]) / (capAreaActual * hEff) : 0;  // @formula FORMULA-AERO-040
+    const sigmaLim = sigmaUlt / 1.5;  // @formula FORMULA-AERO-041
+    const tauUlt = tWeb > 0 ? Math.abs(shear[i]) / (2 * hEff * tWeb) : 0;  // @formula FORMULA-AERO-042
     return {
       eta: e, yM: y[i], chordM: c, boxWidthM: boxW, boxDepthM: h,
       loadNm: load[i], liftNm: lift[i], reliefNm: -relief[i],
@@ -395,9 +395,9 @@ export function wingBox(result, opts = {}) {
   let slope = 0, defl = 0;
   const deflection = new Array(N).fill(0);
   for (let i = 1; i < N; i++) {
-    const dy = y[i] - y[i - 1];
-    const k0 = stations[i - 1].inertiaM4 > 0 ? moment[i - 1] / (mat.E * stations[i - 1].inertiaM4) : 0;
-    const k1 = stations[i].inertiaM4 > 0 ? moment[i] / (mat.E * stations[i].inertiaM4) : 0;
+    const dy = y[i] - y[i - 1];  // @formula FORMULA-AERO-043
+    const k0 = stations[i - 1].inertiaM4 > 0 ? moment[i - 1] / (mat.E * stations[i - 1].inertiaM4) : 0;  // @formula FORMULA-AERO-044
+    const k1 = stations[i].inertiaM4 > 0 ? moment[i] / (mat.E * stations[i].inertiaM4) : 0;  // @formula FORMULA-AERO-045
     slope += 0.5 * (k0 + k1) * dy;
     defl += slope * dy;
     deflection[i] = defl;
@@ -407,18 +407,18 @@ export function wingBox(result, opts = {}) {
   /* Box mass: caps plus webs plus skin, both sides, both semi-spans. */
   let boxMass = 0;
   for (let i = 0; i < N - 1; i++) {
-    const dy = (y[i + 1] - y[i]) / Math.cos(sweepRad);
-    const a0 = stations[i], a1 = stations[i + 1];
-    const capV = 0.5 * (a0.capAreaM2 + a1.capAreaM2) * 2 * dy;   // upper and lower cover
-    const webV = 0.5 * (a0.webThickM * a0.boxDepthM + a1.webThickM * a1.boxDepthM) * 2 * dy;  // front and rear web
+    const dy = (y[i + 1] - y[i]) / Math.cos(sweepRad);  // @formula FORMULA-AERO-046
+    const a0 = stations[i], a1 = stations[i + 1];  // @formula FORMULA-AERO-047
+    const capV = 0.5 * (a0.capAreaM2 + a1.capAreaM2) * 2 * dy;   // upper and lower cover  // @formula FORMULA-AERO-048
+    const webV = 0.5 * (a0.webThickM * a0.boxDepthM + a1.webThickM * a1.boxDepthM) * 2 * dy;  // front and rear web  // @formula FORMULA-AERO-049
     boxMass += (capV + webV) * mat.rho;
   }
   boxMass *= 2;                                       // both semi-spans
 
   const gaugeStations = stations.filter((x) => x.gaugeGoverns).length;
-  const ribCount = Math.max(2, Math.round(semi / layout.ribPitchM));
-  const stringerCount = Math.max(2, Math.round((wBar * cRoot) / layout.stringerPitchM));
-  const wingTotalFromBox = boxMass * (1 + fWadd);
+  const ribCount = Math.max(2, Math.round(semi / layout.ribPitchM));  // @formula FORMULA-AERO-050
+  const stringerCount = Math.max(2, Math.round((wBar * cRoot) / layout.stringerPitchM));  // @formula FORMULA-AERO-051
+  const wingTotalFromBox = boxMass * (1 + fWadd);  // @formula FORMULA-AERO-052
   const root = stations[0];
 
   return {

@@ -544,9 +544,9 @@ function podFuselageStations(fL, fW, fH) {
   const N = 12;
   const out = [];
   for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const u = 2 * t - 1;
-    const f = Math.sqrt(Math.max(0, 1 - u * u));
+    const t = i / N;  // @formula FORMULA-GEOM-158
+    const u = 2 * t - 1;  // @formula FORMULA-GEOM-159
+    const f = Math.sqrt(Math.max(0, 1 - u * u));  // @formula FORMULA-GEOM-160
     /* the poles are true points; give them a sliver so the loft closes
        cleanly rather than degenerating, as the RAVEN nose cap does */
     const g = Math.max(0.05, f);
@@ -568,12 +568,12 @@ function fuselageStations(fL, fD, fH) {
   /* Cross-section area of a rounded rectangle, in units of (max width)^2.
      A = w*h - (4 - pi) r^2, exactly; r is a fraction of w here. */
   const areaOf = (st) => {
-    const rr = (st.r || 0) * st.w;
-    return Math.max(0, st.w * st.h - (4 - Math.PI) * rr * rr);
+    const rr = (st.r || 0) * st.w;  // @formula FORMULA-GEOM-161
+    return Math.max(0, st.w * st.h - (4 - Math.PI) * rr * rr);  // @formula FORMULA-GEOM-162
   };
   const aMax = Math.max(...P.stations.map(areaOf)) || 1;
   /* width scale k such that k^2 * aMax === (pi/4) fD^2 */
-  const k = Math.sqrt((Math.PI / 4) * fD * fD / aMax);
+  const k = Math.sqrt((Math.PI / 4) * fD * fD / aMax);  // @formula FORMULA-GEOM-163
 
   const out = P.stations.map((st) => ({
     t: st.t,
@@ -601,7 +601,7 @@ function fuselageStations(fL, fD, fH) {
 /** The hand-written near-circular table, kept only as a fallback if the
     generated profile is ever missing. It is not what the tool draws. */
 function legacyFuselageStations(fL, fD) {
-  const r = fD / 2;
+  const r = fD / 2;  // @formula FORMULA-GEOM-164
   return [
     { t: 0.00, w: 0.02 * fD, h: 0.02 * fD, dz: 0.10 * r },
     { t: 0.06, w: 0.55 * fD, h: 0.50 * fD, dz: 0.02 * r },
@@ -627,7 +627,7 @@ function legacyFuselageStations(fL, fD) {
    rather than as scaffolding poles. */
 function sponsonStations(radius) {
   const P = RAVEN_PROFILES?.swft_sponson;
-  const d = 2 * radius;
+  const d = 2 * radius;  // @formula FORMULA-GEOM-165
   if (!P?.stations?.length)
     return [{ t: 0, w: d, h: d, dz: 0 }, { t: 1, w: d, h: d, dz: 0 }];
   const out = P.stations.map((st) => ({
@@ -646,7 +646,7 @@ function nacelleStations(D) {
      four-station guess. Normalised on its own maximum width and rescaled to
      this rotor, so the pod keeps NASA's proportions at our size. */
   const P = RAVEN_PROFILES?.swft_nacelle;
-  const w = 0.155 * D;
+  const w = 0.155 * D;  // @formula FORMULA-GEOM-166
   if (!P?.stations?.length) {
     return [
       { t: 0.00, w: 0.30 * w, h: 0.30 * w, dz: 0 },
@@ -693,7 +693,7 @@ export function aircraftGeometry(p = {}, SR = null) {
      forget the section and loft a tube next to a pod. */
   const fusStations = () => fuselageStations(fL, fD, fH);
   const D       = Math.max(0.2, Number(p.propDiam) || 3);
-  const Rrot    = D / 2;
+  const Rrot    = D / 2;  // @formula FORMULA-GEOM-167
   const N       = Math.max(1, p.nPropHover || 4);
   const L       = NASA_LAYOUT;
   const bodies  = [];
@@ -765,7 +765,7 @@ export function aircraftGeometry(p = {}, SR = null) {
                     nacelleTilts = true) => {
     const ax = attachX == null ? x : attachX;
     const ay = attachY == null ? y : attachY;
-    const minPod = 0.34 * D;
+    const minPod = 0.34 * D;  // @formula FORMULA-GEOM-168
     /* THE PYLON REACHES IN ALL THREE AXES. RAVEN's tilt hinge sits on the wing
        plane while the disc is 0.26 D above it, and its boom rotors stand above
        the sponson on a hub/spacer/motor stack. A strut drawn flat at rotor
@@ -778,7 +778,7 @@ export function aircraftGeometry(p = {}, SR = null) {
        Hinge is a child of the WING; the nacelle hangs off it and the prop off
        that. Putting the pivot at the rotor's y left it outboard of the wingtip,
        hinged to nothing. */
-    const reachesSideways = Math.abs(ay - y) > 1e-6 || Math.abs(ax - x) > 1e-6;
+    const reachesSideways = Math.abs(ay - y) > 1e-6 || Math.abs(ax - x) > 1e-6;  // @formula FORMULA-GEOM-169
     const hinge = tilting
       ? (reachesSideways ? { x: ax, y: ay, z: az }
                          : { x: x + RAVEN_HINGE.hubFwdOverD[hingeStation] * D, y, z: az })
@@ -869,8 +869,8 @@ export function aircraftGeometry(p = {}, SR = null) {
          with it and the hub stays at its leading edge. The aft extent is
          RAVEN's throughout: it is behind the pivot and does not depend on
          where the disc is. */
-      const standoff = Math.hypot(x - hinge.x, z - hinge.z);
-      const noseAhead = PN.noseFwdOverD - PN.propFwdOverD;      // 0.0243 D
+      const standoff = Math.hypot(x - hinge.x, z - hinge.z);  // @formula FORMULA-GEOM-170
+      const noseAhead = PN.noseFwdOverD - PN.propFwdOverD;      // 0.0243 D  // @formula FORMULA-GEOM-171
       if (nacelleTilts) {
         bodies.push(loft("nacelle",
           hinge.x - (standoff + noseAhead * D), // nose, just ahead of the disc
@@ -896,8 +896,8 @@ export function aircraftGeometry(p = {}, SR = null) {
     {
       const off = tilting ? S.tilting : S.fixed;
       const zHub = z;
-      const zSpacer = zHub - (off.hub - off.spacer) * D;
-      const zMotor = zSpacer - (off.spacer - off.motor) * D;
+      const zSpacer = zHub - (off.hub - off.spacer) * D;  // @formula FORMULA-GEOM-172
+      const zMotor = zSpacer - (off.spacer - off.motor) * D;  // @formula FORMULA-GEOM-173
       /* THE STACK TURNS WITH ITS ROTOR. The hub, spacer and motor were drawn
          without the pivot the rotor carries, so when a proprotor converted the
          disc swung forward through its arc and the motor housing stayed
@@ -996,10 +996,10 @@ export function aircraftGeometry(p = {}, SR = null) {
     { label: "Fuselage", len: fL, diam: fD }));
 
   const bW    = Number(SR.bWing) || 0;
-  const halfB = bW / 2;
+  const halfB = bW / 2;  // @formula FORMULA-GEOM-174
 
   /* WING — position and shape entirely from the sizing loop. */
-  const xWingLE = (Number(SR.wingLEfrac) || 0.2589) * fL;
+  const xWingLE = (Number(SR.wingLEfrac) || 0.2589) * fL;  // @formula FORMULA-GEOM-175
   const Cr      = Number(SR.Cr_) || 1.9, Ct = Number(SR.Ct_) || 0.9;
   /* THE WING SITS ON THE CABIN ROOF, WHICH IS MEASURABLE RATHER THAN A
      FRACTION OF DIAMETER. RAVEN SWFT's wing is at z = 1.9894 m and its
@@ -1012,7 +1012,7 @@ export function aircraftGeometry(p = {}, SR = null) {
   const fusSt  = fusStations();
   const zBodyTop = Math.max(...fusSt.map(st => (st.dz || 0) + st.h / 2));
   const zWing   = zBodyTop;                         // high wing, as both NASA models are
-  const zHinge  = zWing + L.hingeZoverD * D;        // tilt pivot sits ON the wing plane
+  const zHinge  = zWing + L.hingeZoverD * D;        // tilt pivot sits ON the wing plane  // @formula FORMULA-GEOM-176
 
   if (hasWing && bW > 0) {
     bodies.push({ kind: "wing", label: "Wing", x: xWingLE, z: zWing, span: bW,
@@ -1025,8 +1025,8 @@ export function aircraftGeometry(p = {}, SR = null) {
        or retrimming the aircraft left the tail where it was and the drawing
        stopped being the aeroplane the loop had balanced. */
     const CrVT = Number(SR.Cr_vt) || 1.0, CtVT = Number(SR.Ct_vt) || 0.5;
-    const xACw = Number(SR.xACwing) || (xWingLE + 0.25 * Cr);
-    const lv   = Number(SR.lv) || fL * 0.45;
+    const xACw = Number(SR.xACwing) || (xWingLE + 0.25 * Cr);  // @formula FORMULA-GEOM-177
+    const lv   = Number(SR.lv) || fL * 0.45;  // @formula FORMULA-GEOM-178
     /* ── THE TAIL GOES WHERE THE TAIL ARM PUTS IT ──────────────────────
        An earlier version clamped the tail so its TRAILING EDGE landed on the
        fuselage, and then reported a "tail arm shortfall" of up to 4 m. That
@@ -1042,10 +1042,10 @@ export function aircraftGeometry(p = {}, SR = null) {
        even its leading edge falls off the back, the aircraft is not buildable —
        and that is a real result, owned by the engine's own "Tail/Wing area
        25-50%" check, which the oversized cases already fail. */
-    const xVTwanted = xACw + lv - 0.25 * CrVT;
-    const xVT = Math.min(xVTwanted, fL - 0.30 * CrVT);   // root stays on the body
+    const xVTwanted = xACw + lv - 0.25 * CrVT;  // @formula FORMULA-GEOM-179
+    const xVT = Math.min(xVTwanted, fL - 0.30 * CrVT);   // root stays on the body  // @formula FORMULA-GEOM-180
     if (xVTwanted - xVT > 1e-6)
-      tailArmShort = { wanted: xVTwanted, placed: xVT, shortfall: xVTwanted - xVT };
+      tailArmShort = { wanted: xVTwanted, placed: xVT, shortfall: xVTwanted - xVT };  // @formula FORMULA-GEOM-181
     /* ── THE TAIL MUST CLEAR THE PUSHER ────────────────────────────────
        A pusher sits on the centreline at the tail cone, which is exactly where
        the V-tail root wants to be — and the root was landing INSIDE the disc.
@@ -1064,20 +1064,20 @@ export function aircraftGeometry(p = {}, SR = null) {
        structure. Any remaining clash with the pusher is reported by the
        collision pass below. */
     const bodyAt = fusStations();
-    const tVT = Math.max(0, Math.min(1, xVT / fL));
-    let hHalf = fD / 2, dzB = 0;
+    const tVT = Math.max(0, Math.min(1, xVT / fL));  // @formula FORMULA-GEOM-182
+    let hHalf = fD / 2, dzB = 0;  // @formula FORMULA-GEOM-183
     for (let i = 0; i < bodyAt.length - 1; i++) {
-      const s0 = bodyAt[i], s1 = bodyAt[i + 1];
+      const s0 = bodyAt[i], s1 = bodyAt[i + 1];  // @formula FORMULA-GEOM-184
       if (tVT >= s0.t && tVT <= s1.t) {
-        const f = (tVT - s0.t) / Math.max(1e-9, s1.t - s0.t);
-        hHalf = (s0.h + (s1.h - s0.h) * f) / 2;
-        dzB = (s0.dz || 0) + ((s1.dz || 0) - (s0.dz || 0)) * f;
+        const f = (tVT - s0.t) / Math.max(1e-9, s1.t - s0.t);  // @formula FORMULA-GEOM-185
+        hHalf = (s0.h + (s1.h - s0.h) * f) / 2;  // @formula FORMULA-GEOM-186
+        dzB = (s0.dz || 0) + ((s1.dz || 0) - (s0.dz || 0)) * f;  // @formula FORMULA-GEOM-187
         break;
       }
     }
     /* On the UPPER body at its own station — measured, and guaranteed to land
        on structure rather than under the aeroplane. */
-    const zVT = dzB + L.vTailZoverFusHalfHeight * hHalf;
+    const zVT = dzB + L.vTailZoverFusHalfHeight * hHalf;  // @formula FORMULA-GEOM-188
     if (SR.tailType === "conventional") {
       /* ── RAVEN'S TAIL: A FIN, A STABILATOR AND A VENTRAL FIN ──────────
          Neither RAVEN has a V-tail. The fin is a single panel standing on
@@ -1099,18 +1099,18 @@ export function aircraftGeometry(p = {}, SR = null) {
          RAVEN's stabilator does over its own tail cone. */
       const bodyTopAt = (x) => {
         const st = fusStations();
-        const t = Math.max(0, Math.min(1, x / fL));
+        const t = Math.max(0, Math.min(1, x / fL));  // @formula FORMULA-GEOM-189
         let a = st[0], b2 = st[st.length - 1];
         for (let i = 0; i < st.length - 1; i++)
           if (t >= st[i].t && t <= st[i + 1].t) { a = st[i]; b2 = st[i + 1]; break; }
-        const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;
-        return (a.dz + (b2.dz - a.dz) * f2) + (a.h + (b2.h - a.h) * f2) / 2;
+        const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;  // @formula FORMULA-GEOM-190
+        return (a.dz + (b2.dz - a.dz) * f2) + (a.h + (b2.h - a.h) * f2) / 2;  // @formula FORMULA-GEOM-191
       };
-      const rootTopFor = (xLE, chord) => bodyTopAt(Math.min(xLE + chord, fL));
-      const zBoomTop = bodyTopAt(RT.finXoverFL * fL);
+      const rootTopFor = (xLE, chord) => bodyTopAt(Math.min(xLE + chord, fL));  // @formula FORMULA-GEOM-192
+      const zBoomTop = bodyTopAt(RT.finXoverFL * fL);  // @formula FORMULA-GEOM-193
 
       /* FIN — a half surface: bothSides false, standing vertically. */
-      const finX = Math.max(xVT, RT.finXoverFL * fL - 0.25 * (Number(SR.finRootChord) || 1));
+      const finX = Math.max(xVT, RT.finXoverFL * fL - 0.25 * (Number(SR.finRootChord) || 1));  // @formula FORMULA-GEOM-194
       bodies.push({ kind: "vfin", label: "Vertical fin",
         x: finX, z: rootTopFor(finX, Number(SR.finRootChord) || 1),
         span: Number(SR.finSpan) || bW * 0.12,
@@ -1120,7 +1120,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       /* STABILATOR — full span, mounted at the fin root on the tail boom, at
          RAVEN's own aft station. All-moving, so it carries no elevator: the
          surface IS the control, which is what Stab-Hinge -> Stabilator means. */
-      const stabX = RT.stabXoverFL * fL - 0.25 * (Number(SR.stabRootChord) || 1);
+      const stabX = RT.stabXoverFL * fL - 0.25 * (Number(SR.stabRootChord) || 1);  // @formula FORMULA-GEOM-195
       bodies.push({ kind: "htail", label: "Stabilator",
         x: stabX, z: rootTopFor(stabX, Number(SR.stabRootChord) || 1),
         span: Number(SR.stabSpan) || bW * 0.28,
@@ -1136,8 +1136,8 @@ export function aircraftGeometry(p = {}, SR = null) {
         let a = st[0], b2 = st[st.length - 1];
         for (let i = 0; i < st.length - 1; i++)
           if (t >= st[i].t && t <= st[i + 1].t) { a = st[i]; b2 = st[i + 1]; break; }
-        const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;
-        return (a.dz + (b2.dz - a.dz) * f2) - (a.h + (b2.h - a.h) * f2) / 2;
+        const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;  // @formula FORMULA-GEOM-196
+        return (a.dz + (b2.dz - a.dz) * f2) - (a.h + (b2.h - a.h) * f2) / 2;  // @formula FORMULA-GEOM-197
       })();
       if ((Number(SR.ventralArea) || 0) > 1e-4) {
         /* A VENTRAL FIN MAY NOT REACH BELOW THE GROUND. Drawn at the span its
@@ -1164,7 +1164,7 @@ export function aircraftGeometry(p = {}, SR = null) {
             : wanted;
           const span = Math.min(wanted, room);
           const taper = RT.taper;
-          const cr = 2 * S / (span * (1 + taper));
+          const cr = 2 * S / (span * (1 + taper));  // @formula FORMULA-GEOM-198
           bodies.push({ kind: "vfin", label: "Ventral fin",
             x: finX, z: zBoomBot,
             span: -span,                       // negative: hangs below
@@ -1200,13 +1200,13 @@ export function aircraftGeometry(p = {}, SR = null) {
   const wingChordAt = (y) => {
     const bw = Number(SR.bWing) || 0;
     if (!(bw > 0)) return Number(SR.Cr_) || 1.9;
-    const f = Math.min(1, Math.abs(y) / (bw / 2));
+    const f = Math.min(1, Math.abs(y) / (bw / 2));  // @formula FORMULA-GEOM-199
     const cr = Number(SR.Cr_) || 1.9, ct = Number(SR.Ct_) || 0.9;
-    return cr + (ct - cr) * f;
+    return cr + (ct - cr) * f;  // @formula FORMULA-GEOM-200
   };
   const wingLEat = (y) =>
     ((Number(SR.wingLEfrac) || 0.2589) * fL)
-    + Math.abs(y) * Math.tan(((Number(SR.sweep) || 0) * Math.PI) / 180);
+    + Math.abs(y) * Math.tan(((Number(SR.sweep) || 0) * Math.PI) / 180);  // @formula FORMULA-GEOM-201
 
   /* ── CONTROL SURFACES ──────────────────────────────────────────────
      Emitted here, AFTER `wingLEat`/`wingChordAt` exist, because a control
@@ -1218,7 +1218,7 @@ export function aircraftGeometry(p = {}, SR = null) {
 
      Corner order is hinge@eta0, TE@eta0, TE@eta1, hinge@eta1. */
   if (hasWing && bW > 0) {
-    const halfW = bW / 2;
+    const halfW = bW / 2;  // @formula FORMULA-GEOM-202
     /* ── SPLIT EVERY SURFACE AROUND EVERY BOOM ───────────────────────
        RAVEN's measured control spans leave a gap from eta 0.386 to 0.473,
        and that gap is not decorative: its boom crosses the wing at 0.4305,
@@ -1239,7 +1239,7 @@ export function aircraftGeometry(p = {}, SR = null) {
        0.473 - 0.386 = 0.0870 of half span centred on the boom. Where a
        layout has one boom in RAVEN's place this reproduces RAVEN exactly;
        where it has three, it does the thing RAVEN did, three times. */
-    const BOOM_GAP_ETA = 0.4730 - 0.3860;
+    const BOOM_GAP_ETA = 0.4730 - 0.3860;  // @formula FORMULA-GEOM-203
     /* Read INSIDE the split, not here: `bodies` has no booms yet at this point
        and capturing the empty list is what made the first deferral a no-op. */
     const boomEtasNow = () => [...new Set(bodies
@@ -1250,7 +1250,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       const boomEtas = boomEtasNow();
       let segs = [[e0, e1]];
       for (const be of boomEtas) {
-        const lo = be - BOOM_GAP_ETA / 2, hi = be + BOOM_GAP_ETA / 2;
+        const lo = be - BOOM_GAP_ETA / 2, hi = be + BOOM_GAP_ETA / 2;  // @formula FORMULA-GEOM-204
         const next = [];
         for (const [a2, b2] of segs) {
           if (hi <= a2 || lo >= b2) { next.push([a2, b2]); continue; }
@@ -1276,11 +1276,11 @@ export function aircraftGeometry(p = {}, SR = null) {
       const cs = { ...cs0, eta0: se0, eta1: se1,
                    name: segments.length > 1 ? `${cs0.name} ${segIdx + 1}` : cs0.name };
       for (const sg of [-1, 1]) {
-        const yA = sg * cs.eta0 * halfW, yB = sg * cs.eta1 * halfW;
+        const yA = sg * cs.eta0 * halfW, yB = sg * cs.eta1 * halfW;  // @formula FORMULA-GEOM-205
         const leA = wingLEat(yA), cA = wingChordAt(yA);
         const leB = wingLEat(yB), cB = wingChordAt(yB);
-        const hA = leA + (1 - cs.chord) * cA, tA = leA + cA;
-        const hB = leB + (1 - cs.chord) * cB, tB = leB + cB;
+        const hA = leA + (1 - cs.chord) * cA, tA = leA + cA;  // @formula FORMULA-GEOM-206
+        const hB = leB + (1 - cs.chord) * cB, tB = leB + cB;  // @formula FORMULA-GEOM-207
         bodies.push({
           kind: "control", surface: "wing", ctrlKind: cs.kind,
           label: `${cs.name} ${sg < 0 ? "L" : "R"}`,
@@ -1325,10 +1325,10 @@ export function aircraftGeometry(p = {}, SR = null) {
       for (const cs of RAVEN_CONTROLS.vtail) {
         const t = 0.02;                       // stand it proud of the skin
         const pt = (eta) => {
-          const c = finBody.rootChord + (finBody.tipChord - finBody.rootChord) * eta;
-          const le = finBody.x + eta * Math.abs(finBody.span) *
-            Math.tan(((finBody.sweepDeg || 0) * Math.PI) / 180);
-          return { c, le, z: finBody.z + eta * finBody.span };
+          const c = finBody.rootChord + (finBody.tipChord - finBody.rootChord) * eta;  // @formula FORMULA-GEOM-208
+          const le = finBody.x + eta * Math.abs(finBody.span) *  // @formula FORMULA-GEOM-209
+            Math.tan(((finBody.sweepDeg || 0) * Math.PI) / 180);  // @formula FORMULA-GEOM-210
+          return { c, le, z: finBody.z + eta * finBody.span };  // @formula FORMULA-GEOM-211
         };
         const A = pt(cs.eta0), Bp = pt(cs.eta1);
         bodies.push({
@@ -1344,16 +1344,16 @@ export function aircraftGeometry(p = {}, SR = null) {
         });
       }
     } else if (DRAW_TAIL_RUDDER && vtRef && vtRef.kind === "vtail") {
-      const gam = ((vtRef.dihedralDeg || 45) * Math.PI) / 180;
+      const gam = ((vtRef.dihedralDeg || 45) * Math.PI) / 180;  // @formula FORMULA-GEOM-212
       for (const cs of RAVEN_CONTROLS.vtail) {
         for (const sg of [-1, 1]) {
           const pt = (eta) => {
-            const c = vtRef.rootChord + (vtRef.tipChord - vtRef.rootChord) * eta;
-            const le = vtRef.x + eta * vtRef.span *
-              Math.tan(((vtRef.sweepDeg || 0) * Math.PI) / 180);
+            const c = vtRef.rootChord + (vtRef.tipChord - vtRef.rootChord) * eta;  // @formula FORMULA-GEOM-213
+            const le = vtRef.x + eta * vtRef.span *  // @formula FORMULA-GEOM-214
+              Math.tan(((vtRef.sweepDeg || 0) * Math.PI) / 180);  // @formula FORMULA-GEOM-215
             return { c, le,
-              y: sg * eta * vtRef.span * Math.cos(gam),
-              z: vtRef.z + eta * vtRef.span * Math.sin(gam) };
+              y: sg * eta * vtRef.span * Math.cos(gam),  // @formula FORMULA-GEOM-216
+              z: vtRef.z + eta * vtRef.span * Math.sin(gam) };  // @formula FORMULA-GEOM-217
           };
           const A = pt(cs.eta0), Bp = pt(cs.eta1);
           bodies.push({
@@ -1386,7 +1386,7 @@ export function aircraftGeometry(p = {}, SR = null) {
        as many arms need a smaller circle for the same disc, which is most of
        why the arrangement exists. */
     const coax  = String(SR.rotorArrangement ?? p?.rotorArrangement ?? "coplanar") === "coaxial";
-    const nSt   = coax ? Math.max(1, Math.round(N / 2)) : N;
+    const nSt   = coax ? Math.max(1, Math.round(N / 2)) : N;  // @formula FORMULA-GEOM-218
     /* ONE RULE, IN ONE PLACE. This inlined a copy of ringRadiusFor and then
        special-cased nSt <= 2 to `fD * 1.6 + Rrot` — a fuselage-clearance
        heuristic with no source, which put the side-by-side's rotors at
@@ -1428,23 +1428,23 @@ export function aircraftGeometry(p = {}, SR = null) {
     /* Half-height of the drawn body on the centreline, so "is the arm plane
        above the cabin" is asked of the body actually lofted. */
     const bodyHalfHeightAt = () => Math.max(...fusStations().map(st => st.h / 2));
-    const zBodyTop = Math.max(fH > 0 ? fH : fD, fD) / 2;
-    const xHub  = fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop);
-    const gapZ  = COAX_DISK_GAP_OVER_D * D;   // separation between the two discs
+    const zBodyTop = Math.max(fH > 0 ? fH : fD, fD) / 2;  // @formula FORMULA-GEOM-219
+    const xHub  = fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop);  // @formula FORMULA-GEOM-220
+    const gapZ  = COAX_DISK_GAP_OVER_D * D;   // separation between the two discs  // @formula FORMULA-GEOM-221
     /* THE PYLON. Absent entirely: the arms were expected to reach the cabin
        skin on their own, which worked only while they sat inside the body.
        It runs from within the cabin structure up to the deck the arms root
        on, and it is the member every rotor load passes through. */
     if (zArm > bodyHalfHeightAt() * 0.999) {
-      const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) || 0.10), 0.18 * fD);
+      const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) || 0.10), 0.18 * fD);  // @formula FORMULA-GEOM-222
       bodies.push({ kind: "boom", label: "Rotor pylon",
         x0: xHub, x1: xHub, y0: 0, y: 0,
         z0: bodyHalfHeightAt() * 0.55, z: zArm,
         radius: rDeck0 * 0.75 });
     }
     for (let k = 0; k < nSt; k++) {
-      const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js
-      const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);
+      const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js  // @formula FORMULA-GEOM-223
+      const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);  // @formula FORMULA-GEOM-224
       /* THE ARM STARTS AT THE FUSELAGE SKIN, NOT AT ITS CENTRELINE. Every arm
          used to begin at (xHub, 0) - a single point on the axis INSIDE the
          body - so four arms drew as two long spars skewering the cabin, which
@@ -1469,7 +1469,7 @@ export function aircraftGeometry(p = {}, SR = null) {
          every arm began 0.26 m outside the skin and the connectivity gate
          correctly reported the whole multicopter rotor group as floating.
          Taken from the sections actually being lofted, it cannot drift again. */
-      const aFus = fL * 0.30;
+      const aFus = fL * 0.30;  // @formula FORMULA-GEOM-225
       const bFus = Math.max(...fusStations().map(st => st.w / 2));
       /* ── ROOT ON THE DECK WHEN THE ARMS RIDE ABOVE THE CABIN ─────────
          0.85 of the ellipse radius is the body's PLAN half-width at its
@@ -1482,18 +1482,18 @@ export function aircraftGeometry(p = {}, SR = null) {
          what the load path actually is — rotor, arm, deck, pylon, cabin
          structure — and what the reference concept, EHang 216 and Volocopter
          all have. The deck rim is sized to the arms it carries. */
-      const raised = zArm > bodyHalfHeightAt(0) * 0.999;
-      const rDeck = Math.max(2.5 * boomR, 0.18 * fD);
+      const raised = zArm > bodyHalfHeightAt(0) * 0.999;  // @formula FORMULA-GEOM-226
+      const rDeck = Math.max(2.5 * boomR, 0.18 * fD);  // @formula FORMULA-GEOM-227
       const rSkin = supportChord > 0 ? 0 : raised   // a faired support is one cross-bar: over the pylon, or carried through the cabin top as NDARC's w_attach implies
         ? rDeck
-        : 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);
-      const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);
+        : 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);  // @formula FORMULA-GEOM-228
+      const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);  // @formula FORMULA-GEOM-229
       bodies.push({ kind: "boom", label: `Arm ${k + 1}`, x0: x0Arm, x1: x,
         y0: y0Arm, y, z: zArm, radius: boomR, ...(supportChord > 0 ? { chord: supportChord } : {}) });
       if (coax) {
         /* Upper and lower disc of the pair, straddling the arm-top hub height
            so the stack sits where a single coplanar rotor would. */
-        const zMid = zArm + hubAbove(boomR) + gapZ * 0.5;
+        const zMid = zArm + hubAbove(boomR) + gapZ * 0.5;  // @formula FORMULA-GEOM-230
         /* boomR passed so the motor foot lands on the arm's SKIN, not on its
            axis — see addRotor. Without it the stack sank into the arm by the
            arm's own radius, measured at 0.328 m on the multicopter. */
@@ -1551,8 +1551,8 @@ export function aircraftGeometry(p = {}, SR = null) {
          station. A lateral pair is neither, and gets none. The tolerance is
          a millimetre-scale fraction of fuselage length, not a bare
          inequality, so the answer cannot change with the last bits again. */
-      const dxHub = x - xHub;
-      const onStation = Math.abs(dxHub) <= 1e-6 * Math.max(1, fL);
+      const dxHub = x - xHub;  // @formula FORMULA-GEOM-231
+      const onStation = Math.abs(dxHub) <= 1e-6 * Math.max(1, fL);  // @formula FORMULA-GEOM-232
       const zStagger = interleaved
         ? COAX_DISK_GAP_OVER_D * D * (k % 2 ? 0.5 : -0.5)
         : onStation ? 0
@@ -1600,9 +1600,9 @@ export function aircraftGeometry(p = {}, SR = null) {
        overlapped the wing row by 1.4 m. */
     const boomsSized0 = cfg.boomCount ?? 2;
     const noBooms = boomsSized0 === 0 || cfg.hasBooms === false;
-    const nTip  = (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;
-    const tiltOnBooms = Math.max(0, nTilting - nTip);
-    const onBooms = nStopped + tiltOnBooms;
+    const nTip  = (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;  // @formula FORMULA-GEOM-233
+    const tiltOnBooms = Math.max(0, nTilting - nTip);  // @formula FORMULA-GEOM-234
+    const onBooms = nStopped + tiltOnBooms;  // @formula FORMULA-GEOM-235
 
     /* Each boom holds at most two rotors — one forward, one aft. That rule
        reproduces the engine's own boomCount for the lift+cruise (4 rotors -> 2
@@ -1622,17 +1622,17 @@ export function aircraftGeometry(p = {}, SR = null) {
        booms invented structure the mass model never paid for. */
     const boomsSized  = boomsSized0;
     const wingMounted = noBooms;
-    const boomsNeeded = wingMounted ? 0 : Math.max(2, 2 * Math.ceil(onBooms / 4));
+    const boomsNeeded = wingMounted ? 0 : Math.max(2, 2 * Math.ceil(onBooms / 4));  // @formula FORMULA-GEOM-236
     if (!wingMounted && onBooms > 0 && boomsNeeded !== Math.max(1, boomsSized))
       boomCountMismatch = { boomsNeeded, boomsSized: Math.max(1, boomsSized) };
     const nBooms = (!wingMounted && onBooms > 0) ? boomsNeeded : 0;
 
-    const xRF   = Number.isFinite(SR.xRotFwd) ? SR.xRotFwd : fL * 0.10;
-    const xRA   = Number.isFinite(SR.xRotAft) ? SR.xRotAft : fL * 0.80;
+    const xRF   = Number.isFinite(SR.xRotFwd) ? SR.xRotFwd : fL * 0.10;  // @formula FORMULA-GEOM-237
+    const xRA   = Number.isFinite(SR.xRotAft) ? SR.xRotAft : fL * 0.80;  // @formula FORMULA-GEOM-238
     const boomR = Number(SR.boomDetail?.radiusM) || 0.10;
-    const zBoom = zWing + L.boomZoverD * D;
-    const zRotBfixed = zBoom + hubAbove(boomR, false);
-    const zRotBtilt  = zBoom + hubAbove(boomR, true);
+    const zBoom = zWing + L.boomZoverD * D;  // @formula FORMULA-GEOM-239
+    const zRotBfixed = zBoom + hubAbove(boomR, false);  // @formula FORMULA-GEOM-240
+    const zRotBtilt  = zBoom + hubAbove(boomR, true);  // @formula FORMULA-GEOM-241
 
     if (nBooms > 0) {
       /* Boom lateral stations. Adjacent booms carry rotors at the same x, so
@@ -1651,8 +1651,8 @@ export function aircraftGeometry(p = {}, SR = null) {
 
          At the app default this lands on 1.128 D — inside NASA's practice, and
          the outermost boom exactly on the wingtip. */
-      const room   = nBooms > 1 ? (2 * halfB) / (nBooms - 1) : Infinity;
-      const pitchY = Math.min(CLEAR * D, Math.max(D, room));
+      const room   = nBooms > 1 ? (2 * halfB) / (nBooms - 1) : Infinity;  // @formula FORMULA-GEOM-242
+      const pitchY = Math.min(CLEAR * D, Math.max(D, room));  // @formula FORMULA-GEOM-243
       if (nBooms > 1 && room < D) overlapped = true;
       const yOuter = Math.min(halfB,
         Math.max(L.boomYoverHalfSpan * halfB, (nBooms - 1) * pitchY / 2));
@@ -1663,7 +1663,7 @@ export function aircraftGeometry(p = {}, SR = null) {
          the rotors overlapped, and the flag is raised. */
       let xF = xRF, xA = xRA;
       if (xA - xF < CLEAR * D) { const mid = (xA + xF) / 2;
-        xF = mid - CLEAR * D / 2; xA = mid + CLEAR * D / 2; boomStretched = true; }
+        xF = mid - CLEAR * D / 2; xA = mid + CLEAR * D / 2; boomStretched = true; }  // @formula FORMULA-GEOM-244
 
       /* ── SLOT-BASED, AND EXACTLY N ROTORS ─────────────────────────
          The previous allocation walked boom pairs and filled every station it
@@ -1680,7 +1680,7 @@ export function aircraftGeometry(p = {}, SR = null) {
          An odd tilting or stopped count cannot be split across a mirror, so it
          is rounded to the nearest pair and the difference REPORTED rather than
          drawn as a lopsided aeroplane. */
-      const pairsNeeded = Math.ceil(onBooms / 2);
+      const pairsNeeded = Math.ceil(onBooms / 2);  // @formula FORMULA-GEOM-245
       const stations = [];
       for (let bp = 0; bp < Math.floor(ys.length / 2); bp++)
         for (const fwd of [true, false])
@@ -1701,7 +1701,7 @@ export function aircraftGeometry(p = {}, SR = null) {
                that counts or traces booms is untouched — the change is what it
                LOOKS like, not what it IS. dz is a fraction of the body length,
                as OpenVSP stores it. */
-            const bLen = xA - xF;
+            const bLen = xA - xF;  // @formula FORMULA-GEOM-246
             bodies.push({ kind: "boom", label: `Boom ${boomsUsed.size}`, x0: xF, x1: xA,
               y0: yb, y: yb, z: zBoom, radius: boomR,
               stations: sponsonStations(boomR).map(st => ({ ...st, dz: st.dz * bLen })) });
@@ -1725,14 +1725,14 @@ export function aircraftGeometry(p = {}, SR = null) {
              six-rotor hybrid, whose forward rotors sit at y = 5.45 on a wing
              that ends before them. The test is the swept band, as it already is
              for the V-tail. */
-          const yIn = Math.max(0, Math.abs(yb) - Rrot);
+          const yIn = Math.max(0, Math.abs(yb) - Rrot);  // @formula FORMULA-GEOM-247
           if (hasWing && bW > 0 && yIn <= bW / 2) {
-            const yRef = Math.min(Math.abs(yb), bW / 2) * Math.sign(yb || 1);
+            const yRef = Math.min(Math.abs(yb), bW / 2) * Math.sign(yb || 1);  // @formula FORMULA-GEOM-248
             const le = wingLEat(yRef), ch = wingChordAt(yRef);
-            const lapsWing = st.x + Rrot > le && st.x - Rrot < le + ch;
+            const lapsWing = st.x + Rrot > le && st.x - Rrot < le + ch;  // @formula FORMULA-GEOM-249
             if (lapsWing) {
-              const wingTop = zWing + 0.5 * (Number(p.tc) || 0.15) * ch;
-              zThis = Math.max(zThis, wingTop + 0.0775 * D);
+              const wingTop = zWing + 0.5 * (Number(p.tc) || 0.15) * ch;  // @formula FORMULA-GEOM-250
+              zThis = Math.max(zThis, wingTop + 0.0775 * D);  // @formula FORMULA-GEOM-251
             }
           }
           /* AND IT MUST CLEAR THE V-TAIL, for exactly the same reason. The
@@ -1745,16 +1745,16 @@ export function aircraftGeometry(p = {}, SR = null) {
              the height under the disc is that evaluated across the swept
              band. Geometry only, as above: hub height feeds no mass model. */
           if (vtRef && Math.abs(st.x - vtRef.x) < Rrot + vtRef.rootChord) {
-            const gm = ((vtRef.dihedralDeg ?? 45) * Math.PI) / 180;
-            const yTip = vtRef.span * Math.cos(gm);
-            const lapsTail = st.x + Rrot > vtRef.x
+            const gm = ((vtRef.dihedralDeg ?? 45) * Math.PI) / 180;  // @formula FORMULA-GEOM-252
+            const yTip = vtRef.span * Math.cos(gm);  // @formula FORMULA-GEOM-253
+            const lapsTail = st.x + Rrot > vtRef.x  // @formula FORMULA-GEOM-254
                           && st.x - Rrot < vtRef.x + vtRef.rootChord;
             if (lapsTail) {
-              const yIn = Math.max(0, Math.abs(yb) - Rrot);
-              const yOut = Math.min(yTip, Math.abs(yb) + Rrot);
+              const yIn = Math.max(0, Math.abs(yb) - Rrot);  // @formula FORMULA-GEOM-255
+              const yOut = Math.min(yTip, Math.abs(yb) + Rrot);  // @formula FORMULA-GEOM-256
               if (yOut >= yIn) {
-                const zTail = vtRef.z + Math.min(yOut, yTip) * Math.tan(gm);
-                zThis = Math.max(zThis, zTail + 0.0775 * D);
+                const zTail = vtRef.z + Math.min(yOut, yTip) * Math.tan(gm);  // @formula FORMULA-GEOM-257
+                zThis = Math.max(zThis, zTail + 0.0775 * D);  // @formula FORMULA-GEOM-258
               }
             }
           }
@@ -1829,9 +1829,9 @@ export function aircraftGeometry(p = {}, SR = null) {
              inside a swept, tapered chord, and at y = 5.77 it fell 0.17 m
              ahead of the leading edge. Clamped to the local chord, quarter
              chord back, which is where a pylon carries into a spar. */
-          const yF = Math.max(-bW / 2, Math.min(bW / 2, b2.y));
+          const yF = Math.max(-bW / 2, Math.min(bW / 2, b2.y));  // @formula FORMULA-GEOM-259
           const leF = wingLEat(yF), chF = wingChordAt(yF);
-          const xFoot = Math.min(Math.max((b2.x0 + b2.x1) / 2, leF + 0.25 * chF),
+          const xFoot = Math.min(Math.max((b2.x0 + b2.x1) / 2, leF + 0.25 * chF),  // @formula FORMULA-GEOM-260
                                  leF + 0.75 * chF);
           bodies.push({ kind: "boom", label: `${b2.label} pylon`,
             x0: xFoot, x1: xFoot,
@@ -1856,9 +1856,9 @@ export function aircraftGeometry(p = {}, SR = null) {
     if (wingMounted && onBooms > 0) {
       const isTilt = nStopped === 0;
       const nTailRot = (onBooms >= 6 && vtRef) ? 2 : 0;
-      const nWingRot = onBooms - nTailRot;
-      const zLE = zWing + L.boomRotorZoverD * D;
-      const pitch = CLEAR * D;
+      const nWingRot = onBooms - nTailRot;  // @formula FORMULA-GEOM-261
+      const zLE = zWing + L.boomRotorZoverD * D;  // @formula FORMULA-GEOM-262
+      const pitch = CLEAR * D;  // @formula FORMULA-GEOM-263
       if (nWingRot > 1 && (nWingRot - 1) * pitch > 2 * halfB) overlapped = true;
       /* ── THE WHOLE-TILTING PAIR BELONGS AT THE WING TIP ───────────────
          The source is specific about where each mechanism sits: the nacelles
@@ -1885,17 +1885,17 @@ export function aircraftGeometry(p = {}, SR = null) {
          even-spread about the centreline did on the first attempt. */
       const yMaxWing = halfB;
       for (let k = 0; k < nWingRot; k++) {
-        const half = (nWingRot - 1) / 2;
-        const rank = k - half;                       // -1.5 .. +1.5 for four
-        const fromTip = half - Math.abs(rank);       // 0 at the tip, 1 next in
-        const y = Math.sign(rank || 1) * (halfB - pitch * fromTip);
+        const half = (nWingRot - 1) / 2;  // @formula FORMULA-GEOM-264
+        const rank = k - half;                       // -1.5 .. +1.5 for four  // @formula FORMULA-GEOM-265
+        const fromTip = half - Math.abs(rank);       // 0 at the tip, 1 next in  // @formula FORMULA-GEOM-266
+        const y = Math.sign(rank || 1) * (halfB - pitch * fromTip);  // @formula FORMULA-GEOM-267
         /* A rotor whose station falls OUTBOARD of the wingtip has no wing in
            front of it to bolt to — the strut reaches past the tip into empty
            air. Those attach laterally to the tip instead, exactly as a tip
            rotor does. Six 3.3 m discs need 11.6 m of span on a 10.9 m wing, so
            the outer pair does land outside; `rotorsOverlap` already says the
            row is wider than the wing. */
-        const yA = Math.abs(y) > halfB * 0.97 ? Math.sign(y) * halfB * 0.97 : y;
+        const yA = Math.abs(y) > halfB * 0.97 ? Math.sign(y) * halfB * 0.97 : y;  // @formula FORMULA-GEOM-268
         /* Same wing-clearance rule as the boom rotors: zLE is a fixed fraction
            of ROTOR diameter above the wing plane, which says nothing about how
            THICK the wing is. On a large aircraft the inboard discs, which do
@@ -1903,9 +1903,9 @@ export function aircraftGeometry(p = {}, SR = null) {
         let zW = zLE;
         if (Math.abs(y) <= halfB) {
           const le = wingLEat(y), ch = wingChordAt(y);
-          const xR = xWingLE - Rrot * 0.62;
+          const xR = xWingLE - Rrot * 0.62;  // @formula FORMULA-GEOM-269
           if (xR + Rrot > le && xR - Rrot < le + ch)
-            zW = Math.max(zW, zWing + 0.5 * (Number(p.tc) || 0.15) * ch + 0.0775 * D);
+            zW = Math.max(zW, zWing + 0.5 * (Number(p.tc) || 0.15) * ch + 0.0775 * D);  // @formula FORMULA-GEOM-270
         }
         /* ── A PROPROTOR PIVOTS ON THE WING, COLINEAR ─────────────────
            This placed the disc at a chosen station (0.62 R ahead of the root
@@ -1928,7 +1928,7 @@ export function aircraftGeometry(p = {}, SR = null) {
            measured 0.2829 D stand-off along the tilt axis — which points up in
            hover and forward in cruise. */
         const leHere = wingLEat(yA), chHere = wingChordAt(yA);
-        const isOutermost = Math.abs(Math.abs(y) - yMaxWing) < 1e-6;
+        const isOutermost = Math.abs(Math.abs(y) - yMaxWing) < 1e-6;  // @formula FORMULA-GEOM-271
         /* ── WHERE THE PIVOT GOES IS SET BY THE SWEPT ARC ─────────────────
            A nacelle hinged at mid-length rotates 90 degrees: its FORWARD half
            sweeps UP and its AFT half sweeps DOWN. Nothing may occupy the
@@ -1964,9 +1964,9 @@ export function aircraftGeometry(p = {}, SR = null) {
            ALONG the wing instead of being buried in it, and that the head has
            somewhere to tilt. Pivoting at the LEADING EDGE puts the nacelle aft
            along the chord and swings the head up and forward into open air. */
-        const xPivot = isOutermost ? leHere + 0.5 * chHere   // mid-chord
+        const xPivot = isOutermost ? leHere + 0.5 * chHere   // mid-chord  // @formula FORMULA-GEOM-272
                                    : leHere;                // leading edge
-        const zPivot = zWing + RAVEN_HINGE.tipHingeAboveWing * D;
+        const zPivot = zWing + RAVEN_HINGE.tipHingeAboveWing * D;  // @formula FORMULA-GEOM-273
         /* ── HOW FAR FORWARD THE DISC MUST SIT, AND WHY IT IS NOT SWFT'S ──
            SWFT's proprotor stands 0.2829 D from its pivot, and that is enough
            BECAUSE ITS ROTOR IS AT THE TIP — outboard of the wing, so the disc
@@ -1988,10 +1988,10 @@ export function aircraftGeometry(p = {}, SR = null) {
 
            A tip-mounted proprotor keeps RAVEN's number because the first term
            is what it is; a wing-mounted one gets the longer nacelle it needs. */
-        const clearReq = (xPivot - leHere) + 0.06 * Rrot + 0.05 * D;
-        const standoffT = Math.max(RAVEN_HINGE.hubAboveOverD.outboard * D, clearReq);
-        const xDisc  = xPivot - RAVEN_HINGE.hubFwdOverD.outboard * D;
-        const zDisc  = zPivot + standoffT;
+        const clearReq = (xPivot - leHere) + 0.06 * Rrot + 0.05 * D;  // @formula FORMULA-GEOM-274
+        const standoffT = Math.max(RAVEN_HINGE.hubAboveOverD.outboard * D, clearReq);  // @formula FORMULA-GEOM-275
+        const xDisc  = xPivot - RAVEN_HINGE.hubFwdOverD.outboard * D;  // @formula FORMULA-GEOM-276
+        const zDisc  = zPivot + standoffT;  // @formula FORMULA-GEOM-277
         /* ── WHICH MECHANISM THIS STATION GETS ────────────────────────
            The S4 splits them by position, not uniformly: "the nacelles on the
            V-tail and on the ends of the main wing rotate to pivot thrust,
@@ -2017,7 +2017,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       if (nTailRot > 0) {
         const stab = bodies.find(b2 => b2.kind === "htail");
         const host = stab || vtRef;
-        const gam = stab ? 0 : ((vtRef.dihedralDeg || 45) * Math.PI / 180);
+        const gam = stab ? 0 : ((vtRef.dihedralDeg || 45) * Math.PI / 180);  // @formula FORMULA-GEOM-278
         /* AT THE PANEL TIP, BECAUSE THE SURFACE HAS TO END AT THE NACELLE.
            This was a bare 0.88 with no source behind it, and at 88% of a 2.5:1
            tapered panel the local chord is 0.682 m while the nacelle is 1.710 m
@@ -2039,7 +2039,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         const fOut = 1.0;                        // fraction along the panel
         const yT = stab
           ? (stab.span / 2) * fOut
-          : vtRef.span * Math.cos(gam) * fOut;
+          : vtRef.span * Math.cos(gam) * fOut;  // @formula FORMULA-GEOM-279
         /* THE HUB MUST STAND OFF THE SKIN, like every other rotor here.
            This was the one placement that skipped the part stack: the hub was
            put at the point ON the panel, so it sat 0.00 m above the surface
@@ -2048,8 +2048,8 @@ export function aircraftGeometry(p = {}, SR = null) {
            aircraft is lifted by hubAbove(); this one now is too. */
         const zSurf = stab
           ? stab.z
-          : vtRef.z + vtRef.span * Math.sin(gam) * fOut;
-        const zT = zSurf + hubAbove(0);
+          : vtRef.z + vtRef.span * Math.sin(gam) * fOut;  // @formula FORMULA-GEOM-280
+        const zT = zSurf + hubAbove(0);  // @formula FORMULA-GEOM-281
         /* THE PIVOT SITS AT THE ROTOR'S OWN SPAN STATION. This carried a
            0.92 factor, putting the foot 8% inboard of the rotor and leaving a
            0.147 m lateral gap for the nacelle to span — the same defect as the
@@ -2087,15 +2087,15 @@ export function aircraftGeometry(p = {}, SR = null) {
            On a swept, tapered panel BOTH the leading edge and the chord are
            functions of span station, and a station taken at the root is
            correct only at the root. */
-        const runT = stab ? (host.span / 2) * fOut : host.span * fOut;
+        const runT = stab ? (host.span / 2) * fOut : host.span * fOut;  // @formula FORMULA-GEOM-282
         const leT = host.x
-          + runT * Math.tan(((host.sweepDeg || 0) * Math.PI) / 180);
+          + runT * Math.tan(((host.sweepDeg || 0) * Math.PI) / 180);  // @formula FORMULA-GEOM-283
         const chT = host.rootChord
           + ((host.tipChord ?? host.rootChord) - host.rootChord) * fOut;
-        const xPivT = leT + 0.5 * chT;
-        const zPivT = zSurf + RAVEN_HINGE.tipHingeAboveWing * D;
-        const xDiscT = xPivT - RAVEN_HINGE.hubFwdOverD.outboard * D;
-        const zDiscT = zPivT + RAVEN_HINGE.hubAboveOverD.outboard * D;
+        const xPivT = leT + 0.5 * chT;  // @formula FORMULA-GEOM-284
+        const zPivT = zSurf + RAVEN_HINGE.tipHingeAboveWing * D;  // @formula FORMULA-GEOM-285
+        const xDiscT = xPivT - RAVEN_HINGE.hubFwdOverD.outboard * D;  // @formula FORMULA-GEOM-286
+        const zDiscT = zPivT + RAVEN_HINGE.hubAboveOverD.outboard * D;  // @formula FORMULA-GEOM-287
         for (const sg of [-1, 1])
           addRotor(isTilt ? xDiscT : leT + chT * 0.30,
             sg * yT, isTilt ? zDiscT : zT, isTilt, !isTilt,
@@ -2147,14 +2147,14 @@ export function aircraftGeometry(p = {}, SR = null) {
          of RAVEN's fraction and the part stack, so a tip rotor can never sit
          below the structure it stands on while still keeping NASA's height. */
       /* The pivot: RAVEN's chord station, on the wing plane. Both releases. */
-      const xHingeT = leTip + RAVEN_HINGE.tipHingeChordFrac * cTip;
-      const zHingeT = zWing + RAVEN_HINGE.tipHingeAboveWing * D;
+      const xHingeT = leTip + RAVEN_HINGE.tipHingeChordFrac * cTip;  // @formula FORMULA-GEOM-288
+      const zHingeT = zWing + RAVEN_HINGE.tipHingeAboveWing * D;  // @formula FORMULA-GEOM-289
       /* The hub, 0.26 D from that pivot ALONG THE AXIS. Authored in hover,
          where the axis is vertical; the hinge swings it forward for cruise.
          `xTipR` is no longer a free choice — the pivot and the stand-off fix
          it, which is why the old `leTip - 0.22 R` is gone. */
-      const zTip  = zHingeT + RAVEN_HINGE.hubAboveOverD.outboard * D;
-      const xTipR = xHingeT - RAVEN_HINGE.hubFwdOverD.outboard * D;
+      const zTip  = zHingeT + RAVEN_HINGE.hubAboveOverD.outboard * D;  // @formula FORMULA-GEOM-290
+      const xTipR = xHingeT - RAVEN_HINGE.hubFwdOverD.outboard * D;  // @formula FORMULA-GEOM-291
       /* ── HOW FAR OUTBOARD OF THE TIP, AND WHY NOT A SPAN RATIO ────────
          `tipRotorYoverHalfSpan` = 1.0392 / 1.0422 is measured on both
          releases and is the tighter of the two candidate normalisers (7.7%
@@ -2181,11 +2181,11 @@ export function aircraftGeometry(p = {}, SR = null) {
          of the tip with a 0.184 m pod to bridge it: a hinge attached to air,
          which is what the connectivity gate reported once it began posing the
          bodies instead of testing the authored numbers. */
-      const yTipOff = Math.min((L.tipRotorYoverHalfSpan - 1) * halfB,
+      const yTipOff = Math.min((L.tipRotorYoverHalfSpan - 1) * halfB,  // @formula FORMULA-GEOM-292
                                0.5 * 0.155 * D);
       for (let i = 0; i < nTip; i++) {
         const sg = i === 0 ? -1 : 1;
-        const yT = sg * (halfB + yTipOff);
+        const yT = sg * (halfB + yTipOff);  // @formula FORMULA-GEOM-293
         /* attach == the rotor's own x and y: colinear, so no member is built. */
         addRotor(xTipR, yT, zTip, true, false,
           sg < 0 ? "Tip rotor L" : "Tip rotor R",
@@ -2195,7 +2195,7 @@ export function aircraftGeometry(p = {}, SR = null) {
 
     /* PUSHER at the tail cone, on the centreline. */
     if (cfg.hasCruiseProp) {
-      const dP = Number(p.cruisePropDiam) ? Number(p.cruisePropDiam) : D * 0.72;
+      const dP = Number(p.cruisePropDiam) ? Number(p.cruisePropDiam) : D * 0.72;  // @formula FORMULA-GEOM-294
       /* ON THE THRUST LINE, BEHIND THE TAIL. The height was previously an
          invented fraction of the tail offset; a propeller runs on the body
          axis, which on this fuselage rises with the tail upsweep. */
@@ -2215,7 +2215,7 @@ export function aircraftGeometry(p = {}, SR = null) {
       const tailTE = bodies
         .filter(b2 => b2.kind === "vtail" || b2.kind === "vfin" || b2.kind === "htail")
         .reduce((m, b2) => Math.max(m, b2.x + b2.rootChord), 0);
-      const xPush = Math.max(fL * 0.995, tailTE > 0 ? tailTE + 0.05 * D : fL * 0.995);
+      const xPush = Math.max(fL * 0.995, tailTE > 0 ? tailTE + 0.05 * D : fL * 0.995);  // @formula FORMULA-GEOM-295
       /* A PUSHER NEEDS A SHAFT. It sits AFT of the tail cone so the tail can
          be ahead of the disc, which left it hanging in space with nothing
          joining it to the aeroplane — a propeller is not self-supporting. The
@@ -2251,8 +2251,8 @@ export function aircraftGeometry(p = {}, SR = null) {
   for (let i = 0; i < rotors.length; i++)
     for (let j = i + 1; j < rotors.length; j++) {
       const a1 = rotors[i], b1 = rotors[j];
-      const d = Math.hypot(a1.x - b1.x, a1.y - b1.y, a1.z - b1.z);
-      const need = a1.radius + b1.radius;
+      const d = Math.hypot(a1.x - b1.x, a1.y - b1.y, a1.z - b1.z);  // @formula FORMULA-GEOM-296
+      const need = a1.radius + b1.radius;  // @formula FORMULA-GEOM-297
       /* ── INTERMESHING OVERLAP IS THE DESIGN, NOT A COLLISION ──────────
          A side-by-side helicopter's discs overlap on purpose. NASA call it
          the aircraft's defining feature — "its overlapping and intermeshing
@@ -2292,9 +2292,9 @@ export function aircraftGeometry(p = {}, SR = null) {
          vertically still fails, which is what the second push below is for. */
       const interleavedPair = interleavedRing && cfg.key === "multicopter"
         && a1.kind === "rotor" && b1.kind === "rotor";
-      const dzPair = Math.abs(a1.z - b1.z);
-      const needDz = COAX_DISK_GAP_OVER_D * 2 * Math.max(a1.radius, b1.radius);
-      const clearsByHeight = interleavedPair && dzPair >= needDz * 0.98;
+      const dzPair = Math.abs(a1.z - b1.z);  // @formula FORMULA-GEOM-298
+      const needDz = COAX_DISK_GAP_OVER_D * 2 * Math.max(a1.radius, b1.radius);  // @formula FORMULA-GEOM-299
+      const clearsByHeight = interleavedPair && dzPair >= needDz * 0.98;  // @formula FORMULA-GEOM-300
       if (interleavedPair && d < need && !clearsByHeight)
         collisions.push({ kind: "rotor-rotor", a: a1.label, b: b1.label,
           detail: `interleaved pair overlaps in plan but is only `
@@ -2315,9 +2315,9 @@ export function aircraftGeometry(p = {}, SR = null) {
   const vt = bodies.find(b => b.kind === "vtail");
   const push = bodies.find(b => b.kind === "pusher");
   if (vt && push) {
-    const spansX = push.x >= vt.x && push.x <= vt.x + vt.rootChord;
+    const spansX = push.x >= vt.x && push.x <= vt.x + vt.rootChord;  // @formula FORMULA-GEOM-301
     if (spansX) {
-      const g = (vt.dihedralDeg || 45) * Math.PI / 180;
+      const g = (vt.dihedralDeg || 45) * Math.PI / 180;  // @formula FORMULA-GEOM-302
       /* Distance from the disc centre (0, push.z) to the panel line through
          (0, vt.z) with direction (cos g, sin g), in the y-z plane. */
       /* THE PANEL IS A RAY FROM THE ROOT, NOT AN INFINITE LINE. Measuring to
@@ -2326,10 +2326,10 @@ export function aircraftGeometry(p = {}, SR = null) {
          where there is no aeroplane. Project onto the ray and clamp at the
          root, which for a tail above the propeller makes the root itself the
          nearest point. */
-      const dy = 0 - 0, dz = push.z - vt.z;          // disc centre relative to root
-      const t = Math.max(0, dy * Math.cos(g) + dz * Math.sin(g));
-      const cy = t * Math.cos(g), cz = t * Math.sin(g);
-      const dist = Math.hypot(dy - cy, dz - cz);
+      const dy = 0 - 0, dz = push.z - vt.z;          // disc centre relative to root  // @formula FORMULA-GEOM-303
+      const t = Math.max(0, dy * Math.cos(g) + dz * Math.sin(g));  // @formula FORMULA-GEOM-304
+      const cy = t * Math.cos(g), cz = t * Math.sin(g);  // @formula FORMULA-GEOM-305
+      const dist = Math.hypot(dy - cy, dz - cz);  // @formula FORMULA-GEOM-306
       if (dist < push.radius)
         collisions.push({ kind: "pusher-vtail", a: "Cruise pusher", b: "V-tail",
           detail: `nearest tail point ${dist.toFixed(2)} m from the thrust line, `
@@ -2343,7 +2343,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         would be cutting its own aircraft. */
   const wing = bodies.find(b => b.kind === "wing");
   if (wing) {
-    const halfT = Math.max(wing.rootChord, wing.tipChord) * (wing.thickRatio || 0.15) / 2;
+    const halfT = Math.max(wing.rootChord, wing.tipChord) * (wing.thickRatio || 0.15) / 2;  // @formula FORMULA-GEOM-307
     for (const r of rotors) {
       /* A DISC HAS AN ORIENTATION. A lift rotor turns in the horizontal plane,
          so it sweeps x and y and has almost no extent in z — treating it as a
@@ -2368,17 +2368,17 @@ export function aircraftGeometry(p = {}, SR = null) {
          much wing sits under an outboard rotor. The disc only has to clear the
          wing AT ITS OWN STATION. */
       const standoffR = (r.tilting && r.hinge)
-        ? Math.hypot(r.x - r.hinge.x, r.z - r.hinge.z) : 0;
-      const xDiscHere = (r.tilting && r.hinge) ? r.hinge.x - standoffR : r.x;
+        ? Math.hypot(r.x - r.hinge.x, r.z - r.hinge.z) : 0;  // @formula FORMULA-GEOM-308
+      const xDiscHere = (r.tilting && r.hinge) ? r.hinge.x - standoffR : r.x;  // @formula FORMULA-GEOM-309
       const zDiscHere = (r.tilting && r.hinge) ? r.hinge.z : r.z;
-      const leLocal = Math.abs(r.y) <= wing.span / 2 ? wingLEat(Math.abs(r.y)) : wing.x;
-      const chLocal = Math.abs(r.y) <= wing.span / 2
+      const leLocal = Math.abs(r.y) <= wing.span / 2 ? wingLEat(Math.abs(r.y)) : wing.x;  // @formula FORMULA-GEOM-310
+      const chLocal = Math.abs(r.y) <= wing.span / 2  // @formula FORMULA-GEOM-311
         ? wingChordAt(Math.abs(r.y)) : wing.tipChord;
-      const zLow = vertical ? zDiscHere - r.radius : r.z - 0.06 * r.radius;
-      const halfSpanY = vertical ? 0.06 * r.radius : r.radius;
-      const halfX = vertical ? 0.06 * r.radius : r.radius;
-      const overX = xDiscHere + halfX > leLocal && xDiscHere - halfX < leLocal + chLocal;
-      const overY = Math.abs(r.y) - halfSpanY < wing.span / 2;
+      const zLow = vertical ? zDiscHere - r.radius : r.z - 0.06 * r.radius;  // @formula FORMULA-GEOM-312
+      const halfSpanY = vertical ? 0.06 * r.radius : r.radius;  // @formula FORMULA-GEOM-313
+      const halfX = vertical ? 0.06 * r.radius : r.radius;  // @formula FORMULA-GEOM-314
+      const overX = xDiscHere + halfX > leLocal && xDiscHere - halfX < leLocal + chLocal;  // @formula FORMULA-GEOM-315
+      const overY = Math.abs(r.y) - halfSpanY < wing.span / 2;  // @formula FORMULA-GEOM-316
       if (overX && overY && zLow < wing.z - halfT && zDiscHere > wing.z - halfT)
         collisions.push({ kind: "rotor-wing", a: r.label, b: "Wing",
           detail: `disc at x ${xDiscHere.toFixed(2)} overlaps the local wing box `
@@ -2388,7 +2388,7 @@ export function aircraftGeometry(p = {}, SR = null) {
   }
 
   /* Bounding box, for auto-fitting the view. */
-  const xs = [0, fL], ys = [0], zs = [-fD / 2, fD * 0.9];
+  const xs = [0, fL], ys = [0], zs = [-fD / 2, fD * 0.9];  // @formula FORMULA-GEOM-317
   for (const b of bodies) {
     if (b.kind === "wing" || b.kind === "vtail") {
       ys.push(b.span / 2, -b.span / 2); xs.push(b.x, b.x + b.rootChord); zs.push(b.z);
@@ -2450,7 +2450,7 @@ export function aircraftGeometry(p = {}, SR = null) {
          at 0 — on the BODY, low down — and its Nose Gear at z = -0.272 m.
          Both legs come off the underside, which is also the only place the
          drop-test loads have a short path into structure. */
-      const legR = Math.max(0.035, 0.045 * gear.rMain / 0.28);
+      const legR = Math.max(0.035, 0.045 * gear.rMain / 0.28);  // @formula FORMULA-GEOM-318
       /* A LEG MUST START ON THE SKIN, NOT NEAR IT. The first version hung the
          strut tops at a fraction of the track at the body's maximum half-depth,
          and the geometry gate's "nothing floats" check caught all six layouts:
@@ -2460,20 +2460,20 @@ export function aircraftGeometry(p = {}, SR = null) {
          discipline the arms already follow in plan, applied in section. */
       const st = fusStations();
       const sectionAt = (x) => {
-        const t = Math.max(0, Math.min(1, x / fL));
+        const t = Math.max(0, Math.min(1, x / fL));  // @formula FORMULA-GEOM-319
         let a = st[0], b = st[st.length - 1];
         for (let i = 0; i < st.length - 1; i++)
           if (t >= st[i].t && t <= st[i + 1].t) { a = st[i]; b = st[i + 1]; break; }
-        const f2 = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
-        return { w: a.w + (b.w - a.w) * f2, h: a.h + (b.h - a.h) * f2,
+        const f2 = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;  // @formula FORMULA-GEOM-320
+        return { w: a.w + (b.w - a.w) * f2, h: a.h + (b.h - a.h) * f2,  // @formula FORMULA-GEOM-321
                  dz: a.dz + (b.dz - a.dz) * f2 };
       };
       /* Point on that elliptical section in the direction of the axle. */
       const skinPoint = (x, yTo, zTo) => {
         const S = sectionAt(x);
-        const hw = Math.max(1e-3, S.w / 2), hh = Math.max(1e-3, S.h / 2);
-        const phi = Math.atan2((zTo - S.dz) / hh, yTo / hw);
-        return { y: hw * Math.cos(phi), z: S.dz + hh * Math.sin(phi) };
+        const hw = Math.max(1e-3, S.w / 2), hh = Math.max(1e-3, S.h / 2);  // @formula FORMULA-GEOM-322
+        const phi = Math.atan2((zTo - S.dz) / hh, yTo / hw);  // @formula FORMULA-GEOM-323
+        return { y: hw * Math.cos(phi), z: S.dz + hh * Math.sin(phi) };  // @formula FORMULA-GEOM-324
       };
       const addLeg = (x, y, zAxle, rTyre, wTyre, label) => {
         const a = skinPoint(x, y, zAxle);
@@ -2503,7 +2503,7 @@ export function aircraftGeometry(p = {}, SR = null) {
            instead of 40 — a lollipop on a stick. Solved properly: find the
            skin point above the wheel, then lay the leg back at RAVEN's angle
            over the real vertical drop. */
-        const rake = (RAVEN_GEAR.noseSparRakeDeg * Math.PI) / 180;
+        const rake = (RAVEN_GEAR.noseSparRakeDeg * Math.PI) / 180;  // @formula FORMULA-GEOM-325
         /* Fixed point, because moving the mount forward changes the skin
            height there, which changes the drop, which moves the mount. One
            pass left the leg at 30 deg instead of 40; three converge. */
@@ -2530,21 +2530,21 @@ export function aircraftGeometry(p = {}, SR = null) {
            the nose cone. */
         const stN = fusStations();
         const wMax = Math.max(...stN.map(st2 => st2.w));
-        const firstSolid = (stN.find(st2 => st2.w >= 0.5 * wMax)?.t ?? 0.10) * fL;
+        const firstSolid = (stN.find(st2 => st2.w >= 0.5 * wMax)?.t ?? 0.10) * fL;  // @formula FORMULA-GEOM-326
         const xTopMin = firstSolid;
         let xTop = gear.xNose, an = skinPoint(xTop, 0, gear.zAxleNose);
         for (let it = 0; it < 4; it++) {
-          const drop = Math.max(0.05, an.z - gear.zAxleNose);
-          xTop = Math.max(xTopMin, gear.xNose - drop * Math.tan(rake));
+          const drop = Math.max(0.05, an.z - gear.zAxleNose);  // @formula FORMULA-GEOM-327
+          xTop = Math.max(xTopMin, gear.xNose - drop * Math.tan(rake));  // @formula FORMULA-GEOM-328
           an = skinPoint(xTop, 0, gear.zAxleNose);
         }
         /* If the clamp swallowed the whole rake, stand the leg up rather than
            drawing one that leans the wrong way off the nose. */
         if (xTop >= gear.xNose - 1e-6) { xTop = gear.xNose; an = skinPoint(xTop, 0, gear.zAxleNose); }
-        gear.noseRakeDrawnDeg = +(180 / Math.PI *
-          Math.atan2(Math.abs(gear.xNose - xTop),
+        gear.noseRakeDrawnDeg = +(180 / Math.PI *  // @formula FORMULA-GEOM-329
+          Math.atan2(Math.abs(gear.xNose - xTop),  // @formula FORMULA-GEOM-330
                      Math.max(1e-6, an.z - gear.zAxleNose))).toFixed(1);
-        gear.noseLegVertical = Math.abs(xTop - gear.xNose) < 1e-6;
+        gear.noseLegVertical = Math.abs(xTop - gear.xNose) < 1e-6;  // @formula FORMULA-GEOM-331
         bodies.push({ kind: "boom", label: `Nose gear ${i + 1} strut`,
           x0: xTop, x1: gear.xNose, y0: an.y, y: 0,
           z0: an.z, z: gear.zAxleNose,
@@ -2559,10 +2559,10 @@ export function aircraftGeometry(p = {}, SR = null) {
        lowest thing on the aircraft, so the view would clip them. */
     if (gear?.applicable) {
       extents.zMin = Math.min(extents.zMin, gear.zGround);
-      extents.yMin = Math.min(extents.yMin, -gear.yMain - gear.wMain / 2);
-      extents.yMax = Math.max(extents.yMax, gear.yMain + gear.wMain / 2);
-      extents.xMin = Math.min(extents.xMin, gear.xNose - gear.rNose);
-      extents.xMax = Math.max(extents.xMax, gear.xMain + gear.rMain);
+      extents.yMin = Math.min(extents.yMin, -gear.yMain - gear.wMain / 2);  // @formula FORMULA-GEOM-332
+      extents.yMax = Math.max(extents.yMax, gear.yMain + gear.wMain / 2);  // @formula FORMULA-GEOM-333
+      extents.xMin = Math.min(extents.xMin, gear.xNose - gear.rNose);  // @formula FORMULA-GEOM-334
+      extents.xMax = Math.max(extents.xMax, gear.xMain + gear.rMain);  // @formula FORMULA-GEOM-335
     }
   } catch { gear = null; }
 

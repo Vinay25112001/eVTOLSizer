@@ -52,7 +52,7 @@
 
 export const HP = 0.745699872;    // kW per hp
 const LB = 0.45359237;            // kg per lb
-const LB_PER_HP_HR_TO_KG_PER_KWH = LB / HP;   // 0.6083
+const LB_PER_HP_HR_TO_KG_PER_KWH = LB / HP;   // 0.6083  // @formula FORMULA-PROP-176
 
 export const TURBOSHAFT_TABLE = [   // [SRC Johnson, Silva & Solis 2018, Table 4]
   { hp: 100,  lbPerHp: 0.70, sfc: 0.70 },
@@ -89,16 +89,16 @@ export const TURBOELECTRIC_DEFAULTS = {
 
 /** Size-dependent specific weight (kg/kW) and sfc (kg/kWh) at a rating. */
 export function turboshaftTechnology(ratedKW) {
-  const hp = ratedKW / HP;
+  const hp = ratedKW / HP;  // @formula FORMULA-PROP-177
   const T = TURBOSHAFT_TABLE;
   const clamped = hp < T[0].hp || hp > T[T.length - 1].hp;
   const x = Math.log(Math.min(T[T.length - 1].hp, Math.max(T[0].hp, hp)));
   let i = 0;
   while (i < T.length - 2 && x > Math.log(T[i + 1].hp)) i++;
-  const a = T[i], b = T[i + 1];
-  const t = (x - Math.log(a.hp)) / (Math.log(b.hp) - Math.log(a.hp));
-  const lbPerHp = a.lbPerHp + t * (b.lbPerHp - a.lbPerHp);
-  const sfc = a.sfc + t * (b.sfc - a.sfc);
+  const a = T[i], b = T[i + 1];  // @formula FORMULA-PROP-178
+  const t = (x - Math.log(a.hp)) / (Math.log(b.hp) - Math.log(a.hp));  // @formula FORMULA-PROP-179
+  const lbPerHp = a.lbPerHp + t * (b.lbPerHp - a.lbPerHp);  // @formula FORMULA-PROP-180
+  const sfc = a.sfc + t * (b.sfc - a.sfc);  // @formula FORMULA-PROP-181
   return {
     hp, clamped,
     kgPerKW: lbPerHp * LB / HP,
@@ -116,7 +116,7 @@ export function turboshaftTechnology(ratedKW) {
  */
 /** δ√θ for an atmosphere point {P [Pa], T [K]} (NDARC referred power). */
 export function referredLapse(atm) {
-  return (atm.P / 101325) * Math.sqrt(atm.T / 288.15);
+  return (atm.P / 101325) * Math.sqrt(atm.T / 288.15);  // @formula FORMULA-PROP-182
 }
 
 /**
@@ -129,23 +129,23 @@ export function sizeTurboelectric(seg, bat, o = {}, cond = {}) {
   const hoverKW = Math.max(seg.Phov, cond.installedHoverKW ?? 0, 0);
   const cruiseKW = Math.max(seg.Pcl, seg.Pcr, cond.installedCruiseKW ?? 0, 0);
   const generatorKW = Math.max(hoverKW, cruiseKW);           // zero net battery flow at every rating
-  const eta = k.etaGenerator * k.etaGearbox;
-  const ratedKW = Math.max(hoverKW / (eta * (cond.lapseHover ?? 1)),
+  const eta = k.etaGenerator * k.etaGearbox;  // @formula FORMULA-PROP-183
+  const ratedKW = Math.max(hoverKW / (eta * (cond.lapseHover ?? 1)),  // @formula FORMULA-PROP-184
                            cruiseKW / (eta * (cond.lapseCruise ?? 1)));   // sea-level static rating
   const tech = turboshaftTechnology(ratedKW);
-  const engineKg = tech.kgPerKW * ratedKW;
-  const generatorKg = k.generatorLbPerHp * (generatorKW / HP) * LB;
-  const toShaft = 1 / (k.etaGenerator * k.etaGearbox);
-  const fuelBurnKg = tech.sfcKgPerKWh * seg.Emission * toShaft * k.fuelFlowFactor;
-  const fuelReserveKg = tech.sfcKgPerKWh * seg.Eres * toShaft * k.fuelFlowFactor;
-  const fuelKg = fuelBurnKg + fuelReserveKg;                 // carried at take-off
-  const tankKg = k.tankFraction * fuelKg;                    // tank sized to what is carried
+  const engineKg = tech.kgPerKW * ratedKW;  // @formula FORMULA-PROP-185
+  const generatorKg = k.generatorLbPerHp * (generatorKW / HP) * LB;  // @formula FORMULA-PROP-186
+  const toShaft = 1 / (k.etaGenerator * k.etaGearbox);  // @formula FORMULA-PROP-187
+  const fuelBurnKg = tech.sfcKgPerKWh * seg.Emission * toShaft * k.fuelFlowFactor;  // @formula FORMULA-PROP-188
+  const fuelReserveKg = tech.sfcKgPerKWh * seg.Eres * toShaft * k.fuelFlowFactor;  // @formula FORMULA-PROP-189
+  const fuelKg = fuelBurnKg + fuelReserveKg;                 // carried at take-off  // @formula FORMULA-PROP-190
+  const tankKg = k.tankFraction * fuelKg;                    // tank sized to what is carried  // @formula FORMULA-PROP-191
   /* Emergency battery: power at the emergency C-rate, and the 2-min energy
      through the same usable-energy convention the battery aircraft uses. */
-  const Eemerg = seg.Phov * k.emergencyHoverS / 3600;        // kWh drawn
-  const capByPowerKWh = seg.Phov / k.emergencyCRate;         // C = P/E
-  const WP = capByPowerKWh * 1000 / Math.max(1e-9, bat.sedEff);
-  const WE = Eemerg * 1000 / Math.max(1e-9, (1 - bat.socFloor) * bat.sedEff * bat.etaB);
+  const Eemerg = seg.Phov * k.emergencyHoverS / 3600;        // kWh drawn  // @formula FORMULA-PROP-192
+  const capByPowerKWh = seg.Phov / k.emergencyCRate;         // C = P/E  // @formula FORMULA-PROP-193
+  const WP = capByPowerKWh * 1000 / Math.max(1e-9, bat.sedEff);  // @formula FORMULA-PROP-194
+  const WE = Eemerg * 1000 / Math.max(1e-9, (1 - bat.socFloor) * bat.sedEff * bat.etaB);  // @formula FORMULA-PROP-195
   const batteryKg = Math.max(WP, WE);
   return {
     generatorKW, ratedKW, engineKg, generatorKg, tankKg,

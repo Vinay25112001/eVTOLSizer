@@ -90,7 +90,7 @@ export const TN4110_CZ = Object.freeze({
 /* TN 4110's dimensionless force function, eq. (24). */
 export function tn4110Force(x, cz = TN4110_CZ.typeIII_VII) {
   if (!(x > 0)) return 0;
-  return 2.4 * (x - cz * (1 - Math.exp((-0.6 * x) / cz)));
+  return 2.4 * (x - cz * (1 - Math.exp((-0.6 * x) / cz)));  // @formula FORMULA-STRUCT-179
 }
 
 /* ── eta_t, MIL-L-8552C's definition applied to TN 4110's curve ───────
@@ -100,11 +100,11 @@ export function tn4110Force(x, cz = TN4110_CZ.typeIII_VII) {
    assertion, not a result. */
 export function tyreEfficiency(X, cz = TN4110_CZ.typeIII_VII) {
   if (!(X > 0)) return null;
-  const area = (X * X) / 2 - cz * X
-             + ((cz * cz) / 0.6) * (1 - Math.exp((-0.6 * X) / cz));
-  const rect = X * (X - cz * (1 - Math.exp((-0.6 * X) / cz)));
+  const area = (X * X) / 2 - cz * X  // @formula FORMULA-STRUCT-180
+             + ((cz * cz) / 0.6) * (1 - Math.exp((-0.6 * X) / cz));  // @formula FORMULA-STRUCT-181
+  const rect = X * (X - cz * (1 - Math.exp((-0.6 * X) / cz)));  // @formula FORMULA-STRUCT-182
   if (!(rect > 0)) return null;
-  return area / rect;
+  return area / rect;  // @formula FORMULA-STRUCT-183
 }
 
 /* The deflection ratio a tabulated tyre runs at, from its own geometry.
@@ -112,9 +112,9 @@ export function tyreEfficiency(X, cz = TN4110_CZ.typeIII_VII) {
    Width is the tabulated maximum section width. */
 export function tyreDeflectionRatio(tyre) {
   if (!tyre || !(tyre.widthMaxIn > 0)) return null;
-  const deflectionIn = tyre.odMaxIn / 2 - tyre.slrIn;
+  const deflectionIn = tyre.odMaxIn / 2 - tyre.slrIn;  // @formula FORMULA-STRUCT-184
   if (!(deflectionIn > 0)) return null;
-  return deflectionIn / tyre.widthMaxIn;
+  return deflectionIn / tyre.widthMaxIn;  // @formula FORMULA-STRUCT-185
 }
 
 /* eta_t for a specific tyre, with the reasoning attached. */
@@ -144,13 +144,13 @@ export function strokeFromEnergy({ V, L = 1.0, N, etaS, etaT, deltaT, g }) {
     return { resolved: false, why: "stroke needs a sink speed, a reaction factor, "
                                  + "a strut efficiency and gravity" };
   }
-  const denom = etaS * N - (1 - L);
+  const denom = etaS * N - (1 - L);  // @formula FORMULA-STRUCT-186
   if (!(denom > 0)) {
     return { resolved: false, denom,
              why: "the strut cannot absorb the energy: eta_s N does not exceed "
                 + "the unbalanced weight fraction (1 - L)" };
   }
-  const S = ((V * V) / (2 * g) + (1 - L) * deltaT - etaT * N * deltaT) / denom;
+  const S = ((V * V) / (2 * g) + (1 - L) * deltaT - etaT * N * deltaT) / denom;  // @formula FORMULA-STRUCT-187
   return {
     resolved: true, strokeM: S, denom,
     /* With L = 1 the balance collapses to eq. (24); reported so the two
@@ -168,5 +168,5 @@ export function strokeFromEnergy({ V, L = 1.0, N, etaS, etaT, deltaT, g }) {
    that changing either speed cannot leave a stale 1.44 behind. */
 export function reserveEnergyRatio(designFps, reserveFps) {
   if (!(designFps > 0) || !(reserveFps > 0)) return null;
-  return (reserveFps / designFps) ** 2;
+  return (reserveFps / designFps) ** 2;  // @formula FORMULA-STRUCT-188
 }

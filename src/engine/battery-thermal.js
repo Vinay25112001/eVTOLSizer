@@ -160,15 +160,15 @@ export const THERMAL_CONSTANTS = {
 export function batteryThermal(p, g, K = THERMAL_CONSTANTS) {
   const mPack = Math.max(1, g.Wbat);
   const Qhov  = Math.max(0, g.Pheat || 0);              // W, hover ohmic heat
-  const Qcr   = Math.max(0, g.PheatCruise ?? Qhov * 0.1);
+  const Qcr   = Math.max(0, g.PheatCruise ?? Qhov * 0.1);  // @formula FORMULA-BATTERY-012
 
   /* ── COOLING CAPACITY ───────────────────────────────────────────────
      Sized on the SUSTAINED case (cruise), with the hover peak absorbed partly
      by the pack's own thermal mass. Sizing on the hover peak would give a
      cooling system that is never used at full capacity. */
-  const Qreject = Math.max(Qcr, Qhov * (p.btmsHoverFraction ?? 0.55));
-  let mBTMS = K.btmsKgPerKW * (Qreject / 1000);
-  const btmsCapped = mBTMS > K.btmsMaxFracPack * mPack;
+  const Qreject = Math.max(Qcr, Qhov * (p.btmsHoverFraction ?? 0.55));  // @formula FORMULA-BATTERY-013
+  let mBTMS = K.btmsKgPerKW * (Qreject / 1000);  // @formula FORMULA-BATTERY-014
+  const btmsCapped = mBTMS > K.btmsMaxFracPack * mPack;  // @formula FORMULA-BATTERY-015
   if (btmsCapped) mBTMS = K.btmsMaxFracPack * mPack;
 
   /* ── TRANSIENT RISE THROUGH THE HOVER SEGMENT ───────────────────────
@@ -176,8 +176,8 @@ export function batteryThermal(p, g, K = THERMAL_CONSTANTS) {
      own thermal mass does much of the work; this is what makes the segment
      survivable without a cooling system sized for the full 108 kW. */
   const tHover = g.tHoverS ?? 240;                       // both hover segments
-  const dTHover = Math.max(0, (Qhov - Qreject)) * tHover / (mPack * K.cpCell);
-  const tPeakC  = K.tAmbientC + dTHover;
+  const dTHover = Math.max(0, (Qhov - Qreject)) * tHover / (mPack * K.cpCell);  // @formula FORMULA-BATTERY-016
+  const tPeakC  = K.tAmbientC + dTHover;  // @formula FORMULA-BATTERY-017
   const withinMax = tPeakC <= K.tCellMaxC;
   const withinOpt = tPeakC <= K.tCellOptMaxC;
 
@@ -189,7 +189,7 @@ export function batteryThermal(p, g, K = THERMAL_CONSTANTS) {
      Two terms: a pack-proportional part (contactors, HV distribution, current
      sensing) and a per-series-group part, because monitoring and balancing
      hardware scales with the number of cell groups, not with mass. */
-  const mBMS = K.bmsFracPack * mPack + K.bmsKgPerSeries * (g.Nseries || 100);
+  const mBMS = K.bmsFracPack * mPack + K.bmsKgPerSeries * (g.Nseries || 100);  // @formula FORMULA-BATTERY-018
 
   /* ── INSTALLATION — SC-VTOL VTOL.2325(a)(4) ─────────────────────────
      A pack is carried on a TRAY working in BENDING, not on rods in tension. An
@@ -208,27 +208,27 @@ export function batteryThermal(p, g, K = THERMAL_CONSTANTS) {
   const loc = PACK_LOAD_FACTORS[p.packLocation ?? "other"] ?? PACK_LOAD_FACTORS.other;
   const nGov = Math.max(loc.up, loc.fwd, loc.side, loc.down, loc.aft);
 
-  const volPack   = mPack / K.packDensityKgM3;
-  const footprint = Math.max(0.05, volPack / K.packThicknessM);   // m^2
-  const spanL     = Math.sqrt(footprint);                          // square tray
-  const wPress    = nGov * mPack * G0 / footprint;                 // N/m^2
-  const Mtray     = 0.048 * wPress * spanL * spanL;                // N.m per m
+  const volPack   = mPack / K.packDensityKgM3;  // @formula FORMULA-BATTERY-019
+  const footprint = Math.max(0.05, volPack / K.packThicknessM);   // m^2  // @formula FORMULA-BATTERY-020
+  const spanL     = Math.sqrt(footprint);                          // square tray  // @formula FORMULA-BATTERY-021
+  const wPress    = nGov * mPack * G0 / footprint;                 // N/m^2  // @formula FORMULA-BATTERY-022
+  const Mtray     = 0.048 * wPress * spanL * spanL;                // N.m per m  // @formula FORMULA-BATTERY-023
   const tFace     = Math.max(K.trayMinFaceM,
                              Mtray / (K.mountMatSigma * K.trayCoreThkM));
-  const mMount    = (2 * tFace * footprint * K.mountMatRho
+  const mMount    = (2 * tFace * footprint * K.mountMatRho  // @formula FORMULA-BATTERY-024
                     + K.trayCoreThkM * footprint * K.trayCoreRho) * K.trayNonOptimum;
 
   /* Thermal-runaway protection — see the header for the two MOC VTOL.2440
      routes and why the default changed. */
   const volM3 = volPack;
-  const faceA = 6 * Math.pow(Math.max(1e-4, volM3), 2 / 3);
+  const faceA = 6 * Math.pow(Math.max(1e-4, volM3), 2 / 3);  // @formula FORMULA-BATTERY-025
   const trStrategy = p.trStrategy ?? "nonPropagation";
-  const nModules = Math.max(1, Math.ceil((g.Ncells || 1) / K.cellsPerModule));
-  const mContain = mPack * (trStrategy === "containment"
+  const nModules = Math.max(1, Math.ceil((g.Ncells || 1) / K.cellsPerModule));  // @formula FORMULA-BATTERY-026
+  const mContain = mPack * (trStrategy === "containment"  // @formula FORMULA-BATTERY-027
     ? K.containmentFracPack                        // DO-311A enclosure route
     : K.nonPropagationFracPack);                   // protection-layers route
 
-  const mass = mBTMS + mBMS + mMount + mContain;
+  const mass = mBTMS + mBMS + mMount + mContain;  // @formula FORMULA-BATTERY-028
 
   return {
     mass, btms: mBTMS, bms: mBMS, mounts: mMount, containment: mContain,

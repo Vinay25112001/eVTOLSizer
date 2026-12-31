@@ -156,8 +156,8 @@ export const SURFACE_CONVENTIONS = Object.freeze({
 
 /* The one number this module computes exactly. */
 export function groundGustHingeMoment({ k, areaM2, meanChordM }) {
-  const v = GROUND_GUST.speedKt * KT;
-  const staticH = k * 0.5 * RHO0 * v * v * meanChordM * areaM2;       // N·m
+  const v = GROUND_GUST.speedKt * KT;  // @formula FORMULA-GEOM-003
+  const staticH = k * 0.5 * RHO0 * v * v * meanChordM * areaM2;       // N·m  // @formula FORMULA-GEOM-004
   return {
     staticNm: staticH,
     limitNm: staticH * GROUND_GUST.limitFactor,
@@ -186,10 +186,10 @@ export function controlSurfaces(result, opts = {}) {
   ];
 
   const surfaces = parents.map((s) => {
-    const areaM2 = s.parentAreaM2 * s.c.areaFraction;      // all surfaces of this kind
+    const areaM2 = s.parentAreaM2 * s.c.areaFraction;      // all surfaces of this kind  // @formula FORMULA-GEOM-005
     const count = s.c.count ?? 1;
-    const areaPerSurfaceM2 = areaM2 / count;               // what one actuator drives
-    const meanChordM = s.parentMacM * s.c.chordRatio;
+    const areaPerSurfaceM2 = areaM2 / count;               // what one actuator drives  // @formula FORMULA-GEOM-006
+    const meanChordM = s.parentMacM * s.c.chordRatio;  // @formula FORMULA-GEOM-007
     /* 25.415(b)'s S is "area of THE control surface aft of the hinge line",
        singular — and the hinge moment an actuator has to hold is the moment
        on the one surface it drives, not on the pair. */
@@ -199,8 +199,8 @@ export function controlSurfaces(result, opts = {}) {
     const worst = cases.reduce((a, c) => (c.designNm > a.designNm ? c : a));
     /* The area fraction's measured spread, carried through. H is linear in
        area, so the spread carries straight into the actuator load. */
-    const loRange = s.c.areaRange ? s.c.areaRange[0] / s.c.areaFraction : null;
-    const hiRange = s.c.areaRange ? s.c.areaRange[1] / s.c.areaFraction : null;
+    const loRange = s.c.areaRange ? s.c.areaRange[0] / s.c.areaFraction : null;  // @formula FORMULA-GEOM-008
+    const hiRange = s.c.areaRange ? s.c.areaRange[1] / s.c.areaFraction : null;  // @formula FORMULA-GEOM-009
     return {
       id: s.id, label: s.label, parent: s.parent,
       parentAreaM2: s.parentAreaM2, parentMacM: s.parentMacM,

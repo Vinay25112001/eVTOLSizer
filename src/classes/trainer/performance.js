@@ -37,57 +37,57 @@ export function pistonPowerRatio(altFt) {
   for (let i = 1; i < t.length; i++) {
     if (altFt <= t[i][0]) {
       const [h0, r0] = t[i - 1], [h1, r1] = t[i];
-      return r0 + (r1 - r0) * (altFt - h0) / (h1 - h0);
+      return r0 + (r1 - r0) * (altFt - h0) / (h1 - h0);  // @formula FORMULA-MISC-028
     }
   }
   return NaN;
 }
 
-export const dynamicPressure = (vKt, altFt) => 0.5 * RHO_SL_SLUG * densityRatio(altFt) * (vKt * KT_FPS) ** 2;
+export const dynamicPressure = (vKt, altFt) => 0.5 * RHO_SL_SLUG * densityRatio(altFt) * (vKt * KT_FPS) ** 2;  // @formula FORMULA-STRUCT-154
 
 export function polar({ CD0, AR, e }) {
-  const k = 1 / (Math.PI * AR * e);
+  const k = 1 / (Math.PI * AR * e);  // @formula FORMULA-AERO-053
   return {
     CD: (CL) => CD0 + k * CL * CL,
-    LDmax: 0.5 / Math.sqrt(CD0 * k),
-    climbParamMax: 1.345 * (AR * e) ** 0.75 / CD0 ** 0.25,
-    CLminPower: Math.sqrt(3 * CD0 / k),
+    LDmax: 0.5 / Math.sqrt(CD0 * k),  // @formula FORMULA-AERO-054
+    climbParamMax: 1.345 * (AR * e) ** 0.75 / CD0 ** 0.25,  // @formula FORMULA-AERO-055
+    CLminPower: Math.sqrt(3 * CD0 / k),  // @formula FORMULA-AERO-056
   };
 }
 
 /* Shaft horsepower to fly level at a speed and altitude. */
 export function levelFlight({ weightLb, wingAreaFt2, vKt, altFt, pol, eta }) {
   const q = dynamicPressure(vKt, altFt);
-  const CL = weightLb / (q * wingAreaFt2);
+  const CL = weightLb / (q * wingAreaFt2);  // @formula FORMULA-MISC-029
   const CD = pol.CD(CL);
-  const dragLb = q * wingAreaFt2 * CD;
-  return { CL, CD, LD: CL / CD, dragLb, shaftHp: dragLb * vKt * KT_FPS / (550 * eta) };
+  const dragLb = q * wingAreaFt2 * CD;  // @formula FORMULA-MISC-030
+  return { CL, CD, LD: CL / CD, dragLb, shaftHp: dragLb * vKt * KT_FPS / (550 * eta) };  // @formula FORMULA-MISC-031
 }
 
 /* Loftin (6.15) solved for the power loading that gives a rate of climb. */
 export function climbPowerRequired({ weightLb, wingLoading, rocFpm, altFt, pol, eta }) {
   const sigma = densityRatio(altFt);
-  const pOverW = (rocFpm / 33000 + Math.sqrt(wingLoading) / (19 * pol.climbParamMax * Math.sqrt(sigma))) / eta;
-  return pOverW * weightLb;
+  const pOverW = (rocFpm / 33000 + Math.sqrt(wingLoading) / (19 * pol.climbParamMax * Math.sqrt(sigma))) / eta;  // @formula FORMULA-MISC-032
+  return pOverW * weightLb;  // @formula FORMULA-MISC-033
 }
 
 export function rateOfClimb({ weightLb, wingLoading, hp, altFt, pol, eta }) {
   const sigma = densityRatio(altFt);
-  return 33000 * (eta * hp / weightLb - Math.sqrt(wingLoading) / (19 * pol.climbParamMax * Math.sqrt(sigma)));
+  return 33000 * (eta * hp / weightLb - Math.sqrt(wingLoading) / (19 * pol.climbParamMax * Math.sqrt(sigma)));  // @formula FORMULA-MISSION-005
 }
 
 /* Stall: W/S = ½ ρ V² CLmax (the relation behind Loftin 6.8). */
 export const stallWingLoading = ({ vsKt, clMax, altFt = 0 }) =>
-  0.5 * RHO_SL_SLUG * densityRatio(altFt) * (vsKt * KT_FPS) ** 2 * clMax;
+  0.5 * RHO_SL_SLUG * densityRatio(altFt) * (vsKt * KT_FPS) ** 2 * clMax;  // @formula FORMULA-AERO-057
 export const stallSpeedKt = ({ wingLoading, clMax, altFt = 0 }) =>
-  Math.sqrt(2 * wingLoading / (RHO_SL_SLUG * densityRatio(altFt) * clMax)) / KT_FPS;
+  Math.sqrt(2 * wingLoading / (RHO_SL_SLUG * densityRatio(altFt) * clMax)) / KT_FPS;  // @formula FORMULA-MISC-034
 
 /* Breguet (6.40): fuel burned over a range, and range from fuel. */
 export function breguetFuel({ rangeNm, startWeightLb, eta, sfc, LD }) {
-  const rangeSm = rangeNm / NM_PER_SM;
-  const endWeight = startWeightLb * Math.exp(-rangeSm * sfc / (375 * eta * LD));
-  return startWeightLb - endWeight;
+  const rangeSm = rangeNm / NM_PER_SM;  // @formula FORMULA-MISC-035
+  const endWeight = startWeightLb * Math.exp(-rangeSm * sfc / (375 * eta * LD));  // @formula FORMULA-MISC-036
+  return startWeightLb - endWeight;  // @formula FORMULA-MISC-037
 }
 export function breguetRangeNm({ fuelLb, startWeightLb, eta, sfc, LD }) {
-  return 375 * (eta / sfc) * LD * Math.log(startWeightLb / (startWeightLb - fuelLb)) * NM_PER_SM;
+  return 375 * (eta / sfc) * LD * Math.log(startWeightLb / (startWeightLb - fuelLb)) * NM_PER_SM;  // @formula FORMULA-MISSION-006
 }

@@ -88,31 +88,31 @@ const FT2_PER_M2 = 10.7639;
  */
 export function nacelleGroup(p = {}, g = {}) {
   const nEng = Math.max(1, Math.round(g.nMotors ?? 0));
-  const wEngLb = Math.max(0, (g.motorMassKg ?? 0) * LB);
+  const wEngLb = Math.max(0, (g.motorMassKg ?? 0) * LB);  // @formula FORMULA-PROP-148
   const fAir = Math.min(0.6, Math.max(0, p.nacelleAirInductionFrac ?? 0));
   const fPyl = Math.max(0, p.nacellePylonFrac ?? 0);
   const tf = Math.max(0, p.nacelleTechFactor ?? 1.0);
 
   /* AFDD82 engine support. Zero if there is no motor mass to support. */
-  const perEng = wEngLb / nEng;
+  const perEng = wEngLb / nEng;  // @formula FORMULA-PROP-149
   const supportLb = wEngLb > 0
-    ? 0.0412 * (1 - fAir) * Math.pow(perEng, 1.1433) * Math.pow(nEng, 1.3762)
+    ? 0.0412 * (1 - fAir) * Math.pow(perEng, 1.1433) * Math.pow(nEng, 1.3762)  // @formula FORMULA-PROP-150
     : 0;
 
   /* Air induction — zero for an all-electric aircraft, see header note 1. */
   const airIndLb = wEngLb > 0 && fAir > 0
-    ? 0.0412 * fAir * Math.pow(perEng, 1.1433) * Math.pow(nEng, 1.3762)
+    ? 0.0412 * fAir * Math.pow(perEng, 1.1433) * Math.pow(nEng, 1.3762)  // @formula FORMULA-PROP-151
     : 0;
 
   /* Cowling — only when a wetted area is supplied. Never guessed. */
   const sNacFt2 = p.nacelleWettedAreaM2 != null
     ? Math.max(0, p.nacelleWettedAreaM2) * FT2_PER_M2 : null;
-  const cowlLb = sNacFt2 != null ? 0.2315 * Math.pow(sNacFt2, 1.3476) : 0;
+  const cowlLb = sNacFt2 != null ? 0.2315 * Math.pow(sNacFt2, 1.3476) : 0;  // @formula FORMULA-PROP-152
 
   /* Pylon — zero unless the layout has one distinct from its booms. */
-  const pylonLb = fPyl > 0 ? fPyl * Math.max(0, (g.MTOW ?? 0) * LB) : 0;
+  const pylonLb = fPyl > 0 ? fPyl * Math.max(0, (g.MTOW ?? 0) * LB) : 0;  // @formula FORMULA-PROP-153
 
-  const massKg = tf * (supportLb + airIndLb + cowlLb + pylonLb) / LB;
+  const massKg = tf * (supportLb + airIndLb + cowlLb + pylonLb) / LB;  // @formula FORMULA-PROP-154
   return {
     mass: massKg,
     supportKg: tf * supportLb / LB,

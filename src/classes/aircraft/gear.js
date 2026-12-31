@@ -106,8 +106,8 @@ export function gearOf(result, opts = {}) {
     };
   }
 
-  const wLb = result.mtowKg * LB_PER_KG;
-  const mlwLb = (result.mlwKg || result.mtowKg) * LB_PER_KG;
+  const wLb = result.mtowKg * LB_PER_KG;  // @formula FORMULA-STRUCT-150
+  const mlwLb = (result.mlwKg || result.mtowKg) * LB_PER_KG;  // @formula FORMULA-STRUCT-151
 
   /* ── G2, the reactions. A and B pass straight from G6. ───────────*/
   const statics = staticReactions({
@@ -121,7 +121,7 @@ export function gearOf(result, opts = {}) {
   /* ── G4, the tyres. ───────────────────────────────────────────────*/
   const legs = 2;
   const wheelsPerAxle = MAIN_WHEELS_PER_AXLE[type] ?? 2;
-  const mainLoadLb = statics.resolved ? statics.mainLoadTotal : wLb * 0.9;
+  const mainLoadLb = statics.resolved ? statics.mainLoadTotal : wLb * 0.9;  // @formula FORMULA-STRUCT-152
   const main = type === "trainer"
     ? selectLightAircraftTyre({ loadPerTyreLb: mainLoadLb / (legs * wheelsPerAxle),
                                 maxPsi: TRAINER_MAX_PSI })
@@ -137,7 +137,7 @@ export function gearOf(result, opts = {}) {
     eta = tyreEfficiencyFor(main.tyre);
     const design = sink.cases[0];
     if (eta.resolved && design) {
-      const deltaT = eta.deflectionIn * 0.0254;
+      const deltaT = eta.deflectionIn * 0.0254;  // @formula FORMULA-STRUCT-153
       const s = strokeFromEnergy({
         V: design.vFps * FPS_TO_MS, L: sink.liftFraction, N,
         etaS: ETA_OLEO.variableOrifice, etaT: eta.eta, deltaT, g: G0,

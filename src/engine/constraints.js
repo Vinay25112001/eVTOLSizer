@@ -48,7 +48,7 @@
 import { makeISA } from "./atmosphere.js";
 
 /** Dynamic pressure. */
-const qOf = (rho, V) => 0.5 * rho * V * V;
+const qOf = (rho, V) => 0.5 * rho * V * V;  // @formula FORMULA-STAB-111
 
 /* ── THE CONSTRAINTS ────────────────────────────────────────────────────
    Each returns W/P in N/W at a given W/S in N/m2, or null where it does not
@@ -59,29 +59,29 @@ const qOf = (rho, V) => 0.5 * rho * V * V;
 export function cruiseConstraint(WS, { rho, V, CD0, AR, e, eta }) {
   const q = qOf(rho, V);
   if (!(q > 0 && WS > 0)) return null;
-  const PoverW = (V / eta) * (q * CD0 / WS + WS / (q * Math.PI * AR * e));
-  return PoverW > 0 ? 1 / PoverW : null;
+  const PoverW = (V / eta) * (q * CD0 / WS + WS / (q * Math.PI * AR * e));  // @formula FORMULA-STAB-112
+  return PoverW > 0 ? 1 / PoverW : null;  // @formula FORMULA-STAB-113
 }
 
 /** Climb at gradient gamma (radians) — cruise plus the potential-energy term. */
 export function climbConstraint(WS, { rho, V, CD0, AR, e, eta, gammaRad }) {
   const q = qOf(rho, V);
   if (!(q > 0 && WS > 0)) return null;
-  const PoverW = (V / eta) * (Math.sin(gammaRad) + q * CD0 / WS + WS / (q * Math.PI * AR * e));
-  return PoverW > 0 ? 1 / PoverW : null;
+  const PoverW = (V / eta) * (Math.sin(gammaRad) + q * CD0 / WS + WS / (q * Math.PI * AR * e));  // @formula FORMULA-STAB-114
+  return PoverW > 0 ? 1 / PoverW : null;  // @formula FORMULA-STAB-115
 }
 
 /** Sustained turn at load factor n — induced term scales with n^2. */
 export function turnConstraint(WS, { rho, V, CD0, AR, e, eta, n }) {
   const q = qOf(rho, V);
   if (!(q > 0 && WS > 0)) return null;
-  const PoverW = (V / eta) * (q * CD0 / WS + n * n * WS / (q * Math.PI * AR * e));
-  return PoverW > 0 ? 1 / PoverW : null;
+  const PoverW = (V / eta) * (q * CD0 / WS + n * n * WS / (q * Math.PI * AR * e));  // @formula FORMULA-STAB-116
+  return PoverW > 0 ? 1 / PoverW : null;  // @formula FORMULA-STAB-117
 }
 
 /** Stall — a VERTICAL line, the maximum wing loading, independent of power. */
 export function stallWingLoading({ rho, Vstall, CLmax }) {
-  return (Vstall > 0 && CLmax > 0) ? 0.5 * rho * Vstall * Vstall * CLmax : null;
+  return (Vstall > 0 && CLmax > 0) ? 0.5 * rho * Vstall * Vstall * CLmax : null;  // @formula FORMULA-STAB-118
 }
 
 /**
@@ -95,7 +95,7 @@ export function stallWingLoading({ rho, Vstall, CLmax }) {
  */
 export function impliedTransitionSpeed(WS, { rho, clMaxLow = 1.2, clMaxHigh = 1.8 }) {
   if (!(WS > 0 && rho > 0)) return null;
-  const v = (cl) => Math.sqrt(2 * WS / (rho * cl));
+  const v = (cl) => Math.sqrt(2 * WS / (rho * cl));  // @formula FORMULA-STAB-119
   return {
     /* High CLmax gives the LOW speed, so the bounds swap. */
     fastMS: v(clMaxLow), slowMS: v(clMaxHigh),
@@ -114,9 +114,9 @@ export function impliedTransitionSpeed(WS, { rho, clMaxLow = 1.2, clMaxHigh = 1.
 export function hoverConstraint({ rhoHover, diskLoadingNm2, FM, downloadFrac = 0, kappa = 1 }) {
   const k = Math.min(0.4, Math.max(0, downloadFrac));
   if (!(diskLoadingNm2 > 0 && rhoHover > 0 && FM > 0)) return null;
-  const DL = diskLoadingNm2;      // hover thrust per disc area, download included
-  const PoverW = (kappa / FM) * Math.sqrt(DL / (2 * rhoHover)) / (1 - k);
-  return PoverW > 0 ? 1 / PoverW : null;
+  const DL = diskLoadingNm2;      // hover thrust per disc area, download included  // @formula FORMULA-STAB-120
+  const PoverW = (kappa / FM) * Math.sqrt(DL / (2 * rhoHover)) / (1 - k);  // @formula FORMULA-STAB-121
+  return PoverW > 0 ? 1 / PoverW : null;  // @formula FORMULA-STAB-122
 }
 
 /**
@@ -131,7 +131,7 @@ export function constraintDiagram(p, opts = {}) {
   const hasWing = opts.hasWing !== false;
   const ISA     = makeISA(p.deltaISA ?? 0);
   const rho     = ISA(p.cruiseAlt ?? 1000).rho;
-  const rhoHov  = ISA((p.fieldElev ?? 0) + (p.hoverHeight ?? 0)).rho;
+  const rhoHov  = ISA((p.fieldElev ?? 0) + (p.hoverHeight ?? 0)).rho;  // @formula FORMULA-STAB-123
   const V       = p.vCruise ?? 67;
   const eta     = p.etaSys ?? 0.744;
   const AR      = p.AR ?? 9;
@@ -188,7 +188,7 @@ export function constraintDiagram(p, opts = {}) {
     downloadFrac: opts.downloadFrac ?? 0, kappa: opts.hoverKappa ?? 1,
   });
 
-  const lo = 200, hi = 1.25 * Math.max(320, WSmax ?? 2500, hasWing ? p.wingLoadingNm2 || 0 : 0), N = 60;
+  const lo = 200, hi = 1.25 * Math.max(320, WSmax ?? 2500, hasWing ? p.wingLoadingNm2 || 0 : 0), N = 60;  // @formula FORMULA-STAB-124
   const grid = Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N).concat(WSmax > lo ? [WSmax] : []).sort((a, b) => a - b);
 
   const curves = [];
@@ -198,7 +198,7 @@ export function constraintDiagram(p, opts = {}) {
       basis: "[EQ] Raymer ch.5 level-flight power required",
       points: grid.map(WS => ({ WS, WP: cruiseConstraint(WS, { rho, V, CD0, AR, e, eta }) })),
     });
-    const gam = Math.asin(Math.min(1, (p.rateOfClimb ?? 5.08) / Math.max(1, V)));
+    const gam = Math.asin(Math.min(1, (p.rateOfClimb ?? 5.08) / Math.max(1, V)));  // @formula FORMULA-STAB-125
     curves.push({
       key: "climb", label: `Climb ${(p.rateOfClimb ?? 5.08).toFixed(1)} m/s`, kind: "power",
       basis: "[EQ] Raymer ch.5 climb power required",

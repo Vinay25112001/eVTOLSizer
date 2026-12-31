@@ -161,26 +161,26 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
   const nz   = g.nz;
   if (!(Number.isFinite(nz) && nz > 0))
     throw new Error("wingBox: g.nz (ultimate load factor) is required (got " + nz + ")");
-  const semi = b / 2;
+  const semi = b / 2;  // @formula FORMULA-AERO-201
   const N    = Math.max(8, K.nStations | 0);
 
-  const cRoot = 2 * S / (b * (1 + lam));
-  const chord = (y) => cRoot * (1 - (1 - lam) * (y / semi));
+  const cRoot = 2 * S / (b * (1 + lam));  // @formula FORMULA-AERO-202
+  const chord = (y) => cRoot * (1 - (1 - lam) * (y / semi));  // @formula FORMULA-AERO-203
 
   /* Lift the wing must carry at ultimate, less the inertial relief of mass
      sitting outboard (the wing's own structure and any boom rotors). */
-  const Lult = nz * g.MTOW * 9.80665;
+  const Lult = nz * g.MTOW * 9.80665;  // @formula FORMULA-AERO-204
 
   /* ── 1. Schrenk spanwise loading ───────────────────────────────────── */
-  const cEll = (y) => (4 * S / (Math.PI * b)) * Math.sqrt(Math.max(0, 1 - (2 * y / b) ** 2));
-  const load = (y) => 0.5 * (chord(y) + cEll(y)) * (Lult / S);   // N per metre, both wings
+  const cEll = (y) => (4 * S / (Math.PI * b)) * Math.sqrt(Math.max(0, 1 - (2 * y / b) ** 2));  // @formula FORMULA-AERO-205
+  const load = (y) => 0.5 * (chord(y) + cEll(y)) * (Lult / S);   // N per metre, both wings  // @formula FORMULA-AERO-206
 
   /* ── 2. Shear and moment, integrated inboard from the tip ──────────── */
-  const dy = semi / N;
+  const dy = semi / N;  // @formula FORMULA-AERO-207
   const yy = [], VV = [], MM = [];
   let V = 0, Mb = 0;
   for (let i = N - 1; i >= 0; i--) {
-    const y = (i + 0.5) * dy;
+    const y = (i + 0.5) * dy;  // @formula FORMULA-AERO-208
     /* load(y) is already the per-unit-span intensity: integrating it across the
        FULL span returns L_ult, so integrating from tip to root over ONE
        semi-span returns L_ult/2 with no further halving. An earlier version
@@ -194,26 +194,26 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
   /* ── 3-5. Size each station ───────────────────────────────────────── */
   /* Rib pitch is needed inside the station loop for the buckling panel size,
      so it is established first from the mean chord. */
-  const cMeanPre  = S / b;
-  const ribPitchLocal = Math.max(0.15, K.ribPanelAR * (K.rearSparChord - K.frontSparChord) * cMeanPre);
+  const cMeanPre  = S / b;  // @formula FORMULA-AERO-209
+  const ribPitchLocal = Math.max(0.15, K.ribPanelAR * (K.rearSparChord - K.frontSparChord) * cMeanPre);  // @formula FORMULA-AERO-210
 
   let mCap = 0, mWeb = 0, mSkin = 0;
   const II = [], SIG = [], EPS = [], SCR = [];
   let tSkinRoot = 0, tWebRoot = 0, aCapRoot = 0, hRoot = 0;
-  const boxWidthFrac = K.rearSparChord - K.frontSparChord;
+  const boxWidthFrac = K.rearSparChord - K.frontSparChord;  // @formula FORMULA-AERO-211
 
   for (let i = 0; i < N; i++) {
     const c  = chord(yy[i]);
-    const h  = Math.max(1e-3, K.boxHeightFrac * tc * c);   // box height
-    const w  = boxWidthFrac * c;                            // box width
-    const Aenc = h * w;                                     // enclosed area
+    const h  = Math.max(1e-3, K.boxHeightFrac * tc * c);   // box height  // @formula FORMULA-AERO-212
+    const w  = boxWidthFrac * c;                            // box width  // @formula FORMULA-AERO-213
+    const Aenc = h * w;                                     // enclosed area  // @formula FORMULA-AERO-214
 
     /* ── SKIN ──────────────────────────────────────────────────────────
        Torsion from the offset between the centre of pressure (~0.25c) and the
        box shear centre (~mid-box), by Bredt-Batho closed-cell flow. */
-    const eTors = Math.abs(0.25 - (K.frontSparChord + K.rearSparChord) / 2) * c;
-    const T     = load(yy[i]) * dy * eTors;
-    const tSkin = Math.max(K.tMinSkin, T / Math.max(1e-6, 2 * Aenc * shrMat.tauAllow));
+    const eTors = Math.abs(0.25 - (K.frontSparChord + K.rearSparChord) / 2) * c;  // @formula FORMULA-AERO-215
+    const T     = load(yy[i]) * dy * eTors;  // @formula FORMULA-AERO-216
+    const tSkin = Math.max(K.tMinSkin, T / Math.max(1e-6, 2 * Aenc * shrMat.tauAllow));  // @formula FORMULA-AERO-217
 
     /* ── SKIN BUCKLING — why the skin cannot simply be counted as cap area ──
        The upper skin is in compression. A flat monolithic panel buckles long
@@ -247,28 +247,28 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
          (c) intracell dimpling, the face bulging over an unsupported cell:
                  sigma_dimple = 2 E_f/(1-nu^2) * (t_f/s)^2  with s the cell size
       */
-      const tF = Math.max(K.tMinFace, tSkin / 2);
+      const tF = Math.max(K.tMinFace, tSkin / 2);  // @formula FORMULA-AERO-218
       const hC = K.coreThk;
-      const D  = shrMat.E * tF * Math.pow(hC + tF, 2) / 2;
-      const sOverall = K.bucklingK * Math.PI * Math.PI * D
+      const D  = shrMat.E * tF * Math.pow(hC + tF, 2) / 2;  // @formula FORMULA-AERO-219
+      const sOverall = K.bucklingK * Math.PI * Math.PI * D  // @formula FORMULA-AERO-220
                      / (Math.max(1e-6, panelB * panelB) * 2 * tF);
       /* Skin wrinkling — HexWeb guide, "End Loading":
              sigma_CR = 0.5 [ Gc Ec Ef ]^(1/3)                                */
-      const sWrinkle = 0.5 * Math.cbrt(coreMat.Gc * coreMat.Ec * shrMat.E);
+      const sWrinkle = 0.5 * Math.cbrt(coreMat.Gc * coreMat.Ec * shrMat.E);  // @formula FORMULA-AERO-221
       /* Intracell buckling — HexWeb guide:
              sigma_CR = 2 Ef (tf/s)^2 ,  s = cell size
          NOTE: there is NO (1-nu^2) term. An earlier version included one,
          making this 10% optimistic. Verified against the guide's own worked
          example: 2(70e9)(0.5e-3/6.4e-3)^2 = 854 MPa, as printed.            */
-      const sDimple  = 2 * shrMat.E * Math.pow(tF / coreMat.cellSize, 2);
+      const sDimple  = 2 * shrMat.E * Math.pow(tF / coreMat.cellSize, 2);  // @formula FORMULA-AERO-222
       /* Shear crimping — HexWeb guide gives it as a LOAD, P_b = t_c Gc b.
          Divided by the load-bearing face area (2 t_f b) it becomes a face
          stress, which is the form needed here. This mode was missing entirely
          and it is the one that governs at low core shear modulus.           */
-      const sCrimp   = coreMat.Gc * hC / Math.max(1e-9, 2 * tF);
+      const sCrimp   = coreMat.Gc * hC / Math.max(1e-9, 2 * tF);  // @formula FORMULA-AERO-223
       sigmaCr = Math.min(sOverall, sWrinkle, sDimple, sCrimp);
-      tSkinEq = 2 * tF;                                  // load-bearing material
-      skinRho = (2 * tF * shrMat.rho + hC * coreMat.rho) / Math.max(1e-9, 2 * tF);
+      tSkinEq = 2 * tF;                                  // load-bearing material  // @formula FORMULA-AERO-224
+      skinRho = (2 * tF * shrMat.rho + hC * coreMat.rho) / Math.max(1e-9, 2 * tF);  // @formula FORMULA-AERO-225
       if (i === 0) {
         modeOverall = sOverall; modeWrinkle = sWrinkle;
         modeDimple = sDimple;   modeCrimp = sCrimp;
@@ -276,13 +276,13 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
       }
     } else {
       /* Monolithic skin: a flat plate in compression. */
-      sigmaCr = K.bucklingK * Math.PI * Math.PI * shrMat.E
+      sigmaCr = K.bucklingK * Math.PI * Math.PI * shrMat.E  // @formula FORMULA-AERO-226
               / (12 * (1 - K.poisson * K.poisson))
-              * Math.pow(tSkin / Math.max(1e-3, panelB), 2);
+              * Math.pow(tSkin / Math.max(1e-3, panelB), 2);  // @formula FORMULA-AERO-227
       tSkinEq = tSkin;
       skinRho = shrMat.rho;
     }
-    const skinEff = Math.min(1, sigmaCr / capMat.sigmaAllow);   // usable fraction
+    const skinEff = Math.min(1, sigmaCr / capMat.sigmaAllow);   // usable fraction  // @formula FORMULA-AERO-228
 
     /* ── SPAR CAPS ─────────────────────────────────────────────────────
        Caps carry the bending the (buckling-limited) skin cannot. Setting the
@@ -290,21 +290,21 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
            I = A_cap h^2/2 + skinEff * t_skin w h^2/2
            sigma = M (h/2) / I = sigma_allow
        =>  A_cap = M/(sigma_allow h) - skinEff * t_skin * w        */
-    const AcapReq = MM[i] / Math.max(1e-6, capMat.sigmaAllow * h)
+    const AcapReq = MM[i] / Math.max(1e-6, capMat.sigmaAllow * h)  // @formula FORMULA-AERO-229
                   - skinEff * tSkinEq * w;
     const Acap    = Math.max(0, AcapReq);
 
     /* ── SPAR WEBS — carry the vertical shear, two webs sharing it. */
-    const tWeb = Math.max(K.tMinWeb, VV[i] / Math.max(1e-6, shrMat.tauAllow * h * 2));
+    const tWeb = Math.max(K.tMinWeb, VV[i] / Math.max(1e-6, shrMat.tauAllow * h * 2));  // @formula FORMULA-AERO-230
 
     mCap  += 2 * Acap * dy * capMat.rho;                 // 2 caps
     mWeb  += 2 * tWeb * h * dy * shrMat.rho;             // 2 webs
     mSkin += 2 * tSkinEq * w * dy * skinRho;             // upper + lower
 
     /* Stress, strain and stiffness at this station — reported, not just used. */
-    const Ist   = Acap * h * h / 2 + skinEff * tSkinEq * w * h * h / 2;
-    const sigma = Ist > 0 ? MM[i] * (h / 2) / Ist : 0;
-    II[i] = Ist; SIG[i] = sigma; EPS[i] = sigma / capMat.E; SCR[i] = sigmaCr;
+    const Ist   = Acap * h * h / 2 + skinEff * tSkinEq * w * h * h / 2;  // @formula FORMULA-AERO-231
+    const sigma = Ist > 0 ? MM[i] * (h / 2) / Ist : 0;  // @formula FORMULA-AERO-232
+    II[i] = Ist; SIG[i] = sigma; EPS[i] = sigma / capMat.E; SCR[i] = sigmaCr;  // @formula FORMULA-AERO-233
 
     if (i === 0) { tSkinRoot = tSkin; tWebRoot = tWeb; aCapRoot = Acap; hRoot = h; }
   }
@@ -312,12 +312,12 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
   mCap *= 2; mWeb *= 2; mSkin *= 2;
 
   /* ── 6. Ribs ───────────────────────────────────────────────────────── */
-  const cMean    = S / b;
-  const panelW   = boxWidthFrac * cMean;
-  const ribPitch = Math.max(0.15, K.ribPanelAR * panelW);
-  const nRibs    = Math.max(2, Math.round(b / ribPitch));
-  const ribArea  = boxWidthFrac * cMean * (K.boxHeightFrac * tc * cMean);
-  const mRib     = nRibs * ribArea * K.tMinRib * shrMat.rho;
+  const cMean    = S / b;  // @formula FORMULA-AERO-234
+  const panelW   = boxWidthFrac * cMean;  // @formula FORMULA-AERO-235
+  const ribPitch = Math.max(0.15, K.ribPanelAR * panelW);  // @formula FORMULA-AERO-236
+  const nRibs    = Math.max(2, Math.round(b / ribPitch));  // @formula FORMULA-AERO-237
+  const ribArea  = boxWidthFrac * cMean * (K.boxHeightFrac * tc * cMean);  // @formula FORMULA-AERO-238
+  const mRib     = nRibs * ribArea * K.tMinRib * shrMat.rho;  // @formula FORMULA-AERO-239
 
   /* ── DEFLECTION — double integration of M/(EI) from the root ─────────
      A cantilever with theta(0)=0 and delta(0)=0:
@@ -328,20 +328,20 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
   let theta = 0, defl = 0;
   const DEF = [];
   for (let i = 0; i < N; i++) {
-    const EI = Math.max(1e-6, capMat.E * II[i]);
+    const EI = Math.max(1e-6, capMat.E * II[i]);  // @formula FORMULA-AERO-240
     theta += (MM[i] / EI) * dy;
     defl  += theta * dy;
     DEF[i] = defl;
   }
-  const tipDefl     = DEF[N - 1] ?? 0;
-  const tipDeflFrac = tipDefl / semi;
+  const tipDefl     = DEF[N - 1] ?? 0;  // @formula FORMULA-AERO-241
+  const tipDeflFrac = tipDefl / semi;  // @formula FORMULA-AERO-242
 
   /* Margins of safety at the root, on BOTH stress and strain. Composite
      primary structure is frequently strain-critical rather than stress-
      critical, so reporting only one of them can hide the governing case. */
   const sigRoot = SIG[0] ?? 0, epsRoot = EPS[0] ?? 0;
-  const msStress = capMat.sigmaAllow / Math.max(1e-6, sigRoot) - 1;
-  const msStrain = K.strainAllow    / Math.max(1e-9, epsRoot) - 1;
+  const msStress = capMat.sigmaAllow / Math.max(1e-6, sigRoot) - 1;  // @formula FORMULA-AERO-243
+  const msStrain = K.strainAllow    / Math.max(1e-9, epsRoot) - 1;  // @formula FORMULA-AERO-244
   const governing = msStrain < msStress ? "strain" : "stress";
 
   /* ── THE BOX IS NOT THE WING GROUP ────────────────────────────────────
@@ -361,26 +361,26 @@ export function wingBox(p, g, K = WINGBOX_CONSTANTS, M = WINGBOX_MATERIALS) {
   /* Leading and trailing edge: lightly loaded skin either side of the box,
      at a heavier gauge than the box skin because it takes bird/hail/handling
      damage and carries almost no primary load. */
-  const sLE   = K.frontSparChord * S;              // ahead of the front spar
-  const sTE   = (1 - K.rearSparChord) * S;         // behind the rear spar
-  const gauge = K.tMinSkin * K.leTeGaugeMult;
-  const mFair = 2 * (sLE + sTE) * gauge * shrMat.rho;   // upper + lower surface
+  const sLE   = K.frontSparChord * S;              // ahead of the front spar  // @formula FORMULA-AERO-245
+  const sTE   = (1 - K.rearSparChord) * S;         // behind the rear spar  // @formula FORMULA-AERO-246
+  const gauge = K.tMinSkin * K.leTeGaugeMult;  // @formula FORMULA-AERO-247
+  const mFair = 2 * (sLE + sTE) * gauge * shrMat.rho;   // upper + lower surface  // @formula FORMULA-AERO-248
 
   /* Ailerons: outboard 35% of semi-span, 25% of local chord, built as light
      sandwich. Roll authority sets the area in a full control-sizing pass; this
      is the mass of the surface that geometry implies. */
-  const sAil  = 2 * K.aileronSpanFrac * (b / 2) * K.aileronChordFrac * (S / b);
-  const mAil  = 2 * sAil * (K.tMinFace * shrMat.rho)
+  const sAil  = 2 * K.aileronSpanFrac * (b / 2) * K.aileronChordFrac * (S / b);  // @formula FORMULA-AERO-249
+  const mAil  = 2 * sAil * (K.tMinFace * shrMat.rho)  // @formula FORMULA-AERO-250
               + sAil * K.coreThk * coreMat.rho;
 
   /* Non-structural fittings: root attachment, hinge and hard points, carried
      as a fraction of cap mass since they scale with the load being reacted. */
-  const mFit  = K.fittingFrac * mCap;
+  const mFit  = K.fittingFrac * mCap;  // @formula FORMULA-AERO-251
 
-  const idealised = mCap + mWeb + mSkin + mRib;
-  const boxMass   = idealised * K.nonOptimum;
-  const secondary = (mFair + mAil + mFit) * K.nonOptimum;
-  const mass      = boxMass + secondary;
+  const idealised = mCap + mWeb + mSkin + mRib;  // @formula FORMULA-AERO-252
+  const boxMass   = idealised * K.nonOptimum;  // @formula FORMULA-AERO-253
+  const secondary = (mFair + mAil + mFit) * K.nonOptimum;  // @formula FORMULA-AERO-254
+  const mass      = boxMass + secondary;  // @formula FORMULA-AERO-255
 
   return {
     mass, idealised, boxMass, secondary,

@@ -82,16 +82,16 @@ const finite = (x) => (Number.isFinite(x) ? x : null);
 /* (A.87)-(A.89) at one station, from a moment. Exported so the gate can
    feed it the smeared moment and compare with the closed form. */
 export function addedInertiaM4({ momentNm, hM, sigmaMhPa, iShellM4, rE }) {
-  return Math.max((Math.abs(momentNm) * hM) / sigmaMhPa - iShellM4 / rE, 0);
+  return Math.max((Math.abs(momentNm) * hM) / sigmaMhPa - iShellM4 / rE, 0);  // @formula FORMULA-STRUCT-050
 }
 
 /* (A.89)-(A.92): the closed-form added area of the smeared model. */
 export function tasoptA89({ x, nFactor, distributedWeightN, lShell, xShell2, tailWeightN, tailAeroN, xTail,
                             hM, sigmaMhPa, iShellM4, rE }) {
-  const A2 = (nFactor * distributedWeightN) / (2 * lShell * hM * sigmaMhPa);      // (A.90)
-  const A1 = (nFactor * tailWeightN + tailAeroN) / (hM * sigmaMhPa);              // (A.91)
-  const A0 = -iShellM4 / (rE * hM * hM);                                          // (A.92)
-  return { A: Math.max(A2 * (xShell2 - x) ** 2 + A1 * (xTail - x) + A0, 0), A2, A1, A0 };
+  const A2 = (nFactor * distributedWeightN) / (2 * lShell * hM * sigmaMhPa);      // (A.90)  // @formula FORMULA-STRUCT-051
+  const A1 = (nFactor * tailWeightN + tailAeroN) / (hM * sigmaMhPa);              // (A.91)  // @formula FORMULA-STRUCT-052
+  const A0 = -iShellM4 / (rE * hM * hM);                                          // (A.92)  // @formula FORMULA-STRUCT-053
+  return { A: Math.max(A2 * (xShell2 - x) ** 2 + A1 * (xTail - x) + A0, 0), A2, A1, A0 };  // @formula FORMULA-STRUCT-054
 }
 
 /* Trapezoid over a grid between ANY two x's, with the end cells cut at
@@ -108,8 +108,8 @@ function integrate(grid, y, xa, xb) {
     if (x >= grid[grid.length - 1]) return y[y.length - 1];
     let i = 0;
     while (grid[i + 1] < x) i++;
-    const f = (x - grid[i]) / (grid[i + 1] - grid[i]);
-    return y[i] + f * (y[i + 1] - y[i]);
+    const f = (x - grid[i]) / (grid[i + 1] - grid[i]);  // @formula FORMULA-STRUCT-055
+    return y[i] + f * (y[i + 1] - y[i]);  // @formula FORMULA-STRUCT-056
   };
   const xs = [xa, ...grid.filter((g) => g > xa && g < xb), xb];
   let v = 0;
@@ -123,10 +123,10 @@ function integrate(grid, y, xa, xb) {
    a wrong coefficient in that transcription cannot hide. */
 function simpson(f, xa, xb, n = 64) {
   if (!(xb > xa)) return 0;
-  const h = (xb - xa) / n;
-  let s = f(xa) + f(xb);
+  const h = (xb - xa) / n;  // @formula FORMULA-STRUCT-057
+  let s = f(xa) + f(xb);  // @formula FORMULA-STRUCT-058
   for (let i = 1; i < n; i++) s += (i % 2 ? 4 : 2) * f(xa + i * h);
-  return (s * h) / 3;
+  return (s * h) / 3;  // @formula FORMULA-STRUCT-059
 }
 
 export function fuselageBendingMaterial(result, opts = {}) {
@@ -153,8 +153,8 @@ export function fuselageBendingMaterial(result, opts = {}) {
       + "justification for sigma_bend (N3-D8 Table 12) is a compression allowable. Applied at the ultimate "
       + "load factor F1 uses.";
   const hM = shell.geometry.radiusM;                                                // (A.86), circular
-  const pressureAxialPa = rE * shell.stress.sigmaXPa;                               // r_E dp R / (2 t_shell)
-  const sigmaMhPa = sigmaBendPa - pressureAxialPa;                                  // (A.88)
+  const pressureAxialPa = rE * shell.stress.sigmaXPa;                               // r_E dp R / (2 t_shell)  // @formula FORMULA-STRUCT-060
+  const sigmaMhPa = sigmaBendPa - pressureAxialPa;                                  // (A.88)  // @formula FORMULA-STRUCT-061
   if (!(sigmaMhPa > 0)) {
     return { type, label: loads.label, evaluated: false,
       why: `The pressure axial stress alone (${(pressureAxialPa / 1e6).toFixed(1)} MPa) exceeds the bending `
@@ -176,7 +176,7 @@ export function fuselageBendingMaterial(result, opts = {}) {
     const stations = sc.stations.map((s) => {
       const I = addedInertiaM4({ momentNm: s.momentNm, hM, sigmaMhPa, iShellM4, rE });
       const Ism = addedInertiaM4({ momentNm: s.smearedMomentNm, hM, sigmaMhPa, iShellM4, rE });
-      return { x: s.x, momentNm: s.momentNm, iHbendM4: I, aHbendM2: I / (hM * hM),
+      return { x: s.x, momentNm: s.momentNm, iHbendM4: I, aHbendM2: I / (hM * hM),  // @formula FORMULA-STRUCT-062
                aHbendSmearedM2: Ism / (hM * hM),
                /* the stress the shell alone would see, and what it sees with the added material */
                sigmaShellOnlyPa: pressureAxialPa + (Math.abs(s.momentNm) * hM) / iShellM4 * rE,
@@ -219,13 +219,13 @@ export function fuselageBendingMaterial(result, opts = {}) {
     if (aAtXf > 0) {
       const { A2, A1, A0 } = coeffs, x2 = loads.geometry.shellAftX, xt = loads.geometry.xTail;
       /* A2 (x2-x)^2 + A1 (xt-x) + A0 = 0  ->  A2 x^2 - (2 A2 x2 + A1) x + (A2 x2^2 + A1 xt + A0) = 0 */
-      const a = A2, b = -(2 * A2 * x2 + A1), c = A2 * x2 * x2 + A1 * xt + A0;
-      const disc = b * b - 4 * a * c;
+      const a = A2, b = -(2 * A2 * x2 + A1), c = A2 * x2 * x2 + A1 * xt + A0;  // @formula FORMULA-STRUCT-063
+      const disc = b * b - 4 * a * c;  // @formula FORMULA-STRUCT-064
       if (a > 0 && disc >= 0) {
-        const r1 = (-b - Math.sqrt(disc)) / (2 * a), r2 = (-b + Math.sqrt(disc)) / (2 * a);
+        const r1 = (-b - Math.sqrt(disc)) / (2 * a), r2 = (-b + Math.sqrt(disc)) / (2 * a);  // @formula FORMULA-STRUCT-065
         xHbendClosed = [r1, r2].filter((r) => r > xf0).sort((p, q) => p - q)[0] ?? null;
       } else if (a === 0 && A1 > 0) {
-        xHbendClosed = xt + A0 / A1;                       // linear case: no distributed term
+        xHbendClosed = xt + A0 / A1;                       // linear case: no distributed term  // @formula FORMULA-STRUCT-066
       }
     }
 
@@ -234,14 +234,14 @@ export function fuselageBendingMaterial(result, opts = {}) {
     const aS = stations.map((s) => s.aHbendM2);
     const xb = boxKnown ? xB : xWing, xf = boxKnown ? xF : xWing;
     const xEndAft = xHbendStationed ?? loads.geometry.fuselageLengthM;
-    const atX = (x) => integrate(grid, aS, x, x + 1e-9) / 1e-9;   // A(x) by the same interpolation
+    const atX = (x) => integrate(grid, aS, x, x + 1e-9) / 1e-9;   // A(x) by the same interpolation  // @formula FORMULA-STRUCT-067
     const vBack = integrate(grid, aS, xf, xEndAft);
     /* the front: the stationed route has a real forward diagram, so it is
        integrated from the nose to the front spar rather than mirrored */
     const vFront = integrate(grid, aS, grid[0], xb);
-    const vCentre = boxKnown ? 0.5 * (atX(xb) + atX(xf)) * (xf - xb) : 0;                     // (A.97)
-    const vTotal = vFront + vCentre + vBack;                                                  // (A.98)
-    const massKg = mat.rho * vTotal;                                                          // (A.99) / g
+    const vCentre = boxKnown ? 0.5 * (atX(xb) + atX(xf)) * (xf - xb) : 0;                     // (A.97)  // @formula FORMULA-STRUCT-068
+    const vTotal = vFront + vCentre + vBack;                                                  // (A.98)  // @formula FORMULA-STRUCT-069
+    const massKg = mat.rho * vTotal;                                                          // (A.99) / g  // @formula FORMULA-STRUCT-070
 
     /* The closed form's own back volume, (A.96), and the SAME smeared
        area integrated numerically on the grid. Those two are the same
@@ -253,7 +253,7 @@ export function fuselageBendingMaterial(result, opts = {}) {
     let vClosedBack = 0, vSmearedBack = 0;
     if (xHbendClosed !== null) {
       const { A2, A1, A0 } = coeffs, x2 = loads.geometry.shellAftX, xt = loads.geometry.xTail, xh = xHbendClosed;
-      vClosedBack = A2 / 3 * ((x2 - xf) ** 3 - (x2 - xh) ** 3) + A1 / 2 * ((xt - xf) ** 2 - (xt - xh) ** 2) + A0 * (xh - xf);
+      vClosedBack = A2 / 3 * ((x2 - xf) ** 3 - (x2 - xh) ** 3) + A1 / 2 * ((xt - xf) ** 2 - (xt - xh) ** 2) + A0 * (xh - xf);  // @formula FORMULA-STRUCT-071
       const closedA = (x) => tasoptA89({
         x, nFactor: sc.nFactor, distributedWeightN: sb.distributedWeightN, lShell: loads.geometry.lShell,
         xShell2: loads.geometry.shellAftX, tailWeightN: loads.geometry.tailMassKg * G0, tailAeroN: sc.tailAeroN,

@@ -84,24 +84,24 @@ export const DEFAULT_SCENE = Object.freeze([
    10 m/s moves 200 mm, so a boolean test alone would report the strike
    up to a fifth of a metre late, or miss a thin wall entirely. */
 export function signedDistance(o, px, py, pz) {
-  const zAbove = pz - o.h;                       // pz is altitude, +up
+  const zAbove = pz - o.h;                       // pz is altitude, +up  // @formula FORMULA-GEOM-072
   if (o.kind === "box") {
     const dx = Math.abs(px - o.x) - o.wx / 2;
-    const dy = Math.abs(py - o.y) - o.wy / 2;
+    const dy = Math.abs(py - o.y) - o.wy / 2;  // @formula FORMULA-GEOM-073
     const dz = pz < 0 ? -pz : zAbove;            // below ground counts as inside
     const ox = Math.max(dx, 0), oy = Math.max(dy, 0), oz = Math.max(dz, 0);
-    const outside = Math.hypot(ox, oy, oz);
+    const outside = Math.hypot(ox, oy, oz);  // @formula FORMULA-GEOM-074
     const inside = Math.min(Math.max(dx, Math.max(dy, dz)), 0);
-    return outside + inside;
+    return outside + inside;  // @formula FORMULA-GEOM-075
   }
   /* A tree is the union of trunk and canopy, so the distance is the
      smaller of the two — a union takes the min of its parts. */
   const rxy = Math.hypot(px - o.x, py - o.y);
-  const trunkR = Math.max(0, rxy - o.trunkR);
-  const trunkZ = pz < 0 ? -pz : Math.max(0, pz - (o.h - o.canopyR));
-  const dTrunk = Math.hypot(trunkR, trunkZ);
-  const cz = o.h - o.canopyR;
-  const dCanopy = Math.hypot(rxy, pz - cz) - o.canopyR;
+  const trunkR = Math.max(0, rxy - o.trunkR);  // @formula FORMULA-GEOM-076
+  const trunkZ = pz < 0 ? -pz : Math.max(0, pz - (o.h - o.canopyR));  // @formula FORMULA-GEOM-077
+  const dTrunk = Math.hypot(trunkR, trunkZ);  // @formula FORMULA-GEOM-078
+  const cz = o.h - o.canopyR;  // @formula FORMULA-GEOM-079
+  const dCanopy = Math.hypot(rxy, pz - cz) - o.canopyR;  // @formula FORMULA-GEOM-080
   return Math.min(dTrunk, dCanopy);
 }
 
@@ -117,7 +117,7 @@ export function firstContact(trace, obstacles, radiusM) {
   const clear = (s) => {
     let best = Infinity, who = null;
     for (const o of obstacles) {
-      const d = signedDistance(o, s.x, s.y, s.altitudeM) - radiusM;
+      const d = signedDistance(o, s.x, s.y, s.altitudeM) - radiusM;  // @formula FORMULA-GEOM-081
       if (d < best) { best = d; who = o; }
     }
     return { d: best, o: who };
@@ -141,7 +141,7 @@ export function firstContact(trace, obstacles, radiusM) {
 }
 
 function lerpSample(a, b, u) {
-  const L = (k) => a[k] + (b[k] - a[k]) * u;
+  const L = (k) => a[k] + (b[k] - a[k]) * u;  // @formula FORMULA-GEOM-082
   return {
     ...a, t: L("t"), x: L("x"), y: L("y"), altitudeM: L("altitudeM"),
     vx: L("vx"), vy: L("vy"), vz: L("vz"),
@@ -149,12 +149,12 @@ function lerpSample(a, b, u) {
 }
 
 function contactAt(s, o, index) {
-  const speed = Math.hypot(s.vx ?? 0, s.vy ?? 0, s.vz ?? 0);
+  const speed = Math.hypot(s.vx ?? 0, s.vy ?? 0, s.vz ?? 0);  // @formula FORMULA-GEOM-083
   return Object.freeze({
     t: s.t, index, obstacle: o, name: o?.name ?? "obstacle",
     x: s.x, y: s.y, altitudeM: s.altitudeM,
     speedMps: speed,
-    horizontalMps: Math.hypot(s.vx ?? 0, s.vy ?? 0),
+    horizontalMps: Math.hypot(s.vx ?? 0, s.vy ?? 0),  // @formula FORMULA-GEOM-084
     verticalMps: Math.abs(s.vz ?? 0),
     /* What this contact record is, and is not. The geometry here is
        exact; whether anything happens AFTER it depends on whether the
@@ -215,9 +215,9 @@ export function contactNormal(o, px, py, pz, h = 1e-4) {
   let nx = d(px + h, py, pz) - d(px - h, py, pz);
   let ny = d(px, py + h, pz) - d(px, py - h, pz);
   let nz = d(px, py, pz + h) - d(px, py, pz - h);
-  const m = Math.hypot(nx, ny, nz);
+  const m = Math.hypot(nx, ny, nz);  // @formula FORMULA-GEOM-085
   if (!(m > 0)) return [0, 0, 1];          // degenerate: push straight up
-  return [nx / m, ny / m, nz / m];
+  return [nx / m, ny / m, nz / m];  // @formula FORMULA-GEOM-086
 }
 
 /* Velocity after contact, in the same (x, y, up) frame as the input.
@@ -236,10 +236,10 @@ export function contactNormal(o, px, py, pz, h = 1e-4) {
    Applying the scrub per integration step instead would erase the
    velocity in milliseconds, which is not friction, it is a bug. */
 export function reflectVelocity(v, n, { restitution = 0, scrub = 1 } = {}) {
-  const vn = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
+  const vn = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];  // @formula FORMULA-GEOM-087
   if (vn >= 0) return [...v];
-  const nrm = [vn * n[0], vn * n[1], vn * n[2]];
-  const tan = [v[0] - nrm[0], v[1] - nrm[1], v[2] - nrm[2]];
+  const nrm = [vn * n[0], vn * n[1], vn * n[2]];  // @formula FORMULA-GEOM-088
+  const tan = [v[0] - nrm[0], v[1] - nrm[1], v[2] - nrm[2]];  // @formula FORMULA-GEOM-089
   const e = Math.max(0, Math.min(1, restitution));
   const k = Math.max(0, Math.min(1, scrub));
   return [

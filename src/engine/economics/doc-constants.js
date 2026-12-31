@@ -254,7 +254,7 @@ export { OCCUPANT_MASS_KG };
  * certified five. `cost_per_seat_km` is divided by this number.
  */
 export function seatCount(payloadKg) {
-  return Math.max(1, Math.floor((payloadKg ?? 0) / OCCUPANT_MASS_KG));
+  return Math.max(1, Math.floor((payloadKg ?? 0) / OCCUPANT_MASS_KG));  // @formula FORMULA-ATM-015
 }
 
 /** every constant with no source, for the gate and the UI to report */

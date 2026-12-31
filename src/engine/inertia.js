@@ -66,11 +66,11 @@ const GROUP_TO_BODY = {
    dropped, because a mass that vanishes from the tensor understates inertia. */
 const AT_CG = new Set(["packSystems", "bms", "thermal"]);
 
-const sq = (x) => x * x;
+const sq = (x) => x * x;  // @formula FORMULA-MISC-076
 
 /* Point-mass contribution to the tensor about (cx,cy,cz). */
 function addPoint(T, m, x, y, z, c) {
-  const dx = x - c.x, dy = y - c.y, dz = z - c.z;
+  const dx = x - c.x, dy = y - c.y, dz = z - c.z;  // @formula FORMULA-MISC-077
   T.Ixx += m * (sq(dy) + sq(dz));
   T.Iyy += m * (sq(dx) + sq(dz));
   T.Izz += m * (sq(dx) + sq(dy));
@@ -81,7 +81,7 @@ function addPoint(T, m, x, y, z, c) {
 /* A slender body of length L along a given axis carries m L^2 / 12 about the
    two axes perpendicular to it, ON TOP of the parallel-axis term. */
 function addSlender(T, m, L, axis) {
-  const own = (m * sq(L)) / 12;
+  const own = (m * sq(L)) / 12;  // @formula FORMULA-MISC-078
   if (axis === "y") { T.Ixx += own; T.Izz += own; }   // spanwise (wing, tail)
   else if (axis === "x") { T.Iyy += own; T.Izz += own; }  // fore/aft (booms)
   else { T.Ixx += own; T.Iyy += own; }
@@ -115,23 +115,23 @@ export function inertiaTensor(groups = {}, bodies = [], cg = { x: 0, y: 0, z: 0 
         if (b.kind === "wing" || b.kind === "vtail") {
           /* panels: centred on the aircraft, mass spread along the span */
           const span = b.kind === "wing" ? (b.span || 0)
-                     : (b.span || 0) * 2 * Math.cos(((b.dihedralDeg || 45) * Math.PI) / 180);
+                     : (b.span || 0) * 2 * Math.cos(((b.dihedralDeg || 45) * Math.PI) / 180);  // @formula FORMULA-MISC-079
           const zc = b.kind === "wing" ? (b.z || 0)
                    : (b.z || 0) + (b.span || 0) * 0.5 *
-                     Math.sin(((b.dihedralDeg || 45) * Math.PI) / 180);
+                     Math.sin(((b.dihedralDeg || 45) * Math.PI) / 180);  // @formula FORMULA-MISC-080
           addPoint(T, per, (b.x || 0) + (b.rootChord || 0) * 0.4, 0, zc, c);
           addSlender(T, per, span, "y");
         } else if (b.kind === "boom") {
           const x0 = b.x0 ?? b.x, x1 = b.x1 ?? b.x;
           const y0 = b.y0 ?? b.y, y1 = b.y ?? 0;
           const z0 = b.z0 ?? b.z, z1 = b.z ?? 0;
-          const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+          const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0);  // @formula FORMULA-MISC-081
           addPoint(T, per, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, c);
           /* dominant direction decides which axes get the own-inertia term */
-          const ax = Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? "x" : "y";
+          const ax = Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? "x" : "y";  // @formula FORMULA-MISC-082
           addSlender(T, per, L, ax);
         } else {
-          const x = b.x ?? ((b.x0 + b.x1) / 2);
+          const x = b.x ?? ((b.x0 + b.x1) / 2);  // @formula FORMULA-MISC-083
           addPoint(T, per, x, b.y || 0, b.z || 0, c);
         }
         placed.push({ group, body: b.label || b.kind, mass: +per.toFixed(1) });
@@ -155,7 +155,7 @@ export function inertiaTensor(groups = {}, bodies = [], cg = { x: 0, y: 0, z: 0 
   /* Radii of gyration, which is how rotorcraft people sanity-check inertia:
      k = sqrt(I/m). For this class k should land in the low metres, and a
      value far below the rotor arm means something has been lumped. */
-  const k = (I) => (T.m > 0 ? Math.sqrt(I / T.m) : 0);
+  const k = (I) => (T.m > 0 ? Math.sqrt(I / T.m) : 0);  // @formula FORMULA-MISC-084
   return {
     Ixx: +T.Ixx.toFixed(1), Iyy: +T.Iyy.toFixed(1), Izz: +T.Izz.toFixed(1),
     Ixz: +T.Ixz.toFixed(1), massAccounted: +T.m.toFixed(1),

@@ -73,7 +73,7 @@ export const AI_POPULATION = { min: 5, max: 40, singleEngineAbove: 30, largeBelo
 export function rotorInertia(bladeMassPerRotorKg, R_m) {
   const m = Number(bladeMassPerRotorKg), R = Number(R_m);
   if (!isFinite(m) || !isFinite(R) || m <= 0 || R <= 0) return null;
-  return (m * R * R) / 3;                       // kg-m^2, all blades of one rotor
+  return (m * R * R) / 3;                       // kg-m^2, all blades of one rotor  // @formula FORMULA-STAB-101
 }
 
 /**
@@ -90,20 +90,20 @@ export function autorotativeIndex(o = {}) {
   const Ione = rotorInertia(o.bladeMassPerRotorKg, R);
   if (Ione == null || !isFinite(Vtip) || !isFinite(W) || W <= 0) return null;
 
-  const omega = Vtip / R;                                   // rad/s
-  const I_R_kgm2 = n * Ione;                                // whole rotor system
-  const KE_J = 0.5 * I_R_kgm2 * omega * omega;              // available energy, J
+  const omega = Vtip / R;                                   // rad/s  // @formula FORMULA-STAB-102
+  const I_R_kgm2 = n * Ione;                                // whole rotor system  // @formula FORMULA-STAB-103
+  const KE_J = 0.5 * I_R_kgm2 * omega * omega;              // available energy, J  // @formula FORMULA-STAB-104
 
   /* Disk loading on the TOTAL disk area — the area doing the arresting, which
      is the quantity the index's DL term stands for. */
-  const A_m2 = n * Math.PI * R * R;
-  const DL_Nm2 = (W * G0) / A_m2;
+  const A_m2 = n * Math.PI * R * R;  // @formula FORMULA-STAB-105
+  const DL_Nm2 = (W * G0) / A_m2;  // @formula FORMULA-STAB-106
 
   /* Into the index's own units: energy lb-ft, weight lb, disk loading lb/ft^2. */
-  const KE_ftlb  = (KE_J / G0) * LB_PER_KG * FT_PER_M;      // J -> kgf-m -> lb-ft
-  const W_lb     = W * LB_PER_KG;
-  const DL_lbft2 = (DL_Nm2 / G0) * LB_PER_KG / (FT_PER_M * FT_PER_M);
-  const AI = KE_ftlb / (W_lb * DL_lbft2);
+  const KE_ftlb  = (KE_J / G0) * LB_PER_KG * FT_PER_M;      // J -> kgf-m -> lb-ft  // @formula FORMULA-STAB-107
+  const W_lb     = W * LB_PER_KG;  // @formula FORMULA-STAB-108
+  const DL_lbft2 = (DL_Nm2 / G0) * LB_PER_KG / (FT_PER_M * FT_PER_M);  // @formula FORMULA-STAB-109
+  const AI = KE_ftlb / (W_lb * DL_lbft2);  // @formula FORMULA-STAB-110
 
   return {
     AI: +AI.toFixed(2),

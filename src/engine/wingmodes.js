@@ -60,25 +60,25 @@ const G = 9.80665;
 export const MODE_FORMULAS = {
   /* 2-DOF short period: M_alpha (1/s^2), M_q, M_alpha_dot, Z_alpha/U (1/s) */
   shortPeriod({ Malpha, Mq, Madot, ZaU }) {
-    const wn2 = Mq * ZaU - Malpha;
-    const wn = wn2 > 0 ? Math.sqrt(wn2) : null;
-    return { wn, zeta: wn ? -(Mq + Madot + ZaU) / (2 * wn) : null };
+    const wn2 = Mq * ZaU - Malpha;  // @formula FORMULA-AERO-256
+    const wn = wn2 > 0 ? Math.sqrt(wn2) : null;  // @formula FORMULA-AERO-257
+    return { wn, zeta: wn ? -(Mq + Madot + ZaU) / (2 * wn) : null };  // @formula FORMULA-AERO-258
   },
   /* fin-only Dutch roll: N_beta (1/s^2), N_r, Y_v = Y_beta/U (1/s). The frequency
      is reported with its measured bias; the damping FORMULA is returned for the
      harness to measure and is NOT reported by wingModes() — see CR2144_VALIDATION. */
   dutchRollFinOnly({ Nbeta, Nr, Yv }) {
-    const wn = Nbeta > 0 ? Math.sqrt(Nbeta) : null;
-    return { wn, zetaFormula: wn ? -(Nr + Yv) / (2 * wn) : null };
+    const wn = Nbeta > 0 ? Math.sqrt(Nbeta) : null;  // @formula FORMULA-AERO-259
+    return { wn, zetaFormula: wn ? -(Nr + Yv) / (2 * wn) : null };  // @formula FORMULA-AERO-260
   },
   /* roll subsidence: L_p (1/s) */
   rollSubsidence({ Lp }) {
-    return { tau: Lp !== 0 ? -1 / Lp : null };
+    return { tau: Lp !== 0 ? -1 / Lp : null };  // @formula FORMULA-AERO-261
   },
   /* Lanchester phugoid: U (m/s), L/D; g in m/s^2 */
   phugoidLanchester({ U, LD, g = G }) {
-    const wn = (Math.SQRT2 * g) / U;
-    return { wn, zeta: LD > 0 ? 1 / (Math.SQRT2 * LD) : null };
+    const wn = (Math.SQRT2 * g) / U;  // @formula FORMULA-AERO-262
+    return { wn, zeta: LD > 0 ? 1 / (Math.SQRT2 * LD) : null };  // @formula FORMULA-AERO-263
   },
 };
 
@@ -144,9 +144,9 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
     return { applicable: false, note: "wing-borne modes need a wing, a cruise speed and an inertia tensor" };
   }
 
-  const q = 0.5 * rho * U * U;          // dynamic pressure
-  const CL = (m * G) / (q * S);         // trim lift coefficient
-  const CD = LD > 0 ? CL / LD : 0;
+  const q = 0.5 * rho * U * U;          // dynamic pressure  // @formula FORMULA-AERO-264
+  const CL = (m * G) / (q * S);         // trim lift coefficient  // @formula FORMULA-AERO-265
+  const CD = LD > 0 ? CL / LD : 0;  // @formula FORMULA-AERO-266
 
   /* ── PHUGOID (Lanchester). The classical result: it depends on almost
      nothing but speed and lift-to-drag, which is why it is the one mode a
@@ -154,7 +154,7 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
   const phF = MODE_FORMULAS.phugoidLanchester({ U, LD });
   const wnPh = phF.wn;
   const zPhClassic = phF.zeta;
-  const TPh = (2 * Math.PI) / wnPh;
+  const TPh = (2 * Math.PI) / wnPh;  // @formula FORMULA-AERO-267
 
   /* PROPULSION-AIRFRAME COUPLING, the one term that changes a mode here.
      The Lanchester result assumes CONSTANT THRUST. An electric aircraft is
@@ -164,26 +164,26 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
      the damping of a distributed-electric aircraft. See engine/aeropropulsive.js
      for why this is the only coupling term taken analytically: the rest is
      identified from wind-tunnel experiment in the literature, not predicted. */
-  const Tcr = Number(SR.Tcruise ?? (LD > 0 ? (m * G) / LD : 0)) || 0;
+  const Tcr = Number(SR.Tcruise ?? (LD > 0 ? (m * G) / LD : 0)) || 0;  // @formula FORMULA-AERO-268
   const viCr = Number(SR.viHover) || 0;
-  const dTdV = Tcr > 0 ? -Tcr / (U + viCr) : 0;
-  const dZeta = Tcr > 0 ? (-(dTdV / m)) / (2 * wnPh) : 0;
-  const zPh = zPhClassic == null ? null : zPhClassic + dZeta;
+  const dTdV = Tcr > 0 ? -Tcr / (U + viCr) : 0;  // @formula FORMULA-AERO-269
+  const dZeta = Tcr > 0 ? (-(dTdV / m)) / (2 * wnPh) : 0;  // @formula FORMULA-AERO-270
+  const zPh = zPhClassic == null ? null : zPhClassic + dZeta;  // @formula FORMULA-AERO-271
 
   /* ── SHORT PERIOD, 2-DOF approximation ───────────────────────────────
      Cm_alpha from the static margin the engine already solves for:
      SM = -Cm_alpha / CL_alpha, so Cm_alpha = -SM * CL_alpha. */
-  const VH = c > 0 && S > 0 ? (ShE * lh) / (S * c) : 0;      // horiz tail volume
-  const CmA = -SM * CLaW;
-  const CmQ = -2 * etaH * CLaH * VH * (lh / c);
-  const CmAdot = CmQ * LAY.dEpsilonDalpha;
-  const CZa = -(CLaW + CD);
+  const VH = c > 0 && S > 0 ? (ShE * lh) / (S * c) : 0;      // horiz tail volume  // @formula FORMULA-AERO-272
+  const CmA = -SM * CLaW;  // @formula FORMULA-AERO-273
+  const CmQ = -2 * etaH * CLaH * VH * (lh / c);  // @formula FORMULA-AERO-274
+  const CmAdot = CmQ * LAY.dEpsilonDalpha;  // @formula FORMULA-AERO-275
+  const CZa = -(CLaW + CD);  // @formula FORMULA-AERO-276
 
-  const Malpha = (CmA * q * S * c) / Iyy;
-  const Mq = (CmQ * (c / (2 * U)) * q * S * c) / Iyy;
-  const Madot = (CmAdot * (c / (2 * U)) * q * S * c) / Iyy;
-  const Zalpha = (CZa * q * S) / m;
-  const ZaU = Zalpha / U;
+  const Malpha = (CmA * q * S * c) / Iyy;  // @formula FORMULA-AERO-277
+  const Mq = (CmQ * (c / (2 * U)) * q * S * c) / Iyy;  // @formula FORMULA-AERO-278
+  const Madot = (CmAdot * (c / (2 * U)) * q * S * c) / Iyy;  // @formula FORMULA-AERO-279
+  const Zalpha = (CZa * q * S) / m;  // @formula FORMULA-AERO-280
+  const ZaU = Zalpha / U;  // @formula FORMULA-AERO-281
 
   const spF = MODE_FORMULAS.shortPeriod({ Malpha, Mq, Madot, ZaU });
   const wnSp = spF.wn;
@@ -193,23 +193,23 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
      Fin contribution only. A V-tail's yaw-effective area is what the
      engine already computes as Sv_eff, so this reads the surface the tool
      actually sized rather than assuming a conventional fin. */
-  const Vv = b > 0 && S > 0 ? (SvE * lv) / (S * b) : 0;
-  const CnB = CLaH * LAY.etaV * Vv * (1 + LAY.dSigmaDbeta);
-  const CnR = -2 * CLaH * LAY.etaV * Vv * (lv / b);
-  const CyB = -CLaH * LAY.etaV * (SvE / S);
+  const Vv = b > 0 && S > 0 ? (SvE * lv) / (S * b) : 0;  // @formula FORMULA-AERO-282
+  const CnB = CLaH * LAY.etaV * Vv * (1 + LAY.dSigmaDbeta);  // @formula FORMULA-AERO-283
+  const CnR = -2 * CLaH * LAY.etaV * Vv * (lv / b);  // @formula FORMULA-AERO-284
+  const CyB = -CLaH * LAY.etaV * (SvE / S);  // @formula FORMULA-AERO-285
 
-  const Nbeta = (CnB * q * S * b) / Izz;
-  const Nr = (CnR * (b / (2 * U)) * q * S * b) / Izz;
-  const Ybeta = (CyB * q * S) / m;
+  const Nbeta = (CnB * q * S * b) / Izz;  // @formula FORMULA-AERO-286
+  const Nr = (CnR * (b / (2 * U)) * q * S * b) / Izz;  // @formula FORMULA-AERO-287
+  const Ybeta = (CyB * q * S) / m;  // @formula FORMULA-AERO-288
 
-  const drF = MODE_FORMULAS.dutchRollFinOnly({ Nbeta, Nr, Yv: Ybeta / U });
+  const drF = MODE_FORMULAS.dutchRollFinOnly({ Nbeta, Nr, Yv: Ybeta / U });  // @formula FORMULA-AERO-289
   const wnDr = drF.wn;
   const zFinOnly = drF.zetaFormula;   // measured wrong against NASA CR-2144 (see CR2144_VALIDATION); NOT reported
 
   /* ── ROLL SUBSIDENCE ─────────────────────────────────────────────────
      Cl_p from the standard strip result for a tapered wing. */
-  const ClP = -((CLaW + CD) / 12) * ((1 + 3 * lam) / (1 + lam));
-  const Lp = (ClP * (b / (2 * U)) * q * S * b) / Ixx;
+  const ClP = -((CLaW + CD) / 12) * ((1 + 3 * lam) / (1 + lam));  // @formula FORMULA-AERO-290
+  const Lp = (ClP * (b / (2 * U)) * q * S * b) / Ixx;  // @formula FORMULA-AERO-291
   const tauRoll = MODE_FORMULAS.rollSubsidence({ Lp }).tau;
 
   /* ── SPIRAL: Cl_beta IS THE PROBLEM, AND NO VERDICT IS ISSUED BECAUSE OF IT.
@@ -222,7 +222,7 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
      stable/unstable call is explicitly NOT made. A sign produced by a made-up
      coefficient is worse than no sign. */
   const ClB = null;
-  const ClR = LAY.ClrOverCL * CL;
+  const ClR = LAY.ClrOverCL * CL;  // @formula FORMULA-AERO-292
   const spiralParam = null;
 
   const dp = (x, n = 4) => (x == null || !isFinite(x) ? null : +x.toFixed(n));
@@ -240,12 +240,12 @@ export function wingModes(SR = {}, inertia = {}, p = {}) {
                        + "classical Lanchester value assumes constant thrust and is "
                        + "given separately as zetaClassic" },
     shortPeriod: { wn: dp(wnSp), zeta: dp(zSp),
-                   period_s: wnSp ? dp((2 * Math.PI) / wnSp, 2) : null,
+                   period_s: wnSp ? dp((2 * Math.PI) / wnSp, 2) : null,  // @formula FORMULA-AERO-293
                    stable: wnSp != null && zSp != null && zSp > 0 },
     dutchRoll:   { wn: dp(wnDr), zeta: null, withheld: DR_ZETA_WITHHELD,
                    wnBias: "fin-only sqrt(N_beta) reads " + CR2144_VALIDATION.dutchRollWn.MAE_pct
                          + " % low on average against NASA CR-2144's four transports; the roll-coupling term needs L_beta",
-                   period_s: wnDr ? dp((2 * Math.PI) / wnDr, 2) : null,
+                   period_s: wnDr ? dp((2 * Math.PI) / wnDr, 2) : null,  // @formula FORMULA-AERO-294
                    stable: null },
     rollSubsidence: { Lp: dp(Lp), tau_s: dp(tauRoll, 3), stable: Lp < 0 },
     spiral: { parameter: null, stable: null, ClR: dp(ClR), CnR: dp(CnR), CnB: dp(CnB),

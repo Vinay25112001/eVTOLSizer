@@ -103,7 +103,7 @@ export const SOC_MEANING = Object.freeze({
    its floor. Both come out of the measured data, not a parameter. */
 function measuredEnvelope(propeller, motor, escEntry, packVoltageV, rho) {
   /* rpmForThrust reports the range it refused against. */
-  const below = rpmForThrust(propeller, 1e-9, rho);
+  const below = rpmForThrust(propeller, 1e-9, rho);  // @formula FORMULA-BATTERY-011
   const range = below.measuredThrustRangeN
     ?? rpmForThrust(propeller, Number.MAX_SAFE_INTEGER, rho).measuredThrustRangeN;
   if (!range) throw new Error("flight-energy: the propeller reports no measured thrust range");

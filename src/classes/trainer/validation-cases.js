@@ -23,7 +23,7 @@ export const TRAINER_EMPTY_WEIGHT_CASES = Object.freeze([
 /* The C172S sized from its own POH requirements. Its landing CLmax is
    derived from the POH stall table (48 KCAS, 30° flaps, 2,550 lb, 174 ft²). */
 export const C172S_SIZING_CASE = Object.freeze({
-  clMaxLanding: 2 * 2550 / (0.0023769 * (48 * 1.6878099) ** 2 * 174),
+  clMaxLanding: 2 * 2550 / (0.0023769 * (48 * 1.6878099) ** 2 * 174),  // @formula FORMULA-MISC-038
   targets: [
     { key: "grossLb", label: "Gross weight", actual: 2550, unit: "lb", band: 0.05 },
     { key: "wingAreaFt2", label: "Wing area", actual: 174, unit: "ft²", band: 0.05 },

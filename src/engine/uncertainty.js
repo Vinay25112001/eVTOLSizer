@@ -122,8 +122,8 @@ export function uncertaintyBand(size, p, opts = {}) {
   const contributions = [];
   for (const k of candidates) {
     const st = INPUTS[k].status, w = bands[st], v0 = p[k];
-    const plus  = clampToBounds(k, v0 * (1 + w));
-    const minus = clampToBounds(k, v0 * (1 - w));
+    const plus  = clampToBounds(k, v0 * (1 + w));  // @formula FORMULA-REG-071
+    const minus = clampToBounds(k, v0 * (1 - w));  // @formula FORMULA-REG-072
     const at = (val) => {
       if (val === v0) return null;                 // clamped back onto the baseline
       try { const r = size({ ...p, [k]: val }); return (r && !r.r2Diverged) ? r[objective] : null; }
@@ -136,8 +136,8 @@ export function uncertaintyBand(size, p, opts = {}) {
        clamping creates: an input free to fall but not to rise (etaBat) moves the
        objective one way only, and reporting +/-X for it would invent an upside
        the physics forbids. */
-    const up   = Math.max(0, Math.max.apply(null, seen) - base0);
-    const down = Math.max(0, base0 - Math.min.apply(null, seen));
+    const up   = Math.max(0, Math.max.apply(null, seen) - base0);  // @formula FORMULA-REG-073
+    const down = Math.max(0, base0 - Math.min.apply(null, seen));  // @formula FORMULA-REG-074
     const half = Math.max(up, down);
     if (!(half > 0)) continue;
     contributions.push({
@@ -263,7 +263,7 @@ export const DESIGN_VARIABLE_KEYS = new Set([
 /* Same generator as validation/golden-master.mjs, so a seed means one thing. */
 export function lcg(seed) {
   let s = seed >>> 0;
-  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);  // @formula FORMULA-REG-075
 }
 
 /* Latin hypercube on the unit cube: N rows, d columns, each column a
@@ -273,7 +273,7 @@ export function latinHypercube(N, d, rand) {
   for (let k = 0; k < d; k++) {
     const perm = Array.from({ length: N }, (_, i) => i);
     for (let i = N - 1; i > 0; i--) {              // Fisher-Yates on the strata
-      const j = Math.floor(rand() * (i + 1));
+      const j = Math.floor(rand() * (i + 1));  // @formula FORMULA-REG-076
       const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
     }
     cols.push(perm.map((stratum) => (stratum + rand()) / N));
@@ -284,7 +284,7 @@ export function latinHypercube(N, d, rand) {
 const quantile = (sorted, q) => {
   if (!sorted.length) return null;
   const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);  // @formula FORMULA-REG-077
 };
 
 export function sampledBand(size, p, opts = {}) {
@@ -311,7 +311,7 @@ export function sampledBand(size, p, opts = {}) {
       designVariablesSampled.push(k);
     }
     const v0 = p[k];
-    let lo = v0 * (1 - w), hi = v0 * (1 + w);
+    let lo = v0 * (1 - w), hi = v0 * (1 + w);  // @formula FORMULA-REG-078
     if (lo > hi) [lo, hi] = [hi, lo];              // a negative base value
     const b = PHYSICAL_BOUNDS[k];
     const tLo = b ? Math.max(lo, b[0]) : lo, tHi = b ? Math.min(hi, b[1]) : hi;
@@ -322,11 +322,11 @@ export function sampledBand(size, p, opts = {}) {
   }
 
   const R = Math.max(1, Math.floor(replicates));
-  const perRep = Math.max(1, Math.floor(N / R));
+  const perRep = Math.max(1, Math.floor(N / R));  // @formula FORMULA-REG-079
   const samples = [];            // every draw, converged or not, in order
   const reps = [];
   for (let r = 0; r < R; r++) {
-    const rand = lcg(seed + 7919 * r);
+    const rand = lcg(seed + 7919 * r);  // @formula FORMULA-REG-080
     const cube = latinHypercube(perRep, inputs.length, rand);
     const vals = [];
     for (let i = 0; i < perRep; i++) {
@@ -343,7 +343,7 @@ export function sampledBand(size, p, opts = {}) {
                 p5: quantile(sorted, 0.05), p50: quantile(sorted, 0.5), p95: quantile(sorted, 0.95) });
   }
   const converged = samples.filter((s) => s.converged).map((s) => s.value).sort((a, b) => a - b);
-  const drawn = R * perRep;      // PLANNED, so a draw that vanishes from `samples` is visible
+  const drawn = R * perRep;      // PLANNED, so a draw that vanishes from `samples` is visible  // @formula FORMULA-REG-081
   const p5 = quantile(converged, 0.05), p50 = quantile(converged, 0.5), p95 = quantile(converged, 0.95);
   const spread = (f) => {
     const xs = reps.map(f).filter((x) => x != null);

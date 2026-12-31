@@ -24,7 +24,7 @@ export function measuredEmptyWeightErrors() {
   return measured;
 }
 
-const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);
+const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);  // @formula FORMULA-MISC-039
 
 export function trainerWarnings(result) {
   const out = [];
@@ -38,7 +38,7 @@ export function trainerWarnings(result) {
       text: `At ${p.cruiseAltFt} ft an unsupercharged engine gives ${(result.cruiseAltitudePowerRatio * 100).toFixed(1)}% of rated power (Loftin Fig 6.28), less than the ${(p.cruisePowerFrac * 100).toFixed(0)}% cruise setting asked for. The C172S POH quotes 75% at 8,500 ft, so the curve is approximate here.` });
   }
   const gross = result.grossLb, hp = result.hp, S = result.wingAreaFt2 ?? result.geometry?.wingAreaFt2;
-  const seats = (p.pax ?? 0) + 1;
+  const seats = (p.pax ?? 0) + 1;  // @formula FORMULA-MISC-040
   const outside = [];
   if (!within(gross, D.grossLb, 0.05)) outside.push(`gross weight ${Math.round(gross)} lb`);
   if (!within(hp, D.hp, 0.05)) outside.push(`power ${Math.round(hp)} hp`);

@@ -68,7 +68,7 @@ const TRANSPORT_NEGATIVE_EVIDENCE =
   `accepted at -1 and 59 of those converged, each reported as converged with no ` +
   `flag, so the input is refused here rather than sized.`;
 
-const flapDrag = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);
+const flapDrag = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);  // @formula FORMULA-SIZING-075
 
 function resolve(p) {
   const q = { ...TRANSPORT_DEFAULTS, ...(p || {}) };
@@ -116,8 +116,8 @@ function resolve(p) {
    sea level on a standard day. Every published field length states the
    altitude and day it belongs to, so both are inputs. R cancels. */
 export function fieldSigma(elevationFt, deltaIsaC) {
-  const atm = isa(elevationFt * FT), sl = isa(0);
-  return (atm.P / (atm.T + deltaIsaC)) / (sl.P / sl.T);
+  const atm = isa(elevationFt * FT), sl = isa(0);  // @formula FORMULA-SIZING-076
+  return (atm.P / (atm.T + deltaIsaC)) / (sl.P / sl.T);  // @formula FORMULA-SIZING-077
 }
 
 /* Ultimate load factor. 14 CFR 25.337(b) sets the positive limit manoeuvring
@@ -128,7 +128,7 @@ export function fieldSigma(elevationFt, deltaIsaC) {
    jet is 4.03. "input" keeps whatever the input says. */
 export function ultimateLoadFactorOf(p, grossLb) {
   if (p.loadFactorMethod !== "far25") return p.ultimateLoadFactor;
-  return 1.5 * Math.min(3.8, Math.max(2.5, 2.1 + 24000 / (grossLb + 10000)));
+  return 1.5 * Math.min(3.8, Math.max(2.5, 2.1 + 24000 / (grossLb + 10000)));  // @formula FORMULA-SIZING-078
 }
 
 /* Thrust-to-weight needed to hold a required initial cruise altitude.
@@ -160,20 +160,20 @@ export function icaRequiredAltFt(p) {
 
 function icaThrustToWeight(p, wsKgM2, polar, swetOverS) {
   const reqFt = icaRequiredAltFt(p);
-  const hM = reqFt * FT, M = p.cruiseMach;
+  const hM = reqFt * FT, M = p.cruiseMach;  // @formula FORMULA-SIZING-079
   const atm = isa(hM);
-  const q = 0.5 * 1.4 * atm.P * M ** 2;
-  const cl = wsKgM2 * G / q;                       // at maximum take-off mass
-  const V = M * atm.a;
+  const q = 0.5 * 1.4 * atm.P * M ** 2;  // @formula FORMULA-SIZING-080
+  const cl = wsKgM2 * G / q;                       // at maximum take-off mass  // @formula FORMULA-SIZING-081
+  const V = M * atm.a;  // @formula FORMULA-SIZING-082
   const cd = polar
     ? polar(M, cl, hM)
     : p.cfEquivalent * swetOverS + aftNacelleDeltaCd(p.engineLocation, M)
-      + cl * cl / (Math.PI * p.wingAspectRatio * p.oswaldCruise);
-  const rocMs = p.icaResidualRocFpm * FT / 60;
+      + cl * cl / (Math.PI * p.wingAspectRatio * p.oswaldCruise);  // @formula FORMULA-SIZING-083
+  const rocMs = p.icaResidualRocFpm * FT / 60;  // @formula FORMULA-SIZING-084
   const lapse = p.thrustLapseMethod === "deck"
     ? deckShape(M, reqFt).maxThrustRatio * p.cruiseRatingFraction
     : cruiseThrustRatio(p.bypassRatio, reqFt);
-  return { tw: (cd / cl + rocMs / V) / lapse, cl, cd, lapse, V, clBuffetMargin: cl * 1.3 };
+  return { tw: (cd / cl + rocMs / V) / lapse, cl, cd, lapse, V, clBuffetMargin: cl * 1.3 };  // @formula FORMULA-SIZING-085
 }
 
 export function matching(p) {
@@ -187,7 +187,7 @@ export function matching(p) {
   const wsLanding = p.landingMethod === "far25"
     ? landingWingLoading(p, p.landingFieldLengthM)
     : p.kLanding * sigma * p.clMaxLanding * p.landingFieldLengthM;               // kg/m² at MLW
-  const wsTakeoff = wsLanding / p.landingToTakeoffMass;                            // kg/m² at MTOW
+  const wsTakeoff = wsLanding / p.landingToTakeoffMass;                            // kg/m² at MTOW  // @formula FORMULA-SIZING-086
   /* Take-off thrust: Loftin's statistical line, or the thrust that actually
      makes the required field length when the run is integrated under
      14 CFR 25.109(a) and 25.113(a) (takeoff.js). */
@@ -195,12 +195,12 @@ export function matching(p) {
     ? takeoffThrustToWeight(p, wsTakeoff, p.takeoffFieldLengthM)
     : wsTakeoff * p.kTakeoff / (p.takeoffFieldLengthM * sigma * p.clMaxTakeoff);
   const A = p.wingAspectRatio;
-  const cl2 = p.clMaxTakeoff / 1.44;
-  const e2 = cl2 / (p.cd0Clean + flapDrag(cl2) + cl2 * cl2 / (Math.PI * A * p.oswaldFlaps));
-  const twSecond = (nE / (nE - 1)) * (1 / e2 + GRAD_2ND[nE]);
-  const clMa = p.clMaxLanding / 1.69;
-  const eMa = clMa / (p.cd0Clean + flapDrag(clMa) + 0.015 + clMa * clMa / (Math.PI * A * p.oswaldFlaps));
-  const twMissed = (nE / (nE - 1)) * (1 / eMa + GRAD_MISSED[nE]) * p.landingToTakeoffMass;
+  const cl2 = p.clMaxTakeoff / 1.44;  // @formula FORMULA-SIZING-087
+  const e2 = cl2 / (p.cd0Clean + flapDrag(cl2) + cl2 * cl2 / (Math.PI * A * p.oswaldFlaps));  // @formula FORMULA-SIZING-088
+  const twSecond = (nE / (nE - 1)) * (1 / e2 + GRAD_2ND[nE]);  // @formula FORMULA-SIZING-089
+  const clMa = p.clMaxLanding / 1.69;  // @formula FORMULA-SIZING-090
+  const eMa = clMa / (p.cd0Clean + flapDrag(clMa) + 0.015 + clMa * clMa / (Math.PI * A * p.oswaldFlaps));  // @formula FORMULA-SIZING-091
+  const twMissed = (nE / (nE - 1)) * (1 / eMa + GRAD_MISSED[nE]) * p.landingToTakeoffMass;  // @formula FORMULA-SIZING-092
   return { wsLanding, wsTakeoff, twTakeoff, twSecond, twMissed, e2, eMa, cl2, clMa, sigma,
            takeoffMethod: p.takeoffMethod };
 }
@@ -211,7 +211,7 @@ export function matching(p) {
 function dragPolar(p, sized) {
   if (p.dragMethod !== "flops") return null;
   const a = sized.flopsInputs, wet = sized.w.detail.wetted;
-  const refDiam = (a.fuselageWidth + a.fuselageHeight) / 2;
+  const refDiam = (a.fuselageWidth + a.fuselageHeight) / 2;  // @formula FORMULA-SIZING-093
   const components = flopsComponents({ wingArea: a.wingArea, wingAspectRatio: a.wingAspectRatio, wingTc: a.wingTc,
     htArea: a.htArea, htAspectRatio: a.htAspectRatio, htTc: a.htTc,
     vtArea: a.vtArea, vtAspectRatio: a.vtAspectRatio, vtTc: a.vtTc, numVerticalTails: a.numVerticalTails,
@@ -220,10 +220,10 @@ function dragPolar(p, sized) {
   const polar = makeFlopsPolar({ wingArea: a.wingArea, aspectRatio: a.wingAspectRatio, taper: a.wingTaper,
     sweepDeg: a.wingSweep, tc: a.wingTc, camber: p.wingCamber, spanEfficiency: p.spanEfficiencyFlops,
     airfoilTech: p.airfoilTech, maxMach: p.maxMach,
-    fuselageCrossSection: Math.PI * refDiam * refDiam / 4, fuselageLengthToDiameter: a.fuselageLength / refDiam,
+    fuselageCrossSection: Math.PI * refDiam * refDiam / 4, fuselageLengthToDiameter: a.fuselageLength / refDiam,  // @formula FORMULA-SIZING-094
     fuselageDiameterToSpan: refDiam / a.wingSpan, components });
-  const at = (hM) => { const atm = isa(hM); return [atm.P / PSF, atm.T * 1.8]; };
-  const cd = (M, CL, hM) => polar.cd(M, CL, ...at(hM)) + aftNacelleDeltaCd(p.engineLocation, M);
+  const at = (hM) => { const atm = isa(hM); return [atm.P / PSF, atm.T * 1.8]; };  // @formula FORMULA-SIZING-095
+  const cd = (M, CL, hM) => polar.cd(M, CL, ...at(hM)) + aftNacelleDeltaCd(p.engineLocation, M);  // @formula FORMULA-SIZING-096
   cd.breakdown = (M, CL, hM) => polar.evaluate(M, CL, ...at(hM));
   cd.design = polar.design;
   return cd;
@@ -233,21 +233,21 @@ function dragPolar(p, sized) {
 function averageCruise(p, swetOverS, wsKgM2, endFraction, polar) {
   const a = cruisePolar(p, swetOverS, wsKgM2, 1, polar);
   const b = cruisePolar(p, swetOverS, wsKgM2, endFraction, polar);
-  return { ...a, clEnd: b.cl, Estart: a.E, Eend: b.E, E: (a.E + b.E) / 2 };
+  return { ...a, clEnd: b.cl, Estart: a.E, Eend: b.E, E: (a.E + b.E) / 2 };  // @formula FORMULA-SIZING-097
 }
 
 function cruisePolar(p, swetOverS, wsKgM2, weightFrac = 1, polar = null) {
-  const hM = p.cruiseAltFt * FT, M = p.cruiseMach;
+  const hM = p.cruiseAltFt * FT, M = p.cruiseMach;  // @formula FORMULA-SIZING-098
   const atm = isa(hM);
-  const q = 0.5 * 1.4 * atm.P * M ** 2;
-  const cl = wsKgM2 * weightFrac * G / q;
-  const V = M * atm.a;
+  const q = 0.5 * 1.4 * atm.P * M ** 2;  // @formula FORMULA-SIZING-099
+  const cl = wsKgM2 * weightFrac * G / q;  // @formula FORMULA-SIZING-100
+  const V = M * atm.a;  // @formula FORMULA-SIZING-101
   if (polar) {
     /* Best L/D at cruise Mach and height: CL on a 0.01 grid, then refined. */
     let clMd = 0.1, eMax = 0;
     const scan = (from, to, step) => {
       for (let c = from; c <= to + 1e-9; c += step) {
-        const e = c / polar(M, c, hM);
+        const e = c / polar(M, c, hM);  // @formula FORMULA-SIZING-102
         if (e > eMax) { eMax = e; clMd = c; }
       }
     };
@@ -255,14 +255,14 @@ function cruisePolar(p, swetOverS, wsKgM2, weightFrac = 1, polar = null) {
     scan(clMd - 0.01, clMd + 0.01, 0.0005);
     const cd = polar(M, cl, hM);
     const breakdown = polar.breakdown(M, cl, hM);
-    const cd0 = breakdown.cd0 + aftNacelleDeltaCd(p.engineLocation, M);    // skin friction, form, compressibility
-    return { cl, cd0, cd, E: cl / cd, eMax, clMd, V, q, dragMethod: "flops", breakdown, design: polar.design };
+    const cd0 = breakdown.cd0 + aftNacelleDeltaCd(p.engineLocation, M);    // skin friction, form, compressibility  // @formula FORMULA-SIZING-103
+    return { cl, cd0, cd, E: cl / cd, eMax, clMd, V, q, dragMethod: "flops", breakdown, design: polar.design };  // @formula FORMULA-SIZING-104
   }
-  const cd0 = p.cfEquivalent * swetOverS + aftNacelleDeltaCd(p.engineLocation, M);
-  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);
-  const cd = cd0 + k * cl * cl;
-  const eMax = 0.5 / Math.sqrt(cd0 * k);
-  return { cl, cd0, cd, E: cl / cd, eMax, clMd: Math.sqrt(cd0 / k), V, q, dragMethod: "equivalent-cf" };
+  const cd0 = p.cfEquivalent * swetOverS + aftNacelleDeltaCd(p.engineLocation, M);  // @formula FORMULA-SIZING-105
+  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);  // @formula FORMULA-SIZING-106
+  const cd = cd0 + k * cl * cl;  // @formula FORMULA-SIZING-107
+  const eMax = 0.5 / Math.sqrt(cd0 * k);  // @formula FORMULA-SIZING-108
+  return { cl, cd0, cd, E: cl / cd, eMax, clMd: Math.sqrt(cd0 / k), V, q, dragMethod: "equivalent-cf" };  // @formula FORMULA-SIZING-109
 }
 
 /* Scholz (5.29), cruise altitude in ft. */
@@ -286,32 +286,32 @@ export const cruiseThrustRatio = (bpr, hFt) => (3.962e-7 * bpr - 1.210e-5) * hFt
    drag" rather than a rated-thrust line. */
 function cruiseLapse(p) {
   if (p.thrustLapseMethod === "deck")
-    return deckShape(p.cruiseMach, p.cruiseAltFt).maxThrustRatio * p.cruiseRatingFraction;
+    return deckShape(p.cruiseMach, p.cruiseAltFt).maxThrustRatio * p.cruiseRatingFraction;  // @formula FORMULA-SIZING-110
   return cruiseThrustRatio(p.bypassRatio, p.cruiseAltFt);
 }
 
 /* Loftin, RP-1060 pp.152-153: Wf/Wg = 1 − exp(−(R + ΔR_reserve)/B),
    B = V (L/D)/c (Eq 3.13-3.14), no allowance for start-up, taxi or climb. */
 function loftinFuelFraction(p, E, Vms) {
-  const breguet = E * Vms * 3600 / p.tsfcCruise;                  // m
-  const cruise = Math.exp(-((p.designRange + p.reserveIncrementNm) * NM) / breguet);
-  return { Mff: cruise, cruise, nonCruise: 1, method: "loftin", breguetKm: breguet / 1000,
+  const breguet = E * Vms * 3600 / p.tsfcCruise;                  // m  // @formula FORMULA-SIZING-111
+  const cruise = Math.exp(-((p.designRange + p.reserveIncrementNm) * NM) / breguet);  // @formula FORMULA-SIZING-112
+  return { Mff: cruise, cruise, nonCruise: 1, method: "loftin", breguetKm: breguet / 1000,  // @formula FORMULA-SIZING-113
            rangeCredit: p.reserveIncrementNm };
 }
 
 /* The segment mission (mission.js) for an aircraft of wing area Sft2,
    thrust per engine, wetted-area ratio and weight grossLb; fuel in lb. */
 function missionFuel(p, grossLb, Sft2, thrustEachLbf, swetOverS, rangeNm = p.designRange, polar = null) {
-  const a = polar ? { S: Sft2 * FT * FT, cd: polar }
+  const a = polar ? { S: Sft2 * FT * FT, cd: polar }  // @formula FORMULA-SIZING-114
     : { S: Sft2 * FT * FT, cd0: p.cfEquivalent * swetOverS + aftNacelleDeltaCd(p.engineLocation, p.cruiseMach),
-        k: 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise) };
-  const e = { F0: thrustEachLbf * p.numEngines * LBF, tsfcCruise: p.tsfcCruise, climbThrottle: p.climbThrottle };
+        k: 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise) };  // @formula FORMULA-SIZING-115
+  const e = { F0: thrustEachLbf * p.numEngines * LBF, tsfcCruise: p.tsfcCruise, climbThrottle: p.climbThrottle };  // @formula FORMULA-SIZING-116
   const m = { rangeNm, cruiseAltFt: p.cruiseAltFt, cruiseMach: p.cruiseMach, climbCasKt: p.climbCasKt,
               descentCasKt: p.descentCasKt, taxiMin: p.taxiMin, takeoffFuelFraction: p.takeoffFuelFraction,
               reserve: p.reservePolicy, alternateNm: p.alternateNm, alternateAltFt: p.alternateAltFt,
               alternateMach: p.alternateMach, reserveMin: p.reserveMin };
-  const r = flyMission(a, e, m, grossLb * LB * G);
-  const toLb = (n) => n / G / LB;
+  const r = flyMission(a, e, m, grossLb * LB * G);  // @formula FORMULA-SIZING-117
+  const toLb = (n) => n / G / LB;  // @formula FORMULA-SIZING-118
   return { ...r, totalLb: toLb(r.total), tripLb: toLb(r.trip), reserveLb: toLb(r.reserve),
            segmentsLb: Object.fromEntries(Object.entries(r.segments).map(([k, v]) => [k, toLb(v)])) };
 }
@@ -322,16 +322,16 @@ function missionFuelFraction(p, E, Vms) {
   if (p.fuelMethod !== "regulatory") throw new Error(`Unknown fuel method "${p.fuelMethod}"`);
   /* TSFC in lb/(lbf·h) is, in SI, tsfc/(3600 g) kg/(N·s), so the range
      factor E·V/(SFC·g) of (5.53) is E·V·3600/tsfc metres. */
-  const cSI = p.tsfcCruise / (3600 * G);                          // kg/(N·s)
-  const breguet = E * Vms / (cSI * G);                            // m  (5.53)
-  const cruise = Math.exp(-(p.designRange * NM) / breguet);       // (5.55)
-  const alternate = Math.exp(-(p.alternateNm * NM) / breguet);
-  const hold = Math.exp(-(p.reserveMin * 60) * cSI * G / E);      // endurance Breguet at cruise consumption
+  const cSI = p.tsfcCruise / (3600 * G);                          // kg/(N·s)  // @formula FORMULA-SIZING-119
+  const breguet = E * Vms / (cSI * G);                            // m  (5.53)  // @formula FORMULA-SIZING-120
+  const cruise = Math.exp(-(p.designRange * NM) / breguet);       // (5.55)  // @formula FORMULA-SIZING-121
+  const alternate = Math.exp(-(p.alternateNm * NM) / breguet);  // @formula FORMULA-SIZING-122
+  const hold = Math.exp(-(p.reserveMin * 60) * cSI * G / E);      // endurance Breguet at cruise consumption  // @formula FORMULA-SIZING-123
   const f = FRACTIONS;
-  const trip = f.start * f.taxi * f.takeoff * f.climb * cruise * f.descent;
-  const reserve = f.climb * alternate * f.descent * hold;         // missed approach, alternate, 45 min
-  const Mff = trip * reserve * f.landing;
-  return { Mff, trip, reserve, cruise, alternate, hold, nonCruise: Mff / cruise, method: "regulatory",
+  const trip = f.start * f.taxi * f.takeoff * f.climb * cruise * f.descent;  // @formula FORMULA-SIZING-124
+  const reserve = f.climb * alternate * f.descent * hold;         // missed approach, alternate, 45 min  // @formula FORMULA-SIZING-125
+  const Mff = trip * reserve * f.landing;  // @formula FORMULA-SIZING-126
+  return { Mff, trip, reserve, cruise, alternate, hold, nonCruise: Mff / cruise, method: "regulatory",  // @formula FORMULA-SIZING-127
            breguetKm: breguet / 1000, rangeCredit: 0 };
 }
 
@@ -343,26 +343,26 @@ function missionFuelFraction(p, E, Vms) {
    fuel capacity requirement; here it was only a warning, so the tool would
    report an aircraft whose tanks do not hold its own mission. */
 function wingAreaForFuel(p, fuelLb) {
-  const K = 1 - p.wingTaper / (1 + p.wingTaper) ** 2;
-  const C = (2 / 3) * p.wingTc * K / Math.sqrt(p.wingAspectRatio)
+  const K = 1 - p.wingTaper / (1 + p.wingTaper) ** 2;  // @formula FORMULA-SIZING-128
+  const C = (2 / 3) * p.wingTc * K / Math.sqrt(p.wingAspectRatio)  // @formula FORMULA-SIZING-129
           * 7.48052 * p.fuelDensity * p.wingFuelFraction;
-  const need = Math.max(0, fuelLb - p.fuselageFuelLb);
-  return need > 0 && C > 0 ? (need / C) ** (2 / 3) : 0;
+  const need = Math.max(0, fuelLb - p.fuselageFuelLb);  // @formula FORMULA-SIZING-130
+  return need > 0 && C > 0 ? (need / C) ** (2 / 3) : 0;  // @formula FORMULA-SIZING-131
 }
 
 function weightsAt(p, grossLb, match, overrides = {}) {
-  const Sm2 = (grossLb * LB) / match.wsTakeoff;
-  const S = Sm2 / (FT * FT);
-  const span = Math.sqrt(p.wingAspectRatio * S);
-  const thrustEach = overrides.thrustEach ?? match.twDesign * grossLb / p.numEngines;
-  const scale = Math.sqrt(thrustEach / p.engineRefThrust);        // FLOPS Eq 70-71: nacelle ∝ √thrust
+  const Sm2 = (grossLb * LB) / match.wsTakeoff;  // @formula FORMULA-SIZING-132
+  const S = Sm2 / (FT * FT);  // @formula FORMULA-SIZING-133
+  const span = Math.sqrt(p.wingAspectRatio * S);  // @formula FORMULA-SIZING-134
+  const thrustEach = overrides.thrustEach ?? match.twDesign * grossLb / p.numEngines;  // @formula FORMULA-SIZING-135
+  const scale = Math.sqrt(thrustEach / p.engineRefThrust);        // FLOPS Eq 70-71: nacelle ∝ √thrust  // @formula FORMULA-SIZING-136
   const split = engineSplit(p.engineLocation, p.numEngines);
   const tails = p.tailSizing === "volume"
     ? tailAreas({ wingArea: S, span, taper: p.wingTaper, fuselageLength: p.fuselageLength,
                   fuselageLengthM: p.fuselageLength * FT, location: p.engineLocation,
                   category: p.tailCategory, tTail: p.tTail })
     : { htArea: p.htAreaRatio * S, vtArea: p.vtAreaRatio * S };
-  const wingVol = (2 / 3) * S * S * p.wingTc * (1 - p.wingTaper / (1 + p.wingTaper) ** 2) / span;   // ft³
+  const wingVol = (2 / 3) * S * S * p.wingTc * (1 - p.wingTaper / (1 + p.wingTaper) ** 2) / span;   // ft³  // @formula FORMULA-SIZING-137
   const fuelCapacity = overrides.fuelCapacity
     ?? wingVol * 7.48052 * p.fuelDensity * p.wingFuelFraction + p.fuselageFuelLb;
   const a = {
@@ -396,8 +396,8 @@ function weightsAt(p, grossLb, match, overrides = {}) {
 export function sizeTransport(input) {
   const p = resolve(input);
   const match = matching(p);
-  const payloadLb = (p.passengersCarried ?? (p.firstClass + p.businessClass + p.economyClass)) * (p.massPerPassenger + p.baggagePerPassenger) + p.cargo;
-  let gross = 3.5 * payloadLb, last = null, converged = false, stopReason = "iteration limit", iters = 0;
+  const payloadLb = (p.passengersCarried ?? (p.firstClass + p.businessClass + p.economyClass)) * (p.massPerPassenger + p.baggagePerPassenger) + p.cargo;  // @formula FORMULA-SIZING-138
+  let gross = 3.5 * payloadLb, last = null, converged = false, stopReason = "iteration limit", iters = 0;  // @formula FORMULA-SIZING-139
   const trace = [];            // gross weight and residual at every iteration
   /* Wing loading in use. The landing line is the highest allowed, so it is
      where sizing starts; the fuel-volume constraint can only lower it, which
@@ -412,11 +412,11 @@ export function sizeTransport(input) {
             : { ...match, wsTakeoff: wsUsed, twTakeoff: match.twTakeoff * (wsUsed / match.wsTakeoff) };
     /* Cruise thrust depends on the wetted area, which depends on the size. */
     const probe = weightsAt(p, gross, { ...m, twDesign: Math.max(m.twTakeoff, m.twSecond, m.twMissed) });
-    const swetOverS = probe.w.detail.totalWetted / probe.S;
-    const endFrac = last ? last.sized.w.totals.zeroFuel / gross : 0.75;
+    const swetOverS = probe.w.detail.totalWetted / probe.S;  // @formula FORMULA-SIZING-140
+    const endFrac = last ? last.sized.w.totals.zeroFuel / gross : 0.75;  // @formula FORMULA-SIZING-141
     const cr = averageCruise(p, swetOverS, wsUsed, endFrac, dragPolar(p, probe));
     const lapse = cruiseLapse(p);
-    const twCruise = 1 / (lapse * cr.Estart);
+    const twCruise = 1 / (lapse * cr.Estart);  // @formula FORMULA-SIZING-142
     /* Initial cruise altitude with a residual rate of climb, when asked for. */
     const ica = icaRequiredAltFt(p) > 0
       ? icaThrustToWeight(p, wsUsed, dragPolar(p, probe), swetOverS) : null;
@@ -430,14 +430,14 @@ export function sizeTransport(input) {
     let fuelRequired;
     if (p.fuelMethod === "mission") {
       const mis = missionFuel(p, gross, sized.S, sized.thrustEach, swetOverS, p.designRange, dragPolar(p, sized));
-      fuel = { method: "mission", mission: mis, Mff: 1 - mis.totalLb / gross,
+      fuel = { method: "mission", mission: mis, Mff: 1 - mis.totalLb / gross,  // @formula FORMULA-SIZING-143
                breguetKm: cr.E * cr.V * 3600 / p.tsfcCruise / 1000 };
       fuelRequired = mis.totalLb;
     } else fuelRequired = gross * (1 - fuel.Mff);
     /* Grow the wing until its tanks hold the mission, if asked to. */
     if (p.fuelVolumeConstraint && Number.isFinite(fuelRequired) && fuelRequired > 0) {
       const sNeed = wingAreaForFuel(p, fuelRequired);
-      const wsFuel = sNeed > 0 ? (gross * LB) / (sNeed * FT * FT) : Infinity;
+      const wsFuel = sNeed > 0 ? (gross * LB) / (sNeed * FT * FT) : Infinity;  // @formula FORMULA-SIZING-144
       const wsWant = Math.min(match.wsTakeoff, wsFuel);
       if (wsWant >= match.wsTakeoff) {
         /* The constraint is slack: the landing limit is the answer, and it is
@@ -447,9 +447,9 @@ export function sizeTransport(input) {
       } else if (Math.abs(wsWant - wsUsed) > 1e-12 * match.wsTakeoff) {
         wsUsed += 0.5 * (wsWant - wsUsed);                    // damped, as the gross weight loop is
       }
-      fuelGrown = wsUsed < match.wsTakeoff * (1 - 1e-9);
+      fuelGrown = wsUsed < match.wsTakeoff * (1 - 1e-9);  // @formula FORMULA-SIZING-145
     }
-    const next = sized.w.totals.zeroFuel + fuelRequired;
+    const next = sized.w.totals.zeroFuel + fuelRequired;  // @formula FORMULA-SIZING-146
     last = { sized, cr, twCruise, twIca, ica, twDesign, governs, fuel, fuelRequired, lapse, swetOverS, wsUsed, fuelGrown };
     if (!Number.isFinite(next) || next > 2e6) { stopReason = "gross weight ran away (no aircraft closes these requirements)"; break; }
     trace.push({ i: iters, grossLb: gross, nextLb: next, residualLb: next - gross });
@@ -485,17 +485,17 @@ export function analyzeTransport(input) {
   const { grossLb, wingAreaFt2, thrustEachLbf } = p;
   for (const [k, v] of Object.entries({ grossLb, wingAreaFt2, thrustEachLbf }))
     if (!(v > 0)) throw new Error(`analyzeTransport needs ${k} > 0`);
-  const match = { ...matching(p), wsTakeoff: grossLb * LB / (wingAreaFt2 * FT * FT) };
+  const match = { ...matching(p), wsTakeoff: grossLb * LB / (wingAreaFt2 * FT * FT) };  // @formula FORMULA-SIZING-147
   const sized = weightsAt(p, grossLb, match, { thrustEach: thrustEachLbf, fuelCapacity: p.fuelCapacityLb });
-  const swetOverS = sized.w.detail.totalWetted / sized.S;
+  const swetOverS = sized.w.detail.totalWetted / sized.S;  // @formula FORMULA-SIZING-148
   const polar = dragPolar(p, sized);
   const t0 = sized.w.totals;
-  const cr = averageCruise(p, swetOverS, match.wsTakeoff, t0.zeroFuel / grossLb, polar);
+  const cr = averageCruise(p, swetOverS, match.wsTakeoff, t0.zeroFuel / grossLb, polar);  // @formula FORMULA-SIZING-149
   const t = sized.w.totals;
   if (p.fuelMethod === "mission") {
     /* Range: the stage length whose mission fuel (with reserves) equals the
        fuel on board, capped by the tanks. Bisection. */
-    const avail = Math.min(grossLb - t.zeroFuel, p.fuelCapacityLb ?? Infinity);
+    const avail = Math.min(grossLb - t.zeroFuel, p.fuelCapacityLb ?? Infinity);  // @formula FORMULA-SIZING-150
     const need = (R) => missionFuel(p, grossLb, sized.S, thrustEachLbf, swetOverS, R, polar).totalLb;
     let lo = 0, hi = 12000, rangeNm = 0;
     if (need(0) < avail) {
@@ -515,8 +515,8 @@ export function analyzeTransport(input) {
      cruise fraction that makes the mission fraction equal ZFW/GW, less any
      range the method books as reserve. */
   const nonCruise = fuel.nonCruise;
-  const cruiseNeeded = (t.zeroFuel / grossLb) / nonCruise;
-  const rangeNm = cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * fuel.breguetKm * 1000 / NM - fuel.rangeCredit) : 0;
+  const cruiseNeeded = (t.zeroFuel / grossLb) / nonCruise;  // @formula FORMULA-SIZING-151
+  const rangeNm = cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * fuel.breguetKm * 1000 / NM - fuel.rangeCredit) : 0;  // @formula FORMULA-SIZING-152
   return { mode: "analysis", grossLb, rangeNm, nonCruiseFraction: nonCruise, emptyLb: t.empty, operatingEmptyLb: t.operatingEmpty,
            zeroFuelLb: t.zeroFuel, payloadLb: t.payload, fuelAvailableLb: grossLb - t.zeroFuel,
            fuelRequiredLb: grossLb * (1 - fuel.Mff), cruise: { ...cr, swetOverS }, fuel,
@@ -528,9 +528,9 @@ export function analyzeTransport(input) {
 function polarOf(result) {
   const p = result.inputs;
   if (p.dragMethod === "flops") return dragPolar(p, { flopsInputs: result.geometryInputs, w: result.weights });
-  const cd0 = p.cfEquivalent * result.cruise.swetOverS;
-  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);
-  return (M, CL) => cd0 + aftNacelleDeltaCd(p.engineLocation, M) + k * CL * CL;
+  const cd0 = p.cfEquivalent * result.cruise.swetOverS;  // @formula FORMULA-SIZING-153
+  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);  // @formula FORMULA-SIZING-154
+  return (M, CL) => cd0 + aftNacelleDeltaCd(p.engineLocation, M) + k * CL * CL;  // @formula FORMULA-SIZING-155
 }
 
 /* CD against CL at Mach M and height hFt, for plotting. */
@@ -557,8 +557,8 @@ export function transportRangeAt(result, grossLb, fuelLb) {
     return lo;
   }
   const f = result.fuel;
-  const cruiseNeeded = (1 - fuelLb / grossLb) / f.nonCruise;
-  return cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * f.breguetKm * 1000 / NM - f.rangeCredit) : 0;
+  const cruiseNeeded = (1 - fuelLb / grossLb) / f.nonCruise;  // @formula FORMULA-SIZING-156
+  return cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * f.breguetKm * 1000 / NM - f.rangeCredit) : 0;  // @formula FORMULA-SIZING-157
 }
 
 export { flopsGeometry };

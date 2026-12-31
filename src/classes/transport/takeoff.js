@@ -113,16 +113,16 @@ const RHO0 = isa(0).rho;
    cannot make the speed, and the caller gets Infinity. */
 function rollDistance(from, to, accel, steps = 20) {
   if (to <= from) return 0;
-  const h = (to - from) / steps;
+  const h = (to - from) / steps;  // @formula FORMULA-MISSION-091
   let sum = 0;
   for (let i = 0; i <= steps; i++) {
-    const V = from + i * h;
+    const V = from + i * h;  // @formula FORMULA-MISSION-092
     const a = accel(V);
     if (!(Math.abs(a) > 1e-6) || a * accel(from) < 0) return Infinity;
-    const f = V / a;
+    const f = V / a;  // @formula FORMULA-MISSION-093
     sum += f * (i === 0 || i === steps ? 1 : i % 2 ? 4 : 2);
   }
-  return Math.abs(sum * h / 3);
+  return Math.abs(sum * h / 3);  // @formula FORMULA-MISSION-094
 }
 
 /* One take-off, at a given V1. All speeds true airspeed, m/s. */
@@ -130,40 +130,40 @@ function run(c, v1) {
   const { rho, a0, wsN, twStatic, nE, cd, clGround, muRoll, muBrake, brakedFraction,
           vs, vr, vlof, v2, hFieldFt, rotationS, recognitionS, transitionS, screenM } = c;
 
-  const q = (V) => 0.5 * rho * V * V;
-  const thrustRatio = (V) => deckShape(V / a0, hFieldFt).maxThrustRatio;
-  const idleRatio = (V) => deckShape(V / a0, hFieldFt).idleThrustRatio;
+  const q = (V) => 0.5 * rho * V * V;  // @formula FORMULA-MISSION-095
+  const thrustRatio = (V) => deckShape(V / a0, hFieldFt).maxThrustRatio;  // @formula FORMULA-MISSION-096
+  const idleRatio = (V) => deckShape(V / a0, hFieldFt).idleThrustRatio;  // @formula FORMULA-MISSION-097
 
   /* Acceleration on the ground. `engines` is how many are producing thrust,
      `braking` swaps rolling friction for braking friction and idles the
      engines (25.109 does not credit reverse thrust on a dry runway). */
   const ground = (engines, braking) => (V) => {
     const qq = q(V);
-    const lOverW = qq * clGround / wsN;
-    const dOverW = qq * cd(clGround) / wsN;
+    const lOverW = qq * clGround / wsN;  // @formula FORMULA-MISSION-098
+    const dOverW = qq * cd(clGround) / wsN;  // @formula FORMULA-MISSION-099
     const tOverW = braking
       ? twStatic * idleRatio(V) * (engines / nE)
       : twStatic * thrustRatio(V) * (engines / nE);
     const mu = braking ? muBrake : muRoll;
-    return G * (tOverW - dOverW - mu * Math.max(0, 1 - lOverW));
+    return G * (tOverW - dOverW - mu * Math.max(0, 1 - lOverW));  // @formula FORMULA-MISSION-100
   };
 
   const accelAll = ground(nE, false);
-  const accelOei = ground(nE - 1, false);
+  const accelOei = ground(nE - 1, false);  // @formula FORMULA-MISSION-101
   /* Braking. 25.109(b)(2)(ii) asks for "the distribution of the normal load
      between braked and unbraked wheels": the nose gear carries part of the
      weight and does not brake, so only a fraction of the normal force turns
      into retarding force. The lift still on the wing is taken off the normal
      force first. Idle thrust still pushes forward; 25.109 does not credit
      reverse thrust on a dry runway. */
-  const stopAll = (V) => -G * (muBrake * brakedFraction * Math.max(0, 1 - q(V) * clGround / wsN)
+  const stopAll = (V) => -G * (muBrake * brakedFraction * Math.max(0, 1 - q(V) * clGround / wsN)  // @formula FORMULA-MISSION-102
                               + q(V) * cd(clGround) / wsN
                               - twStatic * idleRatio(V));
 
   /* VEF is V1 less the speed gained in the recognition interval, with the
      engine already failed (25.107(a)(2)). */
   const aAtV1 = accelOei(v1);
-  const vef = Math.max(0, v1 - Math.max(0, aAtV1) * recognitionS);
+  const vef = Math.max(0, v1 - Math.max(0, aAtV1) * recognitionS);  // @formula FORMULA-MISSION-103
 
   /* The rejected take-off does not begin decelerating at V1. 25.109(a)(1)(ii)
      has the aeroplane "accelerate from VEF to the highest speed reached
@@ -179,25 +179,25 @@ function run(c, v1) {
      further and the stop starts from there. Integrated in time, because the
      interval is a duration rather than a speed range. */
   const transition = (engines) => {
-    const n = 12, dt = transitionS / n;
+    const n = 12, dt = transitionS / n;  // @formula FORMULA-MISSION-104
     let V = v1, s = 0, vMax = v1;
     for (let i = 0; i < n; i++) {
-      const left = 1 - (i + 0.5) / n;                    // thrust still spooling down
+      const left = 1 - (i + 0.5) / n;                    // thrust still spooling down  // @formula FORMULA-MISSION-105
       const qq = q(V);
-      const tOverW = twStatic * (engines / nE) * thrustRatio(V) * left
+      const tOverW = twStatic * (engines / nE) * thrustRatio(V) * left  // @formula FORMULA-MISSION-106
                    + twStatic * idleRatio(V) * (1 - left);
-      const a = G * (tOverW - qq * cd(clGround) / wsN
+      const a = G * (tOverW - qq * cd(clGround) / wsN  // @formula FORMULA-MISSION-107
                      - muRoll * Math.max(0, 1 - qq * clGround / wsN));
       s += V * dt + 0.5 * a * dt * dt;
-      V = Math.max(0, V + a * dt);
+      V = Math.max(0, V + a * dt);  // @formula FORMULA-MISSION-108
       if (V > vMax) vMax = V;
     }
     return { s, V, vMax };
   };
 
   /* 25.109(a)(1): accelerate-stop with the engine failure. */
-  const tOei = transition(nE - 1);
-  const sA1 = rollDistance(0, vef, accelAll) + rollDistance(vef, v1, accelOei)
+  const tOei = transition(nE - 1);  // @formula FORMULA-MISSION-109
+  const sA1 = rollDistance(0, vef, accelAll) + rollDistance(vef, v1, accelOei)  // @formula FORMULA-MISSION-110
             + tOei.s + rollDistance(0, tOei.V, stopAll) + 2 * v1;
   /* 25.109(a)(2): the same with all engines operating throughout. */
   const tAeo = transition(nE);
@@ -207,20 +207,20 @@ function run(c, v1) {
 
   /* Air distance from lift-off to the screen, by energy. */
   const air = (engines) => {
-    const vm = 0.5 * (vlof + v2);
-    const tOverW = twStatic * thrustRatio(vm) * (engines / nE);
-    const clAir = wsN / q(vm);
-    const dOverW = q(vm) * cd(clAir) / wsN;
-    const excess = tOverW - dOverW;
+    const vm = 0.5 * (vlof + v2);  // @formula FORMULA-MISSION-111
+    const tOverW = twStatic * thrustRatio(vm) * (engines / nE);  // @formula FORMULA-MISSION-112
+    const clAir = wsN / q(vm);  // @formula FORMULA-MISSION-113
+    const dOverW = q(vm) * cd(clAir) / wsN;  // @formula FORMULA-MISSION-114
+    const excess = tOverW - dOverW;  // @formula FORMULA-MISSION-115
     if (!(excess > 1e-4)) return Infinity;             // cannot climb to the screen
-    return ((v2 * v2 - vlof * vlof) / (2 * G) + screenM) / excess;
+    return ((v2 * v2 - vlof * vlof) / (2 * G) + screenM) / excess;  // @formula FORMULA-MISSION-116
   };
 
   /* 25.113(a)(1): to 35 ft with the engine failed at VEF. */
-  const toOei = rollDistance(0, vef, accelAll) + rollDistance(vef, vr, accelOei)
+  const toOei = rollDistance(0, vef, accelAll) + rollDistance(vef, vr, accelOei)  // @formula FORMULA-MISSION-117
               + rotationS * vr + air(nE - 1);
   /* 25.113(a)(2): 115 % of the all-engines distance to 35 ft. */
-  const toAeo = 1.15 * (rollDistance(0, vr, accelAll) + rotationS * vr + air(nE));
+  const toAeo = 1.15 * (rollDistance(0, vr, accelAll) + rotationS * vr + air(nE));  // @formula FORMULA-MISSION-118
   const takeoff = Math.max(toOei, toAeo);
 
   return { accelStop, takeoff, toOei, toAeo, sA1, sA2, vef,
@@ -233,25 +233,25 @@ function run(c, v1) {
    Returns the field length and the speeds and branch distances behind it. */
 export function takeoffFieldLength(p, wsKgM2, twStatic) {
   const hFieldFt = p.fieldElevationFt;
-  const atm = isa(hFieldFt * FT);
+  const atm = isa(hFieldFt * FT);  // @formula FORMULA-MISSION-119
   /* Density at the field's pressure altitude and its temperature, which is
      the same σ the Loftin lines use. */
-  const rho = atm.P / (287.05287 * (atm.T + p.fieldDeltaIsaC));
-  const a0 = Math.sqrt(1.4 * 287.05287 * (atm.T + p.fieldDeltaIsaC));
-  const wsN = wsKgM2 * G;
+  const rho = atm.P / (287.05287 * (atm.T + p.fieldDeltaIsaC));  // @formula FORMULA-MISSION-120
+  const a0 = Math.sqrt(1.4 * 287.05287 * (atm.T + p.fieldDeltaIsaC));  // @formula FORMULA-MISSION-121
+  const wsN = wsKgM2 * G;  // @formula FORMULA-MISSION-122
   const nE = p.numEngines;
 
   /* Take-off polar: clean CD0 plus the flap and gear increments the matching
      chart already uses (Scholz 5.19-5.21b), with the induced term at the
      flapped Oswald factor. */
-  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldFlaps);
-  const flap = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);
-  const cd = (cl) => p.cd0Clean + flap(cl) + 0.015 + k * cl * cl;
+  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldFlaps);  // @formula FORMULA-MISSION-123
+  const flap = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);  // @formula FORMULA-MISSION-124
+  const cd = (cl) => p.cd0Clean + flap(cl) + 0.015 + k * cl * cl;  // @formula FORMULA-MISSION-125
 
-  const vs = Math.sqrt(2 * wsN / (rho * p.clMaxTakeoff));
-  const vr = p.vrOverVs * vs;
-  const vlof = p.vlofOverVs * vs;
-  const v2 = p.v2OverVs * vs;
+  const vs = Math.sqrt(2 * wsN / (rho * p.clMaxTakeoff));  // @formula FORMULA-MISSION-126
+  const vr = p.vrOverVs * vs;  // @formula FORMULA-MISSION-127
+  const vlof = p.vlofOverVs * vs;  // @formula FORMULA-MISSION-128
+  const v2 = p.v2OverVs * vs;  // @formula FORMULA-MISSION-129
 
   const c = { rho, a0, wsN, twStatic, nE, cd, clGround: p.clGroundRoll,
               muRoll: p.muRolling, muBrake: p.muBraking, brakedFraction: p.brakedWeightFraction,
@@ -262,7 +262,7 @@ export function takeoffFieldLength(p, wsKgM2, twStatic) {
   /* The balanced V1: accelerate-stop rises with V1 and the take-off distance
      falls with it, so bisect on their difference. V1 cannot exceed VR
      (25.107(e)(1)(i)) and is bounded below well clear of a standstill. */
-  const lo = 0.35 * vr, hi = vr;
+  const lo = 0.35 * vr, hi = vr;  // @formula FORMULA-MISSION-130
   let fLo = run(c, lo).balanced, fHi = run(c, hi).balanced;
   let v1, r;
   if (!(fLo < 0) || !(fHi > 0)) {
@@ -274,10 +274,10 @@ export function takeoffFieldLength(p, wsKgM2, twStatic) {
   } else {
     let a = lo, b = hi;
     for (let i = 0; i < 28; i++) {                       // 1e-6 m/s on V1
-      const m = 0.5 * (a + b), f = run(c, m).balanced;
+      const m = 0.5 * (a + b), f = run(c, m).balanced;  // @formula FORMULA-MISSION-131
       if (f < 0) a = m; else b = m;
     }
-    v1 = 0.5 * (a + b); r = run(c, v1);
+    v1 = 0.5 * (a + b); r = run(c, v1);  // @formula FORMULA-MISSION-132
   }
 
   const fieldLengthM = Math.max(r.accelStop, r.takeoff);
@@ -296,13 +296,13 @@ export function takeoffFieldLength(p, wsKgM2, twStatic) {
    wing loading: the take-off line of the matching chart, computed rather
    than fitted. Field length falls monotonically with thrust, so bisect. */
 export function takeoffThrustToWeight(p, wsKgM2, requiredM) {
-  const f = (tw) => takeoffFieldLength(p, wsKgM2, tw).fieldLengthM - requiredM;
+  const f = (tw) => takeoffFieldLength(p, wsKgM2, tw).fieldLengthM - requiredM;  // @formula FORMULA-MISSION-133
   let lo = 0.05, hi = 1.2;
   if (!(f(lo) > 0)) return lo;                 // even a token engine makes it
   if (f(hi) > 0) return NaN;                   // not attainable within range
   for (let i = 0; i < 28; i++) {                         // 4e-9 on T/W
-    const m = 0.5 * (lo + hi);
+    const m = 0.5 * (lo + hi);  // @formula FORMULA-MISSION-134
     if (f(m) > 0) lo = m; else hi = m;
   }
-  return 0.5 * (lo + hi);
+  return 0.5 * (lo + hi);  // @formula FORMULA-MISSION-135
 }

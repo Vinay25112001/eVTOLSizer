@@ -90,7 +90,7 @@ export function maxRangeAtMTOM(size, p, opts = {}) {
   if (!isFinite(limit)) return { limitKg: limit, rangeKm: null, note: "no limit set" };
   const iters   = Math.max(6, opts.iterations ?? 22);
   const tolKm   = opts.tolKm ?? 0.5;
-  const hiStart = Math.max(1, opts.maxRangeKm ?? (p.range ?? 139) * 2);
+  const hiStart = Math.max(1, opts.maxRangeKm ?? (p.range ?? 139) * 2);  // @formula FORMULA-REG-007
 
   const feasible = (rangeKm) => {
     let r;
@@ -116,7 +116,7 @@ export function maxRangeAtMTOM(size, p, opts = {}) {
 
   let best = atZero, n = 2;
   for (; n < iters && (hi - lo) > tolKm; n++) {
-    const mid = 0.5 * (lo + hi);
+    const mid = 0.5 * (lo + hi);  // @formula FORMULA-REG-008
     const f = feasible(mid);
     if (f.ok) { lo = mid; best = f; } else { hi = mid; }
   }
@@ -142,11 +142,11 @@ export function maxPayloadAtMTOM(size, p, opts = {}) {
     const converged = !(r?.r2Diverged || r?.r2Converged === false);
     return { ok: converged && isFinite(r?.MTOW) && r.MTOW <= limit, MTOW: r?.MTOW };
   };
-  let lo = 0, hi = Math.max(1, opts.maxPayloadKg ?? (p.payload ?? 455) * 2), best = null, n = 0;
+  let lo = 0, hi = Math.max(1, opts.maxPayloadKg ?? (p.payload ?? 455) * 2), best = null, n = 0;  // @formula FORMULA-REG-009
   if (feasible(hi).ok) return { limitKg: limit, payloadKg: hi, iterations: 1, bounded: true,
     note: `feasible at the ${hi.toFixed(0)} kg search bound` };
   for (; n < iters && (hi - lo) > tolKg; n++) {
-    const mid = 0.5 * (lo + hi);
+    const mid = 0.5 * (lo + hi);  // @formula FORMULA-REG-010
     const f = feasible(mid);
     if (f.ok) { lo = mid; best = f; } else { hi = mid; }
   }

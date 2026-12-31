@@ -65,7 +65,7 @@ export const PHASE_LABEL = Object.freeze({
    legs cover no ground: a vertical transition is vertical. */
 function legs(r, p) {
   const hoverH = Number(p.hoverHeight) || 0;
-  const cruiseAGL = hoverH + (Number(r.climbHeightM) || 0);
+  const cruiseAGL = hoverH + (Number(r.climbHeightM) || 0);  // @formula FORMULA-MISSION-162
   return [
     { ph: "TO",     runM: 0,                        fromM: 0,         toM: hoverH,    flown: true },
     { ph: "Climb",  runM: Number(r.climbRunM) || 0, fromM: hoverH,    toM: cruiseAGL, flown: true },
@@ -110,11 +110,11 @@ export function missionPathAt(r, p, t) {
   const j = phaseIndexAt(tPhases, tc);
   const L = legs(r, p), leg = L[j];
 
-  const t0 = tPhases[j], t1 = tPhases[j + 1];
-  const span = t1 - t0;
+  const t0 = tPhases[j], t1 = tPhases[j + 1];  // @formula FORMULA-MISSION-163
+  const span = t1 - t0;  // @formula FORMULA-MISSION-164
   /* A zero-length phase is a real case — no reserve, or a cruise
      altitude at hover height — and it must not divide by zero. */
-  const f = span > 0 ? (tc - t0) / span : 1;
+  const f = span > 0 ? (tc - t0) / span : 1;  // @formula FORMULA-MISSION-165
 
   const groundBefore = L.slice(0, j).reduce((s, x) => s + x.runM, 0);
 
@@ -146,7 +146,7 @@ export function missionPathSamples(r, p, n = 200) {
    Kept here rather than in the view so that the gate and the drawing
    read the same number. */
 export function groundTrackM(r) {
-  return (Number(r.climbRunM) || 0) + (Number(r.cruiseRunM) || 0) + (Number(r.descentRunM) || 0);
+  return (Number(r.climbRunM) || 0) + (Number(r.cruiseRunM) || 0) + (Number(r.descentRunM) || 0);  // @formula FORMULA-MISSION-166
 }
 
 /* WHAT A MISSION VIEW MAY NOT DRAW, and why. Each entry names where the

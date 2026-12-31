@@ -84,9 +84,9 @@ export const G = 9.80665;
 export function isaDensity(altitudeM = 0) {
   if (altitudeM < 0) throw new Error(`sizing: altitude must be >= 0, got ${altitudeM}`);
   const T0 = 288.15, L = 0.0065, R = 287.05287, g = 9.80665, p0 = 101325;
-  const T = T0 - L * altitudeM;
-  const p = p0 * Math.pow(T / T0, g / (L * R));
-  return p / (R * T);
+  const T = T0 - L * altitudeM;  // @formula FORMULA-MISC-019
+  const p = p0 * Math.pow(T / T0, g / (L * R));  // @formula FORMULA-MISC-020
+  return p / (R * T);  // @formula FORMULA-MISC-021
 }
 
 /* Inputs a caller MUST declare, with what is known about each. Exposed so
@@ -184,7 +184,7 @@ export function evaluateAtMass(massKg, sel, declared, opts = {}) {
   const rho = opts.rho ?? (opts.altitudeM != null ? isaDensity(opts.altitudeM) : RHO_SEA_LEVEL);
   const N = sel.rotors;
   const warnings = [];
-  const thrustPerRotorN = massKg * G / N;
+  const thrustPerRotorN = massKg * G / N;  // @formula FORMULA-WEIGHT-101
 
   const r = rpmForThrust(sel.propeller, thrustPerRotorN, rho);
   if (r.rpm == null) {
@@ -219,9 +219,9 @@ export function evaluateAtMass(massKg, sel, declared, opts = {}) {
     };
   }
 
-  const busPowerW = N * e.busPowerW + declared.avionicsPowerW;
-  const busPowerW_p90 = N * e.busPowerW_p90 + declared.avionicsPowerW;
-  const busPowerW_p10 = N * e.busPowerW_p10 + declared.avionicsPowerW;
+  const busPowerW = N * e.busPowerW + declared.avionicsPowerW;  // @formula FORMULA-WEIGHT-102
+  const busPowerW_p90 = N * e.busPowerW_p90 + declared.avionicsPowerW;  // @formula FORMULA-WEIGHT-103
+  const busPowerW_p10 = N * e.busPowerW_p10 + declared.avionicsPowerW;  // @formula FORMULA-WEIGHT-104
 
   return {
     feasible: true, rho, thrustPerRotorN,
@@ -278,14 +278,14 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
   if (pe.wh == null)
     return { status: "infeasible", reason: "pack energy is not established",
              detail: pe.warnings[0], massBreakdown: null };
-  const packMassKg = (pack.massG ?? null) == null ? null : pack.massG / 1000;
+  const packMassKg = (pack.massG ?? null) == null ? null : pack.massG / 1000;  // @formula FORMULA-WEIGHT-105
   if (packMassKg == null) return { status: "infeasible", reason: "pack mass is not published",
              detail: `${pack.model} publishes no mass`, massBreakdown: null };
   const pm = powerModuleMass(selection.powerModule); if (pm.kg == null) return { status: "infeasible", reason: pm.reason, detail: pm.detail, massBreakdown: null };
 
-  const fixed = payloadKg + declared.structureMassKg + declared.avionicsMassKg + N * um.totalKg + pm.kg;
+  const fixed = payloadKg + declared.structureMassKg + declared.avionicsMassKg + N * um.totalKg + pm.kg;  // @formula FORMULA-WEIGHT-106
 
-  const tol = options.toleranceKg ?? 1e-4;
+  const tol = options.toleranceKg ?? 1e-4;  // @formula FORMULA-WEIGHT-107
   const maxIter = options.maxIterations ?? 200;
   const damping = options.damping ?? 0.5;
   const history = [];
@@ -317,9 +317,9 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
        ceiling is what makes this a step function rather than a smooth
        map, so the iteration can cycle between two pack counts — handled
        below by detecting the cycle instead of pretending it converged. */
-    const needWh = ev.cellPowerW * (hoverEnduranceMin / 60) / declared.usableFraction;
-    packs = Math.max(1, Math.ceil(needWh / pe.wh));
-    const mNew = fixed + packs * packMassKg;
+    const needWh = ev.cellPowerW * (hoverEnduranceMin / 60) / declared.usableFraction;  // @formula FORMULA-WEIGHT-108
+    packs = Math.max(1, Math.ceil(needWh / pe.wh));  // @formula FORMULA-WEIGHT-109
+    const mNew = fixed + packs * packMassKg;  // @formula FORMULA-WEIGHT-110
     history.push({ iteration: i, massKg: m, busPowerW: ev.busPowerW, cellPowerW: ev.cellPowerW, needWh, packs, massNextKg: mNew });
 
     if (Math.abs(mNew - m) < tol) {
@@ -343,13 +343,13 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
       const h = history.slice(-4).map((x) => x.packs);
       if (h[0] === h[2] && h[1] === h[3] && h[0] !== h[1]) {
         packs = Math.max(h[0], h[1]);
-        m = fixed + packs * packMassKg;
+        m = fixed + packs * packMassKg;  // @formula FORMULA-WEIGHT-111
         last = evaluateAtMass(m, selection, declared, { rho, packs });
         status = "converged-on-pack-boundary";
         break;
       }
     }
-    m = m + damping * (mNew - m);
+    m = m + damping * (mNew - m);  // @formula FORMULA-WEIGHT-112
   }
 
   if (!last) {
@@ -366,8 +366,8 @@ export function sizeDrone({ mission, selection, declared, options = {} }) {
   const endP90 = enduranceMin({ usableWh: energy.usableWh, powerW: last.cellPowerW_p10 });
 
   const maxT = maxThrustPerRotorN(selection, rho, { avionicsPowerW: declared.avionicsPowerW, packs });
-  const twAvailable = (maxT.thrustN * N) / (m * G);
-  const packDischarge = dischargeLimitStatus(pack, last.esc.busCurrentA * N / packs);
+  const twAvailable = (maxT.thrustN * N) / (m * G);  // @formula FORMULA-MISC-022
+  const packDischarge = dischargeLimitStatus(pack, last.esc.busCurrentA * N / packs);  // @formula FORMULA-MISC-023
   const powerModule = powerModuleStatus(selection.powerModule, { cells: selection.packCells,
     hoverCurrentA: last.pack.currentA, ceilingCurrentA: maxT.packCurrentA });
 

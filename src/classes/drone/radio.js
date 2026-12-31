@@ -63,15 +63,15 @@
 
 /* 20 log10(4 pi / c), with c in km/s and f in MHz. Derived here rather
    than quoted, so the units cannot drift: c = 299792.458 km/s. */
-export const FSPL_CONST = 20 * Math.log10(4 * Math.PI / 299792.458) + 120;
+export const FSPL_CONST = 20 * Math.log10(4 * Math.PI / 299792.458) + 120;  // @formula FORMULA-MISC-011
 
-export const dBmOf = (mW) => (mW > 0 ? 10 * Math.log10(mW) : null);
-export const mWOf = (dBm) => Math.pow(10, dBm / 10);
+export const dBmOf = (mW) => (mW > 0 ? 10 * Math.log10(mW) : null);  // @formula FORMULA-MISC-012
+export const mWOf = (dBm) => Math.pow(10, dBm / 10);  // @formula FORMULA-MISC-013
 
 export function fsplDb(distanceKm, freqMHz) {
   if (!(distanceKm > 0) || !(freqMHz > 0))
     throw new Error("radio: distance and frequency must be positive");
-  return 20 * Math.log10(distanceKm) + 20 * Math.log10(freqMHz) + FSPL_CONST;
+  return 20 * Math.log10(distanceKm) + 20 * Math.log10(freqMHz) + FSPL_CONST;  // @formula FORMULA-MISC-014
 }
 
 /* ── THE BAND IS A SET OF REGULATORY VARIANTS, NOT A NUMBER ─────────
@@ -96,7 +96,7 @@ export function bandVariants(entry) {
      span: anything wider than an octave is separate bands, and is
      emitted as separate variants rather than averaged. */
   const parse = (label) => {
-    const isGHz = /ghz/i.test(label);
+    const isGHz = /ghz/i.test(label);  // @formula FORMULA-MISC-015
     const raw = (label.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
     const nums = raw
       .map((x) => (isGHz && x < 100 ? x * 1000 : x))
@@ -147,7 +147,7 @@ export function sensitivityOptions(entry) {
   const out = [];
   for (const [mode, dBm] of Object.entries(s)) {
     if (typeof dBm !== "number" || !isFinite(dBm)) continue;
-    const m = mode.match(/(\d+)\s*Hz/i);
+    const m = mode.match(/(\d+)\s*Hz/i);  // @formula FORMULA-MISC-016
     out.push({ mode, dBm, rateHz: m ? Number(m[1]) : null });
   }
   return out.sort((a, b) => a.dBm - b.dBm);
@@ -176,7 +176,7 @@ export function powerConvention(entry) {
     return { convention: "conducted", stated: true, hint: null, verbatim: s };
   if (head.startsWith("EIRP") || head.startsWith("E.I.R.P"))
     return { convention: "eirp", stated: true, hint: null, verbatim: s };
-  const hint = /e\.?i\.?r\.?p|e\.?r\.?p/i.test(s)
+  const hint = /e\.?i\.?r\.?p|e\.?r\.?p/i.test(s)  // @formula FORMULA-MISC-017
     ? "the archive notes the figure coincides with a regulatory limit expressed in radiated "
       + "power, which HINTS at EIRP; the vendor does not say so"
     : null;
@@ -200,7 +200,7 @@ export function eirpDbm(entry, { txAntennaGainDbi = null, cableLossDb = 0 } = {}
     if (g == null)
       return { dBm: null, why: "the figure is conducted, but no transmit antenna gain is published, "
         + "and EIRP = conducted - cable loss + antenna gain", convention: conv };
-    return { dBm: pd - cableLossDb + g, why: null, convention: conv,
+    return { dBm: pd - cableLossDb + g, why: null, convention: conv,  // @formula FORMULA-MISC-018
              basis: `conducted ${pd.toFixed(1)} dBm - ${cableLossDb} dB cable + ${g} dBi antenna` };
   }
   return {
@@ -215,8 +215,8 @@ export function rangeKm({ eirpDbm: eirp, rxGainDbi = 0, sensitivityDbm, freqMHz,
   if (!(freqMHz > 0)) throw new Error("radio: frequency must be positive");
   if (!isFinite(eirp) || !isFinite(sensitivityDbm))
     throw new Error("radio: EIRP and sensitivity must be finite");
-  const budget = eirp + rxGainDbi - sensitivityDbm - marginDb;
-  return Math.pow(10, (budget - 20 * Math.log10(freqMHz) - FSPL_CONST) / 20);
+  const budget = eirp + rxGainDbi - sensitivityDbm - marginDb;  // @formula FORMULA-MISSION-002
+  return Math.pow(10, (budget - 20 * Math.log10(freqMHz) - FSPL_CONST) / 20);  // @formula FORMULA-MISSION-003
 }
 
 /* THE BRACKET, for a radio whose convention is unstated.
@@ -232,7 +232,7 @@ export function rangeBracketKm(entry, { assumedTxGainDbi = 2, rxGainDbi = 2, sen
   if (!(f > 0) || !(s < 0) || !(p > 0)) return null;
   const pd = dBmOf(p);
   const asEirp = rangeKm({ eirpDbm: pd, rxGainDbi, sensitivityDbm: s, freqMHz: f, marginDb });
-  const asConducted = rangeKm({ eirpDbm: pd + assumedTxGainDbi, rxGainDbi, sensitivityDbm: s, freqMHz: f, marginDb });
+  const asConducted = rangeKm({ eirpDbm: pd + assumedTxGainDbi, rxGainDbi, sensitivityDbm: s, freqMHz: f, marginDb });  // @formula FORMULA-MISSION-004
   return {
     lowKm: asEirp, highKm: asConducted, ratio: asConducted / asEirp,
     assumedTxGainDbi, rxGainDbi, freqMHz: f, sensitivityDbm: s,

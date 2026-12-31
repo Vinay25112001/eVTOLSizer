@@ -85,52 +85,52 @@ const TURBOPROP_NEGATIVE_EVIDENCE =
   `schema declares non-negative were accepted at -1 and 27 of those converged, each ` +
   `reported with no flag, so the input is refused here rather than sized.`;
 
-const climbPolar = (cl, A, gear) => cl / (0.05 * cl - 0.035 + gear + cl * cl / (Math.PI * A * 0.7));
+const climbPolar = (cl, A, gear) => cl / (0.05 * cl - 0.035 + gear + cl * cl / (Math.PI * A * 0.7));  // @formula FORMULA-PROP-046
 
 export function matching(p) {
   const nE = p.numEngines, sigma = 1;
-  const wsLanding = K_L * sigma * p.clMaxLanding * p.landingFieldLengthM;        // kg/m² at MLW
-  const wsTakeoff = wsLanding / p.landingToTakeoffMass;
-  const vApp = K_APP * Math.sqrt(p.landingFieldLengthM);
-  const vStallL = vApp / 1.3;
-  const vStallTO = vStallL * Math.sqrt(p.clMaxLanding / p.clMaxTakeoff);
-  const v2 = 1.2 * vStallTO;
-  const pmTakeoff = wsTakeoff * K_TO * (v2 / Math.SQRT2) * G
+  const wsLanding = K_L * sigma * p.clMaxLanding * p.landingFieldLengthM;        // kg/m² at MLW  // @formula FORMULA-PROP-047
+  const wsTakeoff = wsLanding / p.landingToTakeoffMass;  // @formula FORMULA-PROP-048
+  const vApp = K_APP * Math.sqrt(p.landingFieldLengthM);  // @formula FORMULA-PROP-049
+  const vStallL = vApp / 1.3;  // @formula FORMULA-PROP-050
+  const vStallTO = vStallL * Math.sqrt(p.clMaxLanding / p.clMaxTakeoff);  // @formula FORMULA-PROP-051
+  const v2 = 1.2 * vStallTO;  // @formula FORMULA-PROP-052
+  const pmTakeoff = wsTakeoff * K_TO * (v2 / Math.SQRT2) * G  // @formula FORMULA-PROP-053
                   / (p.takeoffFieldLengthM * sigma * p.clMaxTakeoff * p.etaTakeoff);
-  const cl2 = p.clMaxTakeoff / 1.2 ** 2;
+  const cl2 = p.clMaxTakeoff / 1.2 ** 2;  // @formula FORMULA-PROP-054
   const e2 = climbPolar(cl2, p.wingAspectRatio, 0);
-  const pmSecond = (nE / (nE - 1)) * (1 / e2 + GRAD_2ND[nE]) * v2 * G / p.etaClimb;
-  const clMa = p.clMaxLanding / 1.3 ** 2;
+  const pmSecond = (nE / (nE - 1)) * (1 / e2 + GRAD_2ND[nE]) * v2 * G / p.etaClimb;  // @formula FORMULA-PROP-055
+  const clMa = p.clMaxLanding / 1.3 ** 2;  // @formula FORMULA-PROP-056
   const eMa = climbPolar(clMa, p.wingAspectRatio, 0.015);
-  const pmMissed = (nE / (nE - 1)) * (1 / eMa + GRAD_MISSED[nE]) * vApp * G / p.etaClimb * p.landingToTakeoffMass;
+  const pmMissed = (nE / (nE - 1)) * (1 / eMa + GRAD_MISSED[nE]) * vApp * G / p.etaClimb * p.landingToTakeoffMass;  // @formula FORMULA-PROP-057
   return { wsLanding, wsTakeoff, vApp, v2, pmTakeoff, pmSecond, pmMissed, e2, eMa, cl2, clMa };
 }
 
-export const powerLapse = (row, mach, sigma) => row.A * mach ** row.m * sigma ** row.n;
+export const powerLapse = (row, mach, sigma) => row.A * mach ** row.m * sigma ** row.n;  // @formula FORMULA-PROP-058
 
 /* Cruise at the altitude needing the least power, at wing loading wsKgM2. */
 export function cruise(p, wsKgM2, swetOverS) {
   const A = p.wingAspectRatio, M = p.cruiseMach, row = POWER_LAPSE[p.powerLapse];
-  const eMax = K_E * Math.sqrt(A / swetOverS);
-  const clMd = Math.PI * A * p.oswaldCruise / (2 * eMax);
+  const eMax = K_E * Math.sqrt(A / swetOverS);  // @formula FORMULA-PROP-059
+  const clMd = Math.PI * A * p.oswaldCruise / (2 * eMax);  // @formula FORMULA-PROP-060
   const at = (h) => {
-    const atm = isa(h), sigma = atm.rho / RHO0;
-    const cl = wsKgM2 * G / (0.7 * atm.P * M * M);
-    const E = 2 * eMax / (clMd / cl + cl / clMd);
+    const atm = isa(h), sigma = atm.rho / RHO0;  // @formula FORMULA-PROP-061
+    const cl = wsKgM2 * G / (0.7 * atm.P * M * M);  // @formula FORMULA-PROP-062
+    const E = 2 * eMax / (clMd / cl + cl / clMd);  // @formula FORMULA-PROP-063
     const lapse = powerLapse(row, M, sigma);
-    return { altM: h, cl, E, eMax, clMd, sigma, lapse, V: M * atm.a, pm: M * atm.a * G / (lapse * E * p.etaCruise) };
+    return { altM: h, cl, E, eMax, clMd, sigma, lapse, V: M * atm.a, pm: M * atm.a * G / (lapse * E * p.etaCruise) };  // @formula FORMULA-PROP-064
   };
-  const top = p.maxAltitudeFt * FT;
+  const top = p.maxAltitudeFt * FT;  // @formula FORMULA-PROP-065
   let best = at(0);
   for (let h = 100; h <= top + 1e-9; h += 100) { const c = at(h); if (c.pm < best.pm) best = c; }
   /* refine within ±100 m by golden section */
-  let lo = Math.max(0, best.altM - 100), hi = Math.min(top, best.altM + 100);
-  const phi = (Math.sqrt(5) - 1) / 2;
+  let lo = Math.max(0, best.altM - 100), hi = Math.min(top, best.altM + 100);  // @formula FORMULA-PROP-066
+  const phi = (Math.sqrt(5) - 1) / 2;  // @formula FORMULA-PROP-067
   for (let i = 0; i < 40; i++) {
-    const a = hi - phi * (hi - lo), b = lo + phi * (hi - lo);
+    const a = hi - phi * (hi - lo), b = lo + phi * (hi - lo);  // @formula FORMULA-PROP-068
     if (at(a).pm < at(b).pm) hi = b; else lo = a;
   }
-  const r = at((lo + hi) / 2);
+  const r = at((lo + hi) / 2);  // @formula FORMULA-PROP-069
   return r.pm <= best.pm ? r : best;
 }
 
@@ -153,37 +153,37 @@ export const FUEL_METHODS = Object.freeze(["breguet", "roskam"]);
 export function missionFuel(p, cr) {
   if (!FUEL_METHODS.includes(p.fuelMethod)) throw new Error(`Unknown fuel method "${p.fuelMethod}"`);
   const c = psfcSI(p.sfcCruise);
-  const breguet = cr.E * p.etaCruise / (c * G);                 // m (Scholz 5.54)
-  const cruiseFrac = Math.exp(-(p.designRange * NM) / breguet);
-  const alternate = Math.exp(-(p.alternateNm * NM) / breguet);
-  const loiter = Math.exp(-(p.reserveMin * 60) * cr.V / breguet);  // Nita eq 3.7.10: B_t = B_s / V_CR
+  const breguet = cr.E * p.etaCruise / (c * G);                 // m (Scholz 5.54)  // @formula FORMULA-PROP-070
+  const cruiseFrac = Math.exp(-(p.designRange * NM) / breguet);  // @formula FORMULA-PROP-071
+  const alternate = Math.exp(-(p.alternateNm * NM) / breguet);  // @formula FORMULA-PROP-072
+  const loiter = Math.exp(-(p.reserveMin * 60) * cr.V / breguet);  // Nita eq 3.7.10: B_t = B_s / V_CR  // @formula FORMULA-PROP-073
   const f = p.fuelMethod === "roskam" ? FRACTIONS
     : { start: 1, taxi: 1, takeoff: 1, climb: 1, descent: 1, landing: 1 };
-  const tripOther = f.start * f.taxi * f.takeoff * f.climb * f.descent;
-  const trip = tripOther * cruiseFrac;
-  const reserve = f.climb * alternate * loiter * f.descent;
-  const Mff = trip * reserve * f.landing;
+  const tripOther = f.start * f.taxi * f.takeoff * f.climb * f.descent;  // @formula FORMULA-PROP-074
+  const trip = tripOther * cruiseFrac;  // @formula FORMULA-PROP-075
+  const reserve = f.climb * alternate * loiter * f.descent;  // @formula FORMULA-PROP-076
+  const Mff = trip * reserve * f.landing;  // @formula FORMULA-PROP-077
   return { method: p.fuelMethod, Mff, trip, tripOther, reserve, cruise: cruiseFrac, alternate, loiter,
            nonCruise: Mff / cruiseFrac, breguetKm: breguet / 1000, fractions: f, psfcSI: c };
 }
 
 /* Trip (block) fuel, lb, for a stage of rangeNm ending at landingLb. */
 export function tripFuel(fuel, rangeNm, landingLb) {
-  const frac = fuel.tripOther * fuel.fractions.landing * Math.exp(-(rangeNm * NM) / (fuel.breguetKm * 1000));
-  return landingLb * (1 / frac - 1);
+  const frac = fuel.tripOther * fuel.fractions.landing * Math.exp(-(rangeNm * NM) / (fuel.breguetKm * 1000));  // @formula FORMULA-PROP-078
+  return landingLb * (1 / frac - 1);  // @formula FORMULA-PROP-079
 }
 
 function weightsAt(p, grossLb, wsKgM2, shpEach, fuelCapacityOverride) {
-  const S = (grossLb * LB / wsKgM2) / (FT * FT);
-  const span = Math.sqrt(p.wingAspectRatio * S);
+  const S = (grossLb * LB / wsKgM2) / (FT * FT);  // @formula FORMULA-PROP-080
+  const span = Math.sqrt(p.wingAspectRatio * S);  // @formula FORMULA-PROP-081
   const group = turbopropGroup({
     shp: shpEach, specificWeight: p.engineSpecificWeight, sectionFactor: p.engineSectionFactor,
     propeller: { type: p.propellerType, diameterFt: p.propellerDiameterFt, blades: p.propellerBlades,
                  activityFactor: p.activityFactor, rpm: p.propellerRpm, mach: p.cruiseMach },
   });
-  const thrust = p.thrustPerShp * shpEach;
-  const wingVol = (2 / 3) * S * S * p.wingTc * (1 - p.wingTaper / (1 + p.wingTaper) ** 2) / span;   // ft³, FLOPS Eq 133
-  const fuelCapacity = fuelCapacityOverride ?? wingVol * 7.48052 * p.fuelDensity * p.wingFuelFraction;
+  const thrust = p.thrustPerShp * shpEach;  // @formula FORMULA-PROP-082
+  const wingVol = (2 / 3) * S * S * p.wingTc * (1 - p.wingTaper / (1 + p.wingTaper) ** 2) / span;   // ft³, FLOPS Eq 133  // @formula FORMULA-PROP-083
+  const fuelCapacity = fuelCapacityOverride ?? wingVol * 7.48052 * p.fuelDensity * p.wingFuelFraction;  // @formula FORMULA-PROP-084
   const a = {
     grossWeight: grossLb, maxMach: p.maxMach, designRange: p.designRange,
     landingToTakeoffRatio: p.landingToTakeoffMass, emptyMarginFraction: p.emptyMarginFraction,
@@ -211,28 +211,28 @@ function weightsAt(p, grossLb, wsKgM2, shpEach, fuelCapacityOverride) {
   return { w, S, span, shpEach, group, thrustEach: thrust, fuelCapacity };
 }
 
-const payloadOf = (p) => p.passengers * (p.massPerPassenger + p.baggagePerPassenger) + p.cargo;
+const payloadOf = (p) => p.passengers * (p.massPerPassenger + p.baggagePerPassenger) + p.cargo;  // @formula FORMULA-PROP-085
 
 export function sizeTurboprop(input) {
   const p = resolve(input);
   const match = matching(p);
   const payloadLb = payloadOf(p);
   const ws = match.wsTakeoff;
-  let gross = 3 * payloadLb, last = null, converged = false, stopReason = "iteration limit", iters = 0;
+  let gross = 3 * payloadLb, last = null, converged = false, stopReason = "iteration limit", iters = 0;  // @formula FORMULA-PROP-086
   for (; iters < 300; iters++) {
     /* The cruise requirement depends on the wetted area, which depends on size. */
     const pmClimb = Math.max(match.pmTakeoff, match.pmSecond, match.pmMissed);
-    const probe = weightsAt(p, gross, ws, pmClimb * gross * LB / p.numEngines / HP);
-    const swetOverS = probe.w.detail.totalWetted / probe.S;
+    const probe = weightsAt(p, gross, ws, pmClimb * gross * LB / p.numEngines / HP);  // @formula FORMULA-PROP-087
+    const swetOverS = probe.w.detail.totalWetted / probe.S;  // @formula FORMULA-PROP-088
     const cr = cruise(p, ws, swetOverS);
     const pm = Math.max(pmClimb, cr.pm);
     const governs = [["take-off", match.pmTakeoff], ["second segment", match.pmSecond],
                      ["missed approach", match.pmMissed], ["cruise", cr.pm]].sort((x, y) => y[1] - x[1])[0][0];
-    const shpEach = pm * gross * LB / p.numEngines / HP;
+    const shpEach = pm * gross * LB / p.numEngines / HP;  // @formula FORMULA-PROP-089
     const sized = weightsAt(p, gross, ws, shpEach);
     const fuel = missionFuel(p, cr);
-    const fuelRequired = gross * (1 - fuel.Mff);
-    const next = sized.w.totals.zeroFuel + fuelRequired;
+    const fuelRequired = gross * (1 - fuel.Mff);  // @formula FORMULA-PROP-090
+    const next = sized.w.totals.zeroFuel + fuelRequired;  // @formula FORMULA-PROP-091
     last = { sized, cr, pm, governs, fuel, fuelRequired, swetOverS };
     if (!Number.isFinite(next) || next > 1e6) { stopReason = "gross weight ran away (no aircraft closes these requirements)"; break; }
     if (Math.abs(next - gross) < TOL_LB) { gross = next; converged = true; stopReason = null; break; }
@@ -257,8 +257,8 @@ export function sizeTurboprop(input) {
 export function turbopropRangeAt(result, grossLb, fuelLb) {
   if (!(fuelLb > 0) || !(grossLb > 0)) return 0;
   const f = result.fuel;
-  const cruiseNeeded = (1 - fuelLb / grossLb) / f.nonCruise;
-  return cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * f.breguetKm * 1000 / NM) : 0;
+  const cruiseNeeded = (1 - fuelLb / grossLb) / f.nonCruise;  // @formula FORMULA-PROP-092
+  return cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * f.breguetKm * 1000 / NM) : 0;  // @formula FORMULA-PROP-093
 }
 
 /* An existing aircraft: gross weight, wing area and take-off shp per engine are given. */
@@ -267,17 +267,17 @@ export function analyzeTurboprop(input) {
   const { grossLb, wingAreaFt2, shpEach } = p;
   for (const [k, v] of Object.entries({ grossLb, wingAreaFt2, shpEach }))
     if (!(v > 0)) throw new Error(`analyzeTurboprop needs ${k} > 0`);
-  const ws = grossLb * LB / (wingAreaFt2 * FT * FT);
+  const ws = grossLb * LB / (wingAreaFt2 * FT * FT);  // @formula FORMULA-PROP-094
   const sized = weightsAt(p, grossLb, ws, shpEach, p.fuelCapacityLb);
-  const swetOverS = sized.w.detail.totalWetted / sized.S;
+  const swetOverS = sized.w.detail.totalWetted / sized.S;  // @formula FORMULA-PROP-095
   const cr = cruise(p, ws, swetOverS);
   const fuel = missionFuel(p, cr);
   const t = sized.w.totals;
   /* Range with the fuel this aircraft carries at this weight (capped by its tanks). */
-  const fuelLb = Math.min(grossLb - t.zeroFuel, p.fuelCapacityLb ?? Infinity);
-  const cruiseNeeded = ((grossLb - fuelLb) / grossLb) / fuel.nonCruise;
-  const rangeNm = cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * fuel.breguetKm * 1000 / NM) : 0;
-  const pmAvailable = shpEach * p.numEngines * HP / (grossLb * LB);
+  const fuelLb = Math.min(grossLb - t.zeroFuel, p.fuelCapacityLb ?? Infinity);  // @formula FORMULA-PROP-096
+  const cruiseNeeded = ((grossLb - fuelLb) / grossLb) / fuel.nonCruise;  // @formula FORMULA-PROP-097
+  const rangeNm = cruiseNeeded < 1 ? Math.max(0, -Math.log(cruiseNeeded) * fuel.breguetKm * 1000 / NM) : 0;  // @formula FORMULA-PROP-098
+  const pmAvailable = shpEach * p.numEngines * HP / (grossLb * LB);  // @formula FORMULA-PROP-099
   return { mode: "analysis", grossLb, rangeNm, emptyLb: t.empty, operatingEmptyLb: t.operatingEmpty,
            zeroFuelLb: t.zeroFuel, payloadLb: t.payload, fuelAvailableLb: fuelLb,
            wingLoadingKgM2: ws, powerToMass: pmAvailable, cruisePowerMet: pmAvailable >= cr.pm,

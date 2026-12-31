@@ -72,9 +72,9 @@ export const ARDUPILOT_GAINS = Object.freeze({
     yaw: { p: 0.6, i: 0.06, d: 0 },
   }),
   accelMaxRadS2: Object.freeze({                                 // ATC_ACC_*_MAX, cdeg/s^2
-    roll: 700 * 0.01 * Math.PI / 180 * 100,
-    pitch: 700 * 0.01 * Math.PI / 180 * 100,
-    yaw: 120 * 0.01 * Math.PI / 180 * 100,
+    roll: 700 * 0.01 * Math.PI / 180 * 100,  // @formula FORMULA-STAB-001
+    pitch: 700 * 0.01 * Math.PI / 180 * 100,  // @formula FORMULA-STAB-002
+    yaw: 120 * 0.01 * Math.PI / 180 * 100,  // @formula FORMULA-STAB-003
   }),
   note: "These gains were tuned by ArduPilot for a 450-class quadrotor. Applying "
       + "them to a different airframe is what a real operator would then re-tune; "
@@ -122,7 +122,7 @@ const qMul = (a, b) => [
 /* Rotate a body vector into world. */
 export function qRotate(q, v) {
   const [w, x, y, z] = q;
-  const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];
+  const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];  // @formula FORMULA-STAB-004
   return [
     v[0] + w * t[0] + (y * t[2] - z * t[1]),
     v[1] + w * t[1] + (z * t[0] - x * t[2]),
@@ -132,21 +132,21 @@ export function qRotate(q, v) {
 export function qConj(q) { return [q[0], -q[1], -q[2], -q[3]]; }
 export function qToEuler(q) {
   const [w, x, y, z] = q;
-  const sinp = 2 * (w * y - z * x);
+  const sinp = 2 * (w * y - z * x);  // @formula FORMULA-STAB-005
   return {
-    rollRad: Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)),
-    pitchRad: Math.abs(sinp) >= 1 ? Math.sign(sinp) * Math.PI / 2 : Math.asin(sinp),
-    yawRad: Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)),
+    rollRad: Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)),  // @formula FORMULA-STAB-006
+    pitchRad: Math.abs(sinp) >= 1 ? Math.sign(sinp) * Math.PI / 2 : Math.asin(sinp),  // @formula FORMULA-STAB-007
+    yawRad: Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)),  // @formula FORMULA-STAB-008
   };
 }
 export function eulerToQ({ rollRad = 0, pitchRad = 0, yawRad = 0 }) {
-  const cr = Math.cos(rollRad / 2), sr = Math.sin(rollRad / 2);
-  const cp = Math.cos(pitchRad / 2), sp = Math.sin(pitchRad / 2);
-  const cy = Math.cos(yawRad / 2), sy = Math.sin(yawRad / 2);
-  return qNorm([cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
+  const cr = Math.cos(rollRad / 2), sr = Math.sin(rollRad / 2);  // @formula FORMULA-STAB-009
+  const cp = Math.cos(pitchRad / 2), sp = Math.sin(pitchRad / 2);  // @formula FORMULA-STAB-010
+  const cy = Math.cos(yawRad / 2), sy = Math.sin(yawRad / 2);  // @formula FORMULA-STAB-011
+  return qNorm([cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,  // @formula FORMULA-STAB-012
                 cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy]);
 }
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];  // @formula FORMULA-STAB-013
 const matVec = (M, v) => M.map((row) => row.reduce((s, x, i) => s + x * v[i], 0));
 
 /* ── INERTIA, COMPUTED FROM THE SIZED DESIGN ────────────────────────
@@ -172,8 +172,8 @@ export function inertiaFromDesign({ rotors, rotorMassKg, armMassKg, bodyMassKg, 
   const armTips = [...new Map(rotors.map((r) => [`${r.x.toFixed(6)},${r.y.toFixed(6)}`, r])).values()];
   const perArm = armTips.length ? armMassKg / armTips.length : 0;
   for (const t of armTips) {
-    const L2 = t.x * t.x + t.y * t.y;
-    const c = perArm * L2 / 3;
+    const L2 = t.x * t.x + t.y * t.y;  // @formula FORMULA-STAB-014
+    const c = perArm * L2 / 3;  // @formula FORMULA-STAB-015
     /* The rod lies in the x-y plane, so it adds to the axes perpendicular
        to its own direction and fully to z. */
     Ixx += c * (t.y * t.y) / (L2 || 1);
@@ -181,7 +181,7 @@ export function inertiaFromDesign({ rotors, rotorMassKg, armMassKg, bodyMassKg, 
     Izz += c;
   }
   /* Body as a uniform solid cylinder of radius a, height 2a/3. */
-  const a = bodyRadiusM, h = (2 * a) / 3;
+  const a = bodyRadiusM, h = (2 * a) / 3;  // @formula FORMULA-STAB-016
   Ixx += bodyMassKg * (3 * a * a + h * h) / 12;
   Iyy += bodyMassKg * (3 * a * a + h * h) / 12;
   Izz += bodyMassKg * a * a / 2;
@@ -199,7 +199,7 @@ export function inertiaFromDesign({ rotors, rotorMassKg, armMassKg, bodyMassKg, 
 
 function invert3(M) {
   const [a, b, c] = M[0], [d, e, f] = M[1], [g, h, i] = M[2];
-  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);  // @formula FORMULA-STAB-017
   if (Math.abs(det) < 1e-18) throw new Error("dynamics: inertia tensor is singular");
   return [
     [(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det],
@@ -231,7 +231,7 @@ function solve4(A, b) {
     [M[c], M[piv]] = [M[piv], M[c]];
     for (let r = 0; r < 4; r++) {
       if (r === c) continue;
-      const f = M[r][c] / M[c][c];
+      const f = M[r][c] / M[c][c];  // @formula FORMULA-STAB-018
       for (let k = c; k <= 4; k++) M[r][k] -= f * M[c][k];
     }
   }
@@ -337,7 +337,7 @@ function solveN(A, b) {
     [M[c], M[piv]] = [M[piv], M[c]];
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
-      const f = M[r][c] / M[c][c];
+      const f = M[r][c] / M[c][c];  // @formula FORMULA-STAB-023
       for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
     }
   }
@@ -464,8 +464,8 @@ export const ARDUPILOT_LOITER = Object.freeze({
    implemented at the end of this file, after the last registered line,
    where adding it moved none. */
 function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
-  const stopping = Math.hypot(target[0] ?? 0, target[1] ?? 0) < 1e-9;
-  state.idleS = stopping ? (state.idleS ?? 0) + dt : 0;
+  const stopping = Math.hypot(target[0] ?? 0, target[1] ?? 0) < 1e-9;  // @formula FORMULA-STAB-024
+  state.idleS = stopping ? (state.idleS ?? 0) + dt : 0;  // @formula FORMULA-STAB-025
   const braking = stopping && state.idleS >= cfg.brakeDelayS;
   if (stopping && !braking) {
     state.hold = null;
@@ -479,20 +479,20 @@ function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
      sliding away on the residual and makes "release and it hovers"
      literally true rather than approximately true. */
   let tx = target[0] ?? 0, ty = target[1] ?? 0;
-  const speed = Math.hypot(vel[0], vel[1]);
+  const speed = Math.hypot(vel[0], vel[1]);  // @formula FORMULA-STAB-026
   if (braking && pos) {
     if (!state.hold && speed < cfg.minSpeedMps) state.hold = [pos[0], pos[1]];
     if (state.hold) {
-      tx = cfg.posP * (state.hold[0] - pos[0]);
-      ty = cfg.posP * (state.hold[1] - pos[1]);
-      const tm = Math.hypot(tx, ty);
+      tx = cfg.posP * (state.hold[0] - pos[0]);  // @formula FORMULA-STAB-027
+      ty = cfg.posP * (state.hold[1] - pos[1]);  // @formula FORMULA-STAB-028
+      const tm = Math.hypot(tx, ty);  // @formula FORMULA-STAB-029
       if (tm > cfg.maxSpeedMps) { tx *= cfg.maxSpeedMps / tm; ty *= cfg.maxSpeedMps / tm; }
     }
   } else if (!stopping) {
     state.hold = null;
   }
 
-  const ex = tx - vel[0], ey = ty - vel[1];
+  const ex = tx - vel[0], ey = ty - vel[1];  // @formula FORMULA-STAB-030
 
   /* DERIVATIVE ON THE MEASUREMENT, NOT THE ERROR. The position-hold
      latch steps the velocity target the instant it engages, and a
@@ -501,12 +501,12 @@ function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
      instead gives the same damping with no response to a target change.
      Low-pass filtered at FLTD, as ArduPilot does, because an unfiltered
      derivative of a sampled velocity is mostly noise. */
-  const rc = 1 / (2 * Math.PI * cfg.velFiltHz);
-  const a = dt / (dt + rc);
-  const dvx = (vel[0] - (state.lastVx ?? vel[0])) / dt;
-  const dvy = (vel[1] - (state.lastVy ?? vel[1])) / dt;
-  state.dEx = (state.dEx ?? 0) + a * (-dvx - (state.dEx ?? 0));
-  state.dEy = (state.dEy ?? 0) + a * (-dvy - (state.dEy ?? 0));
+  const rc = 1 / (2 * Math.PI * cfg.velFiltHz);  // @formula FORMULA-STAB-031
+  const a = dt / (dt + rc);  // @formula FORMULA-STAB-032
+  const dvx = (vel[0] - (state.lastVx ?? vel[0])) / dt;  // @formula FORMULA-STAB-033
+  const dvy = (vel[1] - (state.lastVy ?? vel[1])) / dt;  // @formula FORMULA-STAB-034
+  state.dEx = (state.dEx ?? 0) + a * (-dvx - (state.dEx ?? 0));  // @formula FORMULA-STAB-035
+  state.dEy = (state.dEy ?? 0) + a * (-dvy - (state.dEy ?? 0));  // @formula FORMULA-STAB-036
   state.lastVx = vel[0]; state.lastVy = vel[1];
 
   const cap = braking ? cfg.brakeAccelMps2 : cfg.maxAccelMps2;
@@ -517,22 +517,22 @@ function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
      with the aircraft. Integrating only while unsaturated is the
      standard remedy and costs no gain anybody has to invent — without
      it this loop held position to 2.7 m and plus or minus 1.9 m/s. */
-  const pdx = cfg.velP * ex + cfg.velD * state.dEx;
-  const pdy = cfg.velP * ey + cfg.velD * state.dEy;
-  if (Math.hypot(pdx, pdy) < cap) {
-    state.iEx = Math.max(-cfg.velIMax, Math.min(cfg.velIMax, (state.iEx ?? 0) + ex * dt));
-    state.iEy = Math.max(-cfg.velIMax, Math.min(cfg.velIMax, (state.iEy ?? 0) + ey * dt));
+  const pdx = cfg.velP * ex + cfg.velD * state.dEx;  // @formula FORMULA-STAB-037
+  const pdy = cfg.velP * ey + cfg.velD * state.dEy;  // @formula FORMULA-STAB-038
+  if (Math.hypot(pdx, pdy) < cap) {  // @formula FORMULA-STAB-039
+    state.iEx = Math.max(-cfg.velIMax, Math.min(cfg.velIMax, (state.iEx ?? 0) + ex * dt));  // @formula FORMULA-STAB-040
+    state.iEy = Math.max(-cfg.velIMax, Math.min(cfg.velIMax, (state.iEy ?? 0) + ey * dt));  // @formula FORMULA-STAB-041
   }
 
-  let ax = pdx + cfg.velI * (state.iEx ?? 0);
-  let ay = pdy + cfg.velI * (state.iEy ?? 0);
+  let ax = pdx + cfg.velI * (state.iEx ?? 0);  // @formula FORMULA-STAB-042
+  let ay = pdy + cfg.velI * (state.iEy ?? 0);  // @formula FORMULA-STAB-043
 
-  const mag = Math.hypot(ax, ay);
+  const mag = Math.hypot(ax, ay);  // @formula FORMULA-STAB-044
   if (mag > cap && mag > 0) { ax *= cap / mag; ay *= cap / mag; }
 
-  const jmax = cfg.brakeJerkMps3 * dt;
-  const dax = ax - (state.ax ?? 0), day = ay - (state.ay ?? 0);
-  const dmag = Math.hypot(dax, day);
+  const jmax = cfg.brakeJerkMps3 * dt;  // @formula FORMULA-STAB-045
+  const dax = ax - (state.ax ?? 0), day = ay - (state.ay ?? 0);  // @formula FORMULA-STAB-046
+  const dmag = Math.hypot(dax, day);  // @formula FORMULA-STAB-047
   if (dmag > jmax && dmag > 0) { ax = (state.ax ?? 0) + dax * jmax / dmag; ay = (state.ay ?? 0) + day * jmax / dmag; }
   state.ax = ax; state.ay = ay;
   return { ax, ay, braking, coasting: false, holding: !!state.hold };
@@ -540,9 +540,9 @@ function retiredLoiterStep(state, { vel, target, pos, dt, cfg }) {
 
 /* A horizontal acceleration expressed as the lean angle that produces
    it. The exact inverse of tiltAccelerationMps2. */
-export function leanForAccel(aMps2, maxTiltRad = 45 * Math.PI / 180) {
-  const th = Math.atan(Math.abs(aMps2) / 9.80665);
-  return Math.sign(aMps2) * Math.min(th, maxTiltRad);
+export function leanForAccel(aMps2, maxTiltRad = 45 * Math.PI / 180) {  // @formula FORMULA-STAB-048
+  const th = Math.atan(Math.abs(aMps2) / 9.80665);  // @formula FORMULA-STAB-049
+  return Math.sign(aMps2) * Math.min(th, maxTiltRad);  // @formula FORMULA-STAB-050
 }
 
 export function makeController(gains = ARDUPILOT_GAINS, authorityNm = null) {
@@ -551,7 +551,7 @@ export function makeController(gains = ARDUPILOT_GAINS, authorityNm = null) {
 
 export function controllerStep(ctl, { attitude, rates, target, dt }) {
   const e = qToEuler(attitude);
-  const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+  const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));  // @formula FORMULA-STAB-051
   const angErr = [
     wrap((target.rollRad ?? 0) - e.rollRad),
     wrap((target.pitchRad ?? 0) - e.pitchRad),
@@ -569,8 +569,8 @@ export function controllerStep(ctl, { attitude, rates, target, dt }) {
   const k = [g.rate.roll, g.rate.pitch, g.rate.yaw];
   const command = [0, 1, 2].map((i) => {
     ctl.iTerm[i] = rateIntegrator(ctl.iTerm[i], rateErr[i], k[i].i, dt, ctl.limit[i], ARDUPILOT_RATE_LOOP.imax[i]);
-    const d = dt > 0 ? (rateErr[i] - ctl.lastErr[i]) / dt : 0;
-    return k[i].p * rateErr[i] + ctl.iTerm[i] + k[i].d * d;
+    const d = dt > 0 ? (rateErr[i] - ctl.lastErr[i]) / dt : 0;  // @formula FORMULA-STAB-055
+    return k[i].p * rateErr[i] + ctl.iTerm[i] + k[i].d * d;  // @formula FORMULA-STAB-056
   });
   ctl.lastErr = rateErr;
   return { command, moment: command.map((u, i) => u * ctl.authorityNm[i]), rateDes, angErr };
@@ -609,12 +609,12 @@ export function derivative(state, model, thrusts) {
   const vWorld = [vx, vy, vz];
   const vBody = qRotate(qConj(q), vWorld);
   const drag = vBody.map((c) => -0.5 * rho * cBody * areaM2 * Math.abs(c) * c);
-  const fBody = [drag[0], drag[1], fz + drag[2]];
+  const fBody = [drag[0], drag[1], fz + drag[2]];  // @formula FORMULA-STAB-057
 
   const aWorld = qRotate(q, fBody).map((c, i) => c / m + G_NED[i]);
   const qd = qMul(q, [0, w[0], w[1], w[2]]).map((c) => 0.5 * c);
   const Jw = matVec(J, w);
-  const wd = matVec(Jinv, [tau[0] - cross(w, Jw)[0], tau[1] - cross(w, Jw)[1], tau[2] - cross(w, Jw)[2]]);
+  const wd = matVec(Jinv, [tau[0] - cross(w, Jw)[0], tau[1] - cross(w, Jw)[1], tau[2] - cross(w, Jw)[2]]);  // @formula FORMULA-STAB-058
 
   return [vx, vy, vz, aWorld[0], aWorld[1], aWorld[2], qd[0], qd[1], qd[2], qd[3], wd[0], wd[1], wd[2]];
 }
@@ -625,8 +625,8 @@ export function derivative(state, model, thrusts) {
 export function rk4(state, model, thrusts, dt) {
   const add = (s, k, f) => s.map((x, i) => x + f * k[i]);
   const k1 = derivative(state, model, thrusts);
-  const k2 = derivative(add(state, k1, dt / 2), model, thrusts);
-  const k3 = derivative(add(state, k2, dt / 2), model, thrusts);
+  const k2 = derivative(add(state, k1, dt / 2), model, thrusts);  // @formula FORMULA-STAB-059
+  const k3 = derivative(add(state, k2, dt / 2), model, thrusts);  // @formula FORMULA-STAB-060
   const k4 = derivative(add(state, k3, dt), model, thrusts);
   const out = state.map((x, i) => x + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
   const q = qNorm([out[6], out[7], out[8], out[9]]);
@@ -653,7 +653,7 @@ export function buildModel({ sizing, airframe, declared }) {
   const kMu = torqueToThrustRatio({
     thrustPerRotorN: sizing.hover.thrustPerRotorN,
     R_m: airframe.propRadiusM,
-    tipSpeed_ms: (sizing.hover.rpm * 2 * Math.PI / 60) * airframe.propRadiusM,
+    tipSpeed_ms: (sizing.hover.rpm * 2 * Math.PI / 60) * airframe.propRadiusM,  // @formula FORMULA-STAB-061
     FM: sizing.hover.figureOfMerit,
     rho: sizing.rho,
   });
@@ -663,10 +663,10 @@ export function buildModel({ sizing, airframe, declared }) {
     x: r.x, y: r.y, z: r.z, w: r.rotation === "CCW" ? 1 : -1, motor: r.motor,
   }));
   const geom = airframe.rotors.map((r) => ({
-    r: Math.hypot(r.x, r.y), phi: Math.atan2(r.y, r.x),
+    r: Math.hypot(r.x, r.y), phi: Math.atan2(r.y, r.x),  // @formula FORMULA-STAB-062
     w: r.rotation === "CCW" ? 1 : -1, eta: 1,
   }));
-  const areaM2 = declared.bodyReferenceAreaM2 ?? Math.PI * airframe.bodyRadiusM * airframe.bodyRadiusM;
+  const areaM2 = declared.bodyReferenceAreaM2 ?? Math.PI * airframe.bodyRadiusM * airframe.bodyRadiusM;  // @formula FORMULA-STAB-063
 
   return {
     m: mass, J: inertia.J, Jinv: invert3(inertia.J), inertia,
@@ -695,13 +695,13 @@ function nearestSurface(state, obstacles, envelopeR) {
   const x = state[0], y = state[1], alt = -state[2];
   let best = null;
   for (const o of obstacles) {
-    const d = signedDistance(o, x, y, alt) - envelopeR;
+    const d = signedDistance(o, x, y, alt) - envelopeR;  // @formula FORMULA-STAB-064
     if (d < 0 && (best === null || d < best.d)) {
       const n = contactNormal(o, x, y, alt);
       best = { d, depth: -d, name: o.name, nNed: [n[0], n[1], -n[2]] };
     }
   }
-  const groundDepth = envelopeR - alt;
+  const groundDepth = envelopeR - alt;  // @formula FORMULA-STAB-065
   if (groundDepth > 0 && (best === null || -groundDepth < best.d))
     best = { d: -groundDepth, depth: groundDepth, name: "ground", nNed: [0, 0, -1] };
   return best;
@@ -717,8 +717,8 @@ function nearestRotorIndex(model, state, nNed) {
      Reading g.x here gave undefined, every projection was NaN, the
      comparison never matched and no blade ever broke. */
   model.geom.forEach((g, i) => {
-    const w = qRotate(q, [g.r * Math.cos(g.phi), g.r * Math.sin(g.phi), 0]);
-    const proj = -(w[0] * nNed[0] + w[1] * nNed[1] + w[2] * nNed[2]);
+    const w = qRotate(q, [g.r * Math.cos(g.phi), g.r * Math.sin(g.phi), 0]);  // @formula FORMULA-STAB-066
+    const proj = -(w[0] * nNed[0] + w[1] * nNed[1] + w[2] * nNed[2]);  // @formula FORMULA-STAB-067
     if (proj > bestProj) { bestProj = proj; best = i; }
   });
   return best;
@@ -738,7 +738,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
   ];
   let thrusts = new Array(n).fill(model.hoverThrustPerRotorN);
   const trace = [];
-  const steps = Math.round(durationS / dt);
+  const steps = Math.round(durationS / dt);  // @formula FORMULA-STAB-068
   /* ── HOW OFTEN THE TRACE IS RECORDED ────────────────────────────────
      20 ms, as it always was, until a flight is long enough that 20 ms
      would produce a trace nobody can hold. A battery-limited hover on
@@ -775,13 +775,13 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
      20 ms rectangle is not where this model's error lives — and for a
      steady hover the sum is exact, which is the identity the gate uses
      to check this against enduranceMin(). */
-  const traceIntervalS = every * dt;
+  const traceIntervalS = every * dt;  // @formula FORMULA-STAB-069
   let energyWh = 0, unaccountedMaxWh = 0, batteryEmpty = false, emptyAtS = null;
   let subFloorSamples = 0, refusedSamples = 0, clampedSamples = 0, rotorSamples = 0;
   let peakPackPowerW = 0, peakPackCurrentA = 0;
 
   for (let s = 0; s <= steps; s++) {
-    const t = s * dt;
+    const t = s * dt;  // @formula FORMULA-STAB-070
     const q = [state[6], state[7], state[8], state[9]];
     const rates = [state[10], state[11], state[12]];
     const target = scenario.target(t, state);
@@ -791,19 +791,19 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
        runs is the cascade CHG-087 replaced, kept for the register (l.461). */
     if (false) {
       const yaw = qToEuler([state[6], state[7], state[8], state[9]]).yawRad;
-      const c = Math.cos(yaw), sn = Math.sin(yaw);
+      const c = Math.cos(yaw), sn = Math.sin(yaw);  // @formula FORMULA-STAB-071
       /* The stick is in BODY axes — forward is forward whichever way the
          nose points — so the commanded velocity is rotated into the
          world before it is compared with the world velocity. */
-      const wantX = target.vxMps * c - target.vyMps * sn;
-      const wantY = target.vxMps * sn + target.vyMps * c;
+      const wantX = target.vxMps * c - target.vyMps * sn;  // @formula FORMULA-STAB-072
+      const wantY = target.vxMps * sn + target.vyMps * c;  // @formula FORMULA-STAB-073
       const a = retiredLoiterStep(loiter, { vel: [state[3], state[4]], target: [wantX, wantY],
                                     pos: [state[0], state[1]], dt,
                                     cfg: model.__loiterCfg });
       /* World acceleration back into body axes, then into lean angles.
          Forward is a NEGATIVE pitch: nose down tilts the thrust ahead. */
-      const aFwd = a.ax * c + a.ay * sn;
-      const aRight = -a.ax * sn + a.ay * c;
+      const aFwd = a.ax * c + a.ay * sn;  // @formula FORMULA-STAB-074
+      const aRight = -a.ax * sn + a.ay * c;  // @formula FORMULA-STAB-075
       target.pitchRad = -leanForAccel(aFwd); target.rollRad = leanForAccel(aRight);
     } else if (target.mode === "loiter") {
       const a = loiterStep(loiter, { state, stick: { fwd: target.stickFwd, right: target.stickRight }, t, dt });
@@ -813,8 +813,8 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
     const { moment, angErr } = controllerStep(ctl, { attitude: q, rates, target, dt });
     /* Collective: hold altitude on vertical velocity and position, tilted-thrust compensated. */
     const e = qToEuler(q);
-    const tiltComp = Math.min(2.5, 1 / Math.max(0.4, Math.cos(e.rollRad) * Math.cos(e.pitchRad)));
-    const altErr = (target.altitudeM ?? scenario.startAltitudeM ?? 2) - (-state[2]);
+    const tiltComp = Math.min(2.5, 1 / Math.max(0.4, Math.cos(e.rollRad) * Math.cos(e.pitchRad)));  // @formula FORMULA-STAB-076
+    const altErr = (target.altitudeM ?? scenario.startAltitudeM ?? 2) - (-state[2]);  // @formula FORMULA-STAB-077
     const vz = -state[5];
     const collective = scenario.collective
       ? scenario.collective(t, state)
@@ -839,11 +839,11 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
       const row = {
         t, x: state[0], y: state[1], altitudeM: -state[2],
         vx: state[3], vy: state[4], vz: -state[5],
-        rollDeg: e.rollRad * 180 / Math.PI, pitchDeg: e.pitchRad * 180 / Math.PI,
-        yawDeg: e.yawRad * 180 / Math.PI,
+        rollDeg: e.rollRad * 180 / Math.PI, pitchDeg: e.pitchRad * 180 / Math.PI,  // @formula FORMULA-STAB-078
+        yawDeg: e.yawRad * 180 / Math.PI,  // @formula FORMULA-STAB-079
         p: rates[0], q: rates[1], r: rates[2],
         thrusts: [...thrusts], collective, tiltErrDeg: loss.errDeg,
-        yawErrDeg: angErr[2] * 180 / Math.PI,
+        yawErrDeg: angErr[2] * 180 / Math.PI,  // @formula FORMULA-STAB-080
       };
 
       if (energy) {
@@ -871,7 +871,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
         row.packCurrentA = pp.packCurrentA;
         row.energyWh = energyWh;
         /* Fraction of the DECLARED usable energy, not of the pack. */
-        row.soc = Math.max(0, 1 - energyWh / energy.usableWh);
+        row.soc = Math.max(0, 1 - energyWh / energy.usableWh);  // @formula FORMULA-STAB-081
 
         if (energyWh >= energy.usableWh) {
           /* THE PACK IS THE THING THAT ENDED THE FLIGHT. Same treatment
@@ -907,7 +907,7 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
         const vIn = [state[3], state[4], state[5]];
         const vOut = reflectVelocity(vIn, hit.nNed,
           { restitution: impact.restitution, scrub: impact.tangentialScrub });
-        const closing = -(vIn[0] * hit.nNed[0] + vIn[1] * hit.nNed[1] + vIn[2] * hit.nNed[2]);
+        const closing = -(vIn[0] * hit.nNed[0] + vIn[1] * hit.nNed[1] + vIn[2] * hit.nNed[2]);  // @formula FORMULA-STAB-082
 
         /* RESTING CONTACT IS NOT AN IMPACT. Once the aircraft is against a
            surface, thrust and gravity push it a little way in on every
@@ -930,15 +930,15 @@ export function simulate({ model, scenario, declared, durationS = 8, dt = 0.002,
            contact, which is one envelope radius along -n, and the
            impulse is the momentum the reflection removed. */
         const m = model.m, R = model.envelopeRadiusM ?? 0;
-        const r = [-hit.nNed[0] * R, -hit.nNed[1] * R, -hit.nNed[2] * R];
-        const J = [m * (vOut[0] - vIn[0]), m * (vOut[1] - vIn[1]), m * (vOut[2] - vIn[2])];
-        const Lned = [r[1] * J[2] - r[2] * J[1], r[2] * J[0] - r[0] * J[2], r[0] * J[1] - r[1] * J[0]];
+        const r = [-hit.nNed[0] * R, -hit.nNed[1] * R, -hit.nNed[2] * R];  // @formula FORMULA-STAB-083
+        const J = [m * (vOut[0] - vIn[0]), m * (vOut[1] - vIn[1]), m * (vOut[2] - vIn[2])];  // @formula FORMULA-STAB-084
+        const Lned = [r[1] * J[2] - r[2] * J[1], r[2] * J[0] - r[0] * J[2], r[0] * J[1] - r[1] * J[0]];  // @formula FORMULA-STAB-085
         if (isImpact) {
           const Lb = qRotate(qConj([state[6], state[7], state[8], state[9]]), Lned);
           const dw = matVec(model.Jinv, Lb);
           state[10] += dw[0]; state[11] += dw[1]; state[12] += dw[2];
           impacts.push({ t, name: hit.name, closingMps: closing,
-                         speedMps: Math.hypot(...vIn), altitudeM: -state[2] });
+                         speedMps: Math.hypot(...vIn), altitudeM: -state[2] });  // @formula FORMULA-STAB-086
         }
 
         /* Blades break above a DECLARED closing speed. The rotor gives
@@ -1021,16 +1021,16 @@ export const SCENARIOS = Object.freeze({
   yawTurn: {
     label: "Yaw 180°", startAltitudeM: 2,
     target: (t) => ({ rollRad: 0, pitchRad: 0, altitudeM: 2,
-                      yawRad: t < 1 ? 0 : Math.PI }),
+                      yawRad: t < 1 ? 0 : Math.PI }),  // @formula FORMULA-STAB-087
   },
   pitchStep: {
     label: "Pitch 15° step", startAltitudeM: 2,
     target: (t) => ({ rollRad: 0, altitudeM: 2, yawRad: 0,
-                      pitchRad: t < 1 ? 0 : 15 * Math.PI / 180 }),
+                      pitchRad: t < 1 ? 0 : 15 * Math.PI / 180 }),  // @formula FORMULA-STAB-088
   },
   disturbance: {
     label: "20° roll upset", startAltitudeM: 3,
-    initialAttitude: { rollRad: 20 * Math.PI / 180 },
+    initialAttitude: { rollRad: 20 * Math.PI / 180 },  // @formula FORMULA-STAB-089
     target: () => ({ rollRad: 0, pitchRad: 0, yawRad: 0, altitudeM: 3 }),
   },
   descent: {
@@ -1101,8 +1101,8 @@ export const SCENARIO_LIMITS = Object.freeze({
    flown; this is the acceleration the tilt commands. */
 export function tiltAccelerationMps2(tiltRad) {
   const a = Math.abs(tiltRad);
-  if (!(a >= 0) || a >= Math.PI / 2) return Infinity;
-  return 9.80665 * Math.tan(a);
+  if (!(a >= 0) || a >= Math.PI / 2) return Infinity;  // @formula FORMULA-STAB-090
+  return 9.80665 * Math.tan(a);  // @formula FORMULA-STAB-091
 }
 
 export function makeScenario({
@@ -1119,7 +1119,7 @@ export function makeScenario({
   let commandedAlt = Number(startAltitudeM);
   let total = 0;
   const prepared = segments.map((s, i) => {
-    const n = i + 1;
+    const n = i + 1;  // @formula FORMULA-STAB-092
     const durationS = Number(s.durationS);
     if (!Number.isFinite(durationS) || durationS <= 0)
       throw new Error(`segment ${n}: duration must be a positive number of seconds`);
@@ -1166,12 +1166,12 @@ export function makeScenario({
       durationS, startAlt, altitudeM, rateMps: rateRaw,
       mode, vxMps, vyMps, stickFwd: stick.fwd, stickRight: stick.right,
       rollDeg, pitchDeg, yawDeg,
-      rollRad: rollDeg * Math.PI / 180,
-      pitchRad: pitchDeg * Math.PI / 180,
-      yawRad: yawDeg * Math.PI / 180,
+      rollRad: rollDeg * Math.PI / 180,  // @formula FORMULA-STAB-093
+      pitchRad: pitchDeg * Math.PI / 180,  // @formula FORMULA-STAB-094
+      yawRad: yawDeg * Math.PI / 180,  // @formula FORMULA-STAB-095
     };
-    seg.tiltRad = Math.acos(Math.max(-1, Math.min(1,
-      Math.cos(seg.rollRad) * Math.cos(seg.pitchRad))));
+    seg.tiltRad = Math.acos(Math.max(-1, Math.min(1,  // @formula FORMULA-STAB-096
+      Math.cos(seg.rollRad) * Math.cos(seg.pitchRad))));  // @formula FORMULA-STAB-097
     seg.driftAccelMps2 = tiltAccelerationMps2(seg.tiltRad);
     return seg;
   });
@@ -1182,14 +1182,14 @@ export function makeScenario({
   const target = (t) => {
     let acc = 0;
     let seg = prepared[prepared.length - 1];
-    let tIn = Math.max(0, t - (total - seg.durationS));
+    let tIn = Math.max(0, t - (total - seg.durationS));  // @formula FORMULA-STAB-098
     for (const s of prepared) {
       if (t < acc + s.durationS) { seg = s; tIn = t - acc; break; }
       acc += s.durationS;
     }
     let altitudeM = seg.altitudeM;
     if (seg.rateMps != null) {
-      const moved = seg.rateMps * Math.max(0, tIn);
+      const moved = seg.rateMps * Math.max(0, tIn);  // @formula FORMULA-STAB-099
       altitudeM = seg.altitudeM >= seg.startAlt
         ? Math.min(seg.altitudeM, seg.startAlt + moved)
         : Math.max(seg.altitudeM, seg.startAlt - moved);
@@ -1226,7 +1226,7 @@ export const SCENARIO_PRESETS = Object.freeze({
     segments: [{ durationS: 1, rollDeg: 0, pitchDeg: 0, yawDeg: 0, altitudeM: 2 },
                { durationS: 9, rollDeg: 0, pitchDeg: 15, yawDeg: 0, altitudeM: 2 }] },
   disturbance: { label: "20° roll upset", startAltitudeM: 3,
-    initialAttitude: { rollRad: 20 * Math.PI / 180 },
+    initialAttitude: { rollRad: 20 * Math.PI / 180 },  // @formula FORMULA-STAB-100
     segments: [{ durationS: 10, rollDeg: 0, pitchDeg: 0, yawDeg: 0, altitudeM: 3 }] },
   descent: { label: "Controlled descent", startAltitudeM: 6, initialAttitude: {},
     segments: [{ durationS: 10, rollDeg: 0, pitchDeg: 0, yawDeg: 0, altitudeM: 0.2, altitudeRateMps: 1.0 }] },
@@ -1345,22 +1345,22 @@ function mixAttitudeFirst(mixer, wrench, fMaxN, keep, hoverN, bo = NO_BOOST) {
     let lo = 0, hi = cAvg;
     live.forEach((on, i) => {
       if (!on || !lifts[i]) return;
-      lo = Math.max(lo, -s * r[i] / a[i]);                  // a rotor cannot pull
+      lo = Math.max(lo, -s * r[i] / a[i]);                  // a rotor cannot pull  // @formula FORMULA-STAB-020
       hi = Math.min(hi, (F - s * rHi[i]) / a[i]);           // nor pass its ceiling
     });
     return [lo, hi];
   };
-  const fitsAt = (s) => { const [lo, hi] = band(s); return lo <= hi + 1e-9; };
+  const fitsAt = (s) => { const [lo, hi] = band(s); return lo <= hi + 1e-9; };  // @formula FORMULA-STAB-019
   let s = sCap;
   if (!fitsAt(s)) {
     let lo = 0, hi = s;
-    for (let n = 0; n < 50; n++) { const mid = 0.5 * (lo + hi); (fitsAt(mid) ? (lo = mid) : (hi = mid)); }
+    for (let n = 0; n < 50; n++) { const mid = 0.5 * (lo + hi); (fitsAt(mid) ? (lo = mid) : (hi = mid)); }  // @formula FORMULA-STAB-021
     s = lo;
   }
 
   /* 3. The collective moved the least that fits. */
   const [lo, hi] = band(s);
-  const c = Math.max(lo, Math.min(T, hi));
+  const c = Math.max(lo, Math.min(T, hi));  // @formula FORMULA-STAB-022
   const asked = s === 1 && ky === 1 && c === wrench[0];
   const thrusts = asked && direct ? direct
     : a.map((x, i) => (live[i] ? Math.min(F, Math.max(0, c * x + s * r[i])) : 0));
@@ -1451,8 +1451,8 @@ export function sqrtController(error, p, secondOrdLim, dt) {
   else {
     const linearDist = secondOrdLim / (p * p);
     rate = Math.abs(error) > linearDist
-      ? Math.sign(error) * Math.sqrt(2 * secondOrdLim * (Math.abs(error) - linearDist / 2))
-      : error * p;
+      ? Math.sign(error) * Math.sqrt(2 * secondOrdLim * (Math.abs(error) - linearDist / 2))  // @formula FORMULA-STAB-053
+      : error * p;  // @formula FORMULA-STAB-052
   }
   return dt > 0 ? Math.max(-Math.abs(error) / dt, Math.min(Math.abs(error) / dt, rate)) : rate;
 }
@@ -1471,7 +1471,7 @@ export function angleLoopAccelRadS2(accelMaxRadS2, axis) {
 export function rateIntegrator(iTerm, error, ki, dt, limited, imax) {
   if (!(dt > 0)) return iTerm;
   if (limited && !((iTerm > 0 && error < 0) || (iTerm < 0 && error > 0))) return iTerm;
-  return Math.max(-imax, Math.min(imax, iTerm + error * ki * dt));
+  return Math.max(-imax, Math.min(imax, iTerm + error * ki * dt));  // @formula FORMULA-STAB-054
 }
 
 /* The N m one unit of ArduPilot's roll, pitch and yaw command makes on

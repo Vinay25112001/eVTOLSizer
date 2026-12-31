@@ -75,9 +75,9 @@
     "22x8.0-10" -> 8.0 in;  "6.50-8" -> 6.50 in;  "18x4.4" -> 4.4 in. */
 export function tyreWidthM(size = "") {
   const s = String(size);
-  const cross = s.match(/(\d+(?:\.\d+)?)[xX](\d+(?:\.\d+)?)/);
+  const cross = s.match(/(\d+(?:\.\d+)?)[xX](\d+(?:\.\d+)?)/);  // @formula FORMULA-STRUCT-195
   if (cross) return Number(cross[2]) * 0.0254;
-  const dash = s.match(/^(\d+(?:\.\d+)?)-/);
+  const dash = s.match(/^(\d+(?:\.\d+)?)-/);  // @formula FORMULA-STRUCT-196
   if (dash) return Number(dash[1]) * 0.0254;
   return 0;
 }
@@ -103,12 +103,12 @@ export function gearLayout(o = {}) {
   }
 
   const f = Math.min(0.45, Math.max(0.01, Number(o.noseLoadFrac) || 0.10));
-  const xCG = Number(o.xCG) || 0.45 * fL;
+  const xCG = Number(o.xCG) || 0.45 * fL;  // @formula FORMULA-STRUCT-197
 
   /* RAVEN SWFT's own stations, scaled to THIS fuselage. */
   const R = o.raven || {};
-  const xNose = (R.noseXoverFL ?? 0.0824) * fL;
-  const xMainRaven = (R.mainXoverFL ?? 0.4114) * fL;
+  const xNose = (R.noseXoverFL ?? 0.0824) * fL;  // @formula FORMULA-STRUCT-198
+  const xMainRaven = (R.mainXoverFL ?? 0.4114) * fL;  // @formula FORMULA-STRUCT-199
 
   /* THE MAIN GEAR GOES WHERE THE LOAD SPLIT PUTS IT, NOT WHERE RAVEN'S IS,
      AND THE REASON IS INTERNAL CONSISTENCY. landinggear.js SELECTS THE TYRES
@@ -126,18 +126,18 @@ export function gearLayout(o = {}) {
      `xMainRaven` and `ravenDeltaFL` are returned so the disagreement stays
      visible. It is a statement about where this tool puts the CG relative to
      where NASA put it, and that is worth seeing. */
-  const xMain = (xCG - f * xNose) / (1 - f);
-  const noseLoadAtRaven = (xMainRaven - xCG) / Math.max(1e-6, xMainRaven - xNose);
+  const xMain = (xCG - f * xNose) / (1 - f);  // @formula FORMULA-STRUCT-200
+  const noseLoadAtRaven = (xMainRaven - xCG) / Math.max(1e-6, xMainRaven - xNose);  // @formula FORMULA-STRUCT-201
 
-  const rMain = (g.tyreMain.odIn * 0.0254) / 2;
-  const rNose = (g.tyreNose.odIn * 0.0254) / 2;
+  const rMain = (g.tyreMain.odIn * 0.0254) / 2;  // @formula FORMULA-STRUCT-202
+  const rNose = (g.tyreNose.odIn * 0.0254) / 2;  // @formula FORMULA-STRUCT-203
   const wMain = tyreWidthM(g.tyreMain.size);
   const wNose = tyreWidthM(g.tyreNose.size);
 
   /* Track from RAVEN's track/span, floored so a wheel can never sit inside
      the body. A rotor-borne layout has no span to scale on and uses the floor. */
   const bWing = Number(o.bWing) || 0;
-  const trackFloor = fD / 2 + wMain / 2;
+  const trackFloor = fD / 2 + wMain / 2;  // @formula FORMULA-STRUCT-204
   const yMain = bWing > 0
     ? Math.max(trackFloor, (R.trackOverSpan ?? 0.1903) * bWing / 2)
     : trackFloor;
@@ -157,29 +157,29 @@ export function gearLayout(o = {}) {
      Both legs stand on ONE ground plane, so it is set by the leg that reaches
      lowest, and the shorter leg's strut lengthens to meet it. */
   const stroke = Math.max(0.02, Number(g.strokeFittedM) || 0.02);
-  const zLowest = Number.isFinite(o.zLowest) ? o.zLowest : -fD / 2;
-  const zAttach = Number.isFinite(o.zAttach) ? o.zAttach : -fD / 2;
-  const zGround = Math.min(zAttach - stroke - rMain, zAttach - stroke - rNose,
+  const zLowest = Number.isFinite(o.zLowest) ? o.zLowest : -fD / 2;  // @formula FORMULA-STRUCT-205
+  const zAttach = Number.isFinite(o.zAttach) ? o.zAttach : -fD / 2;  // @formula FORMULA-STRUCT-206
+  const zGround = Math.min(zAttach - stroke - rMain, zAttach - stroke - rNose,  // @formula FORMULA-STRUCT-207
                            zLowest - stroke);
-  const zAxleMain = zGround + rMain;
-  const zAxleNose = zGround + rNose;
+  const zAxleMain = zGround + rMain;  // @formula FORMULA-STRUCT-208
+  const zAxleNose = zGround + rNose;  // @formula FORMULA-STRUCT-209
 
   /* Gear mass centroid that RESULTS, for comparison with CG_STATIONS.gear.
      The nose strut is 0.45x a main strut in landinggear.js; tyres and wheels
      scale with the wheel count. */
   const nM = g.nMainWheels, nN = g.nNoseWheels;
-  const strutShareMain = nM * 1.0;
-  const strutShareNose = nN * 0.45;
-  const strutDen = strutShareMain + strutShareNose || 1;
-  const tyreShareMain = nM * g.tyreMain.massKg;
-  const tyreShareNose = nN * g.tyreNose.massKg;
-  const tyreDen = tyreShareMain + tyreShareNose || 1;
-  const massMain = strutShareMain * (g.strutMass / strutDen)
+  const strutShareMain = nM * 1.0;  // @formula FORMULA-STRUCT-210
+  const strutShareNose = nN * 0.45;  // @formula FORMULA-STRUCT-211
+  const strutDen = strutShareMain + strutShareNose || 1;  // @formula FORMULA-STRUCT-212
+  const tyreShareMain = nM * g.tyreMain.massKg;  // @formula FORMULA-STRUCT-213
+  const tyreShareNose = nN * g.tyreNose.massKg;  // @formula FORMULA-STRUCT-214
+  const tyreDen = tyreShareMain + tyreShareNose || 1;  // @formula FORMULA-STRUCT-215
+  const massMain = strutShareMain * (g.strutMass / strutDen)  // @formula FORMULA-STRUCT-216
                  + tyreShareMain * ((g.tyreMass + g.wheelMass) / tyreDen);
-  const massNose = strutShareNose * (g.strutMass / strutDen)
+  const massNose = strutShareNose * (g.strutMass / strutDen)  // @formula FORMULA-STRUCT-217
                  + tyreShareNose * ((g.tyreMass + g.wheelMass) / tyreDen);
-  const mTot = massMain + massNose || 1;
-  const xMassCentroid = (massMain * xMain + massNose * xNose) / mTot;
+  const mTot = massMain + massNose || 1;  // @formula FORMULA-STRUCT-218
+  const xMassCentroid = (massMain * xMain + massNose * xNose) / mTot;  // @formula FORMULA-STRUCT-219
 
   return {
     applicable: true,

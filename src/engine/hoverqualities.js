@@ -67,7 +67,7 @@ export function hoverQualities(p = {}, SR = {}) {
   const R0 = rotors[0];
   const discArea = rotors.reduce((a, r) => a + Math.PI * (r.radius || 0) ** 2, 0);
   const mass = Number(SR.MTOW) || 0;
-  const DL = discArea > 0 ? (mass * 9.80665) / discArea : 0;
+  const DL = discArea > 0 ? (mass * 9.80665) / discArea : 0;  // @formula FORMULA-STAB-171
 
   const dyn = hoverDynamics({
     rotors, mass, cgX, inertia, DL, rho: 1.225,

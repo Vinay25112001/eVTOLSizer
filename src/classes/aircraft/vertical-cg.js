@@ -168,7 +168,7 @@ const WING_ITEMS = new Set(["Wing", "Fuel system", "Unusable fuel"]);
    span from the root: (1/3)(1+2λ)/(1+λ). Plain geometry, exact. */
 export function taperedCentroidFraction(taper) {
   const t = Math.max(0, Math.min(1, Number(taper)));
-  return (1 / 3) * (1 + 2 * t) / (1 + t);
+  return (1 / 3) * (1 + 2 * t) / (1 + t);  // @formula FORMULA-WEIGHT-090
 }
 
 /* ── THE STATION TABLE ────────────────────────────────────────────────
@@ -183,12 +183,12 @@ export function verticalStations({ ga, fuselageHeightM, assumed = ASSUMED }) {
   const groundZ = ga.stance.z;
 
   /* The fin's own centroid, from its root at the crown. */
-  const vtRootZ = val(ga.vt.rootZ);
+  const vtRootZ = val(ga.vt.rootZ);  // @formula FORMULA-WEIGHT-091
   /* The GA does not republish the fin's taper, but it publishes its root
      and tip chords, and taper IS tip/root. Deriving it is exact and
      avoids carrying a second, possibly stale, copy of the number. */
-  const vtTaper = ga.vt.root > 0 ? ga.vt.tip / ga.vt.root : 0.3;
-  const vtZ = vtRootZ + ga.vt.height * taperedCentroidFraction(vtTaper);
+  const vtTaper = ga.vt.root > 0 ? ga.vt.tip / ga.vt.root : 0.3;  // @formula FORMULA-WEIGHT-092
+  const vtZ = vtRootZ + ga.vt.height * taperedCentroidFraction(vtTaper);  // @formula FORMULA-WEIGHT-093
 
   /* Nacelle z, straight off the drawing; a class with no nacelle falls
      back to the wing, which is where its powerplant is. */
@@ -204,17 +204,17 @@ export function verticalStations({ ga, fuselageHeightM, assumed = ASSUMED }) {
 
   /* The floor, and the only sourced station in this module. */
   const floorTopZ = -FLOOR.dropMeanM;
-  const floorBottomZ = floorTopZ - FLOOR.thicknessM;
+  const floorBottomZ = floorTopZ - FLOOR.thicknessM;  // @formula FORMULA-WEIGHT-094
 
   /* The below-floor hold. B3 gives the holds a LENGTH and no depth, so
      the depth is established here: the hold is the volume between the
      floor underside and the shell, and its centroid is the middle of
      that. Derived from a sourced floor and a sized shell, so it is not
      an assumption - but it is not published either. */
-  const holdZ = (floorBottomZ + (-H / 2)) / 2;
+  const holdZ = (floorBottomZ + (-H / 2)) / 2;  // @formula FORMULA-WEIGHT-095
 
-  const occZ = floorTopZ + assumed.occupantCgAboveFloorM.value;
-  const gearZ = groundZ + (wingZ - groundZ) * assumed.gearCgFractionOfHeight.value;
+  const occZ = floorTopZ + assumed.occupantCgAboveFloorM.value;  // @formula FORMULA-WEIGHT-096
+  const gearZ = groundZ + (wingZ - groundZ) * assumed.gearCgFractionOfHeight.value;  // @formula FORMULA-WEIGHT-097
 
   const table = new Map();
   const put = (name, station) => table.set(name, station);
@@ -283,7 +283,7 @@ export function verticalCg({ balance, ga, fuselageHeightM, assumed = ASSUMED }) 
 
   const itemisedMass = placed.reduce((t, p) => t + p.massKg, 0);
   const itemisedMoment = placed.reduce((t, p) => t + p.massKg * p.z, 0);
-  const centroidZ = itemisedMass > 0 ? itemisedMoment / itemisedMass : 0;
+  const centroidZ = itemisedMass > 0 ? itemisedMoment / itemisedMass : 0;  // @formula FORMULA-WEIGHT-098
 
   const residual = items.find((it) => /^Unitemised/.test(it.name || it.item));
   if (residual) {
@@ -362,7 +362,7 @@ export function loadedVerticalCg({ balance, ga, fuselageHeightM, assumed = ASSUM
        Taken from the weights rather than from tank capacity, so it is the
        fuel actually aboard at the design condition. */
     const payloadKg = extra.reduce((t, e) => t + e.massKg, 0);
-    const fuelKg = Math.max(0, (balance.takeoff?.massKg || 0) - empty.massKg - payloadKg);
+    const fuelKg = Math.max(0, (balance.takeoff?.massKg || 0) - empty.massKg - payloadKg);  // @formula FORMULA-WEIGHT-099
     if (fuelKg > 0) extra.push({ name: "Fuel", massKg: fuelKg, z: refs.wingZ });
   }
 
@@ -395,7 +395,7 @@ export function sensitivity({ balance, ga, fuselageHeightM }) {
       const over = { ...ASSUMED, [key]: { ...spec, value: v } };
       ends.push(verticalCg({ balance, ga, fuselageHeightM, assumed: over }).eM);
     }
-    const swing = Math.abs(ends[1] - ends[0]);
+    const swing = Math.abs(ends[1] - ends[0]);  // @formula FORMULA-WEIGHT-100
     out.push({ key, range: spec.range, eAtLo: ends[0], eAtHi: ends[1],
                swingM: swing, swingPctOfE: base.eM ? swing / base.eM : 0, why: spec.why });
   }

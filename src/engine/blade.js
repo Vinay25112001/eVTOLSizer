@@ -47,10 +47,10 @@ import { bladeCountFor } from "./rotorgroup.js";
 export function beta34Deg({ ctSigma, solidity }) {
   const cts = Number(ctSigma), sig = Number(solidity);
   if (!isFinite(cts) || !isFinite(sig) || cts <= 0 || sig <= 0) return null;
-  const CT = cts * sig;
-  const lambda = Math.sqrt(CT / 2);              // uniform inflow, hover
-  const phi = Math.atan(lambda / 0.75);          // inflow angle at 0.75 R
-  const alpha = (6 * cts) / (2 * Math.PI);       // CLbar / a, thin airfoil
+  const CT = cts * sig;  // @formula FORMULA-PROP-106
+  const lambda = Math.sqrt(CT / 2);              // uniform inflow, hover  // @formula FORMULA-PROP-107
+  const phi = Math.atan(lambda / 0.75);          // inflow angle at 0.75 R  // @formula FORMULA-PROP-108
+  const alpha = (6 * cts) / (2 * Math.PI);       // CLbar / a, thin airfoil  // @formula FORMULA-PROP-109
   return +(((phi + alpha) * 180) / Math.PI).toFixed(3);
 }
 
@@ -124,7 +124,7 @@ export function bladeDesign(SR = {}, p = {}) {
 export function idealTwistDeg(beta34Deg, rOverR) {
   const b = Number(beta34Deg), x = Number(rOverR);
   if (!isFinite(b) || !isFinite(x) || x <= 0) return null;
-  return b * (0.75 / x);
+  return b * (0.75 / x);  // @formula FORMULA-PROP-110
 }
 
 /**

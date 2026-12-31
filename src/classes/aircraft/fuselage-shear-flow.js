@@ -94,7 +94,7 @@ export const DEFAULT_BOOMS = 32;
 
 /** The continuous thin-ring closed form (4); theta from the starboard horizontal. */
 export function thinRingShearFlow({ shearN, radiusM, thetaRad }) {
-  return (shearN / (Math.PI * radiusM)) * Math.cos(thetaRad);
+  return (shearN / (Math.PI * radiusM)) * Math.cos(thetaRad);  // @formula FORMULA-STRUCT-089
 }
 
 /**
@@ -104,7 +104,7 @@ export function thinRingShearFlow({ shearN, radiusM, thetaRad }) {
  */
 export function boomShearFlow({ shearN, radiusM, tShellM, nBooms = DEFAULT_BOOMS, eccentricityM = 0 }) {
   const n = Math.max(3, Math.floor(nBooms)), R = radiusM;
-  const B = (2 * Math.PI * R * tShellM) / n;
+  const B = (2 * Math.PI * R * tShellM) / n;  // @formula FORMULA-STRUCT-090
   const theta = Array.from({ length: n }, (_, r) => Math.PI / 2 + (Math.PI * (2 * r + 1)) / n);
   const y = theta.map((t) => R * Math.sin(t)), x = theta.map((t) => R * Math.cos(t));
   const I = y.reduce((s, yr) => s + B * yr * yr, 0);                           // Σ B y²
@@ -120,34 +120,34 @@ export function boomShearFlow({ shearN, radiusM, tShellM, nBooms = DEFAULT_BOOMS
   /* (3): twice the swept area of each panel about the centre, then the
      closing constant from moment equilibrium about the centre. */
   const twoA = theta.map((_, r) => {
-    const a = r, b = (r + 1) % n;
-    return x[a] * y[b] - x[b] * y[a];                                          // 2 × triangle (centre, a, b)
+    const a = r, b = (r + 1) % n;  // @formula FORMULA-STRUCT-091
+    return x[a] * y[b] - x[b] * y[a];                                          // 2 × triangle (centre, a, b)  // @formula FORMULA-STRUCT-092
   });
   const twoAtotal = twoA.reduce((s, v) => s + v, 0);
   const momentOpen = qOpen.reduce((s, q, r) => s + q * twoA[r], 0);
-  const q0 = (shearN * eccentricityM - momentOpen) / twoAtotal;
+  const q0 = (shearN * eccentricityM - momentOpen) / twoAtotal;  // @formula FORMULA-STRUCT-093
   const q = qOpen.map((v) => v + q0);
 
   /* The resultant: each panel's force is its flow times its chord vector. */
   let fx = 0, fy = 0;
   for (let r = 0; r < n; r++) {
-    const a = r, b = (r + 1) % n;
+    const a = r, b = (r + 1) % n;  // @formula FORMULA-STRUCT-094
     fx += q[r] * (x[b] - x[a]);
     fy += q[r] * (y[b] - y[a]);
   }
   const panels = theta.map((_, r) => {
-    const a = r, b = (r + 1) % n;
-    let mid = (theta[a] + theta[b]) / 2;
-    if (b === 0) mid = theta[a] + Math.PI / n;                                 // the straddling panel
+    const a = r, b = (r + 1) % n;  // @formula FORMULA-STRUCT-095
+    let mid = (theta[a] + theta[b]) / 2;  // @formula FORMULA-STRUCT-096
+    if (b === 0) mid = theta[a] + Math.PI / n;                                 // the straddling panel  // @formula FORMULA-STRUCT-097
     return { panel: r, thetaMidRad: mid, qNPerM: q[r], thinRingNPerM: thinRingShearFlow({ shearN, radiusM: R, thetaRad: mid }) };
   });
   const qMax = panels.reduce((m, p) => Math.max(m, Math.abs(p.qNPerM)), 0);
   return {
     nBooms: n, boomAreaM2: B, boomThetaRad: theta, inertiaM4: I,
-    ringInertiaM4: Math.PI * R ** 3 * tShellM,
+    ringInertiaM4: Math.PI * R ** 3 * tShellM,  // @formula FORMULA-STRUCT-098
     panels, closingConstantNPerM: q0, resultant: { fxN: fx, fyN: fy },
     qMaxNPerM: qMax,
-    thinRingQMaxNPerM: Math.abs(shearN) / (Math.PI * R),
+    thinRingQMaxNPerM: Math.abs(shearN) / (Math.PI * R),  // @formula FORMULA-STRUCT-099
   };
 }
 
@@ -172,10 +172,10 @@ export function fuselageShearFlow(result, opts = {}) {
   const scenarios = loads.scenarios.map((sc) => {
     const peak = sc.stations.reduce((a, s) => (Math.abs(s.shearN) > Math.abs(a.shearN) ? s : a));
     const ring = boomShearFlow({ shearN: peak.shearN, radiusM: R, tShellM, nBooms });
-    const tauMaxPa = ring.qMaxNPerM / tSkinM;
+    const tauMaxPa = ring.qMaxNPerM / tSkinM;  // @formula FORMULA-STRUCT-100
     const along = sc.stations.map((s) => {
-      const qMax = Math.abs(s.shearN) / (Math.PI * R);                        // (4) at the neutral axis
-      return { x: s.x, shearN: s.shearN, qMaxNPerM: qMax, tauMaxPa: qMax / tSkinM };
+      const qMax = Math.abs(s.shearN) / (Math.PI * R);                        // (4) at the neutral axis  // @formula FORMULA-STRUCT-101
+      return { x: s.x, shearN: s.shearN, qMaxNPerM: qMax, tauMaxPa: qMax / tSkinM };  // @formula FORMULA-STRUCT-102
     });
     return {
       id: sc.id, label: sc.label, nFactor: sc.nFactor,
@@ -197,7 +197,7 @@ export function fuselageShearFlow(result, opts = {}) {
               + "equalling S_y and on convergence to q = (S_y / pi R) cos(theta). No textbook was opened for it "
               + "and none is cited.",
     section: { radiusM: R, tSkinM, tShellM, nBooms, material: { id: mat.id, fsuPa: mat.fsu },
-               boomAreaM2: (2 * Math.PI * R * tShellM) / nBooms },
+               boomAreaM2: (2 * Math.PI * R * tShellM) / nBooms },  // @formula FORMULA-STRUCT-103
     scenarios, governing: governing.id,
     peak: { scenario: governing.id, xM: governing.peakShearXM, shearN: governing.peakShearN,
             qMaxNPerM: governing.qMaxNPerM, tauMaxPa: governing.tauMaxPa,

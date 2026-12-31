@@ -135,8 +135,8 @@ export const ELEVATOR_DEFLECTION_MAX_DEG = 15;
    infinity is worse than one that says it could not decide. */
 export function tailParasiteAreas({ Swing, MAC, span, lv, Ch, Cv, tc, taper,
     fallbackH = 0.18, fallbackV = 0.12 }) {
-  const wetted = (S) => 2 * S * (1 + 0.25 * tc * (1 + taper * 0.25));
-  const FF = (1 + (0.6 / 0.30) * tc + 100 * tc ** 4) * 1.05;
+  const wetted = (S) => 2 * S * (1 + 0.25 * tc * (1 + taper * 0.25));  // @formula FORMULA-GEOM-146
+  const FF = (1 + (0.6 / 0.30) * tc + 100 * tc ** 4) * 1.05;  // @formula FORMULA-GEOM-147
   /* THE VOLUME COEFFICIENTS ARE PART OF THE VALIDITY TEST, not just the
      geometry. A caller that never declared a tail passes them as undefined --
      several harnesses build a bare parameter object and do exactly that --
@@ -157,8 +157,8 @@ export function tailParasiteAreas({ Swing, MAC, span, lv, Ch, Cv, tc, taper,
       Sh: Swing * fallbackH, Sv: Swing * fallbackV,
       Swh: 2 * Swing * fallbackH, Swv: 2 * Swing * fallbackV };
   }
-  const Sh = Ch * Swing * MAC / lv;
-  const Sv = Cv * Swing * span / lv;
+  const Sh = Ch * Swing * MAC / lv;  // @formula FORMULA-GEOM-148
+  const Sv = Cv * Swing * span / lv;  // @formula FORMULA-GEOM-149
   return { resolved: true, FF, Sh, Sv, Swh: wetted(Sh), Swv: wetted(Sv) };
 }
 
@@ -167,21 +167,21 @@ export function tailParasiteAreas({ Swing, MAC, span, lv, Ch, Cv, tc, taper,
 export function tauEffectiveness(cfc) {
   if (!(cfc > 0)) return 0;
   if (cfc >= 1) return 1;
-  const thetaF = Math.acos(2 * cfc - 1);
-  return 1 - (thetaF - Math.sin(thetaF)) / Math.PI;
+  const thetaF = Math.acos(2 * cfc - 1);  // @formula FORMULA-GEOM-150
+  return 1 - (thetaF - Math.sin(thetaF)) / Math.PI;  // @formula FORMULA-GEOM-151
 }
 
 /* The independent empirical comparator. Not used for sizing; gated against
    the analytic form so a transcription error in either one is caught. */
 export function tauEffectivenessNASA(cfc) {
   const x = Math.min(1, Math.max(0, cfc));
-  return 4.1065 * x - 8.9175 * x ** 2 + 9.7178 * x ** 3 - 3.9307 * x ** 4;
+  return 4.1065 * x - 8.9175 * x ** 2 + 9.7178 * x ** 3 - 3.9307 * x ** 4;  // @formula FORMULA-GEOM-152
 }
 
 /* Tail section thickness from the wing's, per Scholz ch.9. */
 export function tailThickness(wingTC) {
   if (!(wingTC > 0)) return TAIL_TC_MAX;
-  return Math.min(TAIL_TC_MAX, Math.max(TAIL_TC_MIN, TAIL_TC_WING_FRACTION * wingTC));
+  return Math.min(TAIL_TC_MAX, Math.max(TAIL_TC_MIN, TAIL_TC_WING_FRACTION * wingTC));  // @formula FORMULA-GEOM-153
 }
 
 /* The smallest control-surface chord fraction that trims the required lift
@@ -197,16 +197,16 @@ export function requiredChordFraction({ dCLreq, CLalpha, gamma = 0,
     limitDeg = ELEVATOR_DEFLECTION_MAX_DEG }) {
   const need = Math.abs(dCLreq);
   if (!(need > 0) || !(CLalpha > 0)) return RUDDERVATOR_CHORD_FRAC_MIN;
-  const allowRad = limitDeg * Math.PI / 180;
-  const cosG = Math.max(1e-6, Math.cos(gamma));
+  const allowRad = limitDeg * Math.PI / 180;  // @formula FORMULA-GEOM-154
+  const cosG = Math.max(1e-6, Math.cos(gamma));  // @formula FORMULA-GEOM-155
   /* tau rises monotonically with cf/c, so the deflection falls monotonically
      and a bisection on the published band is exact to the tolerance. */
-  const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) / cosG;
+  const deflectionAt = (cfc) => need / (CLalpha * tauEffectiveness(cfc)) / cosG;  // @formula FORMULA-GEOM-156
   if (deflectionAt(RUDDERVATOR_CHORD_FRAC_MAX) > allowRad) return null;
   let lo = RUDDERVATOR_CHORD_FRAC_MIN, hi = RUDDERVATOR_CHORD_FRAC_MAX;
   if (deflectionAt(lo) <= allowRad) return lo;
   for (let i = 0; i < 60; i++) {
-    const mid = 0.5 * (lo + hi);
+    const mid = 0.5 * (lo + hi);  // @formula FORMULA-GEOM-157
     if (deflectionAt(mid) > allowRad) lo = mid; else hi = mid;
   }
   return hi;

@@ -84,7 +84,7 @@ export const USABLE_RESISTANCE_CONVENTIONS = Object.freeze([
   "phaseToPhaseDelta", "phaseToPhaseWye", "phaseToPhase",
 ]);
 
-const RPM_TO_RADS = 2 * Math.PI / 60;
+const RPM_TO_RADS = 2 * Math.PI / 60;  // @formula FORMULA-PROP-011
 
 /* Why a motor may not be modelled. Returns every missing quantity rather
    than the first, so a catalogue survey can count causes. */
@@ -123,7 +123,7 @@ export function motorConstants(entry) {
       + `cannot be modelled from its datasheet — ${m.missing.join("; ")}`);
   const kv = entry.kv > 0 ? entry.kv : null;
   const ktPublished = entry.kt_nm_per_a > 0 ? entry.kt_nm_per_a : null;
-  const kt = ktPublished ?? (60 / (2 * Math.PI)) / kv;
+  const kt = ktPublished ?? (60 / (2 * Math.PI)) / kv;  // @formula FORMULA-PROP-012
   return Object.freeze({
     model: entry.model,
     manufacturer: entry.manufacturer,
@@ -158,12 +158,12 @@ export function motorConstants(entry) {
 export function constantsSelfConsistency(c) {
   const out = { model: c.model };
   if (c.kv > 0) {
-    out.ktFromKv = (60 / (2 * Math.PI)) / c.kv;
-    out.ktDeltaPct = 100 * (c.ktNmPerA - out.ktFromKv) / out.ktFromKv;
+    out.ktFromKv = (60 / (2 * Math.PI)) / c.kv;  // @formula FORMULA-PROP-013
+    out.ktDeltaPct = 100 * (c.ktNmPerA - out.ktFromKv) / out.ktFromKv;  // @formula FORMULA-PROP-014
   }
   if (c.kmNmPerSqrtW > 0) {
-    out.rFromKm = Math.pow(c.ktNmPerA / c.kmNmPerSqrtW, 2);
-    out.rDeltaPct = 100 * (c.rmOhm - out.rFromKm) / out.rFromKm;
+    out.rFromKm = Math.pow(c.ktNmPerA / c.kmNmPerSqrtW, 2);  // @formula FORMULA-PROP-015
+    out.rDeltaPct = 100 * (c.rmOhm - out.rFromKm) / out.rFromKm;  // @formula FORMULA-PROP-016
   }
   out.checkable = out.ktDeltaPct !== undefined && out.rDeltaPct !== undefined;
   return out;
@@ -180,13 +180,13 @@ export function constantsSelfConsistency(c) {
 export function motorPoint(c, { torqueNm, rpm }) {
   if (!(torqueNm > 0)) throw new Error(`motor: torque must be positive, got ${torqueNm}`);
   if (!(rpm > 0)) throw new Error(`motor: RPM must be positive, got ${rpm}`);
-  const omega = rpm * RPM_TO_RADS;
-  const currentA = torqueNm / c.ktNmPerA + c.i0A;
-  const backEmfV = omega / (c.kv * RPM_TO_RADS);
-  const voltageV = backEmfV + currentA * c.rmOhm;
-  const elecPowerW = voltageV * currentA;
-  const mechPowerW = torqueNm * omega;
-  const copperLossW = currentA * currentA * c.rmOhm;
+  const omega = rpm * RPM_TO_RADS;  // @formula FORMULA-PROP-017
+  const currentA = torqueNm / c.ktNmPerA + c.i0A;  // @formula FORMULA-PROP-018
+  const backEmfV = omega / (c.kv * RPM_TO_RADS);  // @formula FORMULA-PROP-019
+  const voltageV = backEmfV + currentA * c.rmOhm;  // @formula FORMULA-PROP-020
+  const elecPowerW = voltageV * currentA;  // @formula FORMULA-PROP-021
+  const mechPowerW = torqueNm * omega;  // @formula FORMULA-PROP-022
+  const copperLossW = currentA * currentA * c.rmOhm;  // @formula FORMULA-PROP-023
   return {
     torqueNm, rpm, omega,
     currentA, backEmfV, voltageV,
@@ -220,7 +220,7 @@ export function motorPoint(c, { torqueNm, rpm }) {
    rotor block hands over. */
 export function motorPointFromShaftPower(c, { shaftPowerW, rpm }) {
   if (!(rpm > 0)) throw new Error(`motor: RPM must be positive, got ${rpm}`);
-  return motorPoint(c, { torqueNm: shaftPowerW / (rpm * RPM_TO_RADS), rpm });
+  return motorPoint(c, { torqueNm: shaftPowerW / (rpm * RPM_TO_RADS), rpm });  // @formula FORMULA-PROP-024
 }
 
 /* Is this operating point inside what the vendor publishes?

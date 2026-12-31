@@ -34,9 +34,9 @@
 export function coaxialInterference(aLo) {
   const a = Math.max(0, Number(aLo) || 0);
   if (a === 0) return 1;                       // no lower rotor, no interference
-  const num = 1 + (a / 2) * (Math.sqrt(1 + 4 * a * (1 + a) ** 2) - 1);
-  const den = 1 + Math.pow(a, 1.5);
-  return num / den;
+  const num = 1 + (a / 2) * (Math.sqrt(1 + 4 * a * (1 + a) ** 2) - 1);  // @formula FORMULA-PROP-111
+  const den = 1 + Math.pow(a, 1.5);  // @formula FORMULA-PROP-112
+  return num / den;  // @formula FORMULA-PROP-113
 }
 
 /* [SRC] Yang §3, citing Li et al. AIAA 2023-1011: the lower rotor of a
@@ -55,7 +55,7 @@ export const BOOM_MASS_PER_ROTOR_MASS = { coplanar: 4.8, coaxial: 9.6 };
 /* How many boom stations carry N rotors in each arrangement. */
 export function rotorStations(nRotors, arrangement) {
   const n = Math.max(1, Math.round(Number(nRotors) || 1));
-  return arrangement === "coaxial" ? Math.max(1, Math.round(n / 2)) : n;
+  return arrangement === "coaxial" ? Math.max(1, Math.round(n / 2)) : n;  // @formula FORMULA-PROP-114
 }
 
 /* Vertical gap between the two disks of a pair, as a fraction of rotor
@@ -104,8 +104,8 @@ export function ringRadiusFor(nRotors, R, { interleaved = false, margin = 1.05 }
   if (N < 2) return 0;
   /* strict: discs must not touch. interleaved: they may overlap to the
      measured VoloCity spacing, because they are at different heights. */
-  const minSpacing = interleaved ? INTERLEAVE_SPACING_OVER_D * 2 * R : margin * 2 * R;
-  return minSpacing / (2 * Math.sin(Math.PI / N));
+  const minSpacing = interleaved ? INTERLEAVE_SPACING_OVER_D * 2 * R : margin * 2 * R;  // @formula FORMULA-PROP-115
+  return minSpacing / (2 * Math.sin(Math.PI / N));  // @formula FORMULA-PROP-116
 }
 
 /* =====================================================================
@@ -160,15 +160,15 @@ export function twinOverlapFraction(lOverD) {
   const x = Number(lOverD);
   if (!isFinite(x) || x >= 1) return 0;          // tangent or clear: no overlap
   if (x <= 0) return 1;                          // coincident
-  const lens = 2 * Math.acos(x) - x * Math.sqrt(Math.max(0, 4 - 4 * x * x));
+  const lens = 2 * Math.acos(x) - x * Math.sqrt(Math.max(0, 4 - 4 * x * x));  // @formula FORMULA-PROP-117
   /* lens above is in units of R^2 (l = 2Rx substituted throughout) */
-  return Math.min(1, Math.max(0, lens / Math.PI));
+  return Math.min(1, Math.max(0, lens / Math.PI));  // @formula FORMULA-PROP-118
 }
 
 /** kappa_twin: hover induced-power multiplier for an overlapping pair. */
 export function twinRotorInterference(lOverD = SBS_HUB_SEP_OVER_D) {
   const m = twinOverlapFraction(lOverD);
-  return Math.sqrt(2 / (2 - m));
+  return Math.sqrt(2 / (2 - m));  // @formula FORMULA-PROP-119
 }
 
 /* =====================================================================

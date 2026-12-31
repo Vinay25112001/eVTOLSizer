@@ -27,7 +27,7 @@ export const ATR72_INPUTS = Object.freeze({
 export const ATR42_INPUTS = Object.freeze({
   grossLb: 18600 / KG, wingAreaFt2: 54.5 / FT2, shpEach: 2400, fuelCapacityLb: 4500 / KG,
   passengers: 48, cargo: 0, designRange: 703, landingToTakeoffMass: 18300 / 18600,
-  wingAspectRatio: 24.57 ** 2 / 54.5, fuselageLength: 22.67 / M,
+  wingAspectRatio: 24.57 ** 2 / 54.5, fuselageLength: 22.67 / M,  // @formula FORMULA-PROP-100
   passengerCompartmentLength: 54.4 * 48 / 70,
   mainGearOleoIn: 0.75 * 22.67 / M, noseGearOleoIn: 0.7 * 0.75 * 22.67 / M,
 });
@@ -38,7 +38,7 @@ export const Q400_INPUTS = Object.freeze({
   apuMassLb: 139,
   passengers: 82, massPerPassenger: 225 * 0.8, baggagePerPassenger: 225 * 0.2, cargo: 0, designRange: 862,
   cruiseMach: 0.598, maxMach: 0.598, landingToTakeoffMass: 28123 / 29574,
-  wingAspectRatio: 28.42 ** 2 / 63.1, propellerDiameterFt: 13.5, propellerRpm: 1020,
+  wingAspectRatio: 28.42 ** 2 / 63.1, propellerDiameterFt: 13.5, propellerRpm: 1020,  // @formula FORMULA-PROP-101
   fuselageLength: 31.04 / M, passengerCompartmentLength: 18.80 / M,
   mainGearOleoIn: 0.75 * 31.04 / M, noseGearOleoIn: 0.7 * 0.75 * 31.04 / M,
 });

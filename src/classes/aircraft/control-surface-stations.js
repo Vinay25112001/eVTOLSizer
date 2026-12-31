@@ -128,8 +128,8 @@ export const HOWE_AILERON_CONVENTION = Object.freeze({
 /* One aileron's semispan range from a Howe row: centred at 2*y_A,M/b of
    the semispan, spanning bA/b of it. */
 export function howeAileronEta(row) {
-  const centre = 2 * row.yAMoverB, half = row.bAoverB / 2;
-  return [centre - half, centre + half];
+  const centre = 2 * row.yAMoverB, half = row.bAoverB / 2;  // @formula FORMULA-GEOM-001
+  return [centre - half, centre + half];  // @formula FORMULA-GEOM-002
 }
 
 /* The unsourced fallback the drawing used before any of this existed, kept

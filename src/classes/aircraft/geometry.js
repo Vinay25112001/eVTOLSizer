@@ -45,12 +45,12 @@ export const val = (v) => (v && typeof v === "object" && "value" in v ? v.value 
 
 /* Chords of a straight-tapered surface from its area, span and taper. */
 function chords(area, span, taper) {
-  const root = (2 * area) / (span * (1 + taper));
-  return { root, tip: root * taper, mac: (2 / 3) * root * (1 + taper + taper * taper) / (1 + taper) };
+  const root = (2 * area) / (span * (1 + taper));  // @formula FORMULA-GEOM-010
+  return { root, tip: root * taper, mac: (2 / 3) * root * (1 + taper + taper * taper) / (1 + taper) };  // @formula FORMULA-GEOM-011
 }
 
 /* Span of a surface from its area and aspect ratio. */
-const spanOf = (area, ar) => Math.sqrt(Math.max(1e-9, area * ar));
+const spanOf = (area, ar) => Math.sqrt(Math.max(1e-9, area * ar));  // @formula FORMULA-GEOM-012
 
 /* Leading-edge sweep of a straight-tapered surface from its QUARTER-CHORD
    sweep, which is what every input in this tool carries (`wingSweep` is
@@ -64,7 +64,7 @@ const spanOf = (area, ar) => Math.sqrt(Math.max(1e-9, area * ar));
    edge on one view and 28.6° on the other. Anything that needs a leading
    edge calls this. */
 export function leSweepRad(sweepC4Deg, ar, taper) {
-  return Math.atan(Math.tan((sweepC4Deg * Math.PI) / 180)
+  return Math.atan(Math.tan((sweepC4Deg * Math.PI) / 180)  // @formula FORMULA-GEOM-013
                    + (1 / Math.max(ar, 1e-6)) * ((1 - taper) / (1 + taper)));
 }
 
@@ -80,7 +80,7 @@ export function leSweepRad(sweepC4Deg, ar, taper) {
    the box's own chord fraction (Figure A.6, "reference axis"). The gate
    pins it to `leSweepRad` at 0 and to the input at 0.25. */
 export function sweepAtChordFractionRad(sweepC4Deg, ar, taper, frac) {
-  return Math.atan(Math.tan((sweepC4Deg * Math.PI) / 180)
+  return Math.atan(Math.tan((sweepC4Deg * Math.PI) / 180)  // @formula FORMULA-GEOM-014
                    - (4 / Math.max(ar, 1e-6)) * (frac - 0.25) * ((1 - taper) / (1 + taper)));
 }
 
@@ -298,7 +298,7 @@ export function fuselageOutlinePoints(spec, samples = 40) {
   const push = (x, z) => pts.push({ x, z });
   const lerp = (a, b) => {
     for (let i = 1; i <= samples; i++) {
-      const u = i / samples;
+      const u = i / samples;  // @formula FORMULA-GEOM-015
       push(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
     }
   };
@@ -308,7 +308,7 @@ export function fuselageOutlinePoints(spec, samples = 40) {
     if (op === "Q") {
       const [c, e] = args;
       for (let i = 1; i <= samples; i++) {
-        const u = i / samples, v = 1 - u;
+        const u = i / samples, v = 1 - u;  // @formula FORMULA-GEOM-016
         push(v * v * cur[0] + 2 * v * u * c[0] + u * u * e[0],
              v * v * cur[1] + 2 * v * u * c[1] + u * u * e[1]);
       }
@@ -317,7 +317,7 @@ export function fuselageOutlinePoints(spec, samples = 40) {
     if (op === "C") {
       const [c1, c2, e] = args;
       for (let i = 1; i <= samples; i++) {
-        const u = i / samples, v = 1 - u;
+        const u = i / samples, v = 1 - u;  // @formula FORMULA-GEOM-017
         push(v * v * v * cur[0] + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * e[0],
              v * v * v * cur[1] + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * e[1]);
       }
@@ -378,14 +378,14 @@ export function fuselagePlanOutline({ length, width, noseLength, tailLength }) {
    other. */
 export function sectionStringerPoints({ count, width, height, steps = 4000 }) {
   const n = Math.max(1, Math.round(count));
-  const a = width / 2, b = height / 2;
+  const a = width / 2, b = height / 2;  // @formula FORMULA-GEOM-018
   /* Cumulative arc from the crown (0, b) going starboard to the keel
      (0, -b): y = a sin t, z = b cos t, t over [0, PI]. */
   const s = [0];
   let py = 0, pz = b;
   for (let i = 1; i <= steps; i++) {
-    const t = (Math.PI * i) / steps;
-    const qy = a * Math.sin(t), qz = b * Math.cos(t);
+    const t = (Math.PI * i) / steps;  // @formula FORMULA-GEOM-019
+    const qy = a * Math.sin(t), qz = b * Math.cos(t);  // @formula FORMULA-GEOM-020
     s.push(s[i - 1] + Math.hypot(qy - py, qz - pz));
     py = qy; pz = qz;
   }
@@ -393,12 +393,12 @@ export function sectionStringerPoints({ count, width, height, steps = 4000 }) {
   const at = (arc) => {                        // starboard point at this arc from the crown
     let k = 0;
     while (k < steps && s[k] < arc) k++;
-    const t = (Math.PI * k) / steps;
-    return [a * Math.sin(t), b * Math.cos(t)];
+    const t = (Math.PI * k) / steps;  // @formula FORMULA-GEOM-021
+    return [a * Math.sin(t), b * Math.cos(t)];  // @formula FORMULA-GEOM-022
   };
   const starboard = [], onKeel = [];
   for (let i = 0; i < n; i++) {
-    const f = (i + 0.5) / n;                   // fraction of the FULL perimeter
+    const f = (i + 0.5) / n;                   // fraction of the FULL perimeter  // @formula FORMULA-GEOM-023
     if (f < 0.5) starboard.push(at(2 * f * half));
     else if (f === 0.5) onKeel.push([0, -b]);
   }
@@ -422,11 +422,11 @@ export function sectionStringerPoints({ count, width, height, steps = 4000 }) {
    That is the same failure the outline functions above were hoisted to stop. */
 export function surfacePanelPlan({ rootLE, root, tip, semi, sweepLE, side = 1, y0 = 0,
                                    eta0, eta1, chordFrac }) {
-  const lo = Math.min(eta0, eta1) * semi, hi = Math.max(eta0, eta1) * semi;
+  const lo = Math.min(eta0, eta1) * semi, hi = Math.max(eta0, eta1) * semi;  // @formula FORMULA-GEOM-024
   const yA = Math.min(Math.max(lo, y0), semi), yB = Math.min(Math.max(hi, y0), semi);
-  const span = Math.max(semi, 1e-9);
-  const chordAt = (y) => root + (tip - root) * (y / span);
-  const teAt = (y) => rootLE + y * Math.tan(sweepLE) + chordAt(y);
+  const span = Math.max(semi, 1e-9);  // @formula FORMULA-GEOM-025
+  const chordAt = (y) => root + (tip - root) * (y / span);  // @formula FORMULA-GEOM-026
+  const teAt = (y) => rootLE + y * Math.tan(sweepLE) + chordAt(y);  // @formula FORMULA-GEOM-027
   const cA = chordAt(yA), cB = chordAt(yB);
   return [
     [teAt(yA) - chordFrac * cA, side * yA],
@@ -460,9 +460,9 @@ export function outlinePath(segments, X, Z) {
    three and so does any drawing that wants to mark the MAC. */
 export function macOf({ area, span, taper, sweepC4Deg }) {
   const c = chords(area, span, taper);
-  const yMac = (span / 6) * ((1 + 2 * taper) / (1 + taper));
-  const ar = (span * span) / Math.max(area, 1e-9);
-  const xLeMacFromRootLE = yMac * Math.tan(leSweepRad(sweepC4Deg, ar, taper));
+  const yMac = (span / 6) * ((1 + 2 * taper) / (1 + taper));  // @formula FORMULA-GEOM-028
+  const ar = (span * span) / Math.max(area, 1e-9);  // @formula FORMULA-GEOM-029
+  const xLeMacFromRootLE = yMac * Math.tan(leSweepRad(sweepC4Deg, ar, taper));  // @formula FORMULA-GEOM-030
   return { mac: c.mac, yMac, xLeMacFromRootLE, rootChord: c.root, tipChord: c.tip, ar };
 }
 
@@ -473,7 +473,7 @@ export function macOf({ area, span, taper, sweepC4Deg }) {
 
 function jetGeometry(result) {
   const g = result.raw.geometryInputs || {}, p = result.raw.inputs || {};
-  const htArea = (g.htArea ?? 0) * FT * FT, vtArea = (g.vtArea ?? 0) * FT * FT;
+  const htArea = (g.htArea ?? 0) * FT * FT, vtArea = (g.vtArea ?? 0) * FT * FT;  // @formula FORMULA-GEOM-031
   return {
     fuselage: { length: (g.fuselageLength ?? 0) * FT, width: (g.fuselageWidth ?? 0) * FT,
                 height: (g.fuselageHeight ?? 0) * FT },
@@ -512,7 +512,7 @@ function turbopropGeometry(result) {
 function trainerGeometry(result) {
   const p = result.raw.inputs || {};
   const S = result.wingAreaM2;
-  const htArea = 0.17 * S, vtArea = 0.09 * S;      // conventional light-aircraft ratios
+  const htArea = 0.17 * S, vtArea = 0.09 * S;      // conventional light-aircraft ratios  // @formula FORMULA-GEOM-032
   return {
     fuselage: { length: (p.fuselageLengthFt ?? 0) * FT, width: (p.fuselageWidthFt ?? 0) * FT,
                 height: (p.fuselageDepthFt ?? 0) * FT },
@@ -632,7 +632,7 @@ export function stanceMainTyre(type, mtowKg, noseFraction) {
   if (!(mtowKg > 0)) return null;
   const wheelsPerAxle = MAIN_WHEELS_PER_AXLE[type] ?? 2;
   const legs = 2;
-  const mainLoadLb = mtowKg * LB_PER_KG * (1 - noseFraction);
+  const mainLoadLb = mtowKg * LB_PER_KG * (1 - noseFraction);  // @formula FORMULA-GEOM-033
   const pick = type === "trainer"
     ? selectLightAircraftTyre({ loadPerTyreLb: mainLoadLb / (legs * wheelsPerAxle),
                                 maxPsi: TRAINER_MAX_PSI })
@@ -647,14 +647,14 @@ export function stanceMainTyre(type, mtowKg, noseFraction) {
 export function groundStance({ type, mtowKg, fusH, wingZ, mainOleo }) {
   const oleo = Math.max(mainOleo || 0, 0.3);   // a class that reports no gear still stands on something
   const band = NOSE_LOAD_BAND;
-  const nominalNose = (band.min + band.max) / 2;
+  const nominalNose = (band.min + band.max) / 2;  // @formula FORMULA-GEOM-034
   const pick = stanceMainTyre(type, mtowKg, nominalNose);
-  const tyreRadius = pick ? pick.tyre.slrIn * IN : 0;
+  const tyreRadius = pick ? pick.tyre.slrIn * IN : 0;  // @formula FORMULA-GEOM-035
   /* Main gear hangs off the wing on every class this tool draws, so the
      trunnion rides at the wing's vertical station. That station is a
      convention, so this is too. */
   const trunnionZ = wingZ;
-  const z = trunnionZ - oleo - tyreRadius;
+  const z = trunnionZ - oleo - tyreRadius;  // @formula FORMULA-GEOM-036
   /* PROVENANCE, in this module's own vocabulary, because a drawing reads
      it to decide whether it may put a dimension line on the overall
      height. `sourced` is the category made for exactly this: not a
@@ -702,7 +702,7 @@ export function generalArrangement(result) {
                : drawn(raw.wing.span * 0.95, "no fuselage length is sized for this type");
   const fusW = raw.fuselage.width > 0 ? sized(raw.fuselage.width)
              : drawn(val(fusLen) / 9, "no fuselage width is sized for this type");
-  const fusH = raw.fuselage.height > 0 ? sized(raw.fuselage.height) : drawn(val(fusW) * 1.05, "as the width");
+  const fusH = raw.fuselage.height > 0 ? sized(raw.fuselage.height) : drawn(val(fusW) * 1.05, "as the width");  // @formula FORMULA-GEOM-037
 
   const L = val(fusLen), D = Math.max(val(fusW), val(fusH));
   const wing = raw.wing;
@@ -731,7 +731,7 @@ export function generalArrangement(result) {
      check is left live rather than deleted: it promotes itself the moment a
      drawn cone does land inside the range, and `validation/fuselage-outline.mjs`
      holds the measured gap so it cannot be quietly forgotten. */
-  const fineness = (len) => len / Math.max(D, 1e-9);
+  const fineness = (len) => len / Math.max(D, 1e-9);  // @formula FORMULA-GEOM-038
   const within = (x, [lo, hi]) => x >= lo && x <= hi;
   const conePart = (len, range, what) =>
     within(fineness(len), range)
@@ -740,11 +740,11 @@ export function generalArrangement(result) {
       : drawn(len, `${what} fineness ${fineness(len).toFixed(2)} is outside the published `
                    + `${range.join("–")} (${FUSELAGE_FINENESS.cite}); the length fraction is not sized`);
 
-  const noseLen = conePart(Math.min(0.14 * L, FUSELAGE_FINENESS.nose * D),
+  const noseLen = conePart(Math.min(0.14 * L, FUSELAGE_FINENESS.nose * D),  // @formula FORMULA-GEOM-039
                            FUSELAGE_FINENESS.noseRange, "nose");
-  const tailLen = conePart(Math.min(0.26 * L, FUSELAGE_FINENESS.tailCone * D),
+  const tailLen = conePart(Math.min(0.26 * L, FUSELAGE_FINENESS.tailCone * D),  // @formula FORMULA-GEOM-040
                            FUSELAGE_FINENESS.tailConeRange, "tail-cone");
-  const wingRootLE = drawn(type === "trainer" ? 0.26 * L : 0.38 * L,
+  const wingRootLE = drawn(type === "trainer" ? 0.26 * L : 0.38 * L,  // @formula FORMULA-GEOM-041
                            "PRELIMINARY: placedArrangement() moves the wing to the balance model station");
 
   /* Wing VERTICAL station on the body. It lives here for the same reason
@@ -755,22 +755,22 @@ export function generalArrangement(result) {
      nothing in this tool sizes a wing's height on the fuselage, and the
      0.16 is chosen only to match the tail's existing htZ fraction so the
      drawing is internally consistent rather than differently arbitrary. */
-  const wingZ = drawn(-val(fusH) * 0.16, "wing vertical station on the body is not sized");
+  const wingZ = drawn(-val(fusH) * 0.16, "wing vertical station on the body is not sized");  // @formula FORMULA-GEOM-042
 
   const htSpan = spanOf(raw.ht.area, raw.ht.ar), htC = chords(raw.ht.area, htSpan, raw.ht.taper);
   /* A vertical tail's "span" is its height, and its area is counted once,
      so the aspect ratio is defined on that single surface. */
   const vtHeight = spanOf(raw.vt.area, raw.vt.ar), vtC = chords(raw.vt.area, vtHeight, raw.vt.taper);
 
-  const vtRootLE = L - val(tailLen) * 0.72; const vtRootZ = crownZAt(fuselageOutlinePoints({ length: L, height: val(fusH), noseLength: val(noseLen), tailLength: val(tailLen), closure: fuselageClosure(type) }, 400), vtRootLE);
-  const htRootLE = raw.tTail ? vtRootLE + vtC.root * 0.62 : L - htC.root * 1.45;
-  const htZ = raw.tTail ? vtRootZ + vtHeight * 0.92 : val(fusH) * 0.16;
+  const vtRootLE = L - val(tailLen) * 0.72; const vtRootZ = crownZAt(fuselageOutlinePoints({ length: L, height: val(fusH), noseLength: val(noseLen), tailLength: val(tailLen), closure: fuselageClosure(type) }, 400), vtRootLE);  // @formula FORMULA-GEOM-043
+  const htRootLE = raw.tTail ? vtRootLE + vtC.root * 0.62 : L - htC.root * 1.45;  // @formula FORMULA-GEOM-044
+  const htZ = raw.tTail ? vtRootZ + vtHeight * 0.92 : val(fusH) * 0.16;  // @formula FORMULA-GEOM-045
 
   /* Nacelles. Wing-mounted engines sit on spanwise stations; aft-fuselage
      engines sit beside the tail cone; a single propeller sits on the nose. */
   const nacelles = [];
   const nD = raw.nacelle.diameter, nL = raw.nacelle.length;
-  const perSide = Math.max(1, Math.round(raw.engines / 2));
+  const perSide = Math.max(1, Math.round(raw.engines / 2));  // @formula FORMULA-GEOM-046
   if (raw.engineLocation === "nose") {
     nacelles.push({ x: 0, y: 0, z: 0, d: Math.max(D * 0.62, 0.8), l: val(noseLen) * 0.9, kind: "nose" });
   } else if (raw.engineLocation === "aft-fuselage") {
@@ -786,8 +786,8 @@ export function generalArrangement(result) {
     const pods = nacelleEtas(type, perSide);
     for (const s of [-1, 1]) for (let i = 0; i < perSide; i++) {
       const eta = pods.etas[i] ?? pods.etas[pods.etas.length - 1];
-      const y = s * eta * wing.span / 2;
-      const leAt = val(wingRootLE) + Math.abs(y) * Math.tan(wing.sweepDeg * Math.PI / 180);
+      const y = s * eta * wing.span / 2;  // @formula FORMULA-GEOM-047
+      const leAt = val(wingRootLE) + Math.abs(y) * Math.tan(wing.sweepDeg * Math.PI / 180);  // @formula FORMULA-GEOM-048
       nacelles.push({ x: leAt - nL * 0.58, y, z: -Math.max(nD * 0.30, 0.25), d: nD, l: nL, kind: "pod", eta });
     }
   }

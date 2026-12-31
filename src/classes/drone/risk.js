@@ -83,7 +83,7 @@ export function rotorResiduals() {
       try {
         const pred = staticCoefficients(sub, held[0]);
         if (pred.mode !== "interpolated") continue;     // never score a clamp
-        const e = 100 * (pred.ct - held[1]) / held[1];
+        const e = 100 * (pred.ct - held[1]) / held[1];  // @formula FORMULA-REG-004
         if (!isFinite(e)) continue;
         all.push(e); mine.push(e);
       } catch { /* a propeller that cannot be bracketed contributes nothing */ }
@@ -188,7 +188,7 @@ export function riskRegister({ design, airframe = null, acaiPerRotor = null } = 
   const bd = result.massBreakdown;
 
   /* 2. DECLARED INPUTS, ORDERED BY HOW MUCH THEY MOVE THE ANSWER. */
-  const structFrac = bd.structureKg / mtom;
+  const structFrac = bd.structureKg / mtom;  // @formula FORMULA-REG-005
   add({
     id: "structure-declared", severity: structFrac > 0.12 ? "high" : "medium",
     title: "Structure mass is declared, and nothing publishes one",
@@ -219,7 +219,7 @@ export function riskRegister({ design, airframe = null, acaiPerRotor = null } = 
   /* 3. WHERE THE OPERATING POINT SITS INSIDE THE MEASURED DATA. */
   const pts = built.propeller.static;
   const rpmLo = pts[0][0], rpmHi = pts[pts.length - 1][0];
-  const headroom = (rpmHi - result.hover.rpm) / (rpmHi - rpmLo);
+  const headroom = (rpmHi - result.hover.rpm) / (rpmHi - rpmLo);  // @formula FORMULA-REG-006
   if (result.rotorMode && result.rotorMode.startsWith("clamped")) add({
     id: "rotor-clamped", severity: "high",
     title: "The hover point is outside the propeller's measured range",

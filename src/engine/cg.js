@@ -89,9 +89,9 @@ export const ROTOR_FIT = { tailLEoverFL: 0.806, tipClear: 1.05 };
 /** Fore/aft lift-rotor stations for a given rotor on a given body. */
 export function rotorStationsFor(fL, D, tipClear = ROTOR_FIT.tipClear) {
   if (!(fL > 0 && D > 0)) return null;
-  const R = D / 2;
-  const xAft = ROTOR_FIT.tailLEoverFL * fL - R;
-  const xFwd = xAft - tipClear * D;
+  const R = D / 2;  // @formula FORMULA-WEIGHT-230
+  const xAft = ROTOR_FIT.tailLEoverFL * fL - R;  // @formula FORMULA-WEIGHT-231
+  const xFwd = xAft - tipClear * D;  // @formula FORMULA-WEIGHT-232
   return { fwd: xFwd, aft: xAft,
            noseOverhangOverFL: (R - xFwd) / fL };
 }
@@ -136,17 +136,17 @@ export function componentCG(p, geom, groups) {
   const derived = (p.rotorStationsDerived === true && foreAftArray)
     ? rotorStationsFor(fL, Number(p.propDiam) || 0, 1 + (p.rotorTipClearFrac ?? 0.05))
     : null;
-  const xRotFwd = p.rotorFwdFrac != null ? fL * p.rotorFwdFrac
+  const xRotFwd = p.rotorFwdFrac != null ? fL * p.rotorFwdFrac  // @formula FORMULA-WEIGHT-233
     : (derived ? derived.fwd : fL * ROTOR_STATIONS.fwd);
-  const xRotAft = p.rotorAftFrac != null ? fL * p.rotorAftFrac
+  const xRotAft = p.rotorAftFrac != null ? fL * p.rotorAftFrac  // @formula FORMULA-WEIGHT-234
     : (derived ? derived.aft : fL * ROTOR_STATIONS.aft);
   /* Equal rotor count fore and aft, so the array geometric centroid is the
      midpoint. This is the station the propulsion group is mounted at. */
-  const xRotCentroid = 0.5 * (xRotFwd + xRotAft);
+  const xRotCentroid = 0.5 * (xRotFwd + xRotAft);  // @formula FORMULA-WEIGHT-235
 
-  const xWing = fL * wingLEfrac + 0.40 * MAC;      // [SRC] Raymer ch.15
-  const xBat  = fL * (p.batStationFrac ?? 0.38);   // [LAY]
-  const xPay  = fL * (p.payStationFrac ?? 0.40);   // [LAY]
+  const xWing = fL * wingLEfrac + 0.40 * MAC;      // [SRC] Raymer ch.15  // @formula FORMULA-WEIGHT-236
+  const xBat  = fL * (p.batStationFrac ?? 0.38);   // [LAY]  // @formula FORMULA-WEIGHT-237
+  const xPay  = fL * (p.payStationFrac ?? 0.40);   // [LAY]  // @formula FORMULA-WEIGHT-238
 
   /* Station for every buildup group. Propulsion goes to the rotor stations —
      this is the correction that matters most. */
@@ -206,7 +206,7 @@ export function componentCG(p, geom, groups) {
       itemised.push({ group: k, mass: +w.toFixed(1), station: +x.toFixed(3),
                       moment: +(w * x).toFixed(1) });
     }
-    xCGempty = m > 0 ? mx / m : fL * 0.45;
+    xCGempty = m > 0 ? mx / m : fL * 0.45;  // @formula FORMULA-WEIGHT-239
     /* The buildup total can differ slightly from the Wempty the loop converged
        on (guard clamp). Nothing is rescaled — the CG is a mass-weighted mean,
        so it is insensitive to a uniform scale factor on all groups. */
@@ -231,7 +231,7 @@ export function componentCG(p, geom, groups) {
     basis = "fraction model";
   }
 
-  const xCGtotal = (Wempty * xCGempty + Wbat * xBat + p.payload * xPay) / MTOW;
+  const xCGtotal = (Wempty * xCGempty + Wbat * xBat + p.payload * xPay) / MTOW;  // @formula FORMULA-WEIGHT-240
 
   /* ── HOVER TRIM ────────────────────────────────────────────────────────
      A two-station rotor array can only hover in trim if its thrust centroid
@@ -242,11 +242,11 @@ export function componentCG(p, geom, groups) {
      A CG away from the array midpoint forces a thrust split, and the loaded
      pair needs proportionally more installed thrust. The old code hid this
      entirely by placing the motors at the CG by construction. */
-  const span = xRotAft - xRotFwd;
-  const fwdShare = span > 1e-6 ? (xRotAft - xCGtotal) / span : 0.5;
-  const loadedShare = Math.max(fwdShare, 1 - fwdShare);
+  const span = xRotAft - xRotFwd;  // @formula FORMULA-WEIGHT-241
+  const fwdShare = span > 1e-6 ? (xRotAft - xCGtotal) / span : 0.5;  // @formula FORMULA-WEIGHT-242
+  const loadedShare = Math.max(fwdShare, 1 - fwdShare);  // @formula FORMULA-WEIGHT-243
   /* Per-rotor thrust on the loaded side, relative to an even split. */
-  const loadedRotorRatio = 2 * loadedShare;
+  const loadedRotorRatio = 2 * loadedShare;  // @formula FORMULA-WEIGHT-244
 
   return {
     xCGempty, xCGtotal, xRotFwd, xRotAft, xRotCentroid,

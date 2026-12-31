@@ -86,19 +86,19 @@
      deliberately not shipped.
    ===================================================================== */
 
-const HP_PER_KW = 1 / 0.7457;
+const HP_PER_KW = 1 / 0.7457;  // @formula FORMULA-PROP-131
 const LB        = 2.20462;
 
 /* NDARC TP-20250010468 29-7.4, AFDD00. Returns lb; speeds rpm; power hp. */
 export const afdd00GearBoxRotorShaft = (nRotor, P_hp, rpmEng, rpmRotor) =>
-  95.7634 * Math.pow(nRotor, 0.38553) * Math.pow(P_hp, 0.78137) *
-  Math.pow(rpmEng, 0.09899) / Math.pow(rpmRotor, 0.80686);
+  95.7634 * Math.pow(nRotor, 0.38553) * Math.pow(P_hp, 0.78137) *  // @formula FORMULA-PROP-132
+  Math.pow(rpmEng, 0.09899) / Math.pow(rpmRotor, 0.80686);  // @formula FORMULA-PROP-133
 
 /* NDARC TP-20250010468 29-7.4, AFDD83. Returns lb. */
 export const afdd83GearBoxRotorShaft = (P_hp, fQ_pct, nGb, rpmEng, rpmRotor) =>
-  57.72 * Math.pow(P_hp, 0.8195) * Math.pow(fQ_pct, 0.0680) *
-  Math.pow(nGb, 0.0663) * Math.pow(rpmEng / 1000, 0.0369) /
-  Math.pow(rpmRotor, 0.6379);
+  57.72 * Math.pow(P_hp, 0.8195) * Math.pow(fQ_pct, 0.0680) *  // @formula FORMULA-PROP-134
+  Math.pow(nGb, 0.0663) * Math.pow(rpmEng / 1000, 0.0369) /  // @formula FORMULA-PROP-135
+  Math.pow(rpmRotor, 0.6379);  // @formula FORMULA-PROP-136
 
 /**
  * Drive-system (gear box + rotor shaft) mass for a distributed-electric rotor
@@ -116,7 +116,7 @@ export function driveSystem(p = {}, g = {}) {
   const nRotors   = Math.max(1, g.nRotors ?? 1);
   const PmotKW    = Math.max(0, g.PmotKW ?? 0);
   const omega     = Math.max(0, g.omegaRotor ?? 0);          // rad/s
-  const rpmRotor  = omega * 60 / (2 * Math.PI);
+  const rpmRotor  = omega * 60 / (2 * Math.PI);  // @formula FORMULA-PROP-137
 
   if (gearRatio === 1 || PmotKW <= 0 || !isFinite(rpmRotor) || rpmRotor <= 0) {
     return {
@@ -128,9 +128,9 @@ export function driveSystem(p = {}, g = {}) {
     };
   }
 
-  const rpmMotor = rpmRotor * gearRatio;
+  const rpmMotor = rpmRotor * gearRatio;  // @formula FORMULA-PROP-138
   const model = p.driveSystemModel ?? "afdd00";
-  const P_hp  = PmotKW * HP_PER_KW;                  // ONE drive train's share
+  const P_hp  = PmotKW * HP_PER_KW;                  // ONE drive train's share  // @formula FORMULA-PROP-139
   const fRs   = p.driveRotorShaftFrac ?? 0.13;       // NDARC "typically 0.13"
   const tf    = p.driveTechFactor ?? 1.0;
 
@@ -140,7 +140,7 @@ export function driveSystem(p = {}, g = {}) {
     ? afdd83GearBoxRotorShaft(P_hp, p.driveFQpct ?? 100, 1, rpmMotor, rpmRotor)
     : afdd00GearBoxRotorShaft(1, P_hp, rpmMotor, rpmRotor);
 
-  const perTrainKg = tf * wLb / LB;
+  const perTrainKg = tf * wLb / LB;  // @formula FORMULA-PROP-140
   return {
     mass: nRotors * perTrainKg,
     gearRatio, model, rpmRotor, rpmMotor, perTrainKg,

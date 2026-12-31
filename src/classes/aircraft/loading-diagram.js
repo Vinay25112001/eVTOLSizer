@@ -140,7 +140,7 @@ export const SEAT_PITCH_SOURCE =
 export const ABREAST_FLOOR = 2;
 export function seatsAbreast(nPax) {
   if (!(nPax > 0)) return 0;
-  return Math.max(ABREAST_FLOOR, Math.round(0.45 * Math.sqrt(nPax)));
+  return Math.max(ABREAST_FLOOR, Math.round(0.45 * Math.sqrt(nPax)));  // @formula FORMULA-WEIGHT-055
 }
 
 /* A PREMIUM CABIN IS NARROWER THAN ECONOMY IN THE SAME TUBE, and putting
@@ -264,8 +264,8 @@ export function seatGrid({ type, inputs, xCabin, lCabin }) {
   const abreast = seatsAbreast(nPax);
   const blocks = classes.map((c) => {
     const ab = abreastFor(c.cls, nPax);
-    const nRows = Math.ceil(c.n / ab);
-    return { ...c, abreast: ab, nRows, lengthM: nRows * c.pitchM };
+    const nRows = Math.ceil(c.n / ab);  // @formula FORMULA-WEIGHT-056
+    return { ...c, abreast: ab, nRows, lengthM: nRows * c.pitchM };  // @formula FORMULA-WEIGHT-057
   });
   const seatedLengthM = blocks.reduce((t, b) => t + b.lengthM, 0);
 
@@ -274,7 +274,7 @@ export function seatGrid({ type, inputs, xCabin, lCabin }) {
      across a class boundary is the MEAN of the two pitches — which is
      what a real cabin does where a 61 in row meets a 32 in one. */
   const rows = [];
-  let x = xCabin - seatedLengthM / 2;
+  let x = xCabin - seatedLengthM / 2;  // @formula FORMULA-WEIGHT-058
   for (const b of blocks) {
     let left = b.n;
     for (let i = 0; i < b.nRows; i++) {
@@ -301,7 +301,7 @@ export function seatGrid({ type, inputs, xCabin, lCabin }) {
     overflowM: Math.max(0, seatedLengthM - lCabin),
     pitchSource: SEAT_PITCH_SOURCE, abreastBySource: ABREAST_SOURCE,
     abreastSource: `Scholz Ch.6 eq. (6.1), n_SA = 0.45*sqrt(${nPax}) = ${(0.45 * Math.sqrt(nPax)).toFixed(2)}`
-      + (Math.round(0.45 * Math.sqrt(nPax)) < ABREAST_FLOOR
+      + (Math.round(0.45 * Math.sqrt(nPax)) < ABREAST_FLOOR  // @formula FORMULA-WEIGHT-059
         ? `, raised to the floor of ${ABREAST_FLOOR}: the correlation is fitted to airliners and returns less `
           + "than a pair of seats on a cabin this small, which is not a layout"
         : ""),
@@ -317,17 +317,17 @@ export function seatGrid({ type, inputs, xCabin, lCabin }) {
    chord). The shape factor common to every station CANCELS in the
    centroid, so the tank station does not depend on it. */
 function boxCentroid({ y1, y2, xRootLE, rootChord, tipChord, semiSpan, tanLeSweep, front, rear }) {
-  const mid = (front + rear) / 2;
-  const chordAt = (y) => rootChord + (tipChord - rootChord) * (y / semiSpan);
-  const leAt = (y) => xRootLE + y * tanLeSweep;
+  const mid = (front + rear) / 2;  // @formula FORMULA-WEIGHT-060
+  const chordAt = (y) => rootChord + (tipChord - rootChord) * (y / semiSpan);  // @formula FORMULA-WEIGHT-061
+  const leAt = (y) => xRootLE + y * tanLeSweep;  // @formula FORMULA-WEIGHT-062
   /* Simpson over the interval: the integrand is a cubic in y at worst
      (x_LE linear, c^2 quadratic, their product cubic), and Simpson is
      exact for cubics, so this is not an approximation. */
-  const f = (y) => (leAt(y) + mid * chordAt(y)) * chordAt(y) ** 2;
-  const g = (y) => chordAt(y) ** 2;
-  const simpson = (fn) => ((y2 - y1) / 6) * (fn(y1) + 4 * fn((y1 + y2) / 2) + fn(y2));
+  const f = (y) => (leAt(y) + mid * chordAt(y)) * chordAt(y) ** 2;  // @formula FORMULA-WEIGHT-063
+  const g = (y) => chordAt(y) ** 2;  // @formula FORMULA-WEIGHT-064
+  const simpson = (fn) => ((y2 - y1) / 6) * (fn(y1) + 4 * fn((y1 + y2) / 2) + fn(y2));  // @formula FORMULA-WEIGHT-065
   const num = simpson(f), den = simpson(g);
-  return { x: den > 0 ? num / den : leAt((y1 + y2) / 2) + mid * chordAt((y1 + y2) / 2), volumeShare: den };
+  return { x: den > 0 ? num / den : leAt((y1 + y2) / 2) + mid * chordAt((y1 + y2) / 2), volumeShare: den };  // @formula FORMULA-WEIGHT-066
 }
 
 /* ── the fuel tanks ───────────────────────────────────────────────────
@@ -345,8 +345,8 @@ function boxCentroid({ y1, y2, xRootLE, rootChord, tipChord, semiSpan, tanLeSwee
 export function fuelTanks({ type, xWingRootLE, rootChord, tipChord, span, tanLeSweep,
                             fuselageWidthM, wingFuelKg, fuselageFuelKg }) {
   const spars = SPARS_BY_CLASS[type] ?? SPARS_BY_CLASS.transport;
-  const semiSpan = span / 2;
-  const yBody = Math.min(fuselageWidthM / 2, semiSpan * 0.99);
+  const semiSpan = span / 2;  // @formula FORMULA-WEIGHT-067
+  const yBody = Math.min(fuselageWidthM / 2, semiSpan * 0.99);  // @formula FORMULA-WEIGHT-068
   const geom = { xRootLE: xWingRootLE, rootChord, tipChord, semiSpan, tanLeSweep,
                  front: spars.front, rear: spars.rear };
 
@@ -390,14 +390,14 @@ export function fuelTanks({ type, xWingRootLE, rootChord, tipChord, span, tanLeS
    pressure shell leaves, then scaled together to Scholz's k_CARGO
    fraction of fuselage length. */
 export function cargoHolds({ shellFwd, shellAft, boxFwd, boxAft, fuselageLengthM }) {
-  const fwdRoom = Math.max(0, boxFwd - shellFwd);
-  const aftRoom = Math.max(0, shellAft - boxAft);
-  const room = fwdRoom + aftRoom;
+  const fwdRoom = Math.max(0, boxFwd - shellFwd);  // @formula FORMULA-WEIGHT-069
+  const aftRoom = Math.max(0, shellAft - boxAft);  // @formula FORMULA-WEIGHT-070
+  const room = fwdRoom + aftRoom;  // @formula FORMULA-WEIGHT-071
   if (!(room > 0)) return { available: false, why: "the wing box fills the pressure shell, leaving no hold" };
 
-  const target = HOLD.kHoldLength * fuselageLengthM;
-  const scale = room > 0 ? Math.min(1, target / room) : 0;
-  const fwdLen = fwdRoom * scale, aftLen = aftRoom * scale;
+  const target = HOLD.kHoldLength * fuselageLengthM;  // @formula FORMULA-WEIGHT-072
+  const scale = room > 0 ? Math.min(1, target / room) : 0;  // @formula FORMULA-WEIGHT-073
+  const fwdLen = fwdRoom * scale, aftLen = aftRoom * scale;  // @formula FORMULA-WEIGHT-074
 
   /* Each hold is centred in its own room, so scaling shortens it about
      its own centre rather than sliding it to a bulkhead. */
@@ -423,7 +423,7 @@ export function loadingDiagram(ctx) {
     shellFwd, shellAft, payloadKg, fuelKg, fuelCapacityKg,
   } = ctx;
 
-  const pctMac = (x) => (x - xLemac) / mac;
+  const pctMac = (x) => (x - xLemac) / mac;  // @formula FORMULA-WEIGHT-075
   const caveats = [];
 
   const seats = seatGrid({ type, inputs, xCabin, lCabin });
@@ -436,15 +436,15 @@ export function loadingDiagram(ctx) {
      different aeroplane from the one the tool sized. That is worth
      knowing, so it is reported rather than silently rescaled. */
   const p = inputs ?? {};
-  const perPaxKg = (p.massPerPassenger ?? p.massPerOccupantLb ?? 200) * LB;
-  const bagPerPaxKg = (p.baggagePerPassenger ?? 0) * LB;
-  const cargoKg = (p.cargo ?? 0) * LB;
+  const perPaxKg = (p.massPerPassenger ?? p.massPerOccupantLb ?? 200) * LB;  // @formula FORMULA-WEIGHT-076
+  const bagPerPaxKg = (p.baggagePerPassenger ?? 0) * LB;  // @formula FORMULA-WEIGHT-077
+  const cargoKg = (p.cargo ?? 0) * LB;  // @formula FORMULA-WEIGHT-078
   /* The design payload is built from the passengers CARRIED. The seats
      installed set the geometry and the reach of GASP's extremes. */
-  const paxKgTotal = seats.nCarried * perPaxKg;
-  const bagKgTotal = seats.nCarried * bagPerPaxKg;
-  const builtPayloadKg = paxKgTotal + bagKgTotal + cargoKg;
-  const payloadCloses = Math.abs(builtPayloadKg - payloadKg) < 1e-6 * Math.max(1, payloadKg);
+  const paxKgTotal = seats.nCarried * perPaxKg;  // @formula FORMULA-WEIGHT-079
+  const bagKgTotal = seats.nCarried * bagPerPaxKg;  // @formula FORMULA-WEIGHT-080
+  const builtPayloadKg = paxKgTotal + bagKgTotal + cargoKg;  // @formula FORMULA-WEIGHT-081
+  const payloadCloses = Math.abs(builtPayloadKg - payloadKg) < 1e-6 * Math.max(1, payloadKg);  // @formula FORMULA-WEIGHT-082
   if (!payloadCloses) {
     caveats.push(
       `The payload this diagram loads (${builtPayloadKg.toFixed(0)} kg: ${seats.nCarried} passengers at `
@@ -455,8 +455,8 @@ export function loadingDiagram(ctx) {
 
   /* ── stations ─────────────────────────────────────────────────────── */
   const spars = SPARS_BY_CLASS[type] ?? SPARS_BY_CLASS.transport;
-  const boxFwd = xWingRootLE + spars.front * rootChord;
-  const boxAft = xWingRootLE + spars.rear * rootChord;
+  const boxFwd = xWingRootLE + spars.front * rootChord;  // @formula FORMULA-WEIGHT-083
+  const boxAft = xWingRootLE + spars.rear * rootChord;  // @formula FORMULA-WEIGHT-084
 
   const fuel = fuelTanks({
     type, xWingRootLE, rootChord, tipChord, span, tanLeSweep, fuselageWidthM,
@@ -470,7 +470,7 @@ export function loadingDiagram(ctx) {
      length. With no hold at all — the trainer has no pressure shell and
      no below-floor volume — baggage rides at the cabin centroid, which
      is declared rather than dropped. */
-  const holdMassKg = bagKgTotal + cargoKg;
+  const holdMassKg = bagKgTotal + cargoKg;  // @formula FORMULA-WEIGHT-085
   const holds = holdSet.available ? holdSet.holds : [];
   const holdLenTotal = holds.reduce((t, h) => t + h.lengthM, 0);
   const holdItems = holds.length
@@ -528,7 +528,7 @@ export function loadingDiagram(ctx) {
 
   /* ── a path: accumulate mass and moment, emitting a point per step ── */
   const walk = (steps) => {
-    let m = mOEW, mx = mOEW * xCgOew;
+    let m = mOEW, mx = mOEW * xCgOew;  // @formula FORMULA-WEIGHT-086
     const path = [{ label: "Operating empty", massKg: m, x: xCgOew, pctMac: pctMac(xCgOew) }];
     for (const s of steps) {
       if (!(s.massKg > 0)) continue;
@@ -759,7 +759,7 @@ function gaspConditions({ seatItems, designSeatItems, holdLoad, fuel, fuelKg, fu
   /* Fill every tank that lies on the chosen side of the limit, then top
      up toward minimum fuel from the next tank on that side — GASP steps
      4 and 5, in that order. */
-  const minFuelKg = GASP_FIGURES.minFuelTurbineFracOfWingCapacity * fuelCapacityKg;
+  const minFuelKg = GASP_FIGURES.minFuelTurbineFracOfWingCapacity * fuelCapacityKg;  // @formula FORMULA-WEIGHT-087
   const fcglim = xOf(limits.fwd), acglim = xOf(limits.aft);
 
   const sideLoad = (limitX, side) => {
@@ -775,7 +775,7 @@ function gaspConditions({ seatItems, designSeatItems, holdLoad, fuel, fuelKg, fu
     if (f < minFuelKg) {
       for (const k of near) {
         if (onSide.includes(k)) continue;
-        const take = Math.min(k.capacityKg, minFuelKg - f);
+        const take = Math.min(k.capacityKg, minFuelKg - f);  // @formula FORMULA-WEIGHT-088
         if (take <= 0) break;
         f += take;
         fuelItems.push({ kind: "fuel", label: `${k.label} (to minimum fuel)`, x: k.x, massKg: take });
@@ -822,7 +822,7 @@ function gaspConditions({ seatItems, designSeatItems, holdLoad, fuel, fuelKg, fu
   const designEnd = designPath[designPath.length - 1];
   const wplLb = (designSeatItems.reduce((t, s) => t + s.massKg, 0)
                + holdLoad.reduce((t, h) => t + h.massKg, 0)) / LB;
-  const gaspDerivedPax = Math.floor(wplLb / GASP_FIGURES.paxMassDesignLb);
+  const gaspDerivedPax = Math.floor(wplLb / GASP_FIGURES.paxMassDesignLb);  // @formula FORMULA-WEIGHT-089
 
   /* V.1.3.6 Minimum fuel for weight and balance. Turbine rule only: the
      piston rule is maximum installed horsepower / 2, and no class here

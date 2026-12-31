@@ -19,15 +19,15 @@ import { G0, T0, LAPSE, R_GAS, GAMMA, MU0, P0 } from "./constants.js";
 export function makeISA(deltaISA = 0) {
   return function isa(hMetres) {
     const h = Math.max(0, hMetres || 0);
-    const Tstd = T0 - LAPSE * h;
-    const P = P0 * Math.pow(Tstd / T0, G0 / (LAPSE * R_GAS));
-    const T = Tstd + deltaISA;
-    return { T, P, rho: P / (R_GAS * T), a: Math.sqrt(GAMMA * R_GAS * T) };
+    const Tstd = T0 - LAPSE * h;  // @formula FORMULA-ATM-004
+    const P = P0 * Math.pow(Tstd / T0, G0 / (LAPSE * R_GAS));  // @formula FORMULA-ATM-005
+    const T = Tstd + deltaISA;  // @formula FORMULA-ATM-006
+    return { T, P, rho: P / (R_GAS * T), a: Math.sqrt(GAMMA * R_GAS * T) };  // @formula FORMULA-ATM-007
   };
 }
 
 /* Dynamic viscosity via power law on absolute temperature. */
-export const viscosity = (T) => MU0 * Math.pow(T / T0, 0.75);
+export const viscosity = (T) => MU0 * Math.pow(T / T0, 0.75);  // @formula FORMULA-ATM-008
 
 /* ── SIZING DAY ─────────────────────────────────────────────────────────
    A VTOL is sized by its HOT-AND-HIGH condition, not by a standard sea-level

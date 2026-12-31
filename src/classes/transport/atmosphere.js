@@ -23,8 +23,8 @@ export function makeJetISA(deltaISA = 0) {
   return function isa(hMetres) {
     const h = Math.max(0, hMetres || 0);
     if (h <= TROPOPAUSE_M) return lower(h);
-    const P = top.P * Math.exp(-G0 * (h - TROPOPAUSE_M) / (R_GAS * top.T));
-    const T = top.T + deltaISA;
-    return { T, P, rho: P / (R_GAS * T), a: Math.sqrt(GAMMA * R_GAS * T) };
+    const P = top.P * Math.exp(-G0 * (h - TROPOPAUSE_M) / (R_GAS * top.T));  // @formula FORMULA-ATM-001
+    const T = top.T + deltaISA;  // @formula FORMULA-ATM-002
+    return { T, P, rho: P / (R_GAS * T), a: Math.sqrt(GAMMA * R_GAS * T) };  // @formula FORMULA-ATM-003
   };
 }

@@ -154,22 +154,22 @@ import { G0, RHO_MSL } from "../../engine/constants.js";
    coincidence of two conventions, reported by the gate, not asserted. */
 export function wingReactionStation({ bal, ga, type }) {
   const spars = SPARS_BY_CLASS[type] ?? SPARS_BY_CLASS.transport;
-  const boxAxisChordFrac = 0.5 * (spars.front + spars.rear);
+  const boxAxisChordFrac = 0.5 * (spars.front + spars.rear);  // @formula FORMULA-STRUCT-104
   const m = macOf({ area: ga.wing.area, span: ga.wing.span, taper: ga.wing.taper, sweepC4Deg: ga.wing.sweepDeg });
   const axisSweepRad = sweepAtChordFractionRad(ga.wing.sweepDeg, m.ar, ga.wing.taper, boxAxisChordFrac);
   /* (A.137) x_wbox: the axis at the centreline. This planform's root
      chord is at the centreline (no constant-chord centre box, TASOPT's
      eta_o = 0), so the axis starts at the root leading edge. */
-  const xWbox = bal.xWingRootLE + boxAxisChordFrac * m.rootChord;
+  const xWbox = bal.xWingRootLE + boxAxisChordFrac * m.rootChord;  // @formula FORMULA-STRUCT-105
   /* (A.136) Delta x_wing = (2/S) Int c (y - y_o) tan(Lambda) dy, y_o = 0:
      the axis offset at the spanwise area centroid. For a trapezoid that
      centroid is y_MAC = (b/6)(1 + 2 lambda)/(1 + lambda). */
   const yCentroidM = m.yMac;
-  const dxWing = yCentroidM * Math.tan(axisSweepRad);
-  const xWing = xWbox + dxWing;
+  const dxWing = yCentroidM * Math.tan(axisSweepRad);  // @formula FORMULA-STRUCT-106
+  const xWing = xWbox + dxWing;  // @formula FORMULA-STRUCT-107
   return {
     xWing, xWbox, dxWing, boxAxisChordFrac, yCentroidM,
-    axisSweepDeg: (axisSweepRad * 180) / Math.PI,
+    axisSweepDeg: (axisSweepRad * 180) / Math.PI,  // @formula FORMULA-STRUCT-108
     boxAxisSourced: spars.sourced === true, boxAxisSource: spars.source,
     /* the two stations this replaced or was mistaken for, for the record */
     xWingCgM: bal.xWingCg, xAcWingM: bal.neutralPoint?.xAcWing ?? null,
@@ -275,7 +275,7 @@ function aftOf(x, spans, points) {
     const a = Math.max(x, s.x1), b = s.x2;
     if (b <= a) continue;
     v += s.wN * (b - a);
-    m += (s.wN * ((b - x) ** 2 - (a - x) ** 2)) / 2;
+    m += (s.wN * ((b - x) ** 2 - (a - x) ** 2)) / 2;  // @formula FORMULA-STRUCT-109
   }
   for (const p of points) if (p.x > x) { v += p.n; m += p.n * (p.x - x); }
   return { v, m };
@@ -288,7 +288,7 @@ function fwdOf(x, spans, points) {
     const a = s.x1, b = Math.min(x, s.x2);
     if (b <= a) continue;
     v += s.wN * (b - a);
-    m += (s.wN * ((x - a) ** 2 - (x - b) ** 2)) / 2;
+    m += (s.wN * ((x - a) ** 2 - (x - b) ** 2)) / 2;  // @formula FORMULA-STRUCT-110
   }
   for (const p of points) if (p.x < x) { v += p.n; m += p.n * (x - p.x); }
   return { v, m };
@@ -308,8 +308,8 @@ export function loadGrid(L, mustHit = []) {
    intensity in N/m. The span is an exact object, not a sampled array:
    that is the whole point of the note above. */
 export function uniformSpan(x1, x2, totalN) {
-  const len = x2 - x1;
-  return len > 0 ? [{ x1, x2, wN: totalN / len }] : [];
+  const len = x2 - x1;  // @formula FORMULA-STRUCT-111
+  return len > 0 ? [{ x1, x2, wN: totalN / len }] : [];  // @formula FORMULA-STRUCT-112
 }
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -353,10 +353,10 @@ export function shearAndMoment({ grid, spans, points, xWing }) {
    ───────────────────────────────────────────────────────────────────── */
 export function tasoptA79({ x, nFactor, distributedWeightN, lShell, xShell2, tailWeightN, tailAeroN, xTail }) {
   const quad = lShell > 0
-    ? (nFactor * distributedWeightN * (xShell2 - x) ** 2) / (2 * lShell)
+    ? (nFactor * distributedWeightN * (xShell2 - x) ** 2) / (2 * lShell)  // @formula FORMULA-STRUCT-113
     : 0;
-  const lin = (nFactor * tailWeightN + tailAeroN) * (xTail - x);
-  return quad + lin;
+  const lin = (nFactor * tailWeightN + tailAeroN) * (xTail - x);  // @formula FORMULA-STRUCT-114
+  return quad + lin;  // @formula FORMULA-STRUCT-115
 }
 
 /* ═════════════════════════════════════════════════════════════════════
@@ -389,8 +389,8 @@ export function fuselageLoads(result, opts = {}) {
 
   /* ── the shell extent, which is TASOPT's l_shell ─────────────────── */
   const shellFwdX = fs.shell.noseLengthM;
-  const shellAftX = L - fs.shell.tailConeLengthM;
-  const lShell = Math.max(0, shellAftX - shellFwdX);
+  const shellAftX = L - fs.shell.tailConeLengthM;  // @formula FORMULA-STRUCT-116
+  const lShell = Math.max(0, shellAftX - shellFwdX);  // @formula FORMULA-STRUCT-117
 
   /* The wing reaction station, TASOPT's x_wing: the spar-box axis at the
      wing's area centroid, (A.136)-(A.137). See wingReactionStation. */
@@ -408,8 +408,8 @@ export function fuselageLoads(result, opts = {}) {
 
   /* ── payload ──────────────────────────────────────────────────────── */
   const payloadKg = finite(result.payloadKg) ?? 0;
-  const cabinFwdX = bal.cabin.xM - bal.cabin.lengthM / 2;
-  const cabinAftX = bal.cabin.xM + bal.cabin.lengthM / 2;
+  const cabinFwdX = bal.cabin.xM - bal.cabin.lengthM / 2;  // @formula FORMULA-STRUCT-118
+  const cabinAftX = bal.cabin.xM + bal.cabin.lengthM / 2;  // @formula FORMULA-STRUCT-119
 
   /* ── the two scenarios, (A.80)-(A.83) ────────────────────────────── */
   const clHMax = finite(opts.clHMax);
@@ -423,7 +423,7 @@ export function fuselageLoads(result, opts = {}) {
   const sHM2 = finite(ga.ht.area);
   /* q_NE at sea level, which is the severe end: the same V_D at altitude
      gives a lower dynamic pressure. RHO_MSL is imported, not written. */
-  const qNe = vdKt !== null ? 0.5 * RHO_MSL * (vdKt * KT) ** 2 : null;
+  const qNe = vdKt !== null ? 0.5 * RHO_MSL * (vdKt * KT) ** 2 : null;  // @formula FORMULA-STRUCT-120
 
   const tailAero = (clHMax !== null && qNe !== null && sHM2 !== null && sHM2 > 0)
     ? { evaluated: true, lHMaxN: qNe * sHM2 * clHMax, qNePa: qNe, sHM2, clHMax, vdKt, vdIsAssumed,
@@ -466,7 +466,7 @@ export function fuselageLoads(result, opts = {}) {
   const grid = loadGrid(L, [shellFwdX, shellAftX, xTail, xWing, cabinFwdX, cabinAftX]);
 
   const evaluated = scenarios.map((sc) => {
-    const g = sc.nFactor * G0;
+    const g = sc.nFactor * G0;  // @formula FORMULA-STRUCT-121
 
     /* STATIONED: the real stations. Spread items sit at their own x as
        point loads; payload is distributed over the cabin, which is the

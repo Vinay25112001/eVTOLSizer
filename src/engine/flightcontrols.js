@@ -76,20 +76,20 @@ const FT = 3.28084;
 
 /* [SRC] NDARC TP-20250010468 29-8, AFDD82 rotary wing. Imperial in, lb out. */
 export const afddRWNonBoosted = (wMTO_lb, nRotor, fNbsv = 1.0) =>
-  2.1785 * fNbsv * Math.pow(wMTO_lb, 0.3999) * Math.pow(nRotor, 1.3855);
+  2.1785 * fNbsv * Math.pow(wMTO_lb, 0.3999) * Math.pow(nRotor, 1.3855);  // @formula FORMULA-STAB-140
 
 export const afddRWBoostMech = (nRotor, nBlade, c_ft, vTip_fts, fRWred = 1.0,
                                 fRWhyd = 0.4, fMbsv = 1.0) =>
-  (1 - fRWhyd) * 0.2873 * fMbsv * Math.pow(nRotor * nBlade, 0.6257) *
-  Math.pow(c_ft, 1.3286) * Math.pow(0.01 * vTip_fts, 2.1129) * Math.pow(fRWred, 0.8942);
+  (1 - fRWhyd) * 0.2873 * fMbsv * Math.pow(nRotor * nBlade, 0.6257) *  // @formula FORMULA-STAB-141
+  Math.pow(c_ft, 1.3286) * Math.pow(0.01 * vTip_fts, 2.1129) * Math.pow(fRWred, 0.8942);  // @formula FORMULA-STAB-142
 
 export const afddRWBoosted = (nRotor, nBlade, c_ft, vTip_fts, fBsv = 1.0) =>
-  0.02324 * fBsv * Math.pow(nRotor * nBlade, 1.0042) * Math.pow(nRotor, 0.1155) *
-  Math.pow(c_ft, 2.2296) * Math.pow(0.01 * vTip_fts, 3.1877);
+  0.02324 * fBsv * Math.pow(nRotor * nBlade, 1.0042) * Math.pow(nRotor, 0.1155) *  // @formula FORMULA-STAB-143
+  Math.pow(c_ft, 2.2296) * Math.pow(0.01 * vTip_fts, 3.1877);  // @formula FORMULA-STAB-144
 
 /* [SRC] Same section, fixed-wing stabilizer-controls form. */
 export const afddFWStabilizer = (wMTO_lb, sHt_ft2) =>
-  0.01735 * Math.pow(wMTO_lb, 0.64345) * Math.pow(Math.max(1e-6, sHt_ft2), 0.40952);
+  0.01735 * Math.pow(wMTO_lb, 0.64345) * Math.pow(Math.max(1e-6, sHt_ft2), 0.40952);  // @formula FORMULA-STAB-145
 
 /**
  * Flight controls group mass.
@@ -107,19 +107,19 @@ export function flightControls(p = {}, g = {}, baseFrac = 0.025) {
   const nTilting = Math.max(0, g.nTilting ?? 0);
 
   if (model === "afdd") {
-    const wMTO_lb = MTOW * LB;
+    const wMTO_lb = MTOW * LB;  // @formula FORMULA-STAB-146
     const nBlade = bladeCountFor(p);
-    const R_ft = Math.max(1e-6, (g.radius_m ?? 0) * FT);
+    const R_ft = Math.max(1e-6, (g.radius_m ?? 0) * FT);  // @formula FORMULA-STAB-147
     const sigma = p.solidity ?? 0.10;
-    const c_ft = sigma * Math.PI * R_ft / nBlade;
-    const vTip = Math.max(1e-6, (g.tipSpeed_ms ?? 0) * FT);
+    const c_ft = sigma * Math.PI * R_ft / nBlade;  // @formula FORMULA-STAB-148
+    const vTip = Math.max(1e-6, (g.tipSpeed_ms ?? 0) * FT);  // @formula FORMULA-STAB-149
     /* NDARC: a FIXED-PITCH rotor carries no rotary-wing control weight. */
     const fixedPitch = (p.rotorControl ?? "rpm") === "rpm";
     const nb = afddRWNonBoosted(wMTO_lb, nRotor);
     const mb = fixedPitch ? 0 : afddRWBoostMech(nRotor, nBlade, c_ft, vTip);
     const b  = fixedPitch ? 0 : afddRWBoosted(nRotor, nBlade, c_ft, vTip);
-    const fw = (g.sHt_m2 > 0) ? afddFWStabilizer(wMTO_lb, g.sHt_m2 * FT * FT) : 0;
-    return { mass: (nb + mb + b + fw) / LB, model: "afdd",
+    const fw = (g.sHt_m2 > 0) ? afddFWStabilizer(wMTO_lb, g.sHt_m2 * FT * FT) : 0;  // @formula FORMULA-STAB-150
+    return { mass: (nb + mb + b + fw) / LB, model: "afdd",  // @formula FORMULA-STAB-151
       nonBoostedKg: nb / LB, boostMechKg: mb / LB, boostedKg: b / LB, fixedWingKg: fw / LB,
       note: `AFDD82 §29-8${fixedPitch ? ", fixed-pitch rotors carry no RW control weight" : ""}` };
   }
@@ -142,14 +142,14 @@ export function flightControls(p = {}, g = {}, baseFrac = 0.025) {
      Falls back to MTOW when no airframe mass is supplied. */
   const airframe = g.airframeMass != null ? Math.max(0, g.airframeMass) : MTOW;
   const convFrac = p.conversionControlsFrac ?? 0;
-  const tiltShare = nRotor > 0 ? nTilting / nRotor : 0;
-  const base = (p.flightControlsFrac ?? baseFrac) * airframe;
-  const conv = convFrac * tiltShare * airframe;
+  const tiltShare = nRotor > 0 ? nTilting / nRotor : 0;  // @formula FORMULA-STAB-152
+  const base = (p.flightControlsFrac ?? baseFrac) * airframe;  // @formula FORMULA-STAB-153
+  const conv = convFrac * tiltShare * airframe;  // @formula FORMULA-STAB-154
   /* Label the BASE honestly — it is airframe weight unless none was supplied.
      Saying "of MTOW" while scaling on airframe mass is the kind of stale label
      that sends the next reader down the wrong path. */
   const baseLabel = g.airframeMass != null ? "of airframe wt (MTOW - energy storage)" : "of MTOW (no airframe mass supplied)";
-  return { mass: base + conv, model: "fraction", baseKg: base, conversionKg: conv,
+  return { mass: base + conv, model: "fraction", baseKg: base, conversionKg: conv,  // @formula FORMULA-STAB-155
     basisKg: airframe, basis: g.airframeMass != null ? "airframe" : "MTOW",
     note: `${((p.flightControlsFrac ?? baseFrac) * 100).toFixed(2)}% ${baseLabel}`
         + (conv > 0 ? ` + ${(convFrac * 100).toFixed(2)}% conversion x ${(tiltShare * 100).toFixed(0)}% tilting` : "") };

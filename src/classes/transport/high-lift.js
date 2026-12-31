@@ -90,7 +90,7 @@
    product.
    ===================================================================== */
 
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180;  // @formula FORMULA-AERO-122
 
 /* Olson Fig. 3 — flap lift effectiveness η_δ against deflection, by system.
    Read at 200 dpi from the paper and tabulated in the research note. */
@@ -124,8 +124,8 @@ const lerp = (xs, ys, x) => {
   if (x <= xs[0]) return ys[0];
   if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
   let i = 0; while (xs[i + 1] < x) i++;
-  const t = (x - xs[i]) / (xs[i + 1] - xs[i]);
-  return ys[i] + t * (ys[i + 1] - ys[i]);
+  const t = (x - xs[i]) / (xs[i + 1] - xs[i]);  // @formula FORMULA-AERO-123
+  return ys[i] + t * (ys[i + 1] - ys[i]);  // @formula FORMULA-AERO-124
 };
 
 export const etaDelta = (type, deflectionDeg) => {
@@ -134,14 +134,14 @@ export const etaDelta = (type, deflectionDeg) => {
 };
 export const chordExtension = (type, deflectionDeg) => {
   const t = CHORD_EXTENSION[type] ?? CHORD_EXTENSION["single-slotted"];
-  return lerp(t.deg, t.pct, deflectionDeg) / 100;
+  return lerp(t.deg, t.pct, deflectionDeg) / 100;  // @formula FORMULA-AERO-125
 };
 
 /* Olson Eq. (4) and (3). */
-export const thetaF = (cfOverC) => Math.acos(2 * Math.min(0.9, Math.max(0.01, cfOverC)) - 1);
+export const thetaF = (cfOverC) => Math.acos(2 * Math.min(0.9, Math.max(0.01, cfOverC)) - 1);  // @formula FORMULA-AERO-126
 export const alphaDelta = (cfOverC) => {
   const th = thetaF(cfOverC);
-  return 1 - (th - Math.sin(th)) / Math.PI;
+  return 1 - (th - Math.sin(th)) / Math.PI;  // @formula FORMULA-AERO-127
 };
 
 /* DATCOM Fig. 6.1.4.3-10, the closed form printed on the chart face.
@@ -149,8 +149,8 @@ export const alphaDelta = (cfOverC) => {
    FLAPS". K_Λ is a trailing-edge quantity and must not be applied to a
    section increment that already contains a leading-edge device. */
 export const kLambda = (sweepC4Deg) => {
-  const c = Math.cos(sweepC4Deg * DEG);
-  return (1 - 0.08 * c * c) * Math.pow(c, 0.75);
+  const c = Math.cos(sweepC4Deg * DEG);  // @formula FORMULA-AERO-128
+  return (1 - 0.08 * c * c) * Math.pow(c, 0.75);  // @formula FORMULA-AERO-129
 };
 
 /* ── the domain the wing-level method was actually fitted in ──────────
@@ -347,23 +347,23 @@ export function domainOfValidity({ sweepC4Deg, aspectRatio = null, taper = null,
    the printed 0.252), while being 15 % low against that example's test
    value of 0.295 — DATCOM's own number, not this implementation's error. */
 export function datcomSlatIncrement({ slatChordRatio, slatSpanRatio, sweepC4Deg, sectionClMax = 1.28 }) {
-  const c = Math.cos(sweepC4Deg * DEG);
-  return sectionClMax * (slatChordRatio / 0.18) * slatSpanRatio * slatSpanRatio * c * c;
+  const c = Math.cos(sweepC4Deg * DEG);  // @formula FORMULA-AERO-130
+  return sectionClMax * (slatChordRatio / 0.18) * slatSpanRatio * slatSpanRatio * c * c;  // @formula FORMULA-AERO-131
 }
 
 /* The flap-affected AREA ratio of a straight-tapered wing, between two
    spanwise stations, measured to the centreline as DATCOM's construction
    does and WITHOUT the chord the flap adds when it extends. */
 export function flappedAreaRatio({ etaInner, etaOuter, taper, runsToSideOfBody = true }) {
-  const chord = (e) => 1 - (1 - taper) * e;                  // normalised by the root chord
-  const area = (e0, e1) => (e1 - e0) * 0.5 * (chord(e0) + chord(e1));
+  const chord = (e) => 1 - (1 - taper) * e;                  // normalised by the root chord  // @formula FORMULA-AERO-132
+  const area = (e0, e1) => (e1 - e0) * 0.5 * (chord(e0) + chord(e1));  // @formula FORMULA-AERO-133
   /* DATCOM's construction, as the research note states it: the trapezoid is
      "extended forward to the leading edge AND INBOARD TO THE AIRCRAFT
      CENTRELINE where the flap runs to the side of body". A flap that starts
      at the side of body therefore counts the carry-through area too, and
      leaving it out is worth about a fifth on a transport. */
   const inner = runsToSideOfBody ? 0 : etaInner;
-  return area(inner, etaOuter) / area(0, 1);
+  return area(inner, etaOuter) / area(0, 1);  // @formula FORMULA-AERO-134
 }
 
 /* ── the method ──────────────────────────────────────────────────────── */
@@ -377,7 +377,7 @@ export function highLift(cfg) {
     sweepC4Deg = 25,
     leDevice = "none",
     slatChordRatio = 0.15, slatSpanRatio = 0.75,
-    clAlpha = 2 * Math.PI,                 // per radian, thin aerofoil
+    clAlpha = 2 * Math.PI,                 // per radian, thin aerofoil  // @formula FORMULA-AERO-135
     clMaxCleanSection = 1.60,
     cl0Section = 0.30,
     kS = K_S_DEFAULT,
@@ -386,12 +386,12 @@ export function highLift(cfg) {
     supercritical = false,                 // ditto — never changes a number
   } = cfg;
 
-  const dfRad = flapDeflectionDeg * DEG;
+  const dfRad = flapDeflectionDeg * DEG;  // @formula FORMULA-AERO-136
   const th = thetaF(flapChordRatio);
   const aDelta = alphaDelta(flapChordRatio);
   const eta = etaDelta(flapType, flapDeflectionDeg);
   const dcOverC = chordExtension(flapType, flapDeflectionDeg);
-  const cPrimeOverC = 1 + dcOverC;
+  const cPrimeOverC = 1 + dcOverC;  // @formula FORMULA-AERO-137
 
   /* Olson Eqs. (7) and (6), NOT the bare Eq. (5). This is where the whole
      Fowler effect lives and leaving it out is a real error: Eq. (5) gives
@@ -405,17 +405,17 @@ export function highLift(cfg) {
      c_f/c'. Using Eq. (5) alone under-predicts a triple-slotted section by
      a quarter, because a triple-slotted flap at 40° extends the chord by
      78 % and none of that was being counted. */
-  const aDeltaPrime = alphaDelta(flapChordRatio / cPrimeOverC);
-  const dfCl0Prime = eta * aDeltaPrime * clAlpha * dfRad;                     // Eq. (7)
-  const dfCl0 = dfCl0Prime * cPrimeOverC + cl0Section * (cPrimeOverC - 1);    // Eq. (6)
+  const aDeltaPrime = alphaDelta(flapChordRatio / cPrimeOverC);  // @formula FORMULA-AERO-138
+  const dfCl0Prime = eta * aDeltaPrime * clAlpha * dfRad;                     // Eq. (7)  // @formula FORMULA-AERO-139
+  const dfCl0 = dfCl0Prime * cPrimeOverC + cl0Section * (cPrimeOverC - 1);    // Eq. (6)  // @formula FORMULA-AERO-140
   /* Olson Eq. (10): the sharp-nose maximum-lift increment. Flap type does
      not appear; it enters only through c'/c and through η_δ above. */
-  const dfClMaxSharp = (clAlpha * dfRad * Math.sin(th)) / Math.PI;
+  const dfClMaxSharp = (clAlpha * dfRad * Math.sin(th)) / Math.PI;  // @formula FORMULA-AERO-141
 
   let clMaxSection, route, leNote;
   if (leDevice === "none") {
     /* No leading-edge device: the flap increment adds to the clean section. */
-    clMaxSection = clMaxCleanSection + dfClMaxSharp;
+    clMaxSection = clMaxCleanSection + dfClMaxSharp;  // @formula FORMULA-AERO-142
     route = "Torenbeek Eq. (10), flap increment added to the clean section";
     leNote = null;
   } else {
@@ -423,7 +423,7 @@ export function highLift(cfg) {
        adding an increment — that is the whole point of it, and it is the
        only combination rule either source offers. He states it covers
        Krueger flaps as well as slats. */
-    clMaxSection = ((1 - kS) * (cl0Section + dfCl0 + 0.47 * clAlpha)) / (1 + 0.035 * clAlpha);
+    clMaxSection = ((1 - kS) * (cl0Section + dfCl0 + 0.47 * clAlpha)) / (1 + 0.035 * clAlpha);  // @formula FORMULA-AERO-143
     route = "Torenbeek Eq. (16), which REPLACES the section maximum lift (leading and trailing edge "
           + "increments are not additive, and both DATCOM and Torenbeek say so)";
     leNote = leDevice === "krueger"
@@ -435,7 +435,7 @@ export function highLift(cfg) {
       : null;
   }
 
-  const dClMaxSection = clMaxSection - clMaxCleanSection;
+  const dClMaxSection = clMaxSection - clMaxCleanSection;  // @formula FORMULA-AERO-144
   const sWf = flappedAreaRatio({ etaInner, etaOuter, taper, runsToSideOfBody: cfg.runsToSideOfBody !== false });
   const kL = kLambda(sweepC4Deg);
 
@@ -459,7 +459,7 @@ export function highLift(cfg) {
      through 6.1.4.3-b, and they are reported separately. On the 737-800
      this moves the wing answer from 3.34 to about 2.75 against a published
      2.35 — still high, and see `domain` below for why. */
-  const dCLmaxWingTE = dfClMaxSharp * sWf * kL;
+  const dCLmaxWingTE = dfClMaxSharp * sWf * kL;  // @formula FORMULA-AERO-145
 
   /* DATCOM Eq. 6.1.4.3-b. Its span ratio is to the EXPOSED wing span, not
      the full span — DATCOM: "is the ratio of the total slat span to the
@@ -477,13 +477,13 @@ export function highLift(cfg) {
      scatter of measured aircraft, not a method. The sum is therefore
      reported as an UPPER BOUND and labelled one — it is the only thing the
      sources license, and it is not a prediction. */
-  const dCLmaxWingUpperBound = dCLmaxWingTE + (dCLmaxWingLE ?? 0);
+  const dCLmaxWingUpperBound = dCLmaxWingTE + (dCLmaxWingLE ?? 0);  // @formula FORMULA-AERO-146
   const dCLmaxWing = dCLmaxWingUpperBound;
-  const clMaxWing = clMaxCleanWing === null ? null : clMaxCleanWing + dCLmaxWing;
+  const clMaxWing = clMaxCleanWing === null ? null : clMaxCleanWing + dCLmaxWing;  // @formula FORMULA-AERO-147
 
   /* What the previous implementation returned, kept so the change is
      visible and can be regression-checked rather than taken on trust. */
-  const dCLmaxWingCombinedRoute = dClMaxSection * sWf * kL;
+  const dCLmaxWingCombinedRoute = dClMaxSection * sWf * kL;  // @formula FORMULA-AERO-148
 
   /* AN UNRESOLVED CONTRADICTION, RECORDED RATHER THAN DECIDED.
      Olson's Eq. (10) is written for Δ_f c'_lmax — the PRIMED symbol, which
@@ -497,7 +497,7 @@ export function highLift(cfg) {
      CR-2214 case from +3.2 % to about +17 % against measured two-
      dimensional data, i.e. the measurement contradicts the referral.
      Both values are reported; neither is silently chosen. */
-  const dfClMaxSharpChordReferred = dfClMaxSharp * cPrimeOverC;
+  const dfClMaxSharpChordReferred = dfClMaxSharp * cPrimeOverC;  // @formula FORMULA-AERO-149
 
   const domain = domainOfValidity({ sweepC4Deg, aspectRatio, taper, supercritical, flapType });
 

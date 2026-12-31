@@ -57,8 +57,8 @@ function alongMach(rows, M, col) {
   if (M >= last[0]) return last[col];
   for (let i = 1; i < rows.length; i++)
     if (M <= rows[i][0]) {
-      const a = rows[i - 1], b = rows[i], t = (M - a[0]) / (b[0] - a[0]);
-      return a[col] + t * (b[col] - a[col]);
+      const a = rows[i - 1], b = rows[i], t = (M - a[0]) / (b[0] - a[0]);  // @formula FORMULA-MISC-041
+      return a[col] + t * (b[col] - a[col]);  // @formula FORMULA-MISC-042
     }
   return last[col];
 }
@@ -67,8 +67,8 @@ function lookup(M, hFt, col) {
   const h = Math.min(Math.max(hFt, ALTS[0]), ALTS[ALTS.length - 1]);
   let i = ALTS.findIndex(x => x >= h);
   if (ALTS[i] === h) return alongMach(BY_ALT[h], M, col);
-  const h0 = ALTS[i - 1], h1 = ALTS[i], t = (h - h0) / (h1 - h0);
-  return (1 - t) * alongMach(BY_ALT[h0], M, col) + t * alongMach(BY_ALT[h1], M, col);
+  const h0 = ALTS[i - 1], h1 = ALTS[i], t = (h - h0) / (h1 - h0);  // @formula FORMULA-MISC-043
+  return (1 - t) * alongMach(BY_ALT[h0], M, col) + t * alongMach(BY_ALT[h1], M, col);  // @formula FORMULA-MISC-044
 }
 
 /* Shape of the deck at (Mach, altitude in ft). */

@@ -20,9 +20,22 @@
 
    WHAT IS CHECKED, AND WHAT IS DELIBERATELY NOT
 
-   Checked: every registered formula still sits at the file and line recorded,
-   carrying the expression recorded. That is the property the register asserts
-   and the only one it can be held to.
+   Checked: every registered formula is still in the file recorded, on the
+   line that carries its marker, with the expression recorded. That is the
+   property the register asserts and the only one it can be held to.
+
+   FOUND BY ITS MARKER, NOT BY ITS LINE (CHG-132). Until CHG-132 a formula
+   was held to its line number, so any edit above it in the file, even a
+   comment, failed this gate on a formula that had not changed, and 2,429
+   line pins made the engine files hard to touch. Every registered line now
+   ends with `// @formula <ID>`. The gate finds the formula by that marker,
+   requires exactly one marker per ID, in the row's own file, and no marker
+   for an ID the register lacks, and compares the expression on the marked
+   line. The register's line column says where the formula was when the
+   row was last placed: it is reported when it is behind the code, not
+   enforced, and `node tools/formula-lines.mjs --write` brings those cells
+   (and PHASE-2-LEDGER's sites) up to date without touching any other cell.
+   So a formula that only moved passes, and a changed one still fails.
 
    NOT checked: that the register is COMPLETE — that no new formula has been
    added to src/ without a row here. That would require re-running the
@@ -42,7 +55,7 @@
    which is correct, since a string is not a formula.
    ===================================================================== */
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -124,16 +137,43 @@ function lines(f) {
   return cache.get(f);
 }
 
-let missingFile = 0, outOfRange = 0, moved = 0, matched = 0;
+/* The markers: `@formula <ID>`, anywhere in a source line under src/
+   (CHG-132). One ID per marker; a line with two formulas carries two. */
+const MARK = /@formula[ \t]+(FORMULA-[A-Z]+-\d+)/g;
+const walkSrc = (d) => readdirSync(join(ROOT, d)).flatMap((f) => {
+  const p = `${d}/${f}`;
+  return statSync(join(ROOT, p)).isDirectory() ? walkSrc(p) : (/\.(js|jsx|mjs|ts|tsx)$/.test(f) ? [p] : []);
+});
+const marks = new Map();
+let markerCount = 0;
+for (const f of walkSrc("src")) {
+  lines(f).forEach((ln, i) => {
+    for (const [, id] of ln.matchAll(MARK)) {
+      markerCount++;
+      if (!marks.has(id)) marks.set(id, []);
+      marks.get(id).push({ file: f, line: i + 1 });
+    }
+  });
+}
+
+let missingFile = 0, unmarked = 0, doubled = 0, elsewhere = 0, moved = 0, matched = 0, behind = 0;
 const examples = [];
 for (const r of rows) {
   const L = lines(r.file);
   if (!L) { missingFile++; examples.push(`${r.id} ${r.file} — FILE GONE`); continue; }
-  if (r.line < 1 || r.line > L.length) {
-    outOfRange++; examples.push(`${r.id} ${r.file}:${r.line} — PAST END OF FILE (${L.length})`);
+  const at = marks.get(r.id) || [];
+  if (at.length === 0) { unmarked++; examples.push(`${r.id} ${r.file} — NO @formula MARKER`); continue; }
+  if (at.length > 1) {
+    doubled++; examples.push(`${r.id} — ${at.length} MARKERS: ${at.map((a) => `${a.file}:${a.line}`).join(", ")}`);
     continue;
   }
-  const src = destring(L[r.line - 1]);
+  if (at[0].file !== r.file) {
+    elsewhere++; examples.push(`${r.id} registered in ${r.file}, MARKED IN ${at[0].file}:${at[0].line}`);
+    continue;
+  }
+  const here = at[0].line;
+  if (here !== r.line) behind++;
+  const src = destring(L[here - 1]);
   const want = destring(r.eq);
   if (want && src.includes(want)) { matched++; continue; }
   /* The builder truncates the recorded expression at 104 characters, so a
@@ -149,12 +189,18 @@ for (const r of rows) {
   if (r.eq.length >= 104 && src.includes(want)) { matched++; continue; }
   moved++;
   if (examples.length < 10) {
-    examples.push(`${r.id} ${r.file}:${r.line}\n          registered: ${r.eq.slice(0, 84)}\n          source now: ${L[r.line - 1].trim().slice(0, 84)}`);
+    examples.push(`${r.id} ${r.file}:${here}\n          registered: ${r.eq.slice(0, 84)}\n          source now: ${L[here - 1].trim().slice(0, 84)}`);
   }
 }
 
 check("every registered formula's file still exists", missingFile === 0, `${missingFile} missing`);
-check("every registered line is inside its file", outOfRange === 0, `${outOfRange} out of range`);
+check("every registered formula carries exactly one @formula marker, in its own file",
+  unmarked + doubled + elsewhere === 0,
+  `${rows.length - unmarked - doubled - elsewhere} marked once in place; ${unmarked} unmarked, ` +
+  `${doubled} marked more than once, ${elsewhere} marked in another file`);
+const orphans = [...marks.keys()].filter((id) => !ids.has(id));
+check("no @formula marker names an ID the register does not have", orphans.length === 0,
+  orphans.length ? `${orphans.length}: ${orphans.slice(0, 4).join(", ")}` : `${markerCount} markers, 0 orphans`);
 
 /* THE ALLOWANCE IS ZERO, AND IT TOOK TWO CORRECTIONS TO EARN THAT.
 
@@ -165,11 +211,14 @@ check("every registered line is inside its file", outOfRange === 0, `${outOfRang
    tolerate the gap. Once the comparison was symmetric, all 2,429 rows matched.
 
    A tolerance that exists to cover a defect in the checker will happily cover
-   a defect in the code. This one is now 0, so any formula that moves fails. */
+   a defect in the code. This one is now 0, so any formula that changes fails.
+   (Before CHG-132 "moves" was the same thing; a formula can now move.) */
 const ALLOWED_DIFFERENCES = 0;
-check(`no registered formula has moved (allowance ${ALLOWED_DIFFERENCES})`,
+check(`no registered formula has changed (allowance ${ALLOWED_DIFFERENCES})`,
   moved <= ALLOWED_DIFFERENCES,
-  `${matched} matched, ${moved} differing of ${rows.length}`);
+  `${matched} matched on their marked lines, ${moved} differing of ${rows.length}`);
+console.log(`  INFO  ${behind} of ${rows.length} line cells are behind the code: reported, not enforced` +
+  (behind ? " (node tools/formula-lines.mjs --write updates them)" : ""));
 
 if (examples.length) {
   console.log("\n  first differences, for reading:");

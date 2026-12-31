@@ -91,7 +91,7 @@ export function part23SinkFps(wingLoadingPsf) {
     return { fps: PART23_SINK.maxFps, clipped: "invalid",
              why: "no wing loading supplied; the rule's upper clip is used" };
   }
-  const raw = PART23_SINK.coeff * Math.pow(ws, PART23_SINK.exponent);
+  const raw = PART23_SINK.coeff * Math.pow(ws, PART23_SINK.exponent);  // @formula FORMULA-STRUCT-167
   if (raw < PART23_SINK.minFps) {
     return { fps: PART23_SINK.minFps, raw, clipped: "low",
              why: "4.4 (W/S)^0.25 falls below the 7 fps floor of 23.473(d)" };
@@ -132,7 +132,7 @@ export function sinkCases({ type, mtowKg, mlwKg, wingLoadingPsf }) {
         clipped: v.clipped },
     ],
     /* Energy goes as V^2, so a 1.44x drop HEIGHT is a 1.2x sink speed. */
-    reserve: { label: "reserve energy", vFps: v.fps * Math.sqrt(PART23_SINK.reserveEnergyFactor),
+    reserve: { label: "reserve energy", vFps: v.fps * Math.sqrt(PART23_SINK.reserveEnergyFactor),  // @formula FORMULA-STRUCT-168
                massKg: mtowKg, src: "14 CFR 23.727(a)", mustNotFail: true },
     floors: { inertia: PART23_SINK.inertiaFactorMin,
               ground: PART23_SINK.groundFactorMin, src: "14 CFR 23.473(g)" },

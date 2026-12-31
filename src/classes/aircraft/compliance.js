@@ -115,7 +115,7 @@ export function complianceMatrix(type, result) {
       return rows.push(row({ id, faa, cs, title: text, quantity: "climb gradient",
         detail: "The matching chart does not report this requirement for this class.", note }));
     }
-    const achieved = req + (twDesign - twReq) * ((nE - 1) / nE);
+    const achieved = req + (twDesign - twReq) * ((nE - 1) / nE);  // @formula FORMULA-REG-001
     rows.push(row({
       id, faa, cs, title: text, quantity: "climb gradient",
       required: req, achieved, margin: achieved - req,
@@ -141,7 +141,7 @@ export function complianceMatrix(type, result) {
   const oew = result.oewKg, payload = result.payloadKg, fuel = result.fuelKg, mtow = result.mtowKg;
   const mzfw = result.mzfwKg, mlw = result.mlwKg;
   const trip = result.raw?.fuel?.mission?.trip;
-  const tripKg = Number.isFinite(trip) ? (trip / G) : null;
+  const tripKg = Number.isFinite(trip) ? (trip / G) : null;  // @formula FORMULA-REG-002
   const W1A = "Operating empty mass plus payload must not exceed the maximum zero-fuel mass", W1C = "Landing mass at the destination must not exceed the maximum landing mass";
   if (Number.isFinite(mzfw) && mzfw > 0) {
     rows.push(row({
@@ -154,7 +154,7 @@ export function complianceMatrix(type, result) {
     }));
   } else rows.push(row({ id: "W-1a", faa: "25.25(a)", cs: "CS 25.25(a)", title: W1A, quantity: "mass", detail: "This class's result sets no maximum zero-fuel mass, so operating empty mass plus payload has nothing to be checked against." }));   // F-R21
   if (Number.isFinite(mlw) && mlw > 0 && tripKg !== null) {
-    const landing = mtow - tripKg;
+    const landing = mtow - tripKg;  // @formula FORMULA-REG-003
     rows.push(row({
       id: "W-1c", faa: "25.25(a)", cs: "CS 25.25(a)",
       title: W1C,

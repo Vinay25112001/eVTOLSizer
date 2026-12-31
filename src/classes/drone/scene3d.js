@@ -52,10 +52,10 @@ export const SCENE_STYLE = Object.freeze({
 function ring(centre, radiusM, v, samples) {
   const pts = [];
   for (let i = 0; i < samples; i++) {
-    const t = (i / samples) * 2 * Math.PI;
+    const t = (i / samples) * 2 * Math.PI;  // @formula FORMULA-GEOM-090
     const p = project({
-      x: centre.x + radiusM * Math.cos(t),
-      y: centre.y + radiusM * Math.sin(t),
+      x: centre.x + radiusM * Math.cos(t),  // @formula FORMULA-GEOM-091
+      y: centre.y + radiusM * Math.sin(t),  // @formula FORMULA-GEOM-092
       z: centre.z,
     }, v);
     pts.push([p.sx, p.sy]);
@@ -68,7 +68,7 @@ function ring(centre, radiusM, v, samples) {
    a convex solid that band is exactly its silhouette. */
 function cylinder(base, radiusM, heightM, v, samples) {
   const bottom = ring(base, radiusM, v, samples);
-  const top = ring({ x: base.x, y: base.y, z: base.z - heightM }, radiusM, v, samples);
+  const top = ring({ x: base.x, y: base.y, z: base.z - heightM }, radiusM, v, samples);  // @formula FORMULA-GEOM-093
   return { wall: [...bottom, ...[...top].reverse()], top, bottom };
 }
 
@@ -79,11 +79,11 @@ export function buildDroneScene({
   spinDeg = 0, failed = new Set(), samples = 48,
 } = {}) {
   const air = buildAirframe({ frame, propellerDiameterM, tipGapFraction });
-  const scale = Math.min(W * 0.40, H * 0.44) / (air.armLengthM + air.propRadiusM);
-  const v = { scale, cx: W / 2, cy: H / 2 + 6, viewYawDeg, viewPitchDeg };
+  const scale = Math.min(W * 0.40, H * 0.44) / (air.armLengthM + air.propRadiusM);  // @formula FORMULA-GEOM-094
+  const v = { scale, cx: W / 2, cy: H / 2 + 6, viewYawDeg, viewPitchDeg };  // @formula FORMULA-GEOM-095
   const origin = project({ x: 0, y: 0, z: 0 }, v);
-  const groundZ = air.propRadiusM * SCENE_STYLE.groundDropFraction;
-  const reach = air.armLengthM + air.propRadiusM;
+  const groundZ = air.propRadiusM * SCENE_STYLE.groundDropFraction;  // @formula FORMULA-GEOM-096
+  const reach = air.armLengthM + air.propRadiusM;  // @formula FORMULA-GEOM-097
   const S = SCENE_STYLE;
   const out = [];
   const isDead = (m) => failed.has(m);
@@ -94,10 +94,10 @@ export function buildDroneScene({
 
   /* 1. reference plane, 100 mm squares, BELOW the aircraft */
   for (let i = 0; i < 15; i++) {
-    const t = (i - 7) * 0.1;
-    const lim = reach * 1.15;
+    const t = (i - 7) * 0.1;  // @formula FORMULA-GEOM-098
+    const lim = reach * 1.15;  // @formula FORMULA-GEOM-099
     if (Math.abs(t) > lim) continue;
-    const fade = Math.max(0.05, 0.30 * (1 - Math.abs(t) / (lim * 1.25)));
+    const fade = Math.max(0.05, 0.30 * (1 - Math.abs(t) / (lim * 1.25)));  // @formula FORMULA-GEOM-100
     const a = project({ x: t, y: -lim, z: groundZ }, v), b = project({ x: t, y: lim, z: groundZ }, v);
     const c = project({ x: -lim, y: t, z: groundZ }, v), d = project({ x: lim, y: t, z: groundZ }, v);
     out.push({ k: "line", a: [a.sx, a.sy], b: [b.sx, b.sy], stroke: S.grid, width: 1, opacity: fade, role: "grid" });
@@ -112,7 +112,7 @@ export function buildDroneScene({
              fill: S.shadow, fillOpacity: 0.5, blur: 6, role: "shadow" });
 
   /* 3. nose marker — the +x axis */
-  const nose = project({ x: reach * 1.06, y: 0, z: 0 }, v);
+  const nose = project({ x: reach * 1.06, y: 0, z: 0 }, v);  // @formula FORMULA-GEOM-101
   out.push({ k: "line", a: [origin.sx, origin.sy], b: [nose.sx, nose.sy],
              stroke: S.amber, width: 1.5, opacity: 0.85, dash: "5 4", role: "nose" });
   out.push({ k: "circle", c: [nose.sx, nose.sy], r: 2.5, fill: S.amber, role: "nose" });
@@ -128,10 +128,10 @@ export function buildDroneScene({
     const colour = dead ? S.dead : r.rotation === "CCW" ? S.ccw : S.cw;
 
     /* arm as a tapered solid rather than a flat stroke */
-    const wRoot = Math.max(2.5, air.propRadiusM * 0.10 * scale);
-    const wTip = Math.max(1.8, air.propRadiusM * 0.055 * scale);
-    const ux = c.sx - origin.sx, uy = c.sy - origin.sy;
-    const L = Math.hypot(ux, uy) || 1;
+    const wRoot = Math.max(2.5, air.propRadiusM * 0.10 * scale);  // @formula FORMULA-GEOM-102
+    const wTip = Math.max(1.8, air.propRadiusM * 0.055 * scale);  // @formula FORMULA-GEOM-103
+    const ux = c.sx - origin.sx, uy = c.sy - origin.sy;  // @formula FORMULA-GEOM-104
+    const L = Math.hypot(ux, uy) || 1;  // @formula FORMULA-GEOM-105
     const px = -uy / L, py = ux / L;
     out.push({ k: "poly", motor: r.motor, role: "arm",
       pts: [[origin.sx + px * wRoot, origin.sy + py * wRoot],
@@ -173,16 +173,16 @@ export function buildDroneScene({
     /* blades: strokes, not scaled solids. No datasheet in this survey
        publishes a blade chord, so a tapered planform would be invented. */
     if (!dead) {
-      const hubZ = r.z - (stator ? stator.heightM : 0);
+      const hubZ = r.z - (stator ? stator.heightM : 0);  // @formula FORMULA-GEOM-106
       const hub = project({ x: r.x, y: r.y, z: hubZ }, v);
       for (let g = 0; g < S.blurGhosts; g++) {
-        const lag = (g / Math.max(1, S.blurGhosts - 1)) * S.ghostSweepDeg;
-        const op = 0.85 * Math.pow(1 - g / S.blurGhosts, 2.8);
+        const lag = (g / Math.max(1, S.blurGhosts - 1)) * S.ghostSweepDeg;  // @formula FORMULA-GEOM-107
+        const op = 0.85 * Math.pow(1 - g / S.blurGhosts, 2.8);  // @formula FORMULA-GEOM-108
         for (const b of [0, 180]) {
-          const ang = (r.rotation === "CCW" ? spinDeg - lag : -(spinDeg - lag)) + b;
+          const ang = (r.rotation === "CCW" ? spinDeg - lag : -(spinDeg - lag)) + b;  // @formula FORMULA-GEOM-109
           const tip = project({
-            x: r.x + r.radiusM * 0.94 * Math.cos(ang * DEG),
-            y: r.y + r.radiusM * 0.94 * Math.sin(ang * DEG),
+            x: r.x + r.radiusM * 0.94 * Math.cos(ang * DEG),  // @formula FORMULA-GEOM-110
+            y: r.y + r.radiusM * 0.94 * Math.sin(ang * DEG),  // @formula FORMULA-GEOM-111
             z: hubZ,
           }, v);
           out.push({ k: "line", motor: r.motor, role: "blade",

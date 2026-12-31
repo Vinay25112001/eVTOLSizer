@@ -58,7 +58,7 @@ export function aftNacelleDeltaCd(location, mach) {
   if (!rearEngines(location)) return 0;
   if (mach <= 0.76) return 0.0021;
   if (mach >= 0.82) return 0.0007;
-  return 0.0021 + (mach - 0.76) / (0.82 - 0.76) * (0.0007 - 0.0021);
+  return 0.0021 + (mach - 0.76) / (0.82 - 0.76) * (0.0007 - 0.0021);  // @formula FORMULA-PROP-038
 }
 
 /* Tail areas (same length unit as the wing: ft² with ft) from volume
@@ -68,10 +68,10 @@ export function tailAreas({ wingArea, span, taper, fuselageLength, fuselageLengt
   if (!vc) throw new Error(`No tail volume coefficients for "${category}"`);
   const rear = rearEngines(location);
   const lF = fuselageLengthM;
-  const lH = (rear ? -0.0024 * lF + 0.511 : -0.00064 * lF + 0.502) * fuselageLength;
-  const lV = (rear ? -0.00018 * lF + 0.366 : -0.00088 * lF + 0.491) * fuselageLength;
-  const cRoot = 2 * wingArea / (span * (1 + taper));
-  const cMac = (2 / 3) * cRoot * (1 + taper + taper * taper) / (1 + taper);
+  const lH = (rear ? -0.0024 * lF + 0.511 : -0.00064 * lF + 0.502) * fuselageLength;  // @formula FORMULA-MISC-045
+  const lV = (rear ? -0.00018 * lF + 0.366 : -0.00088 * lF + 0.491) * fuselageLength;  // @formula FORMULA-MISC-046
+  const cRoot = 2 * wingArea / (span * (1 + taper));  // @formula FORMULA-MISC-047
+  const cMac = (2 / 3) * cRoot * (1 + taper + taper * taper) / (1 + taper);  // @formula FORMULA-MISC-048
   const k = tTail ? 0.96 : 1;
   return {
     htArea: k * vc.CH * wingArea * cMac / lH,

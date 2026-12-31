@@ -109,7 +109,7 @@ export function enumerateDesigns({ mission, declared, pools, options = {} }) {
 
   const kept = [], rejected = [];
   const reasons = new Map();
-  const note = (why) => reasons.set(why, (reasons.get(why) ?? 0) + 1);
+  const note = (why) => reasons.set(why, (reasons.get(why) ?? 0) + 1);  // @formula FORMULA-MISC-024
   let evaluated = 0, budgetHit = false;
 
   outer:
@@ -271,7 +271,7 @@ export function rankByWeights(designs, weights) {
     let s = 0;
     for (const k of keys) {
       const { min, max } = range[k];
-      const span = max - min;
+      const span = max - min;  // @formula FORMULA-MISC-025
       /* A degenerate axis contributes nothing rather than dividing by zero:
          if every candidate ties on an objective, it cannot discriminate. */
       const unit = span === 0 ? 0
@@ -291,7 +291,7 @@ export function rankByWeights(designs, weights) {
   const sensitivity = keys.map((k) => {
     /* score_d(f) = rest_d + f * own_d: a straight line in the weight's factor f. */
     const f = 0;   // the weight cut to nothing, where a design's score is rest_d
-    const w = { ...weights, [k]: weights[k] * f };
+    const w = { ...weights, [k]: weights[k] * f };  // @formula FORMULA-MISC-026
     const lines = ranked.map((d) => ({ id: d.id, rest: score(d, w), own: d.score - score(d, w) }));
     const { below, above } = crossings(lines, SPAN);
     const nearest = below == null ? above : above == null ? below : (1 / below <= above ? below : above);
@@ -323,7 +323,7 @@ export function discriminatingObjectives(designs, objectiveKeys) {
   return objectiveKeys.map((k) => {
     const vals = designs.map((d) => d[k]).filter((x) => isFinite(x));
     const min = Math.min(...vals), max = Math.max(...vals);
-    const spreadPct = min === 0 ? null : 100 * (max - min) / Math.abs(min);
+    const spreadPct = min === 0 ? null : 100 * (max - min) / Math.abs(min);  // @formula FORMULA-MISC-027
     return { objective: k, min, max, spreadPct, discriminates: max > min };
   });
 }

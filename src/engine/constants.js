@@ -131,11 +131,11 @@ export const P0      = 101325;    // ISA sea-level static pressure, Pa
 export const FUSELAGE_RAYMER_MIN_FINENESS = 2.5;   // [LAY] below this Raymer is invalid
 export function fuselageWettedArea(L, D) {
   const len = Math.max(0.1, Number(L) || 0), dia = Math.max(0.1, Number(D) || 0);
-  const lf = len / dia;
+  const lf = len / dia;  // @formula FORMULA-ATM-009
   if (lf > FUSELAGE_RAYMER_MIN_FINENESS)
-    return Math.PI * dia * len * Math.pow(1 - 2 / lf, 2 / 3) * (1 + 1 / (lf * lf));
-  const a = Math.max(len, dia) / 2, b = Math.min(len, dia) / 2;
-  if (a - b < 1e-9) return 4 * Math.PI * b * b;                     // a sphere
-  const e = Math.sqrt(1 - (b * b) / (a * a));
-  return 2 * Math.PI * b * b * (1 + (a / (b * e)) * Math.asin(e));
+    return Math.PI * dia * len * Math.pow(1 - 2 / lf, 2 / 3) * (1 + 1 / (lf * lf));  // @formula FORMULA-ATM-010
+  const a = Math.max(len, dia) / 2, b = Math.min(len, dia) / 2;  // @formula FORMULA-ATM-011
+  if (a - b < 1e-9) return 4 * Math.PI * b * b;                     // a sphere  // @formula FORMULA-ATM-012
+  const e = Math.sqrt(1 - (b * b) / (a * a));  // @formula FORMULA-ATM-013
+  return 2 * Math.PI * b * b * (1 + (a / (b * e)) * Math.asin(e));  // @formula FORMULA-ATM-014
 }

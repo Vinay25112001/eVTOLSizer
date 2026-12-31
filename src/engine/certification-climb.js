@@ -155,7 +155,7 @@ export function certificationClimb(p = {}, g = {}) {
     };
   }
 
-  const W = mtowKg * (g.g0 ?? 9.80665);
+  const W = mtowKg * (g.g0 ?? 9.80665);  // @formula FORMULA-MISSION-136
   const V = vCruise;
   const LD = g.LD ?? 0;
   const eta = etaIn;
@@ -183,7 +183,7 @@ export function certificationClimb(p = {}, g = {}) {
     cfp = "none — Category Basic is evaluated in nominal conditions, ISA SL";
   } else if (g.separateCruiseProp) {
     const nCruise = Math.max(1, g.nCruiseProps ?? 1);
-    unitsAvailable = nCruise - 1;
+    unitsAvailable = nCruise - 1;  // @formula FORMULA-MISSION-137
     cfp = `cruise propulsor (${nCruise} fitted)`;
     if (unitsAvailable <= 0)
       note = "A SINGLE cruise propulsor is itself the critical failure for "
@@ -198,14 +198,14 @@ export function certificationClimb(p = {}, g = {}) {
            + "by that recovery. A second cruise thrust path, or a different "
            + "critical failure argued to the authority, would be the routes.";
   } else {
-    unitsAvailable = nUnits - 1;
+    unitsAvailable = nUnits - 1;  // @formula FORMULA-MISSION-138
     cfp = `one lift/thrust unit of ${nUnits}`;
   }
 
   /* Level-flight shaft power at this speed is W·V/((L/D)·eta); anything above
      it climbs. gamma = P_avail·eta/(W·V) - 1/(L/D). */
-  const pAvailKW = Math.max(0, unitsAvailable) * perUnitKW;
-  const gradient = (pAvailKW * 1000 * eta) / (W * V) - 1 / LD;
+  const pAvailKW = Math.max(0, unitsAvailable) * perUnitKW;  // @formula FORMULA-MISSION-139
+  const gradient = (pAvailKW * 1000 * eta) / (W * V) - 1 / LD;  // @formula FORMULA-MISSION-140
 
   return {
     category, applicable: true,

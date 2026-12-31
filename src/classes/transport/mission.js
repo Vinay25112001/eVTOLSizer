@@ -68,98 +68,98 @@ export const FINAL_RESERVE_MIN = Object.freeze({
 
 /* Calibrated airspeed (m/s) → Mach at pressure p (subsonic, compressible). */
 export function casToMach(casMs, p) {
-  const qc = P0 * ((1 + 0.2 * (casMs / A0) ** 2) ** 3.5 - 1);
-  return Math.sqrt(5 * ((qc / p + 1) ** (2 / 7) - 1));
+  const qc = P0 * ((1 + 0.2 * (casMs / A0) ** 2) ** 3.5 - 1);  // @formula FORMULA-MISSION-032
+  return Math.sqrt(5 * ((qc / p + 1) ** (2 / 7) - 1));  // @formula FORMULA-MISSION-033
 }
 
 /* Mach of the climb or descent schedule at height hM (metres). */
 function scheduleMach(hM, s) {
   const p = isa(hM).P;
-  const cas = hM < 10000 * FT ? Math.min(250 * KT, s.casKt * KT) : s.casKt * KT;
+  const cas = hM < 10000 * FT ? Math.min(250 * KT, s.casKt * KT) : s.casKt * KT;  // @formula FORMULA-MISSION-034
   return Math.min(casToMach(cas, p), s.mach);
 }
 
 function aero(a, W, hM, M) {
-  const atm = isa(hM), V = M * atm.a, q = 0.5 * atm.rho * V * V;
-  const CL = W / (q * a.S);
-  const CD = a.cd ? a.cd(M, CL, hM) : a.cd0 + a.k * CL * CL;
-  return { V, q, CL, CD, D: q * a.S * CD, atm };
+  const atm = isa(hM), V = M * atm.a, q = 0.5 * atm.rho * V * V;  // @formula FORMULA-MISSION-035
+  const CL = W / (q * a.S);  // @formula FORMULA-MISSION-036
+  const CD = a.cd ? a.cd(M, CL, hM) : a.cd0 + a.k * CL * CL;  // @formula FORMULA-MISSION-037
+  return { V, q, CL, CD, D: q * a.S * CD, atm };  // @formula FORMULA-MISSION-038
 }
 
 /* Climb (dir +1) or descent (dir −1) between heights, marching in steps. */
 export function transition(a, e, W0, h0, h1, sched, { dir, stepFt = 500 }) {
   let W = W0, R = 0, t = 0, fuel = 0, h = h0, ceiling = false;
-  const dhs = stepFt * FT;
+  const dhs = stepFt * FT;  // @formula FORMULA-MISSION-039
   while (dir > 0 ? h < h1 - 1e-6 : h > h1 + 1e-6) {
-    const hn = dir > 0 ? Math.min(h + dhs, h1) : Math.max(h - dhs, h1);
-    const hm = 0.5 * (h + hn);
-    const M0 = scheduleMach(h, sched), M1 = scheduleMach(hn, sched), Mm = 0.5 * (M0 + M1);
-    const V0 = M0 * isa(h).a, V1 = M1 * isa(hn).a;
+    const hn = dir > 0 ? Math.min(h + dhs, h1) : Math.max(h - dhs, h1);  // @formula FORMULA-MISSION-040
+    const hm = 0.5 * (h + hn);  // @formula FORMULA-MISSION-041
+    const M0 = scheduleMach(h, sched), M1 = scheduleMach(hn, sched), Mm = 0.5 * (M0 + M1);  // @formula FORMULA-MISSION-042
+    const V0 = M0 * isa(h).a, V1 = M1 * isa(hn).a;  // @formula FORMULA-MISSION-043
     const ar = aero(a, W, hm, Mm);
-    const sh = deckShape(Mm, hm / FT);
-    const F = dir > 0 ? e.climbThrottle * sh.maxThrustRatio * e.F0 : sh.idleThrustRatio * e.F0;
-    const excess = F / W - ar.CD / ar.CL;
-    const dE = (hn - h) + (V1 * V1 - V0 * V0) / (2 * G);
+    const sh = deckShape(Mm, hm / FT);  // @formula FORMULA-MISSION-044
+    const F = dir > 0 ? e.climbThrottle * sh.maxThrustRatio * e.F0 : sh.idleThrustRatio * e.F0;  // @formula FORMULA-MISSION-045
+    const excess = F / W - ar.CD / ar.CL;  // @formula FORMULA-MISSION-046
+    const dE = (hn - h) + (V1 * V1 - V0 * V0) / (2 * G);  // @formula FORMULA-MISSION-047
     if (dir > 0 && excess <= 1e-4) { ceiling = true; break; }        // cannot climb further
-    let dR = dE / excess;
+    let dR = dE / excess;  // @formula FORMULA-MISSION-048
     if (!(dR > 0)) dR = 0;                                             // descent steeper than idle glide: no distance credit
-    const dt = dR > 0 ? dR / ar.V : Math.abs(hn - h) / 5;             // floor: 300 m/min when no distance is made
+    const dt = dR > 0 ? dR / ar.V : Math.abs(hn - h) / 5;             // floor: 300 m/min when no distance is made  // @formula FORMULA-MISSION-049
     const ff = dir > 0
       ? F * (e.tsfcCruise * sh.tsfcRatio) / 3600                       // N/s of fuel weight
       : sh.idleFuelPerLbf * e.F0 / 3600;
-    const dW = ff * dt;
+    const dW = ff * dt;  // @formula FORMULA-MISSION-050
     W -= dW; fuel += dW; R += dR; t += dt; h = hn;
   }
   return { W, R, t, fuel, hEnd: h, ceiling };
 }
 
 function cruiseLeg(a, e, W0, hM, M, distM) {
-  const tsfc = e.tsfcCruise * deckShape(M, hM / FT).tsfcRatio / 3600;   // 1/s
-  const V = M * isa(hM).a;
+  const tsfc = e.tsfcCruise * deckShape(M, hM / FT).tsfcRatio / 3600;   // 1/s  // @formula FORMULA-MISSION-051
+  const V = M * isa(hM).a;  // @formula FORMULA-MISSION-052
   let E = aero(a, W0, hM, M), W1 = W0;
   for (let i = 0; i < 4; i++) {                                          // L/D at the mean weight
-    const Em = aero(a, 0.5 * (W0 + W1), hM, M);
-    W1 = W0 * Math.exp(-distM * tsfc / (V * (Em.CL / Em.CD)));
+    const Em = aero(a, 0.5 * (W0 + W1), hM, M);  // @formula FORMULA-MISSION-053
+    W1 = W0 * Math.exp(-distM * tsfc / (V * (Em.CL / Em.CD)));  // @formula FORMULA-MISSION-054
     E = Em;
   }
-  return { W: W1, fuel: W0 - W1, t: distM / V, R: distM, E: E.CL / E.CD, CL: E.CL, V };
+  return { W: W1, fuel: W0 - W1, t: distM / V, R: distM, E: E.CL / E.CD, CL: E.CL, V };  // @formula FORMULA-MISSION-055
 }
 
 /* Lift coefficient of minimum drag at weight W and height hM: exact for a
    parabolic polar, a golden-section search on CD/CL otherwise. */
 function minDragCL(a, W, hM) {
-  if (!a.cd) return Math.sqrt(a.cd0 / a.k);
+  if (!a.cd) return Math.sqrt(a.cd0 / a.k);  // @formula FORMULA-MISSION-056
   const atm = isa(hM);
   const ratio = (CL) => {
-    const M = Math.sqrt(2 * W / (atm.rho * a.S * CL)) / atm.a;
-    return a.cd(M, CL, hM) / CL;
+    const M = Math.sqrt(2 * W / (atm.rho * a.S * CL)) / atm.a;  // @formula FORMULA-MISSION-057
+    return a.cd(M, CL, hM) / CL;  // @formula FORMULA-MISSION-058
   };
   let lo = 0.1, hi = 1.5;
-  const r = (Math.sqrt(5) - 1) / 2;
-  let x1 = hi - r * (hi - lo), x2 = lo + r * (hi - lo), f1 = ratio(x1), f2 = ratio(x2);
+  const r = (Math.sqrt(5) - 1) / 2;  // @formula FORMULA-MISSION-059
+  let x1 = hi - r * (hi - lo), x2 = lo + r * (hi - lo), f1 = ratio(x1), f2 = ratio(x2);  // @formula FORMULA-MISSION-060
   for (let i = 0; i < 40; i++) {
     if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - r * (hi - lo); f1 = ratio(x1); }
     else { lo = x1; x1 = x2; f1 = f2; x2 = lo + r * (hi - lo); f2 = ratio(x2); }
   }
-  return 0.5 * (lo + hi);
+  return 0.5 * (lo + hi);  // @formula FORMULA-MISSION-061
 }
 
 /* Holding for `minutes` at hFt, minimum-drag lift coefficient. */
 function hold(a, e, W0, hFt, minutes) {
-  const hM = hFt * FT, atm = isa(hM);
+  const hM = hFt * FT, atm = isa(hM);  // @formula FORMULA-MISSION-062
   const CL = minDragCL(a, W0, hM);
-  const V = Math.sqrt(2 * W0 / (atm.rho * a.S * CL));
-  const M = V / atm.a;
-  const tsfc = e.tsfcCruise * deckShape(M, hFt).tsfcRatio / 3600;
-  const E = CL / (a.cd ? a.cd(M, CL, hM) : a.cd0 + a.k * CL * CL);
-  const W1 = W0 * Math.exp(-(minutes * 60) * tsfc / E);                 // endurance Breguet
-  return { W: W1, fuel: W0 - W1, t: minutes * 60, M };
+  const V = Math.sqrt(2 * W0 / (atm.rho * a.S * CL));  // @formula FORMULA-MISSION-063
+  const M = V / atm.a;  // @formula FORMULA-MISSION-064
+  const tsfc = e.tsfcCruise * deckShape(M, hFt).tsfcRatio / 3600;  // @formula FORMULA-MISSION-065
+  const E = CL / (a.cd ? a.cd(M, CL, hM) : a.cd0 + a.k * CL * CL);  // @formula FORMULA-MISSION-066
+  const W1 = W0 * Math.exp(-(minutes * 60) * tsfc / E);                 // endurance Breguet  // @formula FORMULA-MISSION-067
+  return { W: W1, fuel: W0 - W1, t: minutes * 60, M };  // @formula FORMULA-MISSION-068
 }
 
 /* Fuel flow (N/s) in cruise at weight W. */
 function cruiseFuelFlow(a, e, W, hM, M) {
   const ar = aero(a, W, hM, M);
-  return ar.D * e.tsfcCruise * deckShape(M, hM / FT).tsfcRatio / 3600;
+  return ar.D * e.tsfcCruise * deckShape(M, hM / FT).tsfcRatio / 3600;  // @formula FORMULA-MISSION-069
 }
 
 /* The approach and hold that open the NBAA IFR reserve profile, as five
@@ -186,25 +186,25 @@ function cruiseFuelFlow(a, e, W, hM, M) {
 const NBAA_HOLD_FT = 5000;
 function nbaaMissedApproach(a, e, m, W0) {
   const approach = hold(a, e, W0, 0, 5);
-  const up = transition(a, e, approach.W, 0, NBAA_HOLD_FT * FT,
+  const up = transition(a, e, approach.W, 0, NBAA_HOLD_FT * FT,  // @formula FORMULA-MISSION-070
                         { casKt: m.climbCasKt, mach: m.alternateMach }, { dir: 1 });
   const held = hold(a, e, up.W, NBAA_HOLD_FT, 5);
-  return { W: held.W, fuel: W0 - held.W };
+  return { W: held.W, fuel: W0 - held.W };  // @formula FORMULA-MISSION-071
 }
 
 /* To an alternate: climb, cruise, descend (distance covers climb and descent).
    h0 is the height the diversion starts from, which is not sea level when a
    missed approach has already been flown. */
 function alternateLeg(a, e, W0, m, h0 = 0) {
-  const hTop = m.alternateAltFt * FT;
+  const hTop = m.alternateAltFt * FT;  // @formula FORMULA-MISSION-072
   const sched = { casKt: m.climbCasKt, mach: m.alternateMach };
   const up = transition(a, e, W0, h0, hTop, sched, { dir: 1 });
   const top = up.hEnd;
   let down = transition(a, e, up.W, top, 0, { casKt: m.descentCasKt, mach: m.alternateMach }, { dir: -1 });
-  const cruiseDist = Math.max(0, m.alternateNm * NM - up.R - down.R);
+  const cruiseDist = Math.max(0, m.alternateNm * NM - up.R - down.R);  // @formula FORMULA-MISSION-073
   const cr = cruiseLeg(a, e, up.W, top, m.alternateMach, cruiseDist);
   down = transition(a, e, cr.W, top, 0, { casKt: m.descentCasKt, mach: m.alternateMach }, { dir: -1 });
-  return { W: down.W, fuel: W0 - down.W, t: up.t + cr.t + down.t, R: up.R + cr.R + down.R };
+  return { W: down.W, fuel: W0 - down.W, t: up.t + cr.t + down.t, R: up.R + cr.R + down.R };  // @formula FORMULA-MISSION-074
 }
 
 /* The whole mission. grossN is the ramp weight (N), as FLOPS's gross weight
@@ -220,41 +220,41 @@ function alternateLeg(a, e, W0, m, h0 = 0) {
         chosen policy's own figure (FINAL_RESERVE_MIN) is flown. */
 export function flyMission(a, e, m, grossN) {
   if (!RESERVE_POLICIES.includes(m.reserve)) throw new Error(`Unknown reserve policy "${m.reserve}"`);
-  const taxi = deckShape(0, 0).idleFuelPerLbf * e.F0 * (m.taxiMin / 60);   // N
-  const W0 = grossN - taxi;
-  const takeoff = m.takeoffFuelFraction * grossN;
-  let W = W0 - takeoff;
-  const hCr = m.cruiseAltFt * FT;
+  const taxi = deckShape(0, 0).idleFuelPerLbf * e.F0 * (m.taxiMin / 60);   // N  // @formula FORMULA-MISSION-075
+  const W0 = grossN - taxi;  // @formula FORMULA-MISSION-076
+  const takeoff = m.takeoffFuelFraction * grossN;  // @formula FORMULA-MISSION-077
+  let W = W0 - takeoff;  // @formula FORMULA-MISSION-078
+  const hCr = m.cruiseAltFt * FT;  // @formula FORMULA-MISSION-079
   const climb = transition(a, e, W, 0, hCr, { casKt: m.climbCasKt, mach: m.cruiseMach }, { dir: 1 });
   const hTop = climb.hEnd;
   /* Descent distance depends on the end-of-cruise weight: two passes. */
-  let descent = transition(a, e, climb.W * 0.9, hTop, 0, { casKt: m.descentCasKt, mach: m.cruiseMach }, { dir: -1 });
+  let descent = transition(a, e, climb.W * 0.9, hTop, 0, { casKt: m.descentCasKt, mach: m.cruiseMach }, { dir: -1 });  // @formula FORMULA-MISSION-080
   let cruise;
   for (let i = 0; i < 20; i++) {
-    const dist = Math.max(0, m.rangeNm * NM - climb.R - descent.R);
+    const dist = Math.max(0, m.rangeNm * NM - climb.R - descent.R);  // @formula FORMULA-MISSION-081
     cruise = cruiseLeg(a, e, climb.W, hTop, m.cruiseMach, dist);
     const next = transition(a, e, cruise.W, hTop, 0, { casKt: m.descentCasKt, mach: m.cruiseMach }, { dir: -1 });
-    const settled = Math.abs(next.R - descent.R) < 0.01;
+    const settled = Math.abs(next.R - descent.R) < 0.01;  // @formula FORMULA-MISSION-082
     descent = next;
     if (settled) break;
   }
-  const tripTime = climb.t + cruise.t + descent.t;
-  const trip = taxi + takeoff + climb.fuel + cruise.fuel + descent.fuel;
+  const tripTime = climb.t + cruise.t + descent.t;  // @formula FORMULA-MISSION-083
+  const trip = taxi + takeoff + climb.fuel + cruise.fuel + descent.fuel;  // @formula FORMULA-MISSION-084
   W = descent.W;
 
   /* Reserves, from the landing weight at destination. */
   const r = { contingency: 0, missedApproach: 0, alternate: 0, final: 0 };
   if (m.reserve === "us-flag") {
-    r.contingency = cruiseFuelFlow(a, e, W, hTop, m.cruiseMach) * 0.10 * tripTime;
+    r.contingency = cruiseFuelFlow(a, e, W, hTop, m.cruiseMach) * 0.10 * tripTime;  // @formula FORMULA-MISSION-085
   } else if (m.reserve === "easa") {
-    r.contingency = 0.05 * (trip - taxi);
+    r.contingency = 0.05 * (trip - taxi);  // @formula FORMULA-MISSION-086
   }
-  let Wr = W - r.contingency;
+  let Wr = W - r.contingency;  // @formula FORMULA-MISSION-087
   if (m.reserve === "nbaa") {
     const ma = nbaaMissedApproach(a, e, m, Wr);
     r.missedApproach = ma.fuel; Wr = ma.W;
   }
-  const alt = alternateLeg(a, e, Wr, m, m.reserve === "nbaa" ? NBAA_HOLD_FT * FT : 0);
+  const alt = alternateLeg(a, e, Wr, m, m.reserve === "nbaa" ? NBAA_HOLD_FT * FT : 0);  // @formula FORMULA-MISSION-088
   r.alternate = alt.fuel; Wr = alt.W;
   /* THE FINAL RESERVE IS AS LONG AS THE INPUT SAYS. The duration was hardcoded
      in all three branches, so `reserveMin` was inert under this fuel method
@@ -265,13 +265,13 @@ export function flyMission(a, e, m, grossN) {
   const givenMin = m.reserveMin == null ? NaN : Number(m.reserveMin);
   const finalMin = Number.isFinite(givenMin) ? givenMin : FINAL_RESERVE_MIN[m.reserve];
   if (m.reserve === "us-domestic") {
-    r.final = cruiseFuelFlow(a, e, Wr, hTop, m.cruiseMach) * finalMin * 60;
+    r.final = cruiseFuelFlow(a, e, Wr, hTop, m.cruiseMach) * finalMin * 60;  // @formula FORMULA-MISSION-089
   } else if (m.reserve === "nbaa") {
     r.final = hold(a, e, Wr, NBAA_HOLD_FT, finalMin).fuel;
   } else {
     r.final = hold(a, e, Wr, 1500, finalMin).fuel;
   }
-  const reserve = r.contingency + r.missedApproach + r.alternate + r.final;
+  const reserve = r.contingency + r.missedApproach + r.alternate + r.final;  // @formula FORMULA-MISSION-090
   return {
     total: trip + reserve, trip, reserve, block: trip,
     segments: { taxi, takeoff, climb: climb.fuel, cruise: cruise.fuel, descent: descent.fuel, ...r },

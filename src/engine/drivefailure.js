@@ -82,20 +82,20 @@ export function driveFailure(o = {}) {
   if (!isFinite(P) || !isFinite(n) || n < 2 || P <= 0) return null;
 
   /* The surviving motors must carry the whole hover demand between them. */
-  const perSurvivorKW = P / (n - 1);
+  const perSurvivorKW = P / (n - 1);  // @formula FORMULA-PROP-126
   const motorOK = isFinite(Ppk) ? perSurvivorKW <= Ppk : null;
-  const motorMarginPct = isFinite(Ppk) ? (Ppk / perSurvivorKW - 1) * 100 : null;
+  const motorMarginPct = isFinite(Ppk) ? (Ppk / perSurvivorKW - 1) * 100 : null;  // @formula FORMULA-PROP-127
 
   /* NDARC: the drive limit is the largest demand over designated conditions,
      OEI included. Normal operation asks each train for P/n; after a failure
      the interconnect must pass the second rotor's share of the total. */
-  const perTrainNormalKW = P / n;
-  const interconnectKW   = fP * P;
+  const perTrainNormalKW = P / n;  // @formula FORMULA-PROP-128
+  const interconnectKW   = fP * P;  // @formula FORMULA-PROP-129
   const PdsLimitKW       = Math.max(perTrainNormalKW, interconnectKW);
   const sizedByFailure   = interconnectKW > perTrainNormalKW;
 
   /* The limit is properly a torque limit, Q = P/Omega (NDARC 17-4). */
-  const QdsLimitNm = isFinite(w) && w > 0 ? (PdsLimitKW * 1000) / w : null;
+  const QdsLimitNm = isFinite(w) && w > 0 ? (PdsLimitKW * 1000) / w : null;  // @formula FORMULA-PROP-130
 
   return {
     perSurvivorKW: +perSurvivorKW.toFixed(2),

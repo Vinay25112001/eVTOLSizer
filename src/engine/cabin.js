@@ -127,21 +127,21 @@ export function cabinPopulationStats() {
 export function occupantsFromPayload(payloadKg) {
   const m = Number(payloadKg);
   if (!Number.isFinite(m) || m <= 0) return 0;
-  return m / OCCUPANT_MASS_KG;
+  return m / OCCUPANT_MASS_KG;  // @formula FORMULA-GEOM-140
 }
 
 /** Payload mass for a whole number of occupants. */
 export function payloadFromOccupants(n) {
   const k = Number(n);
   if (!Number.isFinite(k) || k <= 0) return 0;
-  return k * OCCUPANT_MASS_KG;
+  return k * OCCUPANT_MASS_KG;  // @formula FORMULA-GEOM-141
 }
 
 /** Gross cabin plan area a given occupancy requires, m^2. */
 export function cabinFloorRequired(nOccupants) {
   const n = Number(nOccupants);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return n * CABIN_FLOOR_PER_OCCUPANT_M2;
+  return n * CABIN_FLOOR_PER_OCCUPANT_M2;  // @formula FORMULA-GEOM-142
 }
 
 /**
@@ -153,7 +153,7 @@ export function equivalentDiameter(widthM, heightM) {
   const w = Math.max(0, Number(widthM) || 0);
   const h = Math.max(0, Number(heightM) || 0);
   if (w <= 0 || h <= 0) return 0;
-  return Math.sqrt(w * h);
+  return Math.sqrt(w * h);  // @formula FORMULA-GEOM-143
 }
 
 /**
@@ -170,9 +170,9 @@ export function cabinAdequacy({ fusLen, fusDiam, payload, nOccupants }) {
   const n = Number.isFinite(Number(nOccupants)) && Number(nOccupants) > 0
     ? Number(nOccupants)
     : occupantsFromPayload(payload);
-  const provided = L * W;
+  const provided = L * W;  // @formula FORMULA-GEOM-144
   const required = cabinFloorRequired(n);
-  const minLen = W > 0 ? required / W : Infinity;
+  const minLen = W > 0 ? required / W : Infinity;  // @formula FORMULA-GEOM-145
   return {
     occupants: n,
     providedM2: provided,

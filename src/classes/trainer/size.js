@@ -34,21 +34,21 @@ const RESERVE_TOL_LB = 0.01;
 
 function geometry(p, grossLb, wingAreaFt2, spanFt) {
   const taper = p.taper;
-  const rootChord = 2 * wingAreaFt2 / (spanFt * (1 + taper));
-  const mac = (2 / 3) * rootChord * (1 + taper + taper * taper) / (1 + taper);
+  const rootChord = 2 * wingAreaFt2 / (spanFt * (1 + taper));  // @formula FORMULA-SIZING-047
+  const mac = (2 / 3) * rootChord * (1 + taper + taper * taper) / (1 + taper);  // @formula FORMULA-SIZING-048
   /* Tails from GASP volume coefficients, conventional tail (Vol II
      Eq II.1.24-30, S_AH = 0): V_H = 0.85 L_F w²/(S c̄) + 0.43, C_H2 = 0.271;
      V_V = 0.336 L_F h²/(S b) + 0.07, C_V2 = 1.862. */
   const L = p.fuselageLengthFt, w = p.fuselageWidthFt, h = p.fuselageDepthFt;
-  const vH = 0.85 * L * w * w / (wingAreaFt2 * mac) + 0.43;
-  const vV = 0.336 * L * h * h / (wingAreaFt2 * spanFt) + 0.07;
+  const vH = 0.85 * L * w * w / (wingAreaFt2 * mac) + 0.43;  // @formula FORMULA-SIZING-049
+  const vV = 0.336 * L * h * h / (wingAreaFt2 * spanFt) + 0.07;  // @formula FORMULA-SIZING-050
   const cH2 = 0.271, cV2 = 1.862;
-  const htArea = Math.min(vH * wingAreaFt2 * cH2, wingAreaFt2 / 2);
-  const vtArea = vV * wingAreaFt2 * cV2;
-  const ht = { area: htArea, span: Math.sqrt(htArea * p.htAR), taper: p.tailTaper, tc: p.tailTc, arm: mac / cH2 };
-  const vt = { area: vtArea, span: Math.sqrt(vtArea * p.vtAR), taper: p.tailTaper, tc: p.tailTc, arm: spanFt / cV2 };
+  const htArea = Math.min(vH * wingAreaFt2 * cH2, wingAreaFt2 / 2);  // @formula FORMULA-SIZING-051
+  const vtArea = vV * wingAreaFt2 * cV2;  // @formula FORMULA-SIZING-052
+  const ht = { area: htArea, span: Math.sqrt(htArea * p.htAR), taper: p.tailTaper, tc: p.tailTc, arm: mac / cH2 };  // @formula FORMULA-SIZING-053
+  const vt = { area: vtArea, span: Math.sqrt(vtArea * p.vtAR), taper: p.tailTaper, tc: p.tailTc, arm: spanFt / cV2 };  // @formula FORMULA-SIZING-054
   const wetted = W.fuselageWettedArea({ lengthFt: L, widthFt: w, depthFt: h });
-  return { wingAreaFt2, spanFt, AR: spanFt * spanFt / wingAreaFt2, rootChord, mac,
+  return { wingAreaFt2, spanFt, AR: spanFt * spanFt / wingAreaFt2, rootChord, mac,  // @formula FORMULA-SIZING-055
            wingLoading: grossLb / wingAreaFt2, ht, vt, vH, vV, fuselageWettedFt2: wetted };
 }
 
@@ -67,15 +67,15 @@ function weights(p, grossLb, geo, hp, fuelLb) {
   /* W_X, "fuselage and contents": gross less the wing and what the wing
      carries (Aviary FuelSysAndFullFuselageMass). Fuel is in the wing; the
      engine and gear are on the fuselage. */
-  const contents = grossLb - wing.wingLb - fuelLb;
+  const contents = grossLb - wing.wingLb - fuelLb;  // @formula FORMULA-SIZING-056
   const fuselage = W.fuselageWeight({ contentsLb: contents, wettedFt2: geo.fuselageWettedFt2,
                                       widthFt: p.fuselageWidthFt, lengthFt: p.fuselageLengthFt,
                                       vdKt: vd, ultimate: U, skB: p.skB });
   const gear = W.landingGearWeight({ grossLb, skLG: p.skLG });
   const engine = W.pistonEngineWeight({ hp, specificLbHp: p.engineLbPerHp });
-  const engineSection = p.engineSectionFrac * engine;
+  const engineSection = p.engineSectionFrac * engine;  // @formula FORMULA-SIZING-057
   const cruiseMach = P.machOf(p.cruiseKt, p.cruiseAltFt);
-  const propeller = W.propellerWeight({ diameterFt: p.propDiameterIn / 12, blades: p.propBlades,
+  const propeller = W.propellerWeight({ diameterFt: p.propDiameterIn / 12, blades: p.propBlades,  // @formula FORMULA-SIZING-058
                                         activityFactor: p.propActivityFactor, rpm: p.propRpm, shp: hp,
                                         mach: cruiseMach, kind: p.propKind });
   const fuelSystem = W.fuelSystemWeight({ fuelLb, fuelDensityLbGal: p.fuelDensityLbGal, skFS: p.skFS });
@@ -106,20 +106,20 @@ function missionFuel(p, grossLb, geo, hp) {
   /* Climb to cruise altitude at rated power: time from Loftin (6.15) at the
      mid altitude, fuel at the cruise sfc (Table 6.III gives cruise values
      only; this is stated in the result). */
-  const midAlt = p.cruiseAltFt / 2;
-  const midHp = hp * P.pistonPowerRatio(midAlt);
+  const midAlt = p.cruiseAltFt / 2;  // @formula FORMULA-SIZING-059
+  const midHp = hp * P.pistonPowerRatio(midAlt);  // @formula FORMULA-SIZING-060
   const roc = P.rateOfClimb({ weightLb: grossLb, wingLoading: geo.wingLoading, hp: midHp,
                               altFt: midAlt, pol: climbPol, eta: p.etaClimb });
-  const climbMin = roc > 0 ? p.cruiseAltFt / roc : Infinity;
-  const climbLb = p.sfc * midHp * climbMin / 60;
-  const allowanceLb = p.allowanceGal * p.fuelDensityLbGal;
-  const cruiseStart = grossLb - allowanceLb - climbLb;
+  const climbMin = roc > 0 ? p.cruiseAltFt / roc : Infinity;  // @formula FORMULA-SIZING-061
+  const climbLb = p.sfc * midHp * climbMin / 60;  // @formula FORMULA-SIZING-062
+  const allowanceLb = p.allowanceGal * p.fuelDensityLbGal;  // @formula FORMULA-SIZING-063
+  const cruiseStart = grossLb - allowanceLb - climbLb;  // @formula FORMULA-SIZING-064
   const cr = P.levelFlight({ weightLb: cruiseStart, wingAreaFt2: geo.wingAreaFt2, vKt: p.cruiseKt,
                              altFt: p.cruiseAltFt, pol, eta: p.etaCruise });
   const cruiseLb = P.breguetFuel({ rangeNm: p.rangeNm, startWeightLb: cruiseStart,
                                    eta: p.etaCruise, sfc: p.sfc, LD: cr.LD });
-  const reserveLb = p.sfc * cr.shaftHp * p.reserveMin / 60;
-  const usableLb = allowanceLb + climbLb + cruiseLb + reserveLb;
+  const reserveLb = p.sfc * cr.shaftHp * p.reserveMin / 60;  // @formula FORMULA-SIZING-065
+  const usableLb = allowanceLb + climbLb + cruiseLb + reserveLb;  // @formula FORMULA-SIZING-066
   return { usableLb, allowanceLb, climbLb, climbMin, cruiseLb, reserveLb, cruise: cr, rocMidFpm: roc };
 }
 
@@ -191,7 +191,7 @@ export function analyzeTrainer(input) {
   const fuelLb = p.usableFuelLb ?? missionFuel(p, grossLb, geo, hp).usableLb;
   const wt = weights(p, grossLb, geo, hp, fuelLb);
   const pol = P.polar(p);
-  const allowanceLb = p.allowanceGal * p.fuelDensityLbGal;
+  const allowanceLb = p.allowanceGal * p.fuelDensityLbGal;  // @formula FORMULA-SIZING-067
   const cr = P.levelFlight({ weightLb: grossLb, wingAreaFt2, vKt: p.cruiseKt, altFt: p.cruiseAltFt, pol, eta: p.etaCruise });
   return {
     mode: "analysis", grossLb, hp, fuelLb, geometry: geo, ...wt,
@@ -207,12 +207,12 @@ export function analyzeTrainer(input) {
 export function sizeTrainer(input) {
   const p = resolve(input);
   const wingLoading = P.stallWingLoading({ vsKt: p.stallKt, clMax: p.clMaxLanding });
-  const payloadLb = (p.pax + 1) * p.massPerOccupantLb;
-  let gross = 2 * payloadLb + 1000, last = null, iters = 0, converged = false, stopReason = "iteration limit";
+  const payloadLb = (p.pax + 1) * p.massPerOccupantLb;  // @formula FORMULA-SIZING-068
+  let gross = 2 * payloadLb + 1000, last = null, iters = 0, converged = false, stopReason = "iteration limit";  // @formula FORMULA-SIZING-069
   const history = [];
   for (; iters < 200; iters++) {
-    const S = gross / wingLoading;
-    const b = Math.sqrt(p.AR * S);
+    const S = gross / wingLoading;  // @formula FORMULA-SIZING-070
+    const b = Math.sqrt(p.AR * S);  // @formula FORMULA-SIZING-071
     const geo = geometry(p, gross, S, b);
     const pol = P.polar(p);
     const cr = P.levelFlight({ weightLb: gross, wingAreaFt2: S, vKt: p.cruiseKt, altFt: p.cruiseAltFt,
@@ -220,13 +220,13 @@ export function sizeTrainer(input) {
     /* "75% power" is 75% of RATED power (the POH's 75% at 8,500 ft is
        135 hp of a 180 hp engine); the altitude lapse only limits whether
        that setting is available there, which is checked below. */
-    const hpCruise = cr.shaftHp / p.cruisePowerFrac;
+    const hpCruise = cr.shaftHp / p.cruisePowerFrac;  // @formula FORMULA-SIZING-072
     const hpClimb = P.climbPowerRequired({ weightLb: gross, wingLoading, rocFpm: p.rocFpm, altFt: 0,
                                            pol: P.polar({ ...p, e: p.eClimb }), eta: p.etaClimb });
     const hp = Math.max(hpCruise, hpClimb);
     const fuel = missionFuel(p, gross, geo, hp);
     const wt = weights(p, gross, geo, hp, fuel.usableLb);
-    const next = wt.emptyLb + payloadLb + fuel.usableLb;
+    const next = wt.emptyLb + payloadLb + fuel.usableLb;  // @formula FORMULA-SIZING-073
     history.push(next);
     last = { S, b, geo, hp, hpCruise, hpClimb, fuel, wt };
     if (!Number.isFinite(next) || next > W.TRAINER_MAX_GROSS_LB) {
@@ -234,7 +234,7 @@ export function sizeTrainer(input) {
       break;
     }
     if (Math.abs(next - gross) < RESERVE_TOL_LB) { gross = next; converged = true; stopReason = null; break; }
-    gross = gross + 0.7 * (next - gross);
+    gross = gross + 0.7 * (next - gross);  // @formula FORMULA-SIZING-074
   }
   const { geo, hp, hpCruise, hpClimb, fuel, wt } = last;
   const lapse = P.pistonPowerRatio(p.cruiseAltFt);

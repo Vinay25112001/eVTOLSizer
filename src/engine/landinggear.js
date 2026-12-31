@@ -142,12 +142,12 @@ export const GEAR_CONSTANTS = {
    which is an order of magnitude wrong and would have made the whole gear
    group look light. Replace this the moment a real weight table is available. */
 function tyreMassKg(t) {
-  return 0.0021 * Math.pow(t.odIn, 2.5) * Math.pow(t.ply, 0.4);
+  return 0.0021 * Math.pow(t.odIn, 2.5) * Math.pow(t.ply, 0.4);  // @formula FORMULA-MISSION-141
 }
 
 /** Select the lightest tyre whose rated load covers the required load. */
 export function selectTyre(loadN, K = GEAR_CONSTANTS) {
-  const needLb = (loadN / 4.44822) * K.tyreReserveFrac;
+  const needLb = (loadN / 4.44822) * K.tyreReserveFrac;  // @formula FORMULA-MISSION-142
   const ok = TYRES.filter((t) => t.loadLb >= needLb);
   if (!ok.length) {
     const biggest = TYRES[TYRES.length - 1];
@@ -176,39 +176,39 @@ export function landingGear(p, g, K = GEAR_CONSTANTS) {
      test uses. An explicit p.dropHeightM still overrides, for anyone
      substantiating against the older flat 13 in. */
   const vSink    = p.sinkSpeedMS ?? K.sinkSpeedMS;
-  const hFromV   = (vSink * vSink) / (2 * G0);
+  const hFromV   = (vSink * vSink) / (2 * G0);  // @formula FORMULA-MISSION-143
   const hLimit   = p.dropHeightM ?? Math.max(K.dropHeightMinM, hFromV);
-  const hReserve = hLimit * K.reserveHeightMult;
-  const vLimit   = Math.sqrt(2 * G0 * hLimit);
-  const vReserve = Math.sqrt(2 * G0 * hReserve);
+  const hReserve = hLimit * K.reserveHeightMult;  // @formula FORMULA-MISSION-144
+  const vLimit   = Math.sqrt(2 * G0 * hLimit);  // @formula FORMULA-MISSION-145
+  const vReserve = Math.sqrt(2 * G0 * hReserve);  // @formula FORMULA-MISSION-146
 
-  const W = g.MTOW * G0;
+  const W = g.MTOW * G0;  // @formula FORMULA-MISSION-147
 
   /* Wheel loads. Tricycle: nose takes noseLoadFrac statically, mains the rest. */
   const nMainWheels = Math.max(2, p.nMainWheels ?? 2);
   const nNoseWheels = Math.max(1, p.nNoseWheels ?? 1);
-  const loadMain = W * (1 - K.noseLoadFrac) / nMainWheels;
-  const loadNose = W * K.noseLoadFrac / nNoseWheels;
+  const loadMain = W * (1 - K.noseLoadFrac) / nMainWheels;  // @formula FORMULA-MISSION-148
+  const loadNose = W * K.noseLoadFrac / nNoseWheels;  // @formula FORMULA-MISSION-149
 
   const tyreMain = selectTyre(loadMain, K);
   const tyreNose = selectTyre(loadNose, K);
 
   /* Tyre stroke available, from section height. */
-  const tyreStroke = K.tyreStrokeFrac * (tyreMain.odIn * 0.0254) * 0.30;
+  const tyreStroke = K.tyreStrokeFrac * (tyreMain.odIn * 0.0254) * 0.30;  // @formula FORMULA-MISSION-150
 
   /* Strut stroke from the energy balance (see header). */
-  const denom  = n * etaS - (1 - L);
-  const numer  = vLimit * vLimit / (2 * G0) - tyreStroke * (n * K.etaTyre - (1 - L));
-  const stroke = Math.max(0.02, numer / Math.max(0.1, denom));
+  const denom  = n * etaS - (1 - L);  // @formula FORMULA-MISSION-151
+  const numer  = vLimit * vLimit / (2 * G0) - tyreStroke * (n * K.etaTyre - (1 - L));  // @formula FORMULA-MISSION-152
+  const stroke = Math.max(0.02, numer / Math.max(0.1, denom));  // @formula FORMULA-MISSION-153
 
   /* Reserve-energy case must not bottom the strut — MOC VTOL.2305 is explicit
      about this. Required stroke scales with v^2, i.e. with drop height. */
-  const strokeReserve = stroke * (hReserve / hLimit);
-  const strokeFitted  = strokeReserve * (p.strutStrokeMargin ?? 1.05);
+  const strokeReserve = stroke * (hReserve / hLimit);  // @formula FORMULA-MISSION-154
+  const strokeFitted  = strokeReserve * (p.strutStrokeMargin ?? 1.05);  // @formula FORMULA-MISSION-155
   const bottomsOut    = strokeFitted < strokeReserve;
 
   /* Energy each main strut absorbs at the reserve condition. */
-  const energyPerMainJ = 0.5 * (g.MTOW * (1 - K.noseLoadFrac) / nMainWheels)
+  const energyPerMainJ = 0.5 * (g.MTOW * (1 - K.noseLoadFrac) / nMainWheels)  // @formula FORMULA-MISSION-156
                        * vReserve * vReserve;
 
   /* Mass. Strut mass scales with the energy it must absorb times the stroke it
@@ -216,12 +216,12 @@ export function landingGear(p, g, K = GEAR_CONSTANTS) {
      coefficient is [CAL]: it is set so a conventional light-aircraft gear
      recovers the 4-6% of MTOW that Roskam Part V reports, which is the band the
      old flat fraction came from. Tagged as calibrated, not derived. */
-  const strutMassEach = K.strutMassCoef * energyPerMainJ * strokeFitted * 1000;
-  const strutMass     = strutMassEach * nMainWheels
+  const strutMassEach = K.strutMassCoef * energyPerMainJ * strokeFitted * 1000;  // @formula FORMULA-MISSION-157
+  const strutMass     = strutMassEach * nMainWheels  // @formula FORMULA-MISSION-158
                       + strutMassEach * 0.45 * nNoseWheels;
-  const tyreMass      = tyreMain.massKg * nMainWheels + tyreNose.massKg * nNoseWheels;
-  const wheelMass     = tyreMass * K.wheelBrakeFrac;
-  const mass          = strutMass + tyreMass + wheelMass;
+  const tyreMass      = tyreMain.massKg * nMainWheels + tyreNose.massKg * nNoseWheels;  // @formula FORMULA-MISSION-159
+  const wheelMass     = tyreMass * K.wheelBrakeFrac;  // @formula FORMULA-MISSION-160
+  const mass          = strutMass + tyreMass + wheelMass;  // @formula FORMULA-MISSION-161
 
   return {
     mass, strutMass, tyreMass, wheelMass,

@@ -225,7 +225,7 @@ export function optimiseDesign(size, p, {
     /* Refine: shrink each range to a window around the incumbent. */
     ranges = ranges.map(v => {
       const at = best.vals[v.key], half = (v.max - v.min) / 4;
-      return { ...v, min: Math.max(v.min, at - half), max: Math.min(v.max, at + half) };
+      return { ...v, min: Math.max(v.min, at - half), max: Math.min(v.max, at + half) };  // @formula FORMULA-MISC-073
     });
   }
 
@@ -238,7 +238,7 @@ export function optimiseDesign(size, p, {
      solver and a solver you can trust. */
   const onBoundary = best ? variables.filter(v => {
     const at = best.vals[v.key], span = Math.abs(v.max - v.min) || 1;
-    return Math.abs(at - v.min) / span < 1e-6 || Math.abs(at - v.max) / span < 1e-6;
+    return Math.abs(at - v.min) / span < 1e-6 || Math.abs(at - v.max) / span < 1e-6;  // @formula FORMULA-MISC-074
   }).map(v => v.key) : [];
 
   return best ? {

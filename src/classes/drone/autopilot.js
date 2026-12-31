@@ -189,8 +189,8 @@ export function fromKnots(knots, x) {
     const [x0, y0] = knots[i], [x1, y1] = knots[i + 1];
     if (x === x0) return { value: y0, mode: "published", knot: x0 };
     if (x > x0 && x < x1) {
-      const t = (x - x0) / (x1 - x0);
-      return { value: y0 + t * (y1 - y0), mode: "interpolated", between: [x0, x1] };
+      const t = (x - x0) / (x1 - x0);  // @formula FORMULA-MISC-004
+      return { value: y0 + t * (y1 - y0), mode: "interpolated", between: [x0, x1] };  // @formula FORMULA-MISC-005
     }
   }
   return { value: last[1], mode: "published", knot: last[0] };
@@ -202,11 +202,11 @@ const M_PER_INCH = 0.0254;
 export const toInches = (metres) => metres / M_PER_INCH;
 
 
-const round2 = (x) => Math.round(x * 100) / 100;
+const round2 = (x) => Math.round(x * 100) / 100;  // @formula FORMULA-MISC-006
 
 /* Is this cell the chemistry the ecosystems' guidance was written for? */
 export function isLipo(cell) {
-  return /lipo|lithium polymer/i.test(cell?.chemistry ?? "");
+  return /lipo|lithium polymer/i.test(cell?.chemistry ?? "");  // @formula FORMULA-MISC-007
 }
 
 /* Pack endpoints. Prefers the cell's own published voltages; falls back
@@ -220,7 +220,7 @@ export function packEndpoints(cell, series) {
 
   let vMax, vMin, source;
   if (maxCell != null && minCell != null) {
-    vMax = maxCell * series; vMin = minCell * series;
+    vMax = maxCell * series; vMin = minCell * series;  // @formula FORMULA-MISC-008
     source = `the cell's own published limits, ${maxCell} V charged and ${minCell} V discharged, times ${series} in series`;
     if (!lipo) {
       notes.push(
@@ -231,7 +231,7 @@ export function packEndpoints(cell, series) {
         + `The datasheet is used.`);
     }
   } else if (lipo) {
-    vMax = 4.2 * series; vMin = 3.3 * series;
+    vMax = 4.2 * series; vMin = 3.3 * series;  // @formula FORMULA-MISC-009
     source = `ArduPilot's published LiPo rule, 4.2 V and 3.3 V per cell times ${series} in series, `
       + `because this cell publishes no charge/discharge endpoints of its own`;
   } else {
@@ -340,7 +340,7 @@ export function arduPilotParameters(ctx) {
       : `${accY.mode} from the published table (200 at 10 in, 100 at 20 in, 90 at 30 in)`);
 
   /* The filter parameters the same page derives from INS_GYRO_FILTER. */
-  const half = Math.round(gyro.value) / 2;
+  const half = Math.round(gyro.value) / 2;  // @formula FORMULA-MISC-010
   for (const n of ["ATC_RAT_RLL_FLTD", "ATC_RAT_RLL_FLTT", "ATC_RAT_PIT_FLTD", "ATC_RAT_PIT_FLTT", "ATC_RAT_YAW_FLTT"])
     p(n, half, `INS_GYRO_FILTER / 2, as the published setup table specifies`);
   p("ATC_RAT_YAW_FLTE", 2, `the published value`);
@@ -531,7 +531,7 @@ export function hoverTestMission(ctx, {
     throw new Error("testFraction must be in (0, 1]");
 
   const alt = altitudeM ?? (ctx.altitudeM > 0 ? ctx.altitudeM : 10);
-  const loiterS = Math.round(ctx.enduranceMin * 60 * testFraction);
+  const loiterS = Math.round(ctx.enduranceMin * 60 * testFraction);  // @formula FORMULA-MISSION-001
 
   const items = [
     { command: MAV_CMD.NAV_TAKEOFF, params: [0, 0, 0, null, homeLat, homeLon, alt],

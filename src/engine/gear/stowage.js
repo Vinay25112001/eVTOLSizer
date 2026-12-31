@@ -65,13 +65,13 @@ export function grownEnvelope(tyre) {
     return { resolved: false, why: "the tyre row lacks a rim diameter, section width or outside diameter" };
   }
   if (tyre.radial) {
-    return { resolved: true, radial: true, D, W_G: W, D_G: DO, H: (DO - D) / 2,
+    return { resolved: true, radial: true, D, W_G: W, D_G: DO, H: (DO - D) / 2,  // @formula FORMULA-STRUCT-169
              G_H: null, G_W: null, AR: (DO - D) / (2 * W),
              basis: "Goodyear radial table prints OD and width GROWN (p. 11); no growth applied" };
   }
-  const AR = Number.isFinite(tyre.aspect) ? tyre.aspect : (DO - D) / (2 * W);
-  const H = (DO - D) / 2;
-  const G_H = 1.115 - 0.075 * AR;
+  const AR = Number.isFinite(tyre.aspect) ? tyre.aspect : (DO - D) / (2 * W);  // @formula FORMULA-STRUCT-170
+  const H = (DO - D) / 2;  // @formula FORMULA-STRUCT-171
+  const G_H = 1.115 - 0.075 * AR;  // @formula FORMULA-STRUCT-172
   return { resolved: true, radial: false, D, H, AR, G_H, G_W: G_W_BIAS,
            W_G: G_W_BIAS * W, D_G: D + 2 * G_H * H,
            basis: "T&RA bias growth, Goodyear data book 2018 p. 21, (32)-(35)" };
@@ -87,12 +87,12 @@ export function clearances(env, { speedMph, rimWidthIn }) {
     if (!(rimWidthIn > 0) || !(W_G > rimWidthIn)) {
       return { resolved: false, why: "the radial rule needs the rim width between flanges A, below the grown width" };
     }
-    C_R = 0.029 * Math.sqrt(D_G - D) * Math.sqrt(W_G - rimWidthIn) * Math.sqrt(speedMph / D_G) + 0.15;
-    C_W = Math.max(0.01 * W_G, C_W_RADIAL_MIN_IN);
+    C_R = 0.029 * Math.sqrt(D_G - D) * Math.sqrt(W_G - rimWidthIn) * Math.sqrt(speedMph / D_G) + 0.15;  // @formula FORMULA-STRUCT-173
+    C_W = Math.max(0.01 * W_G, C_W_RADIAL_MIN_IN);  // @formula FORMULA-STRUCT-174
     rule = "T&RA radial-only envelope, Goodyear data book 2018 p. 22, (39)-(41)";
   } else {
-    C_R = ((17.02 + 2.61 * Math.pow(speedMph / 100, 3.348)) / 1000) * W_G + 0.4;
-    C_W = 0.019 * W_G + 0.23;
+    C_R = ((17.02 + 2.61 * Math.pow(speedMph / 100, 3.348)) / 1000) * W_G + 0.4;  // @formula FORMULA-STRUCT-175
+    C_W = 0.019 * W_G + 0.23;  // @formula FORMULA-STRUCT-176
     rule = "T&RA bias clearance, Goodyear data book 2018 p. 21, (36)-(38)";
   }
   return { resolved: true, speedMph, C_R, C_W,
@@ -101,8 +101,8 @@ export function clearances(env, { speedMph, rimWidthIn }) {
 
 /** (45)-(46). */
 export function radiiOfGyration(tyre) {
-  const kTyre = Number.isFinite(tyre.odMinIn) ? (tyre.odMaxIn + tyre.odMinIn) / K_TYRE_DIVISOR : null;
-  const kWheel = Number.isFinite(tyre.rimDiaIn) ? K_WHEEL_FACTOR * tyre.rimDiaIn : null;
+  const kTyre = Number.isFinite(tyre.odMinIn) ? (tyre.odMaxIn + tyre.odMinIn) / K_TYRE_DIVISOR : null;  // @formula FORMULA-STRUCT-177
+  const kWheel = Number.isFinite(tyre.rimDiaIn) ? K_WHEEL_FACTOR * tyre.rimDiaIn : null;  // @formula FORMULA-STRUCT-178
   return {
     kTyreIn: kTyre, kWheelIn: kWheel, kWheelToleranceFrac: K_WHEEL_TOLERANCE,
     kTyreNote: kTyre == null ? "the radial table prints no minimum OD, so (45) cannot be formed" : null,

@@ -94,20 +94,20 @@ export const PA_PER_PSI = 6894.757;  // unit conversion; one home, the tab impor
    ellipsoidal nose cap, in the circular limit. Exported so the gate can
    recompute the skin weight from the equations independently. */
 export function noseCapAreaM2(R, lNose) {
-  return 2 * Math.PI * R * R * (1 / 3 + (2 / 3) * (lNose / R) ** (8 / 5)) ** (5 / 8);
+  return 2 * Math.PI * R * R * (1 / 3 + (2 / 3) * (lNose / R) ** (8 / 5)) ** (5 / 8);  // @formula FORMULA-STRUCT-072
 }
 
 /* TASOPT (A.19), the spherical rear bulkhead, circular limit. */
 export function bulkheadAreaM2(R) {
-  return 2 * Math.PI * R * R;
+  return 2 * Math.PI * R * R;  // @formula FORMULA-STRUCT-073
 }
 
 /* The skin volume the shell needs at one thickness, (A.20)-(A.22). */
 export function skinVolumeM3({ R, lShell, lNose, tSkin }) {
-  const cyl = 2 * Math.PI * R * tSkin * lShell;        // (A.11) x (A.20)
-  const nose = noseCapAreaM2(R, lNose) * tSkin;        // (A.21)
-  const bulk = bulkheadAreaM2(R) * tSkin;              // (A.22)
-  return { cyl, nose, bulk, total: cyl + nose + bulk };
+  const cyl = 2 * Math.PI * R * tSkin * lShell;        // (A.11) x (A.20)  // @formula FORMULA-STRUCT-074
+  const nose = noseCapAreaM2(R, lNose) * tSkin;        // (A.21)  // @formula FORMULA-STRUCT-075
+  const bulk = bulkheadAreaM2(R) * tSkin;              // (A.22)  // @formula FORMULA-STRUCT-076
+  return { cyl, nose, bulk, total: cyl + nose + bulk };  // @formula FORMULA-STRUCT-077
 }
 
 export function fuselagePressureShell(result, opts = {}) {
@@ -134,10 +134,10 @@ export function fuselagePressureShell(result, opts = {}) {
      what fuselage-structure.js already uses for its own bending
      inertia, so the same radius is used here and the departure is
      reported rather than hidden. */
-  const R = fs.shell.equivDiaM / 2;
+  const R = fs.shell.equivDiaM / 2;  // @formula FORMULA-STRUCT-078
   const lShell = fs.pressure.shellLengthM;
   const lNose = fs.shell.noseLengthM;
-  const ellipticity = fs.shell.heightM / fs.shell.widthM;
+  const ellipticity = fs.shell.heightM / fs.shell.widthM;  // @formula FORMULA-STRUCT-079
   const burstFactor = fs.pressure.burstFactor;
 
   const deltaPPa = finite(opts.deltaPPa);
@@ -172,7 +172,7 @@ export function fuselagePressureShell(result, opts = {}) {
   /* ── stringers, if credited ─────────────────────────────────────── */
   const fString = finite(opts.stringerFraction);
   const rE = 1, rhoRatio = 1;                       // same alloy for skin and stringer unless told otherwise
-  const shellFactor = fString !== null && fString >= 0 ? 1 + rE * fString * rhoRatio : 1;   // (A.7)
+  const shellFactor = fString !== null && fString >= 0 ? 1 + rE * fString * rhoRatio : 1;   // (A.7)  // @formula FORMULA-STRUCT-080
 
   /* ── the two sizing cases, each against the strength its load belongs to ── */
   const cases = [
@@ -190,23 +190,23 @@ export function fuselagePressureShell(result, opts = {}) {
   const tPressureM = pressureGoverning.tSkinM;
   const gaugeGoverns = gauge.thicknessM > tPressureM;
   const tSkinM = Math.max(tPressureM, gauge.thicknessM);
-  const tShellM = tSkinM * shellFactor;                                        // (A.7)
+  const tShellM = tSkinM * shellFactor;                                        // (A.7)  // @formula FORMULA-STRUCT-081
 
   /* ── stresses on the skin as built, at the relief-valve dp ─────────── */
-  const sigmaThetaPa = (deltaPPa * R) / tSkinM;                                // (A.15)
-  const sigmaXPa = (deltaPPa * R) / (2 * tShellM);                             // (A.14)
-  const sigmaThetaBurstPa = (burstFactor * deltaPPa * R) / tSkinM;
+  const sigmaThetaPa = (deltaPPa * R) / tSkinM;                                // (A.15)  // @formula FORMULA-STRUCT-082
+  const sigmaXPa = (deltaPPa * R) / (2 * tShellM);                             // (A.14)  // @formula FORMULA-STRUCT-083
+  const sigmaThetaBurstPa = (burstFactor * deltaPPa * R) / tSkinM;  // @formula FORMULA-STRUCT-084
 
   /* ── section properties for F3 ─────────────────────────────────────── */
-  const aSkinM2 = 2 * Math.PI * R * tSkinM;                                    // (A.11)
-  const iShellM4 = Math.PI * R ** 3 * tShellM;                                 // (A.13)
+  const aSkinM2 = 2 * Math.PI * R * tSkinM;                                    // (A.11)  // @formula FORMULA-STRUCT-085
+  const iShellM4 = Math.PI * R ** 3 * tShellM;                                 // (A.13)  // @formula FORMULA-STRUCT-086
 
   /* ── skin mass, (A.28), at the thickness actually built AND at the
         pressure-only thickness, so the cost of the gauge floor is visible ── */
   const volBuilt = skinVolumeM3({ R, lShell, lNose, tSkin: tSkinM });
   const volPressure = skinVolumeM3({ R, lShell, lNose, tSkin: tPressureM });
-  const skinMassKg = mat.rho * volBuilt.total;
-  const skinMassPressureOnlyKg = mat.rho * volPressure.total;
+  const skinMassKg = mat.rho * volBuilt.total;  // @formula FORMULA-STRUCT-087
+  const skinMassPressureOnlyKg = mat.rho * volPressure.total;  // @formula FORMULA-STRUCT-088
 
   /* ── the cross-check against FLOPS ─────────────────────────────────── */
   let fuselageItemKg = null;

@@ -26,10 +26,10 @@ import { G0, RHO_MSL, T0, R_GAS, GAMMA } from "./constants.js";
    asymptotic +80 / -40 dB-per-decade slopes the f^4-over-f^6 form must have.
    None of those is a number anybody chose; they follow from the standard. */
 export const aWeightingDb = (f) => {
-  const f2  = f * f;
-  const num = 12194**2 * f2**2;
-  const den = (f2 + 20.6**2) * Math.sqrt((f2 + 107.7**2) * (f2 + 737.9**2)) * (f2 + 12194**2);
-  return 20 * Math.log10(num / den) + 2.0;
+  const f2  = f * f;  // @formula FORMULA-REG-011
+  const num = 12194**2 * f2**2;  // @formula FORMULA-REG-012
+  const den = (f2 + 20.6**2) * Math.sqrt((f2 + 107.7**2) * (f2 + 737.9**2)) * (f2 + 12194**2);  // @formula FORMULA-REG-013
+  return 20 * Math.log10(num / den) + 2.0;  // @formula FORMULA-REG-014
 };
 
 /* ── SCHLEGEL VORTEX CONSTANT, IN SI ──────────────────────────────────
@@ -44,7 +44,7 @@ export const aWeightingDb = (f) => {
    vortex noise that dominated every other source by ~22 dB. A comment is not
    a test; validation/acoustics.mjs now recomputes the conversion and pins
    the old wrong value out. */
-export const SCHLEGEL_K2_SI = 1.206e-2 * Math.sqrt(4.448 / 47.88) / Math.pow(0.3048, 2);
+export const SCHLEGEL_K2_SI = 1.206e-2 * Math.sqrt(4.448 / 47.88) / Math.pow(0.3048, 2);  // @formula FORMULA-REG-015
 
 /* @typedef NoiseContext
    p, Rrotor, RPM, TipSpd, DLrotor, sigma, ChordBl, MTOW, Nbld, T0eff, atmSL, aCr */
@@ -77,22 +77,22 @@ export function noiseStage(ctx) {
   const R_rotor  = Rrotor;
   const N_rot    = p.nPropHover;
   const N_bl     = Nbld;
-  const Omega    = RPM * Math.PI / 30;          // rad/s
+  const Omega    = RPM * Math.PI / 30;          // rad/s  // @formula FORMULA-REG-016
   const Vtip     = TipSpd;                       // m/s
   // Acoustic Mtip: use actual ambient sound speed (T0eff includes ISA deviation)
-  const c0       = Math.sqrt(GAM * Rgas * T0eff);  // actual SL sound speed (ISA-corrected)
-  const Mtip_h   = Math.min(TipSpd / c0, 0.699);   // hover tip Mach (clamp for safety)
+  const c0       = Math.sqrt(GAM * Rgas * T0eff);  // actual SL sound speed (ISA-corrected)  // @formula FORMULA-REG-017
+  const Mtip_h   = Math.min(TipSpd / c0, 0.699);   // hover tip Mach (clamp for safety)  // @formula FORMULA-REG-018
   // rho0: use actual ISA-corrected SL density — hover is near ground so use MSL with T0eff
   // rhoMSL_eff = P_SL / (R * T0eff) = 1.225 * (T0/T0eff) since P_SL is fixed
   const rho0     = atmSL.rho;                       // corrected: gas law at field elevation
   const r0       = 1.0;                          // reference distance 1m (ICAO)
 
   // Noise uses hover equilibrium thrust (T/W = 1.0), not design thrust margin
-  const T_r   = MTOW * g0 / p.nPropHover;
-  const DL_hover = T_r / (Math.PI * R_rotor * R_rotor);  // acoustic DL at T/W=1.0
+  const T_r   = MTOW * g0 / p.nPropHover;  // @formula FORMULA-REG-019
+  const DL_hover = T_r / (Math.PI * R_rotor * R_rotor);  // acoustic DL at T/W=1.0  // @formula FORMULA-REG-020
 
   // BPF
-  const BPF = N_bl * RPM / 60;  // Hz
+  const BPF = N_bl * RPM / 60;  // Hz  // @formula FORMULA-REG-021
 
   const Aweight = aWeightingDb;   // IEC 61672, hoisted so it can be TESTED
 
@@ -110,15 +110,15 @@ export function noiseStage(ctx) {
   // θ = angle from rotor thrust axis; θ = 90° is in-plane (maximum, worst case).
   // We report the maximum directivity direction (community noise worst case).
   // D(90°) = 1.0 — no numerical change at reference angle, but formulation is correct.
-  const theta_obs   = 90 * Math.PI / 180;
-  const D_direct    = Math.abs(Math.sin(theta_obs));  // = 1.0 at in-plane
+  const theta_obs   = 90 * Math.PI / 180;  // @formula FORMULA-REG-022
+  const D_direct    = Math.abs(Math.sin(theta_obs));  // = 1.0 at in-plane  // @formula FORMULA-REG-023
 
   // ── 3. COMPRESSIBILITY CORRECTION C_comp(Mtip) ───────────────────
   // Loading noise pressure amplitude increases with tip speed.
   // Prandtl-Glauert type: p ∝ 1/sqrt(1−Mtip²) → +5·log10(1/(1−Mtip²)) dB
   // Ref: Lowson (1965) — accounts for increased pressure amplitude near critical Mach
   // At Mtip=0.58: C_comp ≈ +0.89 dB; at Mtip=0.65: ≈ +1.19 dB
-  const C_comp_dB = -5.0 * Math.log10(Math.max(1.0 - Mtip_h * Mtip_h, 0.01));
+  const C_comp_dB = -5.0 * Math.log10(Math.max(1.0 - Mtip_h * Mtip_h, 0.01));  // @formula FORMULA-REG-024
 
   // ── 4. MULTI-PARAMETER K_cal = f(DL, Mtip, B) ────────────────────
   // Replaces fixed K_cal=15 dB. Parameterized by design variables that physically
@@ -129,10 +129,10 @@ export function noiseStage(ctx) {
   const Mtip_ref  = 0.58;    // reference tip Mach
   const B_ref     = 6;       // reference blade count
   const K_base    = (p.noiseKcalBase ?? 12.0);    // dB — base at reference (C_comp adds remaining ~0.9 dB)
-  const K_DL      =  5.0 * Math.log10(Math.max(DL_hover / DL_ref, 0.1));  // acoustic hover DL: +5 dB/decade
-  const K_Mt      =  8.0 * (Mtip_h / Mtip_ref - 1.0);                    // +8 dB per unit Mtip ratio
-  const K_B       = -1.5 * (N_bl - B_ref);                                // more blades → lower K
-  const K_cal     = K_base + K_DL + K_Mt + K_B;
+  const K_DL      =  5.0 * Math.log10(Math.max(DL_hover / DL_ref, 0.1));  // acoustic hover DL: +5 dB/decade  // @formula FORMULA-REG-025
+  const K_Mt      =  8.0 * (Mtip_h / Mtip_ref - 1.0);                    // +8 dB per unit Mtip ratio  // @formula FORMULA-REG-026
+  const K_B       = -1.5 * (N_bl - B_ref);                                // more blades → lower K  // @formula FORMULA-REG-027
+  const K_cal     = K_base + K_DL + K_Mt + K_B;  // @formula FORMULA-REG-028
 
   // ── 5. GUTIN FUNDAMENTAL (with directivity + Bessel + compressibility) ──
   // Gutin (1948) NACA TM-1195 full expression includes Bessel function J_{mB}(x):
@@ -143,26 +143,26 @@ export function noiseStage(ctx) {
   // J1 approximation: valid to ±0.4 dB for x ≤ 3 (covers all practical eVTOL rotors).
   //   J1(x) ≈ x/2·(1 − x²/8)   for x < 2.4
   //   J1(x) ≈ sqrt(2/(π·x))·cos(x − 3π/4)  for x ≥ 2.4
-  const R_eff       = 0.8 * R_rotor;                               // effective radius (Gutin)
-  const bessel_x    = (N_bl * Omega * R_eff) / c0;                 // argument at θ=90° (sin=1)
+  const R_eff       = 0.8 * R_rotor;                               // effective radius (Gutin)  // @formula FORMULA-REG-029
+  const bessel_x    = (N_bl * Omega * R_eff) / c0;                 // argument at θ=90° (sin=1)  // @formula FORMULA-REG-030
   const J1_bessel   = bessel_x < 2.4
     ? (bessel_x / 2) * (1 - bessel_x * bessel_x / 8)
-    : Math.sqrt(2 / (Math.PI * bessel_x)) * Math.cos(bessel_x - 3 * Math.PI / 4);
+    : Math.sqrt(2 / (Math.PI * bessel_x)) * Math.cos(bessel_x - 3 * Math.PI / 4);  // @formula FORMULA-REG-031
   // Bare Gutin loading pressure (no Bessel — used as reference, corrected below)
-  const p_rms_gutin = D_direct * (N_bl * Omega * T_r) / (4.0 * Math.PI * r0 * rho0 * c0 * c0 * Math.SQRT2);
+  const p_rms_gutin = D_direct * (N_bl * Omega * T_r) / (4.0 * Math.PI * r0 * rho0 * c0 * c0 * Math.SQRT2);  // @formula FORMULA-REG-032
   // Apply Bessel modulation: J1 scales the loading contribution
-  const p_rms_bessel = p_rms_gutin * Math.max(1e-6, Math.abs(J1_bessel));
-  const SPL_1_gutin = 20 * Math.log10(Math.max(p_rms_bessel, 1e-10) / 2e-5);
-  const SPL_1       = SPL_1_gutin + K_cal + C_comp_dB;  // calibrated + compressibility-corrected
+  const p_rms_bessel = p_rms_gutin * Math.max(1e-6, Math.abs(J1_bessel));  // @formula FORMULA-REG-033
+  const SPL_1_gutin = 20 * Math.log10(Math.max(p_rms_bessel, 1e-10) / 2e-5);  // @formula FORMULA-REG-034
+  const SPL_1       = SPL_1_gutin + K_cal + C_comp_dB;  // calibrated + compressibility-corrected  // @formula FORMULA-REG-035
 
   // ── 6. ADAPTIVE HARMONIC DECAY α = f(Mtip, DL) ───────────────────
   // Higher Mtip → more energy in higher harmonics (slower spectral roll-off).
   // Lower disk loading → faster decay (less unsteady loading energy in harmonics).
   // Ref: Fleming et al. (2022) measured range ≈ 3–6 dB/harmonic for eVTOL hover.
   const alpha_base  = 4.0;
-  const alpha_Mt    = -5.0 * (Mtip_h - Mtip_ref);                        // slower decay at high Mtip
-  const alpha_DL_   = -1.5 * Math.log10(Math.max(DL_hover / DL_ref, 0.1)); // lower hover DL → faster decay
-  const K_decay     = Math.max(2.0, Math.min(7.0, alpha_base + alpha_Mt + alpha_DL_));
+  const alpha_Mt    = -5.0 * (Mtip_h - Mtip_ref);                        // slower decay at high Mtip  // @formula FORMULA-REG-036
+  const alpha_DL_   = -1.5 * Math.log10(Math.max(DL_hover / DL_ref, 0.1)); // lower hover DL → faster decay  // @formula FORMULA-REG-037
+  const K_decay     = Math.max(2.0, Math.min(7.0, alpha_base + alpha_Mt + alpha_DL_));  // @formula FORMULA-REG-038
   // At reference: K_decay = 4.0 dB/harm (same as before)
   // At Mtip=0.65: K_decay ≈ 3.65 dB/harm (slower — more high-harmonic energy)
 
@@ -179,14 +179,14 @@ export function noiseStage(ctx) {
   const harmonicData = [];
   for (let n = 1; n <= N_harmonics; n++) {
     // Correct: harmonics decay from SPL_1, no unphysical amplitude growth
-    const SPL_n = SPL_1 - K_decay * (n - 1);
-    const f_n   = N_bl * n * Omega / (2 * Math.PI);  // harmonic frequency (Hz)
+    const SPL_n = SPL_1 - K_decay * (n - 1);  // @formula FORMULA-REG-039
+    const f_n   = N_bl * n * Omega / (2 * Math.PI);  // harmonic frequency (Hz)  // @formula FORMULA-REG-040
     const Aw_n  = Aweight(f_n);                        // IEC 61672 A-weight at this freq
-    const dBA_n = SPL_n + Aw_n;
-    tonal_lin  += Math.pow(10, dBA_n / 10);
+    const dBA_n = SPL_n + Aw_n;  // @formula FORMULA-REG-041
+    tonal_lin  += Math.pow(10, dBA_n / 10);  // @formula FORMULA-REG-042
     harmonicData.push({ n, f_n: +f_n.toFixed(1), SPL_n: +SPL_n.toFixed(1), Aw_n: +Aw_n.toFixed(1), dBA_n: +dBA_n.toFixed(1) });
   }
-  const dBA_tonal_single = 10 * Math.log10(Math.max(tonal_lin, 1e-30));
+  const dBA_tonal_single = 10 * Math.log10(Math.max(tonal_lin, 1e-30));  // @formula FORMULA-REG-043
 
   // ── 8. BROADBAND ∝ Mtip⁵ × Re_weak ──────────────────────────────
   // Turbulent boundary layer trailing-edge noise dominates broadband for eVTOL hover.
@@ -194,12 +194,12 @@ export function noiseStage(ctx) {
   // Reference: BB = tonal − 8 dB at Mtip_ref=0.58, Re_ref=1.5×10⁶ (Tinney & Valdez 2020).
   // Δ_Mtip: 50·log10(Mtip/Mtip_ref) — from Mtip⁵ scaling
   // Δ_Re:   −2·log10(Re_tip/Re_ref) — weak Re correction (~−2 dB per decade Re)
-  const mu_air       = 1.789e-5;            // dynamic viscosity at MSL (Pa·s)
-  const Re_tip       = rho0 * TipSpd * ChordBl / mu_air;
+  const mu_air       = 1.789e-5;            // dynamic viscosity at MSL (Pa·s)  // @formula FORMULA-REG-044
+  const Re_tip       = rho0 * TipSpd * ChordBl / mu_air;  // @formula FORMULA-REG-045
   const Re_ref_noise = 1.5e6;               // reference Re for Joby-class blade
-  const dBB_Mtip     = 50.0 * Math.log10(Math.max(Mtip_h / Mtip_ref, 1e-3));
-  const dBB_Re       = -2.0 * Math.log10(Math.max(Re_tip / Re_ref_noise, 1e-3));
-  const dBA_broadband_single = dBA_tonal_single - 8.0 + dBB_Mtip + dBB_Re;
+  const dBB_Mtip     = 50.0 * Math.log10(Math.max(Mtip_h / Mtip_ref, 1e-3));  // @formula FORMULA-REG-046
+  const dBB_Re       = -2.0 * Math.log10(Math.max(Re_tip / Re_ref_noise, 1e-3));  // @formula FORMULA-REG-047
+  const dBA_broadband_single = dBA_tonal_single - 8.0 + dBB_Mtip + dBB_Re;  // @formula FORMULA-REG-048
   // At reference: 0 + 0 = −8 dB (matches Tinney & Valdez midpoint, same as v1)
   // At Mtip=0.65: +2.5 dB → −5.5 dB below tonal (physically higher broadband)
 
@@ -228,26 +228,26 @@ export function noiseStage(ctx) {
      K_cal tonal constant could have corrected it. */
   const k2_vortex    = SCHLEGEL_K2_SI;   // hoisted so it can be TESTED
   const delta_S_vortex = 152.4;                      // reference distance (500 ft in m)
-  const V07_vortex   = 0.7 * TipSpd;                // blade speed at 70% radius [m/s]
+  const V07_vortex   = 0.7 * TipSpd;                // blade speed at 70% radius [m/s]  // @formula FORMULA-REG-049
   const sigma_vortex = sigma;                        // rotor solidity (computed above)
-  const vortex_arg   = Math.max(1e-30,
+  const vortex_arg   = Math.max(1e-30,  // @formula FORMULA-REG-050
     (T_r / Math.max(1e-6, sigma_vortex)) * DL_hover);  // single-rotor: T_r/σ × DL [N²/m²]
-  const p_ratio_vortex = k2_vortex * (V07_vortex / delta_S_vortex) * Math.sqrt(vortex_arg);
+  const p_ratio_vortex = k2_vortex * (V07_vortex / delta_S_vortex) * Math.sqrt(vortex_arg);  // @formula FORMULA-REG-051
   // p_ratio_vortex is dimensionless at delta_S_vortex; propagate to 1m reference:
-  const SPL_vortex_1m  = 20 * Math.log10(Math.max(p_ratio_vortex, 1e-10))
-                        + 20 * Math.log10(delta_S_vortex);  // back-project: no /2e-5
+  const SPL_vortex_1m  = 20 * Math.log10(Math.max(p_ratio_vortex, 1e-10))  // @formula FORMULA-REG-052
+                        + 20 * Math.log10(delta_S_vortex);  // back-project: no /2e-5  // @formula FORMULA-REG-053
   // Apply A-weighting at vortex peak frequency: f_peak = St·V₀.₇/t_proj  (St=0.28)
   const AoA_blade   = 0.067;   // mean blade AoA ≈ 3.8° (Cl_mean≈0.6/2π)
-  const t_proj_v    = ChordBl * (0.09 * Math.cos(AoA_blade) + Math.sin(AoA_blade));
-  const f_vortex_Hz = 0.28 * V07_vortex / Math.max(1e-3, t_proj_v);
+  const t_proj_v    = ChordBl * (0.09 * Math.cos(AoA_blade) + Math.sin(AoA_blade));  // @formula FORMULA-REG-054
+  const f_vortex_Hz = 0.28 * V07_vortex / Math.max(1e-3, t_proj_v);  // @formula FORMULA-REG-055
   const Aw_vortex   = Aweight(f_vortex_Hz);
-  const dBA_vortex  = SPL_vortex_1m + Aw_vortex;
+  const dBA_vortex  = SPL_vortex_1m + Aw_vortex;  // @formula FORMULA-REG-056
 
   // ── 10. SINGLE-ROTOR TOTAL (tonal + broadband + vortex) ──────────
-  const dBA_single = 10 * Math.log10(
-    Math.pow(10, dBA_tonal_single      / 10) +
-    Math.pow(10, dBA_broadband_single  / 10) +
-    Math.pow(10, dBA_vortex            / 10)
+  const dBA_single = 10 * Math.log10(  // @formula FORMULA-REG-057
+    Math.pow(10, dBA_tonal_single      / 10) +  // @formula FORMULA-REG-058
+    Math.pow(10, dBA_broadband_single  / 10) +  // @formula FORMULA-REG-059
+    Math.pow(10, dBA_vortex            / 10)  // @formula FORMULA-REG-060
   );
 
   // ── 10. MULTI-ROTOR: incoherent sum + interaction correction ─────
@@ -256,8 +256,8 @@ export function noiseStage(ctx) {
   //   Range: −2 dB (strong shielding/destructive) to +3 dB (synchronous constructive).
   //   Hover eVTOL with wing/fuselage partial shielding: base ≈ −1.0 dB.
   //   Additional −0.15 dB per extra rotor beyond 6 (more shielding opportunities).
-  const delta_int    = -1.0 - 0.15 * Math.max(0, N_rot - 6);
-  const OASPL_total_1m = dBA_single + 10 * Math.log10(N_rot) + delta_int;
+  const delta_int    = -1.0 - 0.15 * Math.max(0, N_rot - 6);  // @formula FORMULA-REG-061
+  const OASPL_total_1m = dBA_single + 10 * Math.log10(N_rot) + delta_int;  // @formula FORMULA-REG-062
   const dBA_1m       = OASPL_total_1m;
 
   // ── 11. PROPAGATION: spherical + atmospheric absorption + ground reflection ──
@@ -268,16 +268,16 @@ export function noiseStage(ctx) {
   // Ground reflection (image-source, hard/mixed terrain):
   //   ΔGr ≈ +2.5 dB for ground-level observer (r > 10 m)
   //   Accounts for direct + reflected path (between soft-ground +1 and hard +3 dB)
-  const f_eff_noise   = BPF * 3.5;
-  const alpha_dB_km   = 1.5 + 0.5 * Math.log10(Math.max(f_eff_noise / 100, 1));
-  const alpha_dB_m    = alpha_dB_km / 1000;   // dB/m
+  const f_eff_noise   = BPF * 3.5;  // @formula FORMULA-REG-063
+  const alpha_dB_km   = 1.5 + 0.5 * Math.log10(Math.max(f_eff_noise / 100, 1));  // @formula FORMULA-REG-064
+  const alpha_dB_m    = alpha_dB_km / 1000;   // dB/m  // @formula FORMULA-REG-065
   const delta_ground  = 2.5;                   // dB image-source ground reflection
 
   const noiseAtDist = (r) => {
-    const spread = 20 * Math.log10(r / r0);
-    const atm    = alpha_dB_m * r;
+    const spread = 20 * Math.log10(r / r0);  // @formula FORMULA-REG-066
+    const atm    = alpha_dB_m * r;  // @formula FORMULA-REG-067
     const gr     = r > 10 ? delta_ground : 0;
-    return dBA_1m - spread - atm + gr;
+    return dBA_1m - spread - atm + gr;  // @formula FORMULA-REG-068
   };
 
   const dBA_at_1m   = +dBA_1m.toFixed(1);
@@ -298,11 +298,11 @@ export function noiseStage(ctx) {
     while (noiseAtDist(hi) > target && hi < 1e8) hi *= 10;  // expand until below target
     if (noiseAtDist(hi) > target) return hi;                 // never reaches target
     for (let i = 0; i < 60; i++) {
-      const mid = (lo + hi) / 2;
+      const mid = (lo + hi) / 2;  // @formula FORMULA-REG-069
       if (noiseAtDist(mid) > target) lo = mid; else hi = mid;
       if (hi - lo < 0.5) break;
     }
-    return Math.round((lo + hi) / 2);
+    return Math.round((lo + hi) / 2);  // @formula FORMULA-REG-070
   };
   const dist_65dBA = +contourDist(65).toFixed(0);
   const dist_70dBA = +contourDist(70).toFixed(0);

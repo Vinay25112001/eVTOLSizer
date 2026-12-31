@@ -19,7 +19,7 @@ const PW = "EASA TCDS IM.E.041 (PW100 series), Issue 7";
 const ANT = "Antcliff et al., AIAA 2016-1028 (NASA ATR 42-500 FLOPS model)";
 const SCHOLZ = "Scholz, Aircraft Design lecture notes ch.5 (HAW Hamburg)";
 const LB = 0.45359237, FT = 0.3048;
-const r2 = (x) => Math.round(x * 100) / 100;
+const r2 = (x) => Math.round(x * 100) / 100;  // @formula FORMULA-PROP-039
 
 export const TURBOPROP_INPUTS = Object.freeze({
   /* Mission */

@@ -78,8 +78,8 @@ export const PROP_CLEARANCE_IN = { noseWheel: 7, tailWheel: 9 };
    result be checked against SR-63's own worked aeroplane. */
 export function turnoverMuCritical({ E, A, wheelbase, track }) {
   if (!(E > 0) || !(wheelbase > 0) || !(track > 0)) return null;
-  const theta = Math.atan(track / (2 * wheelbase));
-  return (A * Math.sin(theta)) / E;
+  const theta = Math.atan(track / (2 * wheelbase));  // @formula FORMULA-STRUCT-137
+  return (A * Math.sin(theta)) / E;  // @formula FORMULA-STRUCT-138
 }
 
 /* The same equation solved the other way: the narrowest track that still
@@ -87,9 +87,9 @@ export function turnoverMuCritical({ E, A, wheelbase, track }) {
    produces rather than judges, because nothing in the tool sets a track. */
 export function minimumTrack({ E, A, wheelbase, mu = MU_GROUND }) {
   if (!(E > 0) || !(A > 0) || !(wheelbase > 0)) return null;
-  const s = (mu * E) / A;
+  const s = (mu * E) / A;  // @formula FORMULA-STRUCT-139
   if (!(s < 1)) return null;          // no track is wide enough; the CG is too high
-  return 2 * wheelbase * Math.tan(Math.asin(s));
+  return 2 * wheelbase * Math.tan(Math.asin(s));  // @formula FORMULA-STRUCT-140
 }
 
 /* ── (26) TIP-BACK — NACA SR-63 p. 6 ──────────────────────────────────
@@ -99,7 +99,7 @@ export function minimumTrack({ E, A, wheelbase, mu = MU_GROUND }) {
    height, and that the small-angle form and the arctangent agree there. */
 export function tipBackAngleDeg({ B, E }) {
   if (!(E > 0)) return null;
-  return (Math.atan(B / E) * 180) / Math.PI;
+  return (Math.atan(B / E) * 180) / Math.PI;  // @formula FORMULA-STRUCT-141
 }
 
 /* ── THE EVALUATION ──────────────────────────────────────────────────*/
@@ -125,10 +125,10 @@ export function gearGeometry({ balance, ga, verticalCg, propDiameterM = 0 }) {
 
   const E = verticalCg.eM;
   const xCg = balance.takeoff?.xM;
-  const B = main.x - xCg;                 // l₁, CG to main axle
-  const A = xCg - nose.x;                 // l₂, nose wheel to CG
-  const wheelbase = main.x - nose.x;      // l
-  const noseFraction = B / wheelbase;     // V_N/W, plain statics
+  const B = main.x - xCg;                 // l₁, CG to main axle  // @formula FORMULA-STRUCT-142
+  const A = xCg - nose.x;                 // l₂, nose wheel to CG  // @formula FORMULA-STRUCT-143
+  const wheelbase = main.x - nose.x;      // l  // @formula FORMULA-STRUCT-144
+  const noseFraction = B / wheelbase;     // V_N/W, plain statics  // @formula FORMULA-STRUCT-145
 
   const minT = minimumTrack({ E, A, wheelbase });
   const tipBack = tipBackAngleDeg({ B, E });
@@ -175,9 +175,9 @@ export function gearGeometry({ balance, ga, verticalCg, propDiameterM = 0 }) {
 
   let strike = null;
   for (const pt of outline) {
-    const arm = pt.x - main.x;
+    const arm = pt.x - main.x;  // @formula FORMULA-STRUCT-146
     if (arm <= 0) continue;             // forward of the wheels: it rises, not falls
-    const deg = (Math.atan((pt.z - groundZ) / arm) * 180) / Math.PI;
+    const deg = (Math.atan((pt.z - groundZ) / arm) * 180) / Math.PI;  // @formula FORMULA-STRUCT-147
     if (strike == null || deg < strike.deg) strike = { deg, x: pt.x, z: pt.z, arm };
   }
 
@@ -185,8 +185,8 @@ export function gearGeometry({ balance, ga, verticalCg, propDiameterM = 0 }) {
   let propeller = null;
   if (propDiameterM > 0 && ga.props && ga.props.length) {
     const lowestTipZ = Math.min(...ga.props.map((p) => p.z - p.d / 2));
-    const clearanceM = lowestTipZ - groundZ;
-    const requiredM = PROP_CLEARANCE_IN.noseWheel * IN;
+    const clearanceM = lowestTipZ - groundZ;  // @formula FORMULA-STRUCT-148
+    const requiredM = PROP_CLEARANCE_IN.noseWheel * IN;  // @formula FORMULA-STRUCT-149
     propeller = {
       clearanceM, requiredM,
       compliant: clearanceM >= requiredM,

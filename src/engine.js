@@ -157,7 +157,7 @@ export const PEUKERT_K_DEFAULT = 1.05;
 export function peukertDerate(x, k = PEUKERT_K_DEFAULT) {
   const kk = Math.min(PEUKERT_K_MAX, Math.max(PEUKERT_K_MIN, k));
   if (!Number.isFinite(x) || x <= 1) return 0;
-  return 1 - Math.pow(x, -(kk - 1));
+  return 1 - Math.pow(x, -(kk - 1));  // @formula FORMULA-SIZING-158
 }
 
 /* The hover C-rate, on the USABLE-capacity basis Peukert is defined against.
@@ -175,8 +175,8 @@ export function peukertDerate(x, k = PEUKERT_K_DEFAULT) {
    relaxed rotor diameter. */
 export function hoverCRate({ Phov, Etot, etaEff, usableFrac, maxCRate }) {
   if (!(Phov > 0) || !(Etot > 0) || !(usableFrac > 0)) return null;
-  const energyBranch = Phov * (etaEff ?? 1) / Etot;      // = Phov/Ereq
-  const powerBranch  = (maxCRate ?? 4.0) / usableFrac;
+  const energyBranch = Phov * (etaEff ?? 1) / Etot;      // = Phov/Ereq  // @formula FORMULA-SIZING-159
+  const powerBranch  = (maxCRate ?? 4.0) / usableFrac;  // @formula FORMULA-SIZING-160
   return Math.min(energyBranch, powerBranch);
 }
 
@@ -190,7 +190,7 @@ export function batteryConvention(p, { Etot, Evert, Phov } = {}) {
   const etaEff = (Etot > 0 && Evert != null)
     ? Etot / ((Etot - Evert) + Evert / Math.max(1e-6, etaRaw))
     : etaRaw;
-  const usableFrac = 1 - socFloor;          // = depth of discharge [SRC]
+  const usableFrac = 1 - socFloor;          // = depth of discharge [SRC]  // @formula FORMULA-SIZING-161
   /* C-RATE DERATE. `packUsable` says the figure entered is already a net
      pack number, so all three deratings stay suppressed. Otherwise the
      derate follows Peukert at the rate this design actually demands. When
@@ -206,7 +206,7 @@ export function batteryConvention(p, { Etot, Evert, Phov } = {}) {
   const cRateDerate = packUsable ? 0
     : overridden ? p.cRateDerate
     : (cHover != null ? peukertDerate(cHover, kPeukert) : 0);
-  const sedEff = packUsable ? p.sedCell : p.sedCell * (1 - cRateDerate);
+  const sedEff = packUsable ? p.sedCell : p.sedCell * (1 - cRateDerate);  // @formula FORMULA-SIZING-162
   return {
     packUsable, sedEff, socFloor, usableFrac, etaRaw, etaEff,
     kPeukert, cHover, rateKnown, cRateDerate, overridden,
@@ -318,7 +318,7 @@ function runSizingCore(p0) {
   const POWERTRAIN_ETA_ROTORBORNE = 0.845;
   const etaRotorborne = p.powertrainEta ?? POWERTRAIN_ETA_ROTORBORNE;
   const deltaT=p.deltaISA||0;      // ISA temperature deviation, K
-  const T0eff=T0+deltaT;           // retained: referenced by the acoustics model below
+  const T0eff=T0+deltaT;           // retained: referenced by the acoustics model below  // @formula FORMULA-SIZING-163
 
   /* Atmosphere — see engine/atmosphere.js for the corrected ISA derivation. */
   const atm=atmosphereSet(p);
@@ -328,7 +328,7 @@ function runSizingCore(p0) {
   const rhoHov=atmHov.rho;
   const muCr=viscosity(Tcr);
   const RoC=p.rateOfClimb,clAng=p.climbAngle;
-  const Vcl=RoC/Math.sin(clAng*Math.PI/180);
+  const Vcl=RoC/Math.sin(clAng*Math.PI/180);  // @formula FORMULA-SIZING-164
   // Climb L/D derating: induced drag increases at climb AoA (user-adjustable, default 13%)
   /* ── CLIMB / DESCENT AERODYNAMICS — CLOSED AGAINST THE COMPUTED L/D ──────
      These were computed ONCE from the p.LD slider and never revisited, so the
@@ -340,7 +340,7 @@ function runSizingCore(p0) {
      aerodynamics contradicts — left behind in the other segments.
      They are seeded from p.LD and then re-derived each iteration from the
      converged L/D. Set p.useTargetLD to keep the legacy slider behaviour. */
-  let LDcl=p.LD*(1-(p.climbLDPenalty ?? 0.13));
+  let LDcl=p.LD*(1-(p.climbLDPenalty ?? 0.13));  // @formula FORMULA-SIZING-165
   let LDdc=LDcl;      // descent L/D — re-derived on the polar at descent speed
   let PdcRawOut=0, regenCreditKW=0;
   /* DESCENT ANGLE — user override, else the unpowered-glide angle from the
@@ -361,7 +361,7 @@ function runSizingCore(p0) {
      trajectory; no corpus source gives a sizing-mission descent angle. */
   let desAng=(p.descentAngle!=null&&p.descentAngle>0)
     ? p.descentAngle
-    : Math.atan(1/p.LD)*180/Math.PI;
+    : Math.atan(1/p.LD)*180/Math.PI;  // @formula FORMULA-SIZING-166
   /* ── DESCENT IS FLOWN AT CRUISE SPEED, AND THE RATE FOLLOWS FROM IT ────
      This was `Vdc = RoC / sin(desAng)` — the CLIMB rate divided by the descent
      angle. Two things were wrong with it. It reused the climb rate as a
@@ -382,7 +382,7 @@ function runSizingCore(p0) {
      vertical take-off and landing operations" — and is NOT the en-route
      descent rate; reading it as one would give a 33-minute descent. */
   let Vdc=p.vCruise;
-  let RoD=Vdc*Math.sin(desAng*Math.PI/180);   // descent rate, derived
+  let RoD=Vdc*Math.sin(desAng*Math.PI/180);   // descent rate, derived  // @formula FORMULA-SIZING-167
   // Reserve: time-based — 20 min, NASA's sizing convention (see the citation
   // block below: the rules count minutes at normal cruising speed)
   // Vres = 0.76×Vcruise (best-endurance speed for electric)
@@ -402,7 +402,7 @@ function runSizingCore(p0) {
      Flying the reserve at 0.76 V understates it, because reserve power goes as
      V/(L/D). Default is unchanged (best endurance); set reserveAtCruiseSpeed
      for the UAM mission. */
-  const Vres=(p.reserveAtCruiseSpeed===true?1.0:0.76)*p.vCruise;
+  const Vres=(p.reserveAtCruiseSpeed===true?1.0:0.76)*p.vCruise;  // @formula FORMULA-SIZING-168
 
   /* ── RESERVE CAN BE SET BY TIME OR BY DIVERSION DISTANCE ──────────────
      THE REGULATION IS WRITTEN IN TIME, and that stays the default:
@@ -441,8 +441,8 @@ function runSizingCore(p0) {
                           && (p.reserveDistanceKm ?? 0) >= 0)
     ? (p.reserveDistanceKm ?? 0) * 1000 / Vres / 60
     : reserveMinutesInput;
-  const tres_s=reserveMinutes*60;                      // reserve time in seconds
-  const reserveDistM=Vres*tres_s;                      // distance flown during reserve (for range budget)
+  const tres_s=reserveMinutes*60;                      // reserve time in seconds  // @formula FORMULA-SIZING-169
+  const reserveDistM=Vres*tres_s;                      // distance flown during reserve (for range budget)  // @formula FORMULA-SIZING-170
   const hvtol=p.hoverHeight;
   /* ── CLIMB HEIGHT IS ABOVE THE FIELD, NOT ABOVE THE SEA ───────────────
      `cruiseAlt` is MSL — engine/atmosphere.js reads it as `isa(p.cruiseAlt)`
@@ -462,9 +462,9 @@ function runSizingCore(p0) {
 
      Clamped at zero so a cruise altitude below the field cannot produce a
      negative climb distance. */
-  const climbHeight=Math.max(0,p.cruiseAlt-fieldElev-hvtol);
-  const ClimbR=climbHeight/Math.tan(clAng*Math.PI/180);
-  let DescR=climbHeight/Math.tan(desAng*Math.PI/180);
+  const climbHeight=Math.max(0,p.cruiseAlt-fieldElev-hvtol);  // @formula FORMULA-SIZING-171
+  const ClimbR=climbHeight/Math.tan(clAng*Math.PI/180);  // @formula FORMULA-SIZING-172
+  let DescR=climbHeight/Math.tan(desAng*Math.PI/180);  // @formula FORMULA-SIZING-173
 
   /* ── CONVERGENCE TOLERANCE, SCALED TO GROSS WEIGHT ──────────────────
      NDARC Theory Manual (Johnson, NASA/TP-20220000355) §5-1.2, verbatim:
@@ -488,8 +488,8 @@ function runSizingCore(p0) {
      spans -10..-1 so no user can reach it, but a harness or an API caller can,
      and the same trap was already fixed once on p.spBattery (see the comment
      at the specific-power guard below). */
-  const convEps = Math.pow(10, p.convTolExp ?? -6);
-  const tolFor = (W) => 0.01 * Math.max(1, Math.abs(W)) * convEps;
+  const convEps = Math.pow(10, p.convTolExp ?? -6);  // @formula FORMULA-SIZING-174
+  const tolFor = (W) => 0.01 * Math.max(1, Math.abs(W)) * convEps;  // @formula FORMULA-SIZING-175
 
   /* Round 1 */
   /* ── A GUARD MUST SEE THE VALUE IT IS GUARDING ────────────────────────
@@ -525,10 +525,10 @@ function runSizingCore(p0) {
   let r1Converged=false,r1CeilingHit=false,r1FloorHit=false;
   for(let i=0;i<5000;i++){
     itersR1=i+1;
-    Wempty1=ewf*MTOW1;
-    const bf=(g0*p.range*1000)/(p.LD*p.etaSys*p.sedCell*3600);
-    Wbat1=bf*MTOW1;
-    const mn=p.payload+Wempty1+Wbat1;
+    Wempty1=ewf*MTOW1;  // @formula FORMULA-SIZING-176
+    const bf=(g0*p.range*1000)/(p.LD*p.etaSys*p.sedCell*3600);  // @formula FORMULA-SIZING-177
+    Wbat1=bf*MTOW1;  // @formula FORMULA-SIZING-178
+    const mn=p.payload+Wempty1+Wbat1;  // @formula FORMULA-SIZING-179
     if(Math.abs(mn-MTOW1)<tolFor(MTOW1)){MTOW1=mn;r1Converged=true;break;}
     if(mn>5700){r1CeilingHit=true;break;}
     if(mn<p.payload){r1FloorHit=true;break;}
@@ -551,7 +551,7 @@ function runSizingCore(p0) {
      hop costs its own climb and descent.
      Default 1 leaves every existing design exactly where it was. */
   const missionHops=Math.max(1,Math.round(p.missionHops??1));
-  let CruiseRange=p.range*1000-missionHops*(ClimbR+DescR)-reserveDistM;  // actual cruise distance
+  let CruiseRange=p.range*1000-missionHops*(ClimbR+DescR)-reserveDistM;  // actual cruise distance  // @formula FORMULA-SIZING-180
 
   /* Round 2 — coupled MTOW+Energy  (T/W ratio applied to hover thrust) */
   const TW = p.twRatio ?? 1.0;
@@ -596,8 +596,8 @@ function runSizingCore(p0) {
       + "it with MTOW, or pass a diameter directly.");
   }
   let propDiamEff = p.propDiam;
-  const diamForWeight = (W_kg) => 2 * Math.sqrt(
-    (W_kg * 9.80665) / (p.nPropHover * Math.PI * (dlTargetLbFt2 / 0.0208854)));
+  const diamForWeight = (W_kg) => 2 * Math.sqrt(  // @formula FORMULA-SIZING-181
+    (W_kg * 9.80665) / (p.nPropHover * Math.PI * (dlTargetLbFt2 / 0.0208854)));  // @formula FORMULA-SIZING-182
   /* ── FUSELAGE LENGTH SCALES WITH THE AIRCRAFT ─────────────────────────
      fusLen was a fixed slider value, so a design that grew from 3,000 to
      5,000 kg kept a 7.2 m fuselage and the Fus/Span ratio drifted out of band
@@ -657,7 +657,7 @@ function runSizingCore(p0) {
   const FUS_REF_PAYLOAD_KG = 453;   // [SRC] Joby S4, 1,000 lb payload, 7.32 m long
   const scaleFusLen = p.fuselageSizing !== "fixed" && (p.payload ?? 0) > 0;
   let fusLenEff = scaleFusLen
-    ? p.fusLen * Math.cbrt(p.payload / FUS_REF_PAYLOAD_KG)
+    ? p.fusLen * Math.cbrt(p.payload / FUS_REF_PAYLOAD_KG)  // @formula FORMULA-SIZING-183
     : p.fusLen;
 
   /* ── THE AIRFRAME MUST BE LONG ENOUGH FOR ITS OWN ROTOR ARRAY ─────────
@@ -700,11 +700,11 @@ function runSizingCore(p0) {
   };
   const fitCaps = capabilitiesFor(p?.configType);
   const arrayIsForeAft = !!(fitCaps?.hasWing) && (fitCaps?.nTail ?? 0) > 0;
-  const maxDoverFL = (ROTOR_FIT.tailLEoverFL + ROTOR_FIT.noseOverhangOverFL)
+  const maxDoverFL = (ROTOR_FIT.tailLEoverFL + ROTOR_FIT.noseOverhangOverFL)  // @formula FORMULA-SIZING-184
                    / (1 + ROTOR_FIT.tipClear);
   let fusLenForRotors = 0, fusLenGrownForRotors = false;
   if (arrayIsForeAft && Number.isFinite(p.propDiam) && p.propDiam > 0) {
-    fusLenForRotors = p.propDiam / maxDoverFL;
+    fusLenForRotors = p.propDiam / maxDoverFL;  // @formula FORMULA-SIZING-185
     if (fusLenForRotors > fusLenEff) { fusLenEff = fusLenForRotors; fusLenGrownForRotors = true; }
   }
   /* ── WHY THE SIDE-BY-SIDE'S BODY IS *NOT* GROWN TO 2.87 R HERE ─────────
@@ -767,7 +767,7 @@ function runSizingCore(p0) {
      eq.13.26-27 -- see engine/wing.js. An explicitly supplied p.eOsw is an
      OVERRIDE and is honoured, the same idiom as p.spBattery, and the run
      reports which applied so a substitution cannot pass in silence. */
-  const machCr_=p.vCruise/Math.sqrt(1.4*287.05287*(288.15-0.0065*(p.cruiseAlt??0)));
+  const machCr_=p.vCruise/Math.sqrt(1.4*287.05287*(288.15-0.0065*(p.cruiseAlt??0)));  // @formula FORMULA-SIZING-186
   const oswald_=oswaldEfficiency({AR:p.AR,taper:p.taper,tc:p.tc,mach:machCr_});
   const eOswUsed=p.eOsw!=null?p.eOsw:(oswald_.e??0.85);
   const eOswOverridden=p.eOsw!=null;
@@ -830,25 +830,25 @@ function runSizingCore(p0) {
      here from the stability block because the sizing loop now needs it: the
      SC-VTOL gust increment is proportional to it, and that increment sets the
      ultimate load factor the weight model sizes the structure to. */
-  const CLaW=2*Math.PI*p.AR/(2+Math.sqrt(p.AR**2+4));
+  const CLaW=2*Math.PI*p.AR/(2+Math.sqrt(p.AR**2+4));  // @formula FORMULA-SIZING-187
   for(let o=0;o<600;o++){
     itersR2=o+1;
-    const W=MTOW*g0;
+    const W=MTOW*g0;  // @formula FORMULA-SIZING-188
     // ── AERODYNAMIC L/D for current MTOW — computed inside loop so Pcr/Pres ──
     // use the physically correct drag, not just the user-input p.LD.
     // p.LD is a TARGET / sanity check; LDact_i is what the wing actually produces.
-    const qCr_i=0.5*rhoCr*p.vCruise**2;
+    const qCr_i=0.5*rhoCr*p.vCruise**2;  // @formula FORMULA-SIZING-189
     const Swing_i=hasWing?wingArea(p,W,qCr_i).Swing:0;
     /* With Swing_i = 0 these are 0/0. Cr_i comes out NaN, MAC_i follows, and
        the NaN propagates into componentWeights — where it silently tripped the
        buildup guard and substituted the ewf fraction, on every iteration, while
        still reporting weightModel:"buildup". Zeroed explicitly instead. */
-    const bW_i=hasWing?Math.sqrt(p.AR*Swing_i):0;
-    const Cr_i=hasWing?2*Swing_i/(bW_i*(1+p.taper)):0;
-    const MAC_i=hasWing?(2/3)*Cr_i*(1+p.taper+p.taper**2)/(1+p.taper):0;
-    const Re_i=rhoCr*p.vCruise*MAC_i/muCr;
-    const Sww_i=2*Swing_i*(1+0.25*p.tc*(1+p.taper*0.25));
-    const fL_i=fusLenEff,fD_i=fusDiamArea,lf_i=fL_i/fD_i;
+    const bW_i=hasWing?Math.sqrt(p.AR*Swing_i):0;  // @formula FORMULA-SIZING-190
+    const Cr_i=hasWing?2*Swing_i/(bW_i*(1+p.taper)):0;  // @formula FORMULA-SIZING-191
+    const MAC_i=hasWing?(2/3)*Cr_i*(1+p.taper+p.taper**2)/(1+p.taper):0;  // @formula FORMULA-SIZING-192
+    const Re_i=rhoCr*p.vCruise*MAC_i/muCr;  // @formula FORMULA-SIZING-193
+    const Sww_i=2*Swing_i*(1+0.25*p.tc*(1+p.taper*0.25));  // @formula FORMULA-SIZING-194
+    const fL_i=fusLenEff,fD_i=fusDiamArea,lf_i=fL_i/fD_i;  // @formula FORMULA-SIZING-195
     /* Same helper as the weight model -- Raymer above fineness 2.5, geometric
        spheroid below, where Raymer collapses to zero. A pod's drag had been
        computed on that collapsed area. */
@@ -857,16 +857,16 @@ function runSizingCore(p0) {
        formable here: Xac follows from Cr_i/MAC_i just above, and wingLEfrac
        is an input with a default rather than a solved quantity at this point,
        so nothing has to move. */
-    const Xac_ii=Cr_i-MAC_i+0.25*MAC_i;
-    const lv_i=fusLenEff*0.88-(fusLenEff*(p.wingLEfrac??0.2589)+Xac_ii);
+    const Xac_ii=Cr_i-MAC_i+0.25*MAC_i;  // @formula FORMULA-SIZING-196
+    const lv_i=fusLenEff*0.88-(fusLenEff*(p.wingLEfrac??0.2589)+Xac_ii);  // @formula FORMULA-SIZING-197
     const tailD_i=tailParasiteAreas({Swing:Swing_i,MAC:MAC_i,span:bW_i,lv:lv_i,
       Ch:p.vtCh,Cv:p.vtCv,tc:tailThickness(p.tc),taper:p.vtTaper??0.4});
     const Swhs_i=tailD_i.Swh,Swvs_i=tailD_i.Swv;
-    const Swn_i=p.nPropHover*0.10*Math.PI*Math.pow(propDiamEff/2,2);
-    const Cfw_i=0.455/Math.log10(Re_i)**2.58/(1+0.144*(p.vCruise/aCr)**2)**0.65;
-    const Cff_i=0.455/Math.log10(rhoCr*p.vCruise*fL_i/muCr)**2.58/(1+0.144*(p.vCruise/aCr)**2)**0.65;
-    const FFw_i=(1+(0.6/0.30)*p.tc+100*p.tc**4)*1.05;
-    const FFf_i=1+60/lf_i**3+lf_i/400;
+    const Swn_i=p.nPropHover*0.10*Math.PI*Math.pow(propDiamEff/2,2);  // @formula FORMULA-SIZING-198
+    const Cfw_i=0.455/Math.log10(Re_i)**2.58/(1+0.144*(p.vCruise/aCr)**2)**0.65;  // @formula FORMULA-SIZING-199
+    const Cff_i=0.455/Math.log10(rhoCr*p.vCruise*fL_i/muCr)**2.58/(1+0.144*(p.vCruise/aCr)**2)**0.65;  // @formula FORMULA-SIZING-200
+    const FFw_i=(1+(0.6/0.30)*p.tc+100*p.tc**4)*1.05;  // @formula FORMULA-SIZING-201
+    const FFf_i=1+60/lf_i**3+lf_i/400;  // @formula FORMULA-SIZING-202
     /* ── DRAG AREA IS THE PRIMITIVE, CD0 IS A PRESENTATION ───────────────
        Each term below is a component DRAG AREA in m^2 — a skin-friction
        coefficient times a form factor times that component's WETTED area. The
@@ -907,20 +907,20 @@ function runSizingCore(p0) {
        0.00 for the quadrotor and side-by-side. The comment further down says
        "fDq_i is now meaningful without a wing"; it was not, until this. The
        reported `wing` entry stays null (the honest value); the SUM uses 0. */
-    const fDqWing_i =(Swing_i>0 && isFinite(Swing_i)) ? Cfw_i*FFw_i*Sww_i : 0;   // wing, m^2
-    const fDqFus_i  =Cff_i*FFf_i*Swf_i;               // fuselage
-    const fDqTail_i =Cfw_i*tailD_i.FF*(Swhs_i+Swvs_i); // tail, Raymer FF on tail t/c
+    const fDqWing_i =(Swing_i>0 && isFinite(Swing_i)) ? Cfw_i*FFw_i*Sww_i : 0;   // wing, m^2  // @formula FORMULA-SIZING-203
+    const fDqFus_i  =Cff_i*FFf_i*Swf_i;               // fuselage  // @formula FORMULA-SIZING-204
+    const fDqTail_i =Cfw_i*tailD_i.FF*(Swhs_i+Swvs_i); // tail, Raymer FF on tail t/c  // @formula FORMULA-SIZING-205
     fDqTailSizingOut=fDqTail_i; tailDragResolvedOut=tailD_i.resolved;
     tailDragFFOut=tailD_i.FF;
-    const fDqNac_i  =Cfw_i*1.30*Swn_i;                // nacelles
+    const fDqNac_i  =Cfw_i*1.30*Swn_i;                // nacelles  // @formula FORMULA-SIZING-206
     /* Dimensional areas straight from drag.js — no wing round-trip. */
-    const fDqRotor_i=(extra_i.hubArea||0)+(extra_i.stoppedArea||0)
+    const fDqRotor_i=(extra_i.hubArea||0)+(extra_i.stoppedArea||0)  // @formula FORMULA-SIZING-207
                     +(extra_i.gearArea||0)+(extra_i.miscArea||0);
-    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it
+    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it  // @formula FORMULA-SIZING-208
     /* CD0 needs a reference area. With no wing there is none, and NDARC says
        so outright — "if no reference area is indicated, then the input is only
        drag area D/q". Null is the honest value; fDq_i carries the physics. */
-    const CD0_i = hasWing ? fDq_i/Swing_i : null;
+    const CD0_i = hasWing ? fDq_i/Swing_i : null;  // @formula FORMULA-SIZING-209
     dragAreasOut={ wing:(Swing_i>0 && isFinite(Swing_i)) ? +fDqWing_i.toFixed(4) : null, fuselage:+fDqFus_i.toFixed(4),
       tail:+fDqTail_i.toFixed(4), nacelles:+fDqNac_i.toFixed(4),
       rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
@@ -930,9 +930,9 @@ function runSizingCore(p0) {
     /* Wing-borne: CL derived from the wing the aircraft has, induced drag from
        it, and L/D from the polar. Wingless: none of these three quantities
        exist, and the cruise efficiency is the calibrated rotor-borne value. */
-    const CLcr_i=hasWing?W/(qCr_i*Swing_i):null;
-    const CDi_i =hasWing?CLcr_i**2/(Math.PI*p.AR*eOswUsed):null;
-    const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):rotorborneLoD;
+    const CLcr_i=hasWing?W/(qCr_i*Swing_i):null;  // @formula FORMULA-SIZING-210
+    const CDi_i =hasWing?CLcr_i**2/(Math.PI*p.AR*eOswUsed):null;  // @formula FORMULA-SIZING-211
+    const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):rotorborneLoD;  // @formula FORMULA-SIZING-212
     /* CLOSE THE LOOP.
        LDact_i used to be computed here and then thrown away: cruise and reserve
        power were sized on the p.LD SLIDER instead. That made MTOW a restatement
@@ -987,7 +987,7 @@ function runSizingCore(p0) {
     const kDL=Math.min(0.4,Math.max(0,p.downloadFraction
               ?? downloadFractionFor(cfgOut.key,cfgOut.nTilting,cfgOut.nRotors)));
     kDLout=kDL;   // exported so the CHECK reports what was APPLIED, not the raw input
-    const T_hov=W/(1-kDL);                    // rotors lift weight PLUS download
+    const T_hov=W/(1-kDL);                    // rotors lift weight PLUS download  // @formula FORMULA-SIZING-213
     /* Re-derive the diameter at the CURRENT weight so disk loading holds at its
        configuration target instead of drifting with MTOW.
 
@@ -1012,7 +1012,7 @@ function runSizingCore(p0) {
         : dTarget;
     }
 
-    const DL=T_hov/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);
+    const DL=T_hov/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);  // @formula FORMULA-SIZING-214
     DL_hover_out=DL; T_hov_out=T_hov;
     /* ── SOLIDITY IS A CONSEQUENCE OF BLADE LOADING, NOT A CONSTANT ─────
        Derived here because it needs the current disk loading, which needs the
@@ -1055,7 +1055,7 @@ function runSizingCore(p0) {
        would count it twice. */
     kTwin = cfgOut.key === "sideBySide"
       ? twinRotorInterference(hubSpacingFor(cfgOut.key)) : 1;
-    Phov=kCoax*kTwin*(T_hov/p.etaHov)*Math.sqrt(DL/(2*rhoHov))/1000;  // hover density at the
+    Phov=kCoax*kTwin*(T_hov/p.etaHov)*Math.sqrt(DL/(2*rhoHov))/1000;  // hover density at the  // @formula FORMULA-SIZING-215
     // vertiport, not a fixed 1.225. The MATLAB source hardcoded Density_MSL, which made
     // hover power insensitive to field elevation and ISA deviation — the two conditions
     // that size a VTOL. At sea level / ISA+0 the difference is <0.1%.
@@ -1090,39 +1090,39 @@ function runSizingCore(p0) {
 
          `climbLDPenalty` is retained ONLY for the legacy path (useTargetLD) and
          for anyone who wants the old behaviour back via p.flatClimbPenalty. */
-      const hMid   = Math.max(0,(hvtol+p.cruiseAlt)/2);
+      const hMid   = Math.max(0,(hvtol+p.cruiseAlt)/2);  // @formula FORMULA-SIZING-216
       const rhoMid = atm.isa(hMid).rho;
       const polarLD = (V,gammaDeg) => {
-        const q  = 0.5*rhoMid*V*V;
+        const q  = 0.5*rhoMid*V*V;  // @formula FORMULA-SIZING-217
         if(!(q>0)||!(Swing_i>0)) return LDcruise_i;
-        const CL = W*Math.cos(gammaDeg*Math.PI/180)/(q*Swing_i);
-        const CD = CD0_i + CL*CL/(Math.PI*p.AR*eOswUsed);
-        return CD>0 ? CL/CD : LDcruise_i;
+        const CL = W*Math.cos(gammaDeg*Math.PI/180)/(q*Swing_i);  // @formula FORMULA-SIZING-218
+        const CD = CD0_i + CL*CL/(Math.PI*p.AR*eOswUsed);  // @formula FORMULA-SIZING-219
+        return CD>0 ? CL/CD : LDcruise_i;  // @formula FORMULA-SIZING-220
       };
       LDcl = p.flatClimbPenalty===true
         ? LDcruise_i*(1-(p.climbLDPenalty ?? 0.13))
         : polarLD(Vcl,clAng);
       desAng = (p.descentAngle!=null&&p.descentAngle>0)
         ? p.descentAngle
-        : Math.atan(1/LDcruise_i)*180/Math.PI;
+        : Math.atan(1/LDcruise_i)*180/Math.PI;  // @formula FORMULA-SIZING-221
       Vdc    = p.vCruise;                            // AIAA-2023-0548, see above
-      RoD    = Vdc*Math.sin(desAng*Math.PI/180);     // rate is the consequence
+      RoD    = Vdc*Math.sin(desAng*Math.PI/180);     // rate is the consequence  // @formula FORMULA-SIZING-222
       /* Descent uses its OWN speed on the same polar. The descent ANGLE is
          still derived from the CRUISE L/D rather than from LDdc, deliberately:
          desAng -> Vdc -> LDdc -> desAng is a fixed point, and adding an inner
          iteration here to chase a second-order angle change is not worth the
          convergence risk. Documented rather than hidden. */
       LDdc = p.flatClimbPenalty===true ? LDcl : polarLD(Vdc,-desAng);
-      DescR  = climbHeight/Math.tan(desAng*Math.PI/180);   // above the FIELD — see above
-      CruiseRange = p.range*1000-missionHops*(ClimbR+DescR)-reserveDistM;
+      DescR  = climbHeight/Math.tan(desAng*Math.PI/180);   // above the FIELD — see above  // @formula FORMULA-SIZING-223
+      CruiseRange = p.range*1000-missionHops*(ClimbR+DescR)-reserveDistM;  // @formula FORMULA-SIZING-224
     }
-    Pcl=(W/p.etaSys)*(RoC+Vcl/LDcl)/1000;
+    Pcl=(W/p.etaSys)*(RoC+Vcl/LDcl)/1000;  // @formula FORMULA-SIZING-225
     /* Wing-borne: aerodynamic L/D, so eta is the FULL chain incl. propeller.
        Rotor-borne: NASA's EFFECTIVE L/De already contains the propulsive term,
        so eta here is battery-to-shaft only. Using etaSys on both double-counts
        propulsive efficiency on the wingless layouts — see the note above. */
     const etaCr_i = hasWing ? p.etaSys : etaRotorborne;
-    Pcr=(W/etaCr_i)*(p.vCruise/LDcruise_i)/1000;   // uses the COMPUTED L/D (see above)
+    Pcr=(W/etaCr_i)*(p.vCruise/LDcruise_i)/1000;   // uses the COMPUTED L/D (see above)  // @formula FORMULA-SIZING-226
     /* ── DESCENT POWER, AND THE SILENT REGENERATION CREDIT ──────────────
        Pdc = (W/eta)(-RoC + Vdc/LDdc) goes NEGATIVE whenever the aircraft's
        glide angle is shallower than the descent angle flown — i.e. it has more
@@ -1140,10 +1140,10 @@ function runSizingCore(p0) {
        zero, and the aircraft is assumed to dissipate the excess. Opt in with
        p.regenDescent = true, and note that etaSys is then the wrong efficiency
        to apply. */
-    const PdcRaw=(W/p.etaSys)*(-RoD+Vdc/LDdc)/1000;   // RoD, not the climb rate
+    const PdcRaw=(W/p.etaSys)*(-RoD+Vdc/LDdc)/1000;   // RoD, not the climb rate  // @formula FORMULA-SIZING-227
     Pdc = p.regenDescent===true ? PdcRaw : Math.max(0,PdcRaw);
     PdcRawOut=PdcRaw; regenCreditKW=Math.max(0,-PdcRaw);
-    Pres=(W/etaCr_i)*(Vres/LDcruise_i)/1000;       // same eta split as cruise above
+    Pres=(W/etaCr_i)*(Vres/LDcruise_i)/1000;       // same eta split as cruise above  // @formula FORMULA-SIZING-228
     // Takeoff/landing hover times — matches MATLAB: Vertical_Takeoff/Landing_Time = hvtol/0.5
     /* ── HOVER ALLOWANCE ────────────────────────────────────────────────
        Was hoverHeight/0.5 — a vertical transit at 0.5 m/s, giving 30.5 s at the
@@ -1195,27 +1195,27 @@ function runSizingCore(p0) {
        change CruiseRange and the range accounting. That is a larger
        change than this one and is not made here. */
     const vWind=Math.max(0,p.headwindMS??0);
-    const gsCr=Math.max(1,p.vCruise-vWind);
-    const gsCl=Math.max(1,Vcl*Math.cos(clAng*Math.PI/180)-vWind);
-    const gsDc=Math.max(1,Vdc*Math.cos(desAng*Math.PI/180)-vWind);
+    const gsCr=Math.max(1,p.vCruise-vWind);  // @formula FORMULA-SIZING-229
+    const gsCl=Math.max(1,Vcl*Math.cos(clAng*Math.PI/180)-vWind);  // @formula FORMULA-SIZING-230
+    const gsDc=Math.max(1,Vdc*Math.cos(desAng*Math.PI/180)-vWind);  // @formula FORMULA-SIZING-231
     /* Every per-hop segment is charged `missionHops` times — see the note at
        the CruiseRange definition. Cruise is NOT multiplied: the total cruise
        distance is fixed and merely split between the hops. */
-    tto=(p.hoverTimeTakeoffS??HOVER_S_DEFAULT)*missionHops; tcl=missionHops*ClimbR/gsCl;
-    tcr=Math.max(0,CruiseRange/gsCr);
-    tdc=missionHops*DescR/gsDc; tld=(p.hoverTimeLandingS??HOVER_S_DEFAULT)*missionHops; tres=tres_s;
-    Eto=Phov*tto/3600;  // matches MATLAB: E_to = P_hover * Vertical_Takeoff_Time / 3600
-    Ecl=Pcl*tcl/3600; Ecr=Pcr*tcr/3600;
-    Edc=Pdc*tdc/3600;
-    Eld=Phov*tld/3600; Eres=Pres*tres/3600;
+    tto=(p.hoverTimeTakeoffS??HOVER_S_DEFAULT)*missionHops; tcl=missionHops*ClimbR/gsCl;  // @formula FORMULA-SIZING-232
+    tcr=Math.max(0,CruiseRange/gsCr);  // @formula FORMULA-SIZING-233
+    tdc=missionHops*DescR/gsDc; tld=(p.hoverTimeLandingS??HOVER_S_DEFAULT)*missionHops; tres=tres_s;  // @formula FORMULA-SIZING-234
+    Eto=Phov*tto/3600;  // matches MATLAB: E_to = P_hover * Vertical_Takeoff_Time / 3600  // @formula FORMULA-SIZING-235
+    Ecl=Pcl*tcl/3600; Ecr=Pcr*tcr/3600;  // @formula FORMULA-SIZING-236
+    Edc=Pdc*tdc/3600;  // @formula FORMULA-SIZING-237
+    Eld=Phov*tld/3600; Eres=Pres*tres/3600;  // @formula FORMULA-SIZING-238
     /* NASA's reserve is a MINIMUM of two criteria, not just the time-based one:
        "(4) fuel/energy reserve minimum of 10% of mission or 20-min flight at
         best-endurance speed (V_be)". Only the 20-min form was modelled, so a
        long mission could be under-reserved. Take the larger. */
-    const Emission=Eto+Ecl+Ecr+Edc+Eld;
-    const EresPct=(p.reservePctMission??0.10)*Emission;
+    const Emission=Eto+Ecl+Ecr+Edc+Eld;  // @formula FORMULA-SIZING-239
+    const EresPct=(p.reservePctMission??0.10)*Emission;  // @formula FORMULA-SIZING-240
     Eres=Math.max(Eres,EresPct);
-    Etot=Emission+Eres;
+    Etot=Emission+Eres;  // @formula FORMULA-SIZING-241
     /* ── EMPTY WEIGHT ───────────────────────────────────────────────────
        'fraction' (default, legacy): Wempty = ewf · MTOW — ewf is an input,
                   so MTOW is largely a restatement of that guess.
@@ -1223,19 +1223,19 @@ function runSizingCore(p0) {
        Both are kept so the two can be compared side by side in validation. */
     if(p.weightModel==="buildup"){
       // Geometry this iteration — reuse the values already computed for drag
-      const Ct_i=Cr_i*p.taper;
-      const sweepLE_i=hasWing?Math.atan((Cr_i-Ct_i)/(bW_i/2))*180/Math.PI:0;
-      const Xac_i=Cr_i-MAC_i+0.25*MAC_i;
-      const xACwing_i=fusLenEff*(p.wingLEfrac??0.2589)+Xac_i;
-      const lv_i=Math.max(0.5,fusLenEff*0.88-xACwing_i);
+      const Ct_i=Cr_i*p.taper;  // @formula FORMULA-SIZING-242
+      const sweepLE_i=hasWing?Math.atan((Cr_i-Ct_i)/(bW_i/2))*180/Math.PI:0;  // @formula FORMULA-SIZING-243
+      const Xac_i=Cr_i-MAC_i+0.25*MAC_i;  // @formula FORMULA-SIZING-244
+      const xACwing_i=fusLenEff*(p.wingLEfrac??0.2589)+Xac_i;  // @formula FORMULA-SIZING-245
+      const lv_i=Math.max(0.5,fusLenEff*0.88-xACwing_i);  // @formula FORMULA-SIZING-246
       // V-tail panel area at this MTOW (same relations used after the loop)
-      const gam_i=p.vtGamma*Math.PI/180;
-      const cos2_i=Math.max(1e-3,Math.cos(gam_i)**2), sin2_i=Math.max(1e-3,Math.sin(gam_i)**2);
+      const gam_i=p.vtGamma*Math.PI/180;  // @formula FORMULA-SIZING-247
+      const cos2_i=Math.max(1e-3,Math.cos(gam_i)**2), sin2_i=Math.max(1e-3,Math.sin(gam_i)**2);  // @formula FORMULA-SIZING-248
       /* No wing to reference a tail volume to, and NDARC 2-7 gives a
          multicopter nTail=0 outright. */
-      const Shr_i=hasWing?p.vtCh*Swing_i*MAC_i/lv_i:0;
-      const Svr_i=hasWing?p.vtCv*Swing_i*bW_i/lv_i:0;
-      const Svtp_i=Math.max(Shr_i/(2*cos2_i),Svr_i/(2*sin2_i));
+      const Shr_i=hasWing?p.vtCh*Swing_i*MAC_i/lv_i:0;  // @formula FORMULA-SIZING-249
+      const Svr_i=hasWing?p.vtCv*Swing_i*bW_i/lv_i:0;  // @formula FORMULA-SIZING-250
+      const Svtp_i=Math.max(Shr_i/(2*cos2_i),Svr_i/(2*sin2_i));  // @formula FORMULA-SIZING-251
       /* TAIL WEIGHT MUST FOLLOW THE TAIL THAT IS ACTUALLY BUILT. This is the
          weight the sizing loop converges on, so if it kept costing a V-tail
          while the aircraft carried a fin and a stabilator, MTOW would settle
@@ -1243,13 +1243,13 @@ function runSizingCore(p0) {
          surface at its own aspect ratio. */
       const convTail_i = (p.tailType ?? cfgOut?.capabilities?.tailType ?? "vee") === "conventional";
       const ARfin_i = p.finAR ?? 1.103, ARstab_i = p.stabAR ?? 2.50;
-      const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);
-      const wS_i = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;
-      const Sven_i = Svr_i * (vFrac_i / (1 + vFrac_i));
+      const vFrac_i = p.ventralOverFin ?? (0.2533 / 0.8392);  // @formula FORMULA-SIZING-252
+      const wS_i = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;  // @formula FORMULA-SIZING-253
+      const Sven_i = Svr_i * (vFrac_i / (1 + vFrac_i));  // @formula FORMULA-SIZING-254
       const Wvt_i = convTail_i
         ? wS_i(Svr_i - Sven_i, ARfin_i) + wS_i(Shr_i, ARstab_i)
           + wS_i(Sven_i, p.ventralAR ?? 4.282)
-        : 2*(0.036*Svtp_i*Math.pow(p.vtAR,0.25)*0.82*1000/9.80665);
+        : 2*(0.036*Svtp_i*Math.pow(p.vtAR,0.25)*0.82*1000/9.80665);  // @formula FORMULA-SIZING-255
       /* THE WEIGHT MODEL SIZES TO THIS AIRCRAFT'S OWN LOAD CASES. Evaluated per
          iteration at the current MTOW and wing, so the gust case - which
          depends on wing loading - converges with the design rather than being
@@ -1293,11 +1293,11 @@ function runSizingCore(p0) {
          What matters is whether the CONVERGED iteration used the buildup. */
       if(!cwOK){ buildupFallbacks++; lastFallbackTotal=cw.total; }
       lastIterFellBack = !cwOK; lastIterMTOW = MTOW;
-      Wempty = cwOK ? cw.total : ewf*MTOW;
+      Wempty = cwOK ? cw.total : ewf*MTOW;  // @formula FORMULA-SIZING-256
       weightGroups=cw.groups; groupSumsOut=cw.groupSums; gearOut=cw.gearDetail; avOut=cw.avionicsDetail;
       driveOut=cw.driveDetail; rotorOut=cw.rotorDetail; fcOut=cw.fcDetail; boomOut=cw.boomDetail;
     } else {
-      Wempty=ewf*MTOW;
+      Wempty=ewf*MTOW;  // @formula FORMULA-SIZING-257
       weightGroups=null;
     }
     // Battery C-rate derating: SED drops at high discharge rates (hover peaks 3–5C)
@@ -1377,14 +1377,14 @@ function runSizingCore(p0) {
     /* Vertical-flight energy: the hover segments. The climb segment is a
        FORWARD climb at climbAngle, not a vertical one, so it is not included --
        if a vertical-climb segment is ever added it belongs here. */
-    const Evert=vertOnly?(Eto+Eld):Etot;
+    const Evert=vertOnly?(Eto+Eld):Etot;  // @formula FORMULA-SIZING-258
     EvertOut=Evert;
     /* One effective efficiency, so every downstream battery convention stays
        consistent with the one that sized the pack. Splitting the division
        across call sites is how this file previously ended up with four
        different battery conventions. */
-    const Ereq=(Etot-Evert)+Evert/Math.max(1e-6,etaBatRaw);
-    const etaB=Ereq>0?Etot/Ereq:etaBatRaw;
+    const Ereq=(Etot-Evert)+Evert/Math.max(1e-6,etaBatRaw);  // @formula FORMULA-SIZING-259
+    const etaB=Ereq>0?Etot/Ereq:etaBatRaw;  // @formula FORMULA-SIZING-260
     etaBatEffOut=etaB;
     /* ── C-RATE DERATE, AT THE RATE THIS DESIGN ACTUALLY DEMANDS ─────────
        Peukert, from NDARC ch.26 — see the sourced note on peukertDerate().
@@ -1405,13 +1405,13 @@ function runSizingCore(p0) {
        can be replaced without saying so is not a sourced model. */
     const cOverridden=!packUsable&&p.cRateDerate!=null;
     const cDerate=packUsable?0:(cOverridden?p.cRateDerate:peukertDerate(cHov,kPeuk));
-    const sedEff=packUsable?p.sedCell:p.sedCell*(1-cDerate);
+    const sedEff=packUsable?p.sedCell:p.sedCell*(1-cDerate);  // @formula FORMULA-SIZING-261
     sedEffOut=sedEff; cHoverOut=cHov; cDerateOut=cDerate; kPeukertOut=kPeuk;
     cOverriddenOut=cOverridden;
     // Dual-constraint battery sizing — matches MATLAB: Wbattery = max(W_E, W_P)
     // W_E: energy limit  — exact (1-SoCmin) form, not (1+SoCmin) approximation
     // W_P: power limit   — W_P = P_hover / SP_battery
-    const WE=Etot*1000/((1-socFloor)*sedEff*etaB); WE_out=WE;
+    const WE=Etot*1000/((1-socFloor)*sedEff*etaB); WE_out=WE;  // @formula FORMULA-SIZING-262
     /* ── BATTERY SPECIFIC POWER ─────────────────────────────────────────
        Was a bare `p.spBattery || 1.0` inlined in four places: no default, no
        documentation, no constants entry, no source — yet it can become the
@@ -1426,8 +1426,8 @@ function runSizingCore(p0) {
        makes the two sides of the battery model consistent instead of letting
        one be a magic number. */
     const maxCRate=p.maxCRate??4.0;                     // hover discharge, 3-5C
-    spBattery=p.spBattery??(sedEff*maxCRate/1000);      // kW/kg
-    const WP=Phov/Math.max(0.05,spBattery); WP_out=WP;
+    spBattery=p.spBattery??(sedEff*maxCRate/1000);      // kW/kg  // @formula FORMULA-SIZING-263
+    const WP=Phov/Math.max(0.05,spBattery); WP_out=WP;  // @formula FORMULA-SIZING-264
     Wbat=Math.max(WE,WP);
     EpackSizeOut=Etot;
     if(isTE){
@@ -1446,7 +1446,7 @@ function runSizingCore(p0) {
           lapseHover:referredLapse(atmHov), lapseCruise:referredLapse(atmCr) });
       Wbat=teOut.batteryKg;
       EpackSizeOut=teOut.emergencyEnergyKWh;
-      const teKg=teOut.engineKg+teOut.generatorKg+teOut.tankKg;
+      const teKg=teOut.engineKg+teOut.generatorKg+teOut.tankKg;  // @formula FORMULA-SIZING-265
       Wempty+=teKg;
       if(weightGroups) weightGroups={...weightGroups,
         turboshaft:teOut.engineKg,generator:teOut.generatorKg,fuelTank:teOut.tankKg};
@@ -1462,7 +1462,7 @@ function runSizingCore(p0) {
        pass, which converges with the outer loop like every other coupling. */
     {
       const Vc_=PACK_CELL.vNom, Ah_=PACK_CELL.ahNom, Vp_=800;   // the P50B's (battery-thermal.js)
-      const Ns_=Math.round(Vp_/Vc_);
+      const Ns_=Math.round(Vp_/Vc_);  // @formula FORMULA-SIZING-266
       /* CONTINUOUS, deliberately — no Math.ceil here. The post-loop pack
          architecture rounds Np to whole cells, but rounding inside the loop
          makes R_int jump discretely, which makes pack-systems mass jump, which
@@ -1473,17 +1473,17 @@ function runSizingCore(p0) {
          (PackInstalledkWh; F-E10), or the emergency landing's (turboelectric),
          in which case it carries no current in cruise. */
       const Epk_=isTE?teOut.batteryCapacityKWh:Wbat*sedEffOut/1000;
-      const Np_=Math.max(1,(Epk_*1000/Vp_)/Ah_);
-      const PV_=Ns_*Vc_, Ri_=PACK_CELL.rDcOhm*Ns_/Np_;
-      const Qh_=(Phov*1000/PV_)**2*Ri_, Qc_=isTE?0:(Pcr*1000/PV_)**2*Ri_;
+      const Np_=Math.max(1,(Epk_*1000/Vp_)/Ah_);  // @formula FORMULA-SIZING-267
+      const PV_=Ns_*Vc_, Ri_=PACK_CELL.rDcOhm*Ns_/Np_;  // @formula FORMULA-SIZING-268
+      const Qh_=(Phov*1000/PV_)**2*Ri_, Qc_=isTE?0:(Pcr*1000/PV_)**2*Ri_;  // @formula FORMULA-SIZING-269
       const bt_=batteryThermal(p,{Wbat,PackkWh:Epk_,Pheat:Qh_,PheatCruise:Qc_,
         Nseries:Ns_,Ncells:Ns_*Np_,
         tHoverS:(p.hoverTimeTakeoffS??HOVER_S_DEFAULT)+(p.hoverTimeLandingS??HOVER_S_DEFAULT)});
       packSysPrev=isFinite(bt_.mass)&&bt_.mass>0?bt_.mass:0;
       WbatPrev=isFinite(Wbat)&&Wbat>0?Wbat:0;
     }
-    const mn=p.payload+Wempty+Wbat+(isTE?WfuelOut:0);
-    const residual=Math.abs(mn-MTOW);
+    const mn=p.payload+Wempty+Wbat+(isTE?WfuelOut:0);  // @formula FORMULA-SIZING-270
+    const residual=Math.abs(mn-MTOW);  // @formula FORMULA-SIZING-271
     energyH.push(+Etot.toFixed(3)); mtowH.push(+mn.toFixed(2));
     residualH.push(residual);
     if(residual<tolFor(MTOW)){MTOW=mn;r2WroteMtow=true;r2Converged=true;break;}
@@ -1593,7 +1593,7 @@ function runSizingCore(p0) {
        to learn this lesson separately when plain fixed-point two-cycled.
 
        f(MTOW) = G(MTOW) - MTOW, where G is one pass of the whole sizing. */
-    const fCur=mn-MTOW;
+    const fCur=mn-MTOW;  // @formula FORMULA-SIZING-272
 
     /* Maintain a bracket whenever consecutive residuals straddle zero. */
     if(fPrev!=null && isFinite(fPrev) && isFinite(fCur) && fPrev*fCur<0){
@@ -1611,7 +1611,7 @@ function runSizingCore(p0) {
     if(MTOW>=certLimit && fCur>0) noSolutionBelowCertLimit=true;
 
     const relax=Math.min(1,Math.max(0.05,p.sizingRelaxation??1.0));
-    const fixedPointNext=()=>(1-relax)*MTOW+relax*mn;
+    const fixedPointNext=()=>(1-relax)*MTOW+relax*mn;  // @formula FORMULA-SIZING-273
 
     let next;
     /* SWITCH-POINT: only once the residual is inside 5% of current mass. The
@@ -1621,12 +1621,12 @@ function runSizingCore(p0) {
        the default design went from converging in 94 iterations to not
        converging at all, because a secant slope taken while still far from the
        root is meaningless. Switch on the residual, never on the counter. */
-    const withinSwitch=Math.abs(fCur)<=(p.solverSwitchFrac??0.05)*Math.max(1,MTOW);
+    const withinSwitch=Math.abs(fCur)<=(p.solverSwitchFrac??0.05)*Math.max(1,MTOW);  // @formula FORMULA-SIZING-274
     const useHybrid=p.solver!=="fixed-point" && !secantDisabled;
     if(useHybrid && withinSwitch && xPrev!=null && isFinite(fPrev) && fPrev!==fCur){
-      const denom=fCur-fPrev;
-      const step=fCur*(MTOW-xPrev)/denom;
-      const cand=MTOW-step;
+      const denom=fCur-fPrev;  // @formula FORMULA-SIZING-275
+      const step=fCur*(MTOW-xPrev)/denom;  // @formula FORMULA-SIZING-276
+      const cand=MTOW-step;  // @formula FORMULA-SIZING-277
       const inBracket=(brLo==null)||(cand>brLo&&cand<brHi);
       if(isFinite(cand)&&cand>0&&cand<20000&&inBracket){
         next=cand; solverPhase="secant"; secantSteps++;
@@ -1679,31 +1679,31 @@ function runSizingCore(p0) {
      that is really a runaway weight spiral. Flag it. */
   if(!r2Converged) r2Diverged=true;
 
-  const Mach=p.vCruise/aCr;
+  const Mach=p.vCruise/aCr;  // @formula FORMULA-SIZING-278
 
   /* Wing */
-  const Lreq=MTOW*g0, qCr=0.5*rhoCr*p.vCruise**2;
+  const Lreq=MTOW*g0, qCr=0.5*rhoCr*p.vCruise**2;  // @formula FORMULA-SIZING-279
   /* A wingless configuration has no wing geometry to report. Zeros rather than
      NaNs, so the UI and the checks have something defined to read, and so that
      "no wing" is visibly different from "wing of unknown size". */
   const wingSize=hasWing?wingArea(p,Lreq,qCr):{Swing:0,driver:"no wing — rotor-borne configuration",S_ws:0,S_cl:0};
   const Swing=wingSize.Swing;
-  const WL=hasWing?Lreq/Swing:0, bWing=hasWing?Math.sqrt(p.AR*Swing):0;
-  const CLcruise=hasWing?Lreq/(qCr*Swing):null;
-  const Cr_=2*Swing/(bWing*(1+p.taper)),Ct_=Cr_*p.taper;
-  const MAC=(2/3)*Cr_*(1+p.taper+p.taper**2)/(1+p.taper);
-  const Ymac=(bWing/6)*(1+2*p.taper)/(1+p.taper);
-  const Xac=Cr_-MAC+0.25*MAC;
-  const sweep=Math.atan((Cr_-Ct_)/(bWing/2))*180/Math.PI;  // LE sweep: semi-span in denominator
-  const Re_=rhoCr*p.vCruise*MAC/muCr;
+  const WL=hasWing?Lreq/Swing:0, bWing=hasWing?Math.sqrt(p.AR*Swing):0;  // @formula FORMULA-SIZING-280
+  const CLcruise=hasWing?Lreq/(qCr*Swing):null;  // @formula FORMULA-SIZING-281
+  const Cr_=2*Swing/(bWing*(1+p.taper)),Ct_=Cr_*p.taper;  // @formula FORMULA-SIZING-282
+  const MAC=(2/3)*Cr_*(1+p.taper+p.taper**2)/(1+p.taper);  // @formula FORMULA-SIZING-283
+  const Ymac=(bWing/6)*(1+2*p.taper)/(1+p.taper);  // @formula FORMULA-SIZING-284
+  const Xac=Cr_-MAC+0.25*MAC;  // @formula FORMULA-SIZING-285
+  const sweep=Math.atan((Cr_-Ct_)/(bWing/2))*180/Math.PI;  // LE sweep: semi-span in denominator  // @formula FORMULA-SIZING-286
+  const Re_=rhoCr*p.vCruise*MAC/muCr;  // @formula FORMULA-SIZING-287
 
   /* Airfoil selection — table and scoring rule live in engine/airfoils.js */
   const {afScored,selAF}=selectAirfoil(p,Re_,CLcruise);
 
   /* Drag (Raymer) */
-  const Sww=2*Swing*(1+0.25*p.tc*(1+p.taper*0.25));
+  const Sww=2*Swing*(1+0.25*p.tc*(1+p.taper*0.25));  // @formula FORMULA-SIZING-288
   const fL=fusLenEff,fD=fusDiamArea;
-  const lambda_f=fL/fD;  // fineness ratio
+  const lambda_f=fL/fD;  // fineness ratio  // @formula FORMULA-SIZING-289
   /* THE SAME HELPER THE LOOP USES. This open-coded Raymer Eq 12.31, whose
      (1 - 2/lambda) term is negative below fineness 2.0 and returns NaN from
      Math.pow at a fractional exponent -- so CD0f below went NaN on any winged
@@ -1735,23 +1735,23 @@ function runSizingCore(p0) {
   const Swhs=tailD.Swh, Swvs=tailD.Swv;
   // Nacelle wetted area: proportional to rotor radius² (not fixed arbitrary constants)
   // S_wet_nac ≈ N_rot × K_nac × π × R² where K_nac≈0.10 (nacelle/fairing ≈ 10% of disk area)
-  const Swn=p.nPropHover * 0.10 * Math.PI * Math.pow(propDiamEff/2, 2);
-  const Refus=rhoCr*p.vCruise*fL/muCr;
+  const Swn=p.nPropHover * 0.10 * Math.PI * Math.pow(propDiamEff/2, 2);  // @formula FORMULA-SIZING-290
+  const Refus=rhoCr*p.vCruise*fL/muCr;  // @formula FORMULA-SIZING-291
   // Schlichting turbulent flat-plate Cf with Karman-Schlichting compressibility correction
   // ASSUMPTION: fully turbulent flow everywhere — laminar regions neglected (conservative;
   // real eVTOL wings may have 20-40% laminar run → actual Cf could be 10-20% lower)
   // Component-specific roughness effects neglected (same Cf formula for all surfaces)
-  const Cfw=0.455/Math.log10(Re_)**2.58/(1+0.144*Mach**2)**0.65;
-  const Cff=0.455/Math.log10(Refus)**2.58/(1+0.144*Mach**2)**0.65;
+  const Cfw=0.455/Math.log10(Re_)**2.58/(1+0.144*Mach**2)**0.65;  // @formula FORMULA-SIZING-292
+  const Cff=0.455/Math.log10(Refus)**2.58/(1+0.144*Mach**2)**0.65;  // @formula FORMULA-SIZING-293
   // Wing form factor — Raymer §12.5: FF = (1 + 0.6/(x/c)*t/c + 100*(t/c)⁴) × 1.05
   // x/c = chordwise position of max thickness ≈ 0.30 (NACA 4-digit series default)
   // NOTE: fully turbulent assumption — laminar flow effects neglected (conservative)
   const xc_maxthick = 0.30;   // position of max thickness; 0.30 for NACA 4-digit, ~0.40 for 6-series
-  const FFw=(1+(0.6/xc_maxthick)*p.tc+100*p.tc**4)*1.05;  // Raymer Eq 12.35
-  const FFf=1+60/(fL/fD)**3+(fL/fD)/400;
-  const CD0w=Cfw*FFw*Sww/Swing,CD0f=Cff*FFf*Swf/Swing;
-  const CD0h=Cfw*tailD.FF*Swhs/Swing,CD0v=Cfw*tailD.FF*Swvs/Swing;
-  const CD0n=Cfw*1.30*Swn/Swing;
+  const FFw=(1+(0.6/xc_maxthick)*p.tc+100*p.tc**4)*1.05;  // Raymer Eq 12.35  // @formula FORMULA-SIZING-294
+  const FFf=1+60/(fL/fD)**3+(fL/fD)/400;  // @formula FORMULA-SIZING-295
+  const CD0w=Cfw*FFw*Sww/Swing,CD0f=Cff*FFf*Swf/Swing;  // @formula FORMULA-SIZING-296
+  const CD0h=Cfw*tailD.FF*Swhs/Swing,CD0v=Cfw*tailD.FF*Swvs/Swing;  // @formula FORMULA-SIZING-297
+  const CD0n=Cfw*1.30*Swn/Swing;  // @formula FORMULA-SIZING-298
   // Landing gear drag: eVTOL with retractable/folding gear uses CD0g ≈ 0.003
   // Raymer Table 12.6: fixed gear = 0.015; retractable = 0.003; fully faired = 0.001
   // Winged lift+cruise eVTOL (Joby, Archer) use folding/retractable gear → 0.003
@@ -1762,17 +1762,17 @@ function runSizingCore(p0) {
   const CD0m=dragExtra.misc;
   /* Every CD0 term above is null without a wing to reference it to. The drag
      itself is not null — it lives in dragAreas as a dimensional D/q. */
-  const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m):null;
+  const CD0tot=hasWing?(CD0w+CD0f+CD0h+CD0v+CD0n+CD0g+CD0hub+CD0blade+CD0m):null;  // @formula FORMULA-SIZING-299
   // Induced drag — Oswald efficiency method (Raymer §12.6)
   // NOTE: rotor-wing aerodynamic interference not modelled (can add 5-15% to CDi for eVTOL)
   // Non-planar lift effects (winglets, distributed lift) also neglected
-  const CDi=hasWing?CLcruise**2/(Math.PI*p.AR*eOswUsed):null;
-  const CDtot=hasWing?CD0tot+CDi:null;
+  const CDi=hasWing?CLcruise**2/(Math.PI*p.AR*eOswUsed):null;  // @formula FORMULA-SIZING-300
+  const CDtot=hasWing?CD0tot+CDi:null;  // @formula FORMULA-SIZING-301
   /* Wing-borne aircraft: L/D from the polar. Rotor-borne: the CALIBRATED
      effective L/De — see the note at rotorborneLoD. It is deliberately the same
      value the loop sized with, so the reported figure and the sizing figure
      cannot drift apart. */
-  const LDact=hasWing?CLcruise/CDtot:rotorborneLoD;
+  const LDact=hasWing?CLcruise/CDtot:rotorborneLoD;  // @formula FORMULA-SIZING-302
 
   /* Stability — corrected per Raymer §12 & §16 */
   // CG positions: wing structural CG at 40% MAC (Raymer §15), not at AC (25% MAC)
@@ -1790,20 +1790,20 @@ function runSizingCore(p0) {
      Replaces the old block, which put fuselage + motors + "other" (78% of
      empty weight) all at the single station 0.42*fL, and invented a mass split
      that contradicted the engine's own Raymer weight buildup. */
-  const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);
+  const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-303
   const xCGempty=cg.xCGempty, xCGtotal=cg.xCGtotal;
   const xCGwing=cg.xWing, xCGbat=cg.xBat, xCGpay=cg.xPay;
-  const xACwing=fL*wingLEfrac+Xac;
+  const xACwing=fL*wingLEfrac+Xac;  // @formula FORMULA-SIZING-304
   // FIX 1.5: tail moment arm = tail AC to wing AC, not fuselage tip to wing AC
   // Tail AC is at ~88% fusLen (same reference used for V-tail arm lv below)
-  const lh=fL*0.88-xACwing;           // FIX 1.5: was fL-xACwing (too long by ~0.12*fL)
-  const Sh=Swing*0.18;
+  const lh=fL*0.88-xACwing;           // FIX 1.5: was fL-xACwing (too long by ~0.12*fL)  // @formula FORMULA-SIZING-305
+  const Sh=Swing*0.18;  // @formula FORMULA-SIZING-306
   // FIX 1.1: CLa finite-wing — Raymer Eq. 12.6 (subsonic, sweep≈0)
   // Old formula 2π(1+0.77·t/c) is a 2D thickness correction, not finite-wing slope
   // CLaW (Raymer Eq.12.6) is defined once, above the sizing loop, which needs it too.
   // FIX 1.2: downwash gradient — use correct CLaW in dε/dα = 2·CLα/(π·AR)
   // (Anderson Eq.5.39 for elliptic wing; CLaW now the correct finite-wing value)
-  const dw=2*CLaW/(Math.PI*p.AR);
+  const dw=2*CLaW/(Math.PI*p.AR);  // @formula FORMULA-SIZING-307
   /* ── NEUTRAL POINT ───────────────────────────────────────────────────────
      Standard form (e.g. Virginia Tech AOE3134 vehicle pitch stability notes;
      Raymer §16):
@@ -1839,16 +1839,16 @@ function runSizingCore(p0) {
      volume gives a smaller destabilising term, so the static margin stays
      conservative in the direction the check used to warn about. Override with
      p.fusPrismatic, or supply p.fusVolumeM3 directly. */
-  const CLaH=2*Math.PI*p.vtAR/(2+Math.sqrt(p.vtAR**2+4));   // tail slope, same Raymer Eq.12.6
-  const tailSlopeRatio=CLaH/CLaW;
+  const CLaH=2*Math.PI*p.vtAR/(2+Math.sqrt(p.vtAR**2+4));   // tail slope, same Raymer Eq.12.6  // @formula FORMULA-SIZING-308
+  const tailSlopeRatio=CLaH/CLaW;  // @formula FORMULA-SIZING-309
   const etaH=0.9;                                           // tail dynamic-pressure ratio
   const fusPrism=Math.min(1,Math.max(0.3,p.fusPrismatic??0.60));
   const fusVol=Math.max(0,p.fusVolumeM3
-    ?? fusPrism*(Math.PI/4)*Math.pow(fusDiamArea??0,2)*(fusLenEff??0));
-  const CmaFus=(Swing>0&&MAC>0)?2*fusVol/(Swing*MAC):0;     // per rad, POSITIVE = destabilising
-  const dxNPfus=(CLaW>0)?-CmaFus*MAC/CLaW:0;                // metres, NEGATIVE = forward
-  const xNP=xACwing+(Sh/Swing)*tailSlopeRatio*etaH*(1-dw)*lh+dxNPfus;
-  const SM=(xNP-xCGtotal)/MAC;
+    ?? fusPrism*(Math.PI/4)*Math.pow(fusDiamArea??0,2)*(fusLenEff??0));  // @formula FORMULA-SIZING-310
+  const CmaFus=(Swing>0&&MAC>0)?2*fusVol/(Swing*MAC):0;     // per rad, POSITIVE = destabilising  // @formula FORMULA-SIZING-311
+  const dxNPfus=(CLaW>0)?-CmaFus*MAC/CLaW:0;                // metres, NEGATIVE = forward  // @formula FORMULA-SIZING-312
+  const xNP=xACwing+(Sh/Swing)*tailSlopeRatio*etaH*(1-dw)*lh+dxNPfus;  // @formula FORMULA-SIZING-313
+  const SM=(xNP-xCGtotal)/MAC;  // @formula FORMULA-SIZING-314
 
   /* ── WING PLACEMENT AS A DESIGN OUTCOME ──────────────────────────────────
      Standard practice is to position the wing so the CG sits a chosen fraction
@@ -1862,10 +1862,10 @@ function runSizingCore(p0) {
      Scanned rather than bisected because SM need not be monotonic in station:
      moving the wing aft carries the CG aft AND shortens the tail arm. */
   const smAtWingStation=(frac)=>{
-    const xACw=fL*frac+Xac;
-    const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);
+    const xACw=fL*frac+Xac;  // @formula FORMULA-SIZING-315
+    const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-316
     const xCGt=cg_.xCGtotal;
-    const lh_=fL*0.88-xACw;
+    const lh_=fL*0.88-xACw;  // @formula FORMULA-SIZING-317
     /* dxNPfus WAS MISSING HERE AND IS NOT A SMALL TERM. The neutral point a
        few lines above is xACwing + tail term + dxNPfus; this scan computed
        the first two and dropped the third, while provenance.js advertises
@@ -1875,15 +1875,15 @@ function runSizingCore(p0) {
        buildup dxNPfus is -0.1415 m on a 1.779 m MAC, i.e. -7.95 % MAC, and
        the reported 15.1 % was really about 7.1 %. More than half the margin
        being reported was the term that was not in the sum. */
-    const xnp=xACw+(Sh/Swing)*tailSlopeRatio*etaH*(1-dw)*lh_+dxNPfus;
-    return {sm:(xnp-xCGt)/MAC, xCG:xCGt, xNP:xnp, lh:lh_};
+    const xnp=xACw+(Sh/Swing)*tailSlopeRatio*etaH*(1-dw)*lh_+dxNPfus;  // @formula FORMULA-SIZING-318
+    return {sm:(xnp-xCGt)/MAC, xCG:xCGt, xNP:xnp, lh:lh_};  // @formula FORMULA-SIZING-319
   };
   const targetSM=p.targetSM??0.15;
   let wingLEfracForTargetSM=null, bestErr=Infinity;
   for(let f=0.05;f<=0.70;f+=0.0005){
     const r=smAtWingStation(f);
     if(r.lh<=0.2) continue;                       // tail arm must stay physical
-    const e=Math.abs(r.sm-targetSM);
+    const e=Math.abs(r.sm-targetSM);  // @formula FORMULA-SIZING-320
     if(e<bestErr){bestErr=e; wingLEfracForTargetSM=+f.toFixed(4);}
   }
   if(bestErr>0.01) wingLEfracForTargetSM=null;    // target unreachable at this geometry
@@ -1898,7 +1898,7 @@ function runSizingCore(p0) {
      Lateral     (yaw)   control  →  ruddervators act as rudder
      ══════════════════════════════════════════════════ */
   const vtGamma_deg=p.vtGamma;                         // dihedral angle (°)
-  const vtGamma=vtGamma_deg*Math.PI/180;               // radians
+  const vtGamma=vtGamma_deg*Math.PI/180;               // radians  // @formula FORMULA-SIZING-321
 
   // Equivalent H-tail and V-tail areas needed (from conventional sizing via Cv, Ch)
   const Ch=p.vtCh;      // horizontal tail volume coefficient (typical 0.35–0.50)
@@ -1906,10 +1906,10 @@ function runSizingCore(p0) {
   // lv: tail moment arm = (tail AC pos.) − (wing AC pos.)
   // Tail AC ≈ fuselage tail − 0.25×MAC_vt; use 0.88×fL as tail-AC proxy
   // (accounts for tail root chord = ~12% fL, V-tail positioned at fuselage end)
-  const lv=fL*0.88-xACwing;  // tail moment arm (corrected for tail panel chord offset)
+  const lv=fL*0.88-xACwing;  // tail moment arm (corrected for tail panel chord offset)  // @formula FORMULA-SIZING-322
   const bv_est=bWing;   // reference span for Cv
-  const Sh_req=Ch*Swing*MAC/lv;                    // required H-tail area (m²)
-  const Sv_req=Cv*Swing*bv_est/lv;                 // required V-tail area (m²)
+  const Sh_req=Ch*Swing*MAC/lv;                    // required H-tail area (m²)  // @formula FORMULA-SIZING-323
+  const Sv_req=Cv*Swing*bv_est/lv;                 // required V-tail area (m²)  // @formula FORMULA-SIZING-324
 
   // ── V-tail decomposition: NDARC TP-20250010468 sec.14-4 (after Raymer; NACA Rep. 823) ──
   // A V-tail panel inclined at dihedral Γ generates a force NORMAL to its surface.
@@ -1930,7 +1930,7 @@ function runSizingCore(p0) {
   // Optimal dihedral — minimises total panel area. Sv_req and Sh_req are the
   // CONVENTIONAL equivalent areas from Cv and Ch, which do not depend on the
   // dihedral, so this is well defined and not circular.
-  const vtGamma_opt_deg=Math.atan(Math.sqrt(Sv_req/Sh_req))*180/Math.PI;
+  const vtGamma_opt_deg=Math.atan(Math.sqrt(Sv_req/Sh_req))*180/Math.PI;  // @formula FORMULA-SIZING-325
 
   /* ── SIZE THE TAIL AT THE ANGLE WE DRAW IT ─────────────────────────────
      This optimum was computed, reported, and used ONLY by the geometry
@@ -1947,18 +1947,18 @@ function runSizingCore(p0) {
      `autoVtGamma:false` restores the fixed angle for anyone who wants to
      impose one. */
   const gammaUsed = (p.autoVtGamma === false || !isFinite(vtGamma_opt_deg))
-    ? vtGamma : vtGamma_opt_deg * Math.PI / 180;
-  const cos2=Math.cos(gammaUsed)**2, sin2=Math.sin(gammaUsed)**2;
+    ? vtGamma : vtGamma_opt_deg * Math.PI / 180;  // @formula FORMULA-SIZING-326
+  const cos2=Math.cos(gammaUsed)**2, sin2=Math.sin(gammaUsed)**2;  // @formula FORMULA-SIZING-327
 
   // Required panel area at the chosen Γ — divide by 2 (both panels share the load)
-  const Svt_panel_pitch=Sh_req/(2*cos2);   // one panel needed to satisfy pitch
-  const Svt_panel_yaw  =Sv_req/(2*sin2);   // one panel needed to satisfy yaw
+  const Svt_panel_pitch=Sh_req/(2*cos2);   // one panel needed to satisfy pitch  // @formula FORMULA-SIZING-328
+  const Svt_panel_yaw  =Sv_req/(2*sin2);   // one panel needed to satisfy yaw  // @formula FORMULA-SIZING-329
   const Svt_panel=Math.max(Svt_panel_pitch, Svt_panel_yaw); // governing constraint
   const Svt_total=2*Svt_panel;             // both panels combined
 
   // Actual combined effectiveness from both panels
-  const Sh_eff_vee=2*Svt_panel*cos2;   // total pitch-effective area
-  const Sv_eff_vee=2*Svt_panel*sin2;   // total yaw-effective  area
+  const Sh_eff_vee=2*Svt_panel*cos2;   // total pitch-effective area  // @formula FORMULA-SIZING-330
+  const Sv_eff_vee=2*Svt_panel*sin2;   // total yaw-effective  area  // @formula FORMULA-SIZING-331
 
 
   /* ── V-TAIL PANEL GEOMETRY ────────────────────────────────────────────
@@ -1972,11 +1972,11 @@ function runSizingCore(p0) {
      for the sourcing of the two a document can actually settle. */
   const AR_vt=p.vtAR;
   const taper_vt=p.vtTaper ?? 0.4;
-  const bvt_panel=Math.sqrt(AR_vt*Svt_panel);               // panel span
-  const Cr_vt=2*Svt_panel/(bvt_panel*(1+taper_vt));
-  const Ct_vt=Cr_vt*taper_vt;
-  const MAC_vt=(2/3)*Cr_vt*(1+taper_vt+taper_vt**2)/(1+taper_vt);
-  const sweep_vt=Math.atan((Cr_vt-Ct_vt)/(bvt_panel/2))*180/Math.PI;  // LE sweep: semi-span
+  const bvt_panel=Math.sqrt(AR_vt*Svt_panel);               // panel span  // @formula FORMULA-SIZING-332
+  const Cr_vt=2*Svt_panel/(bvt_panel*(1+taper_vt));  // @formula FORMULA-SIZING-333
+  const Ct_vt=Cr_vt*taper_vt;  // @formula FORMULA-SIZING-334
+  const MAC_vt=(2/3)*Cr_vt*(1+taper_vt+taper_vt**2)/(1+taper_vt);  // @formula FORMULA-SIZING-335
+  const sweep_vt=Math.atan((Cr_vt-Ct_vt)/(bvt_panel/2))*180/Math.PI;  // LE sweep: semi-span  // @formula FORMULA-SIZING-336
 
   /* Ruddervator chord fraction. [SRC] Scholz ch.9 sec.9.5 puts control
      surfaces at "approximately 25% to 40% of the chord of the tail", and the
@@ -1987,11 +1987,11 @@ function runSizingCore(p0) {
      reported beside it. */
   const ruddervator_chord_frac=Math.min(RUDDERVATOR_CHORD_FRAC_MAX,
     Math.max(RUDDERVATOR_CHORD_FRAC_MIN, p.vtRuddervatorChordFrac ?? 0.30));
-  const Srv=ruddervator_chord_frac*Svt_panel;   // ruddervator area per panel
+  const Srv=ruddervator_chord_frac*Svt_panel;   // ruddervator area per panel  // @formula FORMULA-SIZING-337
   const vtTC=tailThickness(p.tc);   // [SRC] Scholz ch.9: 0.90*wing t/c, 9-12%
 
   // Tail weight estimate (Roskam UAV method, % of empty weight)
-  const Wvt_panel=0.036*Svt_panel*Math.pow(AR_vt,0.25)*0.82*1000/9.80665; // simplified Raymer eq 15.26
+  const Wvt_panel=0.036*Svt_panel*Math.pow(AR_vt,0.25)*0.82*1000/9.80665; // simplified Raymer eq 15.26  // @formula FORMULA-SIZING-338
   const Wvt_total=2*Wvt_panel;
 
   /* ══ CONVENTIONAL TAIL — RAVEN'S OWN ARRANGEMENT ═══════════════════════
@@ -2040,17 +2040,17 @@ function runSizingCore(p0) {
      the FIN proper is reduced by the ventral share rather than the aircraft
      growing a surface it was not sized for. */
   const Sv_fin_total = Sv_req;
-  const Sv_ventral = Sv_fin_total * (ventralFrac / (1 + ventralFrac));
-  const Sv_fin = Sv_fin_total - Sv_ventral;
+  const Sv_ventral = Sv_fin_total * (ventralFrac / (1 + ventralFrac));  // @formula FORMULA-SIZING-339
+  const Sv_fin = Sv_fin_total - Sv_ventral;  // @formula FORMULA-SIZING-340
   const Sh_stab = Sh_req;
 
   const panelGeom = (S, AR, tap) => {
-    const b = Math.sqrt(Math.max(1e-9, AR * S));
-    const cr = 2 * S / (b * (1 + tap));
-    const ct = cr * tap;
+    const b = Math.sqrt(Math.max(1e-9, AR * S));  // @formula FORMULA-SIZING-341
+    const cr = 2 * S / (b * (1 + tap));  // @formula FORMULA-SIZING-342
+    const ct = cr * tap;  // @formula FORMULA-SIZING-343
     return { S, AR, b, cr, ct,
       mac: (2 / 3) * cr * (1 + tap + tap * tap) / (1 + tap),
-      sweep: Math.atan((cr - ct) / (b / 2)) * 180 / Math.PI };
+      sweep: Math.atan((cr - ct) / (b / 2)) * 180 / Math.PI };  // @formula FORMULA-SIZING-344
   };
   /* A fin is a HALF surface — its span is its height, so AR = b^2/S applies
      to the single panel. The stabilator is a full-span surface like a wing. */
@@ -2060,11 +2060,11 @@ function runSizingCore(p0) {
 
   /* Same Raymer form the V-tail used, applied to each surface at its own
      aspect ratio, so the comparison is like for like. */
-  const wSurf = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;
+  const wSurf = (S, AR) => 0.036 * S * Math.pow(AR, 0.25) * 0.82 * 1000 / 9.80665;  // @formula FORMULA-SIZING-345
   const Wfin = wSurf(Sv_fin, AR_fin);
   const Wstab = wSurf(Sh_stab, AR_stab);
   const Wventral = wSurf(Sv_ventral, p.ventralAR ?? 4.282);
-  const Wtail_conv = Wfin + Wstab + Wventral;
+  const Wtail_conv = Wfin + Wstab + Wventral;  // @formula FORMULA-SIZING-346
 
   /* ── WHICH TAIL THE REST OF THE ENGINE SEES ────────────────────────────
      A conventional tail's surfaces are each FULLY effective in their own
@@ -2076,28 +2076,28 @@ function runSizingCore(p0) {
      needed and no consumer has to know which tail it is looking at. */
   const Sh_eff = tailConventional ? Sh_stab : Sh_eff_vee;
   const Sv_eff = tailConventional ? Sv_fin_total : Sv_eff_vee;
-  const pitch_ratio = Sh_eff / Sh_req;
-  const yaw_ratio   = Sv_eff / Sv_req;
+  const pitch_ratio = Sh_eff / Sh_req;  // @formula FORMULA-SIZING-347
+  const yaw_ratio   = Sv_eff / Sv_req;  // @formula FORMULA-SIZING-348
 
   /* On a V-tail this is the ruddervator's combined pitch+yaw load factor. On
      a conventional tail the elevator and rudder are separate surfaces and do
      not share authority, so it is exactly sqrt(2) and carries no information;
      it is still reported so the two tails can be compared on one axis. */
-  const ruddervator_combined_auth=Math.sqrt(pitch_ratio**2+yaw_ratio**2);
+  const ruddervator_combined_auth=Math.sqrt(pitch_ratio**2+yaw_ratio**2);  // @formula FORMULA-SIZING-349
 
   // Drag contribution of V-tail (Raymer component buildup)
   /* Wetted area. The 0.09 here was a bare literal with "NACA 0009" in a
      comment, while the IDENTICAL wing expression used the registered p.tc.
      It is now the computed tail thickness. */
-  const Swvt=2*Svt_panel*(1+0.25*vtTC*(1+taper_vt*0.25));
-  const Revt=rhoCr*p.vCruise*MAC_vt/muCr;
-  const Cfvt=0.455/Math.log10(Revt)**2.58/(1+0.144*Mach**2)**0.65;
+  const Swvt=2*Svt_panel*(1+0.25*vtTC*(1+taper_vt*0.25));  // @formula FORMULA-SIZING-350
+  const Revt=rhoCr*p.vCruise*MAC_vt/muCr;  // @formula FORMULA-SIZING-351
+  const Cfvt=0.455/Math.log10(Revt)**2.58/(1+0.144*Mach**2)**0.65;  // @formula FORMULA-SIZING-352
   /* Raymer component form factor. The two 0.09s were the same undeclared
      NACA 0009 thickness as the wetted area above; both now read the computed
      tail t/c. The 0.6/0.3 is (0.6 / x/c of max thickness) for a 4-digit
      section, whose max thickness is at 30% chord. */
-  const FFvt=(1+0.6/0.3*vtTC+100*vtTC**4)*1.05;
-  const CD0vt=Cfvt*FFvt*Swvt/Swing;
+  const FFvt=(1+0.6/0.3*vtTC+100*vtTC**4)*1.05;  // @formula FORMULA-SIZING-353
+  const CD0vt=Cfvt*FFvt*Swvt/Swing;  // @formula FORMULA-SIZING-354
 
   // Updated NP with correct V-tail pitch contribution (cos²Γ component)
   const eta_vt=0.90;
@@ -2108,8 +2108,8 @@ function runSizingCore(p0) {
      Adding it only to the baseline xNP left the two disagreeing by ~15 points
      of MAC, with the feasibility check reading one number and the results panel
      the other. Same dxNPfus as above; see the Munk derivation there. */
-  const xNP_vt=xACwing+(Sh_eff/Swing)*tailSlopeRatio*eta_vt*(1-dw)*lv+dxNPfus;
-  const SM_vt=(xNP_vt-xCGtotal)/MAC;
+  const xNP_vt=xACwing+(Sh_eff/Swing)*tailSlopeRatio*eta_vt*(1-dw)*lv+dxNPfus;  // @formula FORMULA-SIZING-355
+  const SM_vt=(xNP_vt-xCGtotal)/MAC;  // @formula FORMULA-SIZING-356
 
   // Ruddervator symmetric (elevator) deflection for pitch trim at cruise
   // δ_e_equiv = δ_rv × cos(Γ)  → δ_rv = δ_e_equiv / cos(Γ)
@@ -2137,11 +2137,11 @@ function runSizingCore(p0) {
      three of the four reported exactly 11.00 deg. It was reporting the
      airfoil's pitching moment, not the tail's deflection. */
   const CM_ac=selAF.CM;
-  const dCL_trim=-(CM_ac*Swing*MAC)/(eta_vt*Sh_eff*lv);   // required tail dCL, dimensionless
+  const dCL_trim=-(CM_ac*Swing*MAC)/(eta_vt*Sh_eff*lv);   // required tail dCL, dimensionless  // @formula FORMULA-SIZING-357
   const tau_rv=tauEffectiveness(ruddervator_chord_frac);
-  const delta_e_equiv=dCL_trim/Math.max(1e-9,CLaH*tau_rv);      // equivalent elevator, rad
-  const delta_rv_rad=delta_e_equiv/Math.cos(vtGamma);           // ruddervator deflection rad
-  const delta_rv_deg=delta_rv_rad*180/Math.PI;
+  const delta_e_equiv=dCL_trim/Math.max(1e-9,CLaH*tau_rv);      // equivalent elevator, rad  // @formula FORMULA-SIZING-358
+  const delta_rv_rad=delta_e_equiv/Math.cos(vtGamma);           // ruddervator deflection rad  // @formula FORMULA-SIZING-359
+  const delta_rv_deg=delta_rv_rad*180/Math.PI;  // @formula FORMULA-SIZING-360
   /* The smallest published chord fraction that would trim inside the
      deflection allowance, so the shipped value can be compared with what the
      requirement actually asks for. null = even 40% chord cannot do it. */
@@ -2167,20 +2167,20 @@ function runSizingCore(p0) {
      only as "typical" and is uncited, and the 2 deg sideslip is an estimate,
      not a certification condition. Fixing the algebra does not source them. */
   const CY_beta=-0.30;  // [LAY] uncited "typical" side-force derivative
-  const beta_trim=2*Math.PI/180;  // [LAY] 2 deg sideslip estimate
-  const dCL_yaw=Math.abs(CY_beta)*beta_trim*Swing/Math.max(1e-9,Sv_eff);
-  const sinG=Math.max(1e-6,Math.sin(vtGamma));
-  const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)/sinG*180/Math.PI;
+  const beta_trim=2*Math.PI/180;  // [LAY] 2 deg sideslip estimate  // @formula FORMULA-SIZING-361
+  const dCL_yaw=Math.abs(CY_beta)*beta_trim*Swing/Math.max(1e-9,Sv_eff);  // @formula FORMULA-SIZING-362
+  const sinG=Math.max(1e-6,Math.sin(vtGamma));  // @formula FORMULA-SIZING-363
+  const delta_yaw_rv_deg=dCL_yaw/Math.max(1e-9,CLaH*tau_rv)/sinG*180/Math.PI;  // @formula FORMULA-SIZING-364
 
   /* Propulsion */
-  const Ttot=MTOW*g0*TW,Trotor=Ttot/p.nPropHover,Protor_W=Phov*1000/p.nPropHover;
+  const Ttot=MTOW*g0*TW,Trotor=Ttot/p.nPropHover,Protor_W=Phov*1000/p.nPropHover;  // @formula FORMULA-SIZING-365
   const TW_hover=TW;
-  const TW_cruise=(Pcr*p.etaSys*1000)/(p.vCruise*MTOW*g0);
+  const TW_cruise=(Pcr*p.etaSys*1000)/(p.vCruise*MTOW*g0);  // @formula FORMULA-SIZING-366
   // Rotor geometry: use user-set propDiam directly — Drotor IS propDiam.
   // Previously Adisk was back-computed from T³/(2ρP²) which is circular and gave a
   // different (larger) diameter than the slider. propDiam drives DL and Phov; Drotor = propDiam.
-  const Rrotor=propDiamEff/2, Drotor=propDiamEff;
-  const Adisk=Math.PI*Rrotor**2;
+  const Rrotor=propDiamEff/2, Drotor=propDiamEff;  // @formula FORMULA-SIZING-367
+  const Adisk=Math.PI*Rrotor**2;  // @formula FORMULA-SIZING-368
   /* ── TWO DISK LOADINGS, kept distinct ────────────────────────────────────
      They are NOT interchangeable and conflating them was an error:
        DL_hover     = T_hover/(N·A)      thrust to hold the aircraft up.
@@ -2191,11 +2191,11 @@ function runSizingCore(p0) {
      Comparing DLrotor against a published hover figure overstates it by the
      whole T/W ratio — 30% at the default 1.3. Power loading likewise must pair
      hover thrust with hover power, not installed thrust with hover power. */
-  const DLrotor=Trotor/Adisk;                      // installed-thrust disk loading
-  const DL_hover=DL_hover_out||(MTOW*g0/Adisk/p.nPropHover);
-  const PLrotor=(T_hov_out/p.nPropHover)/(Protor_W/1000);   // N per kW, both at hover
-  const aMSL_=Math.sqrt(GAM*Rgas*T0eff);                      // sound speed at actual SL temp (ISA deviation corrected)
-  const vi_ind=Math.sqrt(Trotor/(2*rhoHov*Adisk));            // induced velocity uses actual hover density
+  const DLrotor=Trotor/Adisk;                      // installed-thrust disk loading  // @formula FORMULA-SIZING-369
+  const DL_hover=DL_hover_out||(MTOW*g0/Adisk/p.nPropHover);  // @formula FORMULA-SIZING-370
+  const PLrotor=(T_hov_out/p.nPropHover)/(Protor_W/1000);   // N per kW, both at hover  // @formula FORMULA-SIZING-371
+  const aMSL_=Math.sqrt(GAM*Rgas*T0eff);                      // sound speed at actual SL temp (ISA deviation corrected)  // @formula FORMULA-SIZING-372
+  const vi_ind=Math.sqrt(Trotor/(2*rhoHov*Adisk));            // induced velocity uses actual hover density  // @formula FORMULA-SIZING-373
   /* ── TIP SPEED — now a design variable, was hardcoded at Mtip 0.58 ──────
      Tip speed is the strongest single lever on rotor noise (tonal roughly
      Vtip^2-3, BPM broadband Vtip^5), and quiet eVTOL designs choose it
@@ -2207,9 +2207,9 @@ function runSizingCore(p0) {
         Joby S4 (measured)   955 rpm on 2.9 m props, tip Mach 0.4 = 145 m/s
      Default is NASA's lift+cruise value. Override with p.tipSpeed (m/s). */
   const TipSpd=p.tipSpeed??167.64;                            // 550 ft/s, NASA lift+cruise
-  const Mtip_design=TipSpd/aMSL_;
-  const TipMach=TipSpd/aCr;                                   // Mach at cruise altitude (for compressibility check)
-  const RPM=TipSpd/Rrotor*60/(2*Math.PI);                    // RPM from correct Omega=Vtip/R
+  const Mtip_design=TipSpd/aMSL_;  // @formula FORMULA-SIZING-374
+  const TipMach=TipSpd/aCr;                                   // Mach at cruise altitude (for compressibility check)  // @formula FORMULA-SIZING-375
+  const RPM=TipSpd/Rrotor*60/(2*Math.PI);                    // RPM from correct Omega=Vtip/R  // @formula FORMULA-SIZING-376
 
   // ── FIX: sigma hardcoded 0.10 → computed from actual blade geometry ──
   // Global solidity: sigma = B*c/(pi*R) where c = chord, B = blade count
@@ -2222,9 +2222,9 @@ function runSizingCore(p0) {
   /* Design solidity is now a parameter shared with engine/drag.js and
      engine/rotorgroup.js — it was hardcoded 0.10 in two separate places. */
   const solidityDesign=solidityEff;
-  const ChordBl=(solidityDesign*Math.PI*Rrotor/Nbld);   // chord from design solidity
-  const sigma=Nbld*ChordBl/(Math.PI*Rrotor);   // back-computed (= 0.10, now explicit)
-  const BladeAR=Rrotor/ChordBl;
+  const ChordBl=(solidityDesign*Math.PI*Rrotor/Nbld);   // chord from design solidity  // @formula FORMULA-SIZING-377
+  const sigma=Nbld*ChordBl/(Math.PI*Rrotor);   // back-computed (= 0.10, now explicit)  // @formula FORMULA-SIZING-378
+  const BladeAR=Rrotor/ChordBl;  // @formula FORMULA-SIZING-379
   /* ── MOTOR POWER SIZING ────────────────────────────────────────────────
      Continuous rating keeps the inherited 1.15x margin on hover power (still
      unsourced — flagged in the traceability matrix).
@@ -2232,20 +2232,20 @@ function runSizingCore(p0) {
      invented 1.5x on top of that. See engine/motor.js for NASA Table 4 and
      the caveat that ships with it. */
   const motorReq=motorTransientRequirement(p);
-  const PmotKW=Protor_W/1000*1.15;
-  const PhovPerRotorKW=Protor_W/1000;
-  const PpeakKW=PhovPerRotorKW*motorReq.factor;
-  const PpeakLegacyKW=PmotKW*1.50;      // what the old model would have given
-  const Torque=PmotKW*1000/(RPM*Math.PI/30),MotMass=PmotKW/5.0;
+  const PmotKW=Protor_W/1000*1.15;  // @formula FORMULA-SIZING-380
+  const PhovPerRotorKW=Protor_W/1000;  // @formula FORMULA-SIZING-381
+  const PpeakKW=PhovPerRotorKW*motorReq.factor;  // @formula FORMULA-SIZING-382
+  const PpeakLegacyKW=PmotKW*1.50;      // what the old model would have given  // @formula FORMULA-SIZING-383
+  const Torque=PmotKW*1000/(RPM*Math.PI/30),MotMass=PmotKW/5.0;  // @formula FORMULA-SIZING-384
 
   /* Battery */
   /* The cells hold the nameplate energy (EcellArch, F-E10); SEDpack stays the
      mission energy per kg. Turboelectric: both follow the emergency capacity. */
   const EpackArch=isTE?teOut.batteryCapacityKWh:Etot, EcellArch=isTE?EpackArch:Wbat*(sedEffOut??p.sedCell)/1000;
-  const SEDpack=EpackArch*1000/Wbat,Vcell=PACK_CELL.vNom,Ahcell=PACK_CELL.ahNom,Vpack=800;
-  const Nseries=Math.round(Vpack/Vcell),PackAhReq=EcellArch*1000/(Nseries*Vcell);
-  const Npar=Math.ceil(PackAhReq/Ahcell),PackV=Nseries*Vcell,PackAh=Npar*Ahcell;
-  const Ncells=Nseries*Npar;
+  const SEDpack=EpackArch*1000/Wbat,Vcell=PACK_CELL.vNom,Ahcell=PACK_CELL.ahNom,Vpack=800;  // @formula FORMULA-SIZING-385
+  const Nseries=Math.round(Vpack/Vcell),PackAhReq=EcellArch*1000/(Nseries*Vcell);  // @formula FORMULA-SIZING-386
+  const Npar=Math.ceil(PackAhReq/Ahcell),PackV=Nseries*Vcell,PackAh=Npar*Ahcell;  // @formula FORMULA-SIZING-387
+  const Ncells=Nseries*Npar;  // @formula FORMULA-SIZING-388
   // FIX: PackkWh from Wbat (ground truth), not integer cell count
   /* ── PACK ENERGY MUST USE THE SAME CONVENTION THAT SIZED THE PACK ────
        WAS  PackkWh = Wbat * p.sedCell * p.etaBat / 1000
@@ -2282,22 +2282,22 @@ function runSizingCore(p0) {
                       the reserved SoC window. This is what "does the pack cover
                       the mission" is asked against.
        PackInstalledkWh  nameplate at the derated SED before pack efficiency. */
-  const PackkWh = Wbat*sedEffPack*etaBPack/1000;                 // TOTAL
-  const PackUsablekWh = PackkWh*(1-socFloorPack);                // spendable
-  const PackInstalledkWh = Wbat*sedEffPack/1000;                 // nameplate
+  const PackkWh = Wbat*sedEffPack*etaBPack/1000;                 // TOTAL  // @formula FORMULA-SIZING-389
+  const PackUsablekWh = PackkWh*(1-socFloorPack);                // spendable  // @formula FORMULA-SIZING-390
+  const PackInstalledkWh = Wbat*sedEffPack/1000;                 // nameplate  // @formula FORMULA-SIZING-391
   /* Turboelectric: zero net battery flow in hover and cruise, which is how
      NASA reports it ("Hover C-rate 0.0", TM-20210017971 Table 12). */
-  const CrateHov=isTE?0:(Phov*1000/PackV)/PackAh,CrateCr=isTE?0:(Pcr*1000/PackV)/PackAh;
-  const Rint=PACK_CELL.rDcOhm*Nseries/Npar,Pheat=(Phov*1000/PackV)**2*Rint;
+  const CrateHov=isTE?0:(Phov*1000/PackV)/PackAh,CrateCr=isTE?0:(Pcr*1000/PackV)/PackAh;  // @formula FORMULA-SIZING-392
+  const Rint=PACK_CELL.rDcOhm*Nseries/Npar,Pheat=(Phov*1000/PackV)**2*Rint;  // @formula FORMULA-SIZING-393
   /* Cruise ohmic heat — the SUSTAINED case, which is what sizes the cooling
      loop. Hover is hotter but short enough that pack thermal mass absorbs much
      of it; cruise runs for the whole leg. */
-  const PheatCruise=(Pcr*1000/PackV)**2*Rint;
+  const PheatCruise=(Pcr*1000/PackV)**2*Rint;  // @formula FORMULA-SIZING-394
   const btms=batteryThermal(p,{Wbat,PackkWh,Pheat,PheatCruise,Nseries,Ncells,
     tHoverS:(p.hoverTimeTakeoffS??HOVER_S_DEFAULT)+(p.hoverTimeLandingS??HOVER_S_DEFAULT)});
 
   /* Performance */
-  const Vstall=Math.sqrt(2*WL/(rhoCr*selAF.CLmax));
+  const Vstall=Math.sqrt(2*WL/(rhoCr*selAF.CLmax));  // @formula FORMULA-SIZING-395
   /* The manoeuvre limit this design is flown to - the same number the load
      cases and the drawn envelope use. VA was `Vstall*sqrt(3.5)`, a seventh
      copy of the proposal, so a user who set the SC-VTOL 2.0 floor still got a
@@ -2305,8 +2305,8 @@ function runSizingCore(p0) {
      capability, floored (Vstall is zero there, so VA is too). */
   const nManPos=hasWing?manoeuvreLimits(p).pos:thrustBorneLimitFactor(p);
   const nManNeg=manoeuvreLimits(p).neg;
-  const VA=Math.min(Vstall*Math.sqrt(nManPos),p.vCruise); // VA = VS sqrt(n), capped at VC
-  const VD=p.vCruise*1.25;
+  const VA=Math.min(Vstall*Math.sqrt(nManPos),p.vCruise); // VA = VS sqrt(n), capped at VC  // @formula FORMULA-SIZING-396
+  const VD=p.vCruise*1.25;  // @formula FORMULA-SIZING-397
   /* ── LIMIT LOAD FACTORS: MINIMA ARE CERTIFIED, THE CAPS ARE A PROPOSAL ──
      EASA MOC SC-VTOL Issue 2 (12 May 2021), MOC VTOL.2200(f), verbatim:
        "The positive load factor is not less than 2.0 and the negative limit
@@ -2329,7 +2329,7 @@ function runSizingCore(p0) {
      attached to vnBasis below, once the load cases exist. */
   const NZ_LIMIT_POS_MIN = SC_VTOL_N_LIMIT_FLOOR, NZ_LIMIT_NEG_MIN = SC_VTOL_N_NEG_FLOOR;
   const vnData=Array.from({length:60},(_,i)=>{
-    const v=VD*1.1*i/59;
+    const v=VD*1.1*i/59;  // @formula FORMULA-SIZING-398
     /* The manoeuvre boundary is set by CL_MAX, not by the cruise design CL.
        Using clDesign (0.55) here understated the envelope by ~3x. */
     const CLmax=p.clMaxWing??1.5;
@@ -2345,7 +2345,7 @@ function runSizingCore(p0) {
   };
 
   /* Range-payload */
-  const Efl_design=Etot-Eto-Eld;
+  const Efl_design=Etot-Eto-Eld;  // @formula FORMULA-SIZING-399
   // ── PAYLOAD-RANGE CURVE (3-segment eVTOL model) ──────────────────────────
   // Segment A: max payload → design point (reduce payload, can't add battery yet — MTOW limited)
   // Segment B: design → ferry range (reduce payload, add battery weight to freed mass)
@@ -2360,23 +2360,23 @@ function runSizingCore(p0) {
   /* The hover phases are VERTICAL flight, so they are charged the raw battery
      efficiency rather than the mission-blended one — that is the whole point of
      the scoping, and it is the one place the raw value is correct. */
-  const minBatKg  = (Eto+Eld)*1000
+  const minBatKg  = (Eto+Eld)*1000  // @formula FORMULA-SIZING-400
     / Math.max(1e-9, BATT.sedEff*BATT.etaRaw*BATT.usableFrac);
   /* TURBOELECTRIC: the fuel tank is sized to the design fuel (engine/
      turboelectric.js), so a lighter payload cannot buy range — the tank is
      already full — and a heavier one displaces fuel. Hover and reserve fuel
      are held; what is left scales the cruise, as the battery curve does. */
-  const teFuelHoverKg = isTE ? teOut.fuelBurnKg*(Eto+Eld)/Math.max(1e-9,Etot-Eres) : 0;
-  const teFuelFlightKg = isTE ? teOut.fuelBurnKg-teFuelHoverKg : 0;
+  const teFuelHoverKg = isTE ? teOut.fuelBurnKg*(Eto+Eld)/Math.max(1e-9,Etot-Eres) : 0;  // @formula FORMULA-SIZING-401
+  const teFuelFlightKg = isTE ? teOut.fuelBurnKg-teFuelHoverKg : 0;  // @formula FORMULA-SIZING-402
   const teRange = (pay)=>{
-    const fuel=Math.min(teOut.fuelKg, teOut.fuelKg-Math.max(0,pay-p.payload));
+    const fuel=Math.min(teOut.fuelKg, teOut.fuelKg-Math.max(0,pay-p.payload));  // @formula FORMULA-SIZING-403
     return +Math.max(0,((fuel-teOut.fuelReserveKg-teFuelHoverKg)/Math.max(1e-9,teFuelFlightKg))*p.range).toFixed(1);
   };
   const maxPayload= isTE
     ? Math.max(0, p.payload + teOut.fuelKg - teOut.fuelReserveKg - teFuelHoverKg)
     : Math.max(0, MTOW-Wempty-minBatKg);  // hard upper limit on payload
   const ferryRange= isTE ? teRange(0) : (()=>{
-    const WbFerry=MTOW-Wempty;  // all weight = battery when payload=0
+    const WbFerry=MTOW-Wempty;  // all weight = battery when payload=0  // @formula FORMULA-SIZING-404
     const EavFerry=BATT.energyFromMass(WbFerry);
     return +Math.max(0,((EavFerry-Eto-Eld)/Efl_design)*p.range).toFixed(1);
   })();
@@ -2391,41 +2391,41 @@ function runSizingCore(p0) {
   const rpData=Array.from({length:rpPoints},(_,i)=>{
     const pay=i;
     if(isTE){
-      const seg=Math.abs(pay-p.payload)<1?"design":pay>p.payload?"A":"B";
+      const seg=Math.abs(pay-p.payload)<1?"design":pay>p.payload?"A":"B";  // @formula FORMULA-SIZING-405
       return{payload:pay,range:teRange(pay),segment:seg};
     }
-    const Wavail=Math.max(0,MTOW-Wempty-pay);
+    const Wavail=Math.max(0,MTOW-Wempty-pay);  // @formula FORMULA-SIZING-406
     if(Wavail<minBatKg) return{payload:pay,range:0,segment:"A"};
     const Eavail=BATT.energyFromMass(Wavail);
     const r=+Math.max(0,((Eavail-Eto-Eld)/Efl_design)*p.range).toFixed(1);
-    const seg=Math.abs(pay-p.payload)<1?"design":pay>p.payload?"A":"B";
+    const seg=Math.abs(pay-p.payload)<1?"design":pay>p.payload?"A":"B";  // @formula FORMULA-SIZING-407
     return{payload:pay,range:r,segment:seg};
   }); // low(0kg)→high(maxKg), matches x-axis left→right
   const rpFerryPoint={payload:0,range:ferryRange,segment:"ferry"};
 
   /* Aerodynamic polar: the AIRCRAFT polar the sizing flies, CD0tot + CL^2/(pi AR e), alpha from the wing lift curve (CHG-017, audit F-G06; engine/polar.js). */
-  const k_polar=selAF.kPolar || 1/(Math.PI*p.AR*eOswUsed);
+  const k_polar=selAF.kPolar || 1/(Math.PI*p.AR*eOswUsed);  // @formula FORMULA-SIZING-408
   const sectionPolarRetired=()=>Array.from({length:81},(_,i)=>{  // RETIRED 2026-11-30 (CHG-017, F-G06): a 2-D section polar on aircraft axes. Kept, uncalled, so the register line pins hold.
-    const alpha=-4+i*0.25,CL=0.40+2*Math.PI*(1+0.77*selAF.tc)*alpha*Math.PI/180;
-    const CD=selAF.CDmin+k_polar*(CL-CLcruise)**2;
+    const alpha=-4+i*0.25,CL=0.40+2*Math.PI*(1+0.77*selAF.tc)*alpha*Math.PI/180;  // @formula FORMULA-SIZING-409
+    const CD=selAF.CDmin+k_polar*(CL-CLcruise)**2;  // @formula FORMULA-SIZING-410
     return{alpha:+alpha.toFixed(2),CL:+CL.toFixed(4),CD:+CD.toFixed(5),LD:+(CL/CD).toFixed(2)};
   }); const polarData=hasWing?aircraftPolar({CD0:CD0tot,k:1/(Math.PI*p.AR*eOswUsed),CLcruise,CLalpha:CLaW,CLmax:selAF.CLmax,section:selAF}):[];
 
   /* Time-power-velocity-SoC profiles */
-  const tPhases=[0,tto,tto+tcl,tto+tcl+tcr,tto+tcl+tcr+tdc,tto+tcl+tcr+tdc+tld,tto+tcl+tcr+tdc+tld+tres];
+  const tPhases=[0,tto,tto+tcl,tto+tcl+tcr,tto+tcl+tcr+tdc,tto+tcl+tcr+tdc+tld,tto+tcl+tcr+tdc+tld+tres];  // @formula FORMULA-SIZING-411
   const Tend=tPhases[6],phPow=[Phov,Pcl,Pcr,Pdc,Phov,Pres];
   const phV=[0.5,Vcl,p.vCruise,Vdc,0.5,Vres];
-  const Ecum_ph=[0,Eto,Eto+Ecl,Eto+Ecl+Ecr,Eto+Ecl+Ecr+Edc,Eto+Ecl+Ecr+Edc+Eld,Etot];
+  const Ecum_ph=[0,Eto,Eto+Ecl,Eto+Ecl+Ecr,Eto+Ecl+Ecr+Edc,Eto+Ecl+Ecr+Edc+Eld,Etot];  // @formula FORMULA-SIZING-412
   const N=200,powerSteps=[],socSteps=[],velSteps=[],energySteps=[];
   for(let i=0;i<=N;i++){
-    const t=Tend*i/N;
+    const t=Tend*i/N;  // @formula FORMULA-SIZING-413
     let ph=5; for(let j=0;j<6;j++)if(t>=tPhases[j]&&t<tPhases[j+1]){ph=j;break;}
-    const Ec=Ecum_ph[ph]+phPow[ph]*((t-tPhases[ph])/3600);
+    const Ec=Ecum_ph[ph]+phPow[ph]*((t-tPhases[ph])/3600);  // @formula FORMULA-SIZING-414
     /* socMin IS the residual floor — see batteryConvention(). This read
        socMin/(1+socMin), a third convention, and drew the SoC trace bottoming
        out 3 points above where the sizing actually allows. */
     const socFloor=BATT.socFloor;
-    const soc=Math.max(socFloor,(1-Ec/PackkWh))*100;
+    const soc=Math.max(socFloor,(1-Ec/PackkWh))*100;  // @formula FORMULA-SIZING-415
     powerSteps.push({t:+t.toFixed(0),P:+phPow[ph].toFixed(1),ph:["TO","Climb","Cruise","Desc","Land","Res"][ph]});
     socSteps.push({t:+t.toFixed(0),SoC:+soc.toFixed(2)});
     velSteps.push({t:+t.toFixed(0),V:+phV[ph].toFixed(1)});
@@ -2443,36 +2443,36 @@ function runSizingCore(p0) {
      It was a separate simplified solver seeded at 2177 kg and converged ~27 % under
      the KPI. src/lib/convergence-sweeps.js now runs the real solver per point. */
   const tolSweepData=null, retiredTolSweep=()=>[-1,-2,-3,-4,-5,-6,-7,-8,-9,-10].map(exp=>{
-    const epsS=Math.pow(10,exp);
-    const tolAt=(W)=>0.01*Math.max(1,Math.abs(W))*epsS;
+    const epsS=Math.pow(10,exp);  // @formula FORMULA-SIZING-416
+    const tolAt=(W)=>0.01*Math.max(1,Math.abs(W))*epsS;  // @formula FORMULA-SIZING-417
     let m1=2177,n1=0;
     for(let i=0;i<5000;i++){
       n1=i+1;
-      const bf=(g0*p.range*1000)/(p.LD*p.etaSys*p.sedCell*3600);
-      const mn=p.payload+ewf*m1+bf*m1;
+      const bf=(g0*p.range*1000)/(p.LD*p.etaSys*p.sedCell*3600);  // @formula FORMULA-SIZING-418
+      const mn=p.payload+ewf*m1+bf*m1;  // @formula FORMULA-SIZING-419
       if(Math.abs(mn-m1)<tolAt(m1)){m1=mn;break;}
       m1=mn; if(m1>5700)break;
     }
     let m2=m1,n2=0;
     for(let o=0;o<600;o++){
       n2=o+1;
-      const W2=m2*g0;
-      const DL2=(W2*TW)/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);
-      const Ph2=(W2/p.etaHov)*Math.sqrt(DL2/(2*rhoHov))/1000;
-      const Pc2=(W2/p.etaSys)*(RoC+Vcl/LDcl)/1000;
-      const Pcr2=(W2/p.etaSys)*(p.vCruise/p.LD)/1000;
-      const Pd2_raw=(W2/p.etaSys)*(-RoC+Vdc/LDcl)/1000;
+      const W2=m2*g0;  // @formula FORMULA-SIZING-420
+      const DL2=(W2*TW)/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);  // @formula FORMULA-SIZING-421
+      const Ph2=(W2/p.etaHov)*Math.sqrt(DL2/(2*rhoHov))/1000;  // @formula FORMULA-SIZING-422
+      const Pc2=(W2/p.etaSys)*(RoC+Vcl/LDcl)/1000;  // @formula FORMULA-SIZING-423
+      const Pcr2=(W2/p.etaSys)*(p.vCruise/p.LD)/1000;  // @formula FORMULA-SIZING-424
+      const Pd2_raw=(W2/p.etaSys)*(-RoC+Vdc/LDcl)/1000;  // @formula FORMULA-SIZING-425
       const Pd2=Pd2_raw;
-      const Pr2=(W2/p.etaSys)*(Vres/p.LD)/1000;
-      const Et2=Ph2*(hvtol/0.5)/3600+Pc2*tcl/3600+Pcr2*tcr/3600+Pd2*tdc/3600+Ph2*tld/3600+Pr2*tres_s/3600;
+      const Pr2=(W2/p.etaSys)*(Vres/p.LD)/1000;  // @formula FORMULA-SIZING-426
+      const Et2=Ph2*(hvtol/0.5)/3600+Pc2*tcl/3600+Pcr2*tcr/3600+Pd2*tdc/3600+Ph2*tld/3600+Pr2*tres_s/3600;  // @formula FORMULA-SIZING-427
       /* Same convention as the design point, including the vertical-flight
          scoping — this sweep recomputes its own energy, so it must recompute
          its own vertical share too rather than borrow the design point's. */
-      const B2=batteryConvention(p,{Etot:Et2,Evert:Ph2*(hvtol/0.5)/3600+Ph2*tld/3600});
+      const B2=batteryConvention(p,{Etot:Et2,Evert:Ph2*(hvtol/0.5)/3600+Ph2*tld/3600});  // @formula FORMULA-SIZING-428
       const WE2=B2.massFromEnergy(Et2);
-      const WP2=Ph2/Math.max(0.05,p.spBattery??(p.sedCell*(1-(p.cRateDerate??0.08))*(p.maxCRate??4.0)/1000));
+      const WP2=Ph2/Math.max(0.05,p.spBattery??(p.sedCell*(1-(p.cRateDerate??0.08))*(p.maxCRate??4.0)/1000));  // @formula FORMULA-SIZING-429
       const Wb2=Math.max(WE2,WP2);
-      const mn=p.payload+ewf*m2+Wb2;
+      const mn=p.payload+ewf*m2+Wb2;  // @formula FORMULA-SIZING-430
       if(Math.abs(mn-m2)<tolAt(m2)){m2=mn;break;}
       m2=mn;
     }
@@ -2484,20 +2484,20 @@ function runSizingCore(p0) {
     let m=MTOW1;
     for(let i=0;i<60;i++){
       const W=m*g0;
-      const DLtw=(W)/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);  // T/W=1.0
-      const Phov_tw=(W/p.etaHov)*Math.sqrt(DLtw/(2*rhoHov))/1000;               // T/W=1.0
-      const Pcl_tw=(W/p.etaSys)*(RoC+Vcl/LDcl)/1000;
-      const Pcr_tw=(W/p.etaSys)*(p.vCruise/p.LD)/1000;
-      const Pdc_tw_raw=(W/p.etaSys)*(-RoC+Vdc/LDcl)/1000;
+      const DLtw=(W)/(Math.PI*Math.pow(propDiamEff/2,2)*p.nPropHover);  // T/W=1.0  // @formula FORMULA-SIZING-431
+      const Phov_tw=(W/p.etaHov)*Math.sqrt(DLtw/(2*rhoHov))/1000;               // T/W=1.0  // @formula FORMULA-SIZING-432
+      const Pcl_tw=(W/p.etaSys)*(RoC+Vcl/LDcl)/1000;  // @formula FORMULA-SIZING-433
+      const Pcr_tw=(W/p.etaSys)*(p.vCruise/p.LD)/1000;  // @formula FORMULA-SIZING-434
+      const Pdc_tw_raw=(W/p.etaSys)*(-RoC+Vdc/LDcl)/1000;  // @formula FORMULA-SIZING-435
       const Pdc_tw=Pdc_tw_raw;
-      const Pres_tw=(W/p.etaSys)*(Vres/p.LD)/1000;
-      const Etot_tw=Phov_tw*(hvtol/0.5)/3600+Pcl_tw*tcl/3600+Pcr_tw*tcr/3600+Pdc_tw*tdc/3600+Phov_tw*tld/3600+Pres_tw*tres_s/3600;
+      const Pres_tw=(W/p.etaSys)*(Vres/p.LD)/1000;  // @formula FORMULA-SIZING-436
+      const Etot_tw=Phov_tw*(hvtol/0.5)/3600+Pcl_tw*tcl/3600+Pcr_tw*tcr/3600+Pdc_tw*tdc/3600+Phov_tw*tld/3600+Pres_tw*tres_s/3600;  // @formula FORMULA-SIZING-437
       const Btw=batteryConvention(p,{Etot:Etot_tw,
         Evert:Phov_tw*(hvtol/0.5)/3600+Phov_tw*tld/3600});
       const WE_tw=Btw.massFromEnergy(Etot_tw);
-      const WP_tw=Phov_tw/Math.max(0.05,p.spBattery??(p.sedCell*(1-(p.cRateDerate??0.08))*(p.maxCRate??4.0)/1000));
+      const WP_tw=Phov_tw/Math.max(0.05,p.spBattery??(p.sedCell*(1-(p.cRateDerate??0.08))*(p.maxCRate??4.0)/1000));  // @formula FORMULA-SIZING-438
       const Wbat_tw=Math.max(WE_tw,WP_tw);
-      const mn=p.payload+ewf*m+Wbat_tw;
+      const mn=p.payload+ewf*m+Wbat_tw;  // @formula FORMULA-SIZING-439
       if(Math.abs(mn-m)<1e-4){m=mn;break;}
       m=mn;
     }
@@ -2590,13 +2590,13 @@ function runSizingCore(p0) {
      produces an unbounded MTOW. The tool must show how close to that cliff a
      design sits, because "it converged" and "it has margin" are not the same
      statement — at 105 s hover the default sits at 92.8% and still converges. */
-  const closureFrac=(Wempty+Wbat+WfuelOut)/MTOW;        // must stay below 1
-  const payloadFrac=p.payload/MTOW;
+  const closureFrac=(Wempty+Wbat+WfuelOut)/MTOW;        // must stay below 1  // @formula FORMULA-SIZING-440
+  const payloadFrac=p.payload/MTOW;  // @formula FORMULA-SIZING-441
   const closureMargin=1-closureFrac;           // = payload fraction at closure
 
   /* Feasibility */
   /* Cruise duty and redundancy — see the checks below. */
-  const nCruiseUnitsOut=(cfgOut.hasCruiseProp?1:0)+(cfgOut.nTilting??0);
+  const nCruiseUnitsOut=(cfgOut.hasCruiseProp?1:0)+(cfgOut.nTilting??0);  // @formula FORMULA-SIZING-442
 
   /* ── CRUISE DUTY IS AGAINST THE MOTOR'S RATING, NOT AGAINST HOVER ────
      This divided cruise power per unit by HOVER power per rotor, which was
@@ -2613,7 +2613,7 @@ function runSizingCore(p0) {
 
      Falls back to hover per rotor when no installed rating is available (the
      ewf-fraction model does not build one), so behaviour there is unchanged. */
-  const motorRatingKW = PmotInstalledOut ?? (Phov/Math.max(1,p.nPropHover));
+  const motorRatingKW = PmotInstalledOut ?? (Phov/Math.max(1,p.nPropHover));  // @formula FORMULA-SIZING-443
   /* ── COMPARE THE CRUISE UNIT AGAINST ITS OWN RATING ──────────────────
      This divided cruise power by `motorRatingKW`, the LIFT motor's rating. On
      a layout whose cruise thrust comes from a DEDICATED PUSHER those are two
@@ -2678,8 +2678,8 @@ function runSizingCore(p0) {
      the OEI block sits several hundred lines further down and moving it would
      disturb a lot of settled code for no gain. They are the same expressions. */
   const acaiN_ = Math.max(2, p.nPropHover);
-  const acaiW_ = MTOW * 9.80665;
-  const acaiFmax_ = acaiW_ * TW / acaiN_;
+  const acaiW_ = MTOW * 9.80665;  // @formula FORMULA-SIZING-444
+  const acaiFmax_ = acaiW_ * TW / acaiN_;  // @formula FORMULA-SIZING-445
   let acaiOut = null;
   if (CONFIG_DEFAULTS[cfgOut.key]?.oeiThrustShare !== false && acaiN_ >= 4 && Rrotor > 0) {
     const ring_ = ringRadiusFor(acaiN_, Rrotor, { interleaved: false });
@@ -2777,7 +2777,7 @@ function runSizingCore(p0) {
          has ever done is the direction that invalidates the answer. */
       const parts = [], far = [], under = [];
       if (R.payload_kg) {
-        const f = p.payload / R.payload_kg;
+        const f = p.payload / R.payload_kg;  // @formula FORMULA-SIZING-446
         parts.push(`payload ${p.payload.toFixed(0)} vs ${R.payload_kg} kg`);
         if (f > 1.5) far.push(`payload ${f.toFixed(1)}x`);
         else if (f < 0.5) under.push("payload");
@@ -2787,10 +2787,10 @@ function runSizingCore(p0) {
            caller, but a published range is quoted WITHOUT it. Back it out with
            the same convention App.jsx uses, or the comparison is between two
            different quantities. */
-        const vRes = (p.reserveAtCruiseSpeed === true ? 1.0 : 0.76) * (p.vCruise ?? 0);
-        const resKm = vRes * (p.reserveMinutes ?? 0) * 60 / 1000;
-        const cruiseKm = Math.max(0, (p.range ?? 0) - resKm);
-        const f = cruiseKm / R.range_km;
+        const vRes = (p.reserveAtCruiseSpeed === true ? 1.0 : 0.76) * (p.vCruise ?? 0);  // @formula FORMULA-SIZING-447
+        const resKm = vRes * (p.reserveMinutes ?? 0) * 60 / 1000;  // @formula FORMULA-SIZING-448
+        const cruiseKm = Math.max(0, (p.range ?? 0) - resKm);  // @formula FORMULA-SIZING-449
+        const f = cruiseKm / R.range_km;  // @formula FORMULA-SIZING-450
         parts.push(`range ${cruiseKm.toFixed(0)} vs ${R.range_km} km (both excl. reserve)`);
         if (f > 1.5) far.push(`range ${f.toFixed(1)}x`);
         else if (f < 0.5) under.push("range");
@@ -2911,7 +2911,7 @@ function runSizingCore(p0) {
                 * (sizeCondOut.requiredPeakKW / (motorReq.factor || 1)) * (1 - 1e-9)
             : true),
       val:(()=>{
-        const hovPerMotor = sizeCondOut.requiredPeakKW / (motorReq.factor || 1);
+        const hovPerMotor = sizeCondOut.requiredPeakKW / (motorReq.factor || 1);  // @formula FORMULA-SIZING-451
         const avail = sizeCondOut.availablePeakKW;
         const base = `needs ${sizeCondOut.requiredPeakKW.toFixed(0)} kW/motor `
           + `(${motorReq.factor}× hover, ${motorReq.governedBy}); delivers `
@@ -2939,7 +2939,7 @@ function runSizingCore(p0) {
             + `contradicting each other about the same aircraft.`;
         }
         if (motorReq.mixed && motorReq.factorFloor != null) {
-          const lo = motorReq.factorFloor * hovPerMotor, hi = motorReq.factorCeiling * hovPerMotor;
+          const lo = motorReq.factorFloor * hovPerMotor, hi = motorReq.factorCeiling * hovPerMotor;  // @formula FORMULA-SIZING-452
           return base
             + `. MIXED CONTROL — this layout has variable-pitch tilt rotors AND `
             + `fixed-pitch lift rotors, so NASA Table 4 has no column for it: the `
@@ -2964,7 +2964,7 @@ function runSizingCore(p0) {
            explanation is a fact that stops being checked. */
         const sustMult = sizeCondOut.hoverPerMotorKW > 0
           ? sizeCondOut.installedKW / sizeCondOut.hoverPerMotorKW : null;
-        return base + (sizeCondOut.peakAdequate ? ""
+        return base + (sizeCondOut.peakAdequate ? ""  // @formula FORMULA-SIZING-453
           : ` — SHORT BY ${sizeCondOut.peakShortfallPct}%. STRUCTURAL, not a design error: `
           + `the motor is rated by the worst SUSTAINED condition`
           + (sustMult ? ` (${sustMult.toFixed(2)}× hover here)` : "")
@@ -3005,7 +3005,7 @@ function runSizingCore(p0) {
        instead of failed. It is still shown, because reverting to rotor-borne
        mid-cruise is a real event with a real energy cost. */
     ...(() => {
-      const frac = 1 / Math.max(1, nCruiseUnitsOut);
+      const frac = 1 / Math.max(1, nCruiseUnitsOut);  // @formula FORMULA-SIZING-454
       const rotorFallback = (cfgOut.nStopped ?? 0) > 0;
       const asymmetric = nCruiseUnitsOut > 1;
       return [{ label:"Cruise thrust loss per failure < 40%",
@@ -3226,8 +3226,8 @@ function runSizingCore(p0) {
       kind: "advisory",
       ok: Vdc >= Vstall - 1e-6 && Vdc <= VD + 1e-6,
       val: (() => {
-        const loDeg = Math.asin(Math.min(1, RoC / VD)) * 180 / Math.PI;
-        const hiDeg = Math.asin(Math.min(1, RoC / Vstall)) * 180 / Math.PI;
+        const loDeg = Math.asin(Math.min(1, RoC / VD)) * 180 / Math.PI;  // @formula FORMULA-SIZING-455
+        const hiDeg = Math.asin(Math.min(1, RoC / Vstall)) * 180 / Math.PI;  // @formula FORMULA-SIZING-456
         const window = `a ${RoC.toFixed(2)} m/s rate is flyable between `
           + `${loDeg.toFixed(2)}\u00b0 and ${hiDeg.toFixed(2)}\u00b0 on this aircraft`;
         if (Vdc > VD)
@@ -3262,7 +3262,7 @@ function runSizingCore(p0) {
          453 kg payload; at a two-occupant payload an entered 2.2 m becomes
          1.62 m. Nothing in the UI says so, and this is the one output that
          reports cabin geometry, so it says so here. */
-      const scaled = Math.abs(fusLenEff - (Number(p.fusLen) || 0)) > 0.02 * Math.max(1e-9, Number(p.fusLen) || 0);
+      const scaled = Math.abs(fusLenEff - (Number(p.fusLen) || 0)) > 0.02 * Math.max(1e-9, Number(p.fusLen) || 0);  // @formula FORMULA-SIZING-457
       const scaleNote = scaled
         ? " [body length " + fusLenEff.toFixed(2) + " m, not the " + Number(p.fusLen).toFixed(2)
           + " m entered — fusLen is scaled by (payload/453 kg)^(1/3)]"
@@ -3331,16 +3331,16 @@ function runSizingCore(p0) {
        from it, so it cannot drive the fuselage runaway that scaling length on
        MTOW was measured to cause (see the fusLen provenance entry). */
     (() => {
-      const ratio = Svt_total / Swing;
+      const ratio = Svt_total / Swing;  // @formula FORMULA-SIZING-458
       const ok = ratio >= 0.20 && ratio <= 0.55;
       let advice = "";
       if (!ok && ratio > 0.55 && hasWing) {
-        const gam = (p.vtGamma ?? 45) * Math.PI / 180;
-        const c2 = Math.max(1e-3, Math.cos(gam) ** 2), s2 = Math.max(1e-3, Math.sin(gam) ** 2);
+        const gam = (p.vtGamma ?? 45) * Math.PI / 180;  // @formula FORMULA-SIZING-459
+        const c2 = Math.max(1e-3, Math.cos(gam) ** 2), s2 = Math.max(1e-3, Math.sin(gam) ** 2);  // @formula FORMULA-SIZING-460
         /* Svt_total/Swing = max(Ch·MAC/(lv·c2), Cv·b/(lv·s2)); solve for lv. */
-        const lvReq = Math.max((p.vtCh ?? 0.45) * MAC / c2,
+        const lvReq = Math.max((p.vtCh ?? 0.45) * MAC / c2,  // @formula FORMULA-SIZING-461
                                (p.vtCv ?? 0.032) * bWing / s2) / 0.50;
-        const fLReq = (lvReq + xACwing) / 0.88;
+        const fLReq = (lvReq + xACwing) / 0.88;  // @formula FORMULA-SIZING-462
         if (isFinite(fLReq) && fLReq > p.fusLen)
           advice = ` — the tail is large because the ARM is short: lv = ${lv.toFixed(2)} m. `
                  + `A ${fLReq.toFixed(1)} m fuselage (against ${Number(p.fusLen).toFixed(1)} m) `
@@ -3434,7 +3434,7 @@ function runSizingCore(p0) {
        footprint is REPORTED and only checked when p.padSizeM is supplied —
        an unsourced default pad would be an invented constraint. */
     ...(() => {
-      const D = propDiamEff, clear = 1 + (p.rotorTipClearFrac ?? 0.05);
+      const D = propDiamEff, clear = 1 + (p.rotorTipClearFrac ?? 0.05);  // @formula FORMULA-SIZING-463
       if (hasWing) {
         /* ROW COUNT VALIDATED AGAINST A REAL AIRCRAFT, and the first version
            was wrong. Treating a tiltrotor as one row FAILED JOBY S4 — six
@@ -3447,7 +3447,7 @@ function runSizingCore(p0) {
            with my first guess. [LAY] — the row assignment is a layout model,
            not a sourced one. */
         const rows = (cfgOut.hasBooms || (cfgOut.capabilities?.nTail ?? 0) > 0) ? 2 : 1;
-        const perRow = Math.ceil(p.nPropHover / rows);
+        const perRow = Math.ceil(p.nPropHover / rows);  // @formula FORMULA-SIZING-464
         /* ── DISKS MAY OVERHANG THE WINGTIP, AND ON REAL AIRCRAFT THEY DO ──
            This required perRow*D of span, i.e. every disk wholly inboard of the
            tip. That is not how these aircraft are built. The outboard rotor
@@ -3468,17 +3468,17 @@ function runSizingCore(p0) {
            [LAY] still — the row assignment and the tip-mounted-centre
            idealisation are both layout models, not sourced geometry. What is
            sourced is that the old form contradicted flying hardware. */
-        const gaps = Math.max(0, perRow - 1);
-        const need = gaps * D * clear;
+        const gaps = Math.max(0, perRow - 1);  // @formula FORMULA-SIZING-465
+        const need = gaps * D * clear;  // @formula FORMULA-SIZING-466
         const overhang = perRow > 1 ? D : 0;   // total width = span + one diameter
-        return [{ label:"Rotors fit within the span", ok: need <= bWing + 1e-9,
+        return [{ label:"Rotors fit within the span", ok: need <= bWing + 1e-9,  // @formula FORMULA-SIZING-467
           val:`${perRow} rotor(s) per row x ${D.toFixed(2)} m: ${gaps} gap(s) need ${need.toFixed(1)} m, span is ${bWing.toFixed(1)} m`
             + ` (${rows} row${rows>1?"s":""}${cfgOut.hasBooms?", fore/aft on booms":rows>1?", wing and tail":", all on the wing"}`
             + `; outboard disks overhang the tip, total width about ${(bWing+overhang).toFixed(1)} m)` }];
       }
       /* Wingless: report the footprint of the rotor array. */
-      const perSide = Math.ceil(Math.sqrt(p.nPropHover));
-      const span = perSide * D * clear;
+      const perSide = Math.ceil(Math.sqrt(p.nPropHover));  // @formula FORMULA-SIZING-468
+      const span = perSide * D * clear;  // @formula FORMULA-SIZING-469
       const pad = p.padSizeM;
       return [{ label: pad ? "Rotor array fits the landing pad" : "Rotor array footprint",
         kind: pad ? undefined : "advisory", ok: pad ? span <= pad : true,
@@ -3603,19 +3603,19 @@ function runSizingCore(p0) {
      peak electrical rating.
      ══════════════════════════════════════════════════════════════ */
   const N_oei_        = Math.max(2, p.nPropHover);
-  const W_oei_        = MTOW*g0;
-  const T_each_oei    = W_oei_*TW/N_oei_;             // per-motor design thrust (N)
-  const T_avail_oei   = (N_oei_-1)*T_each_oei;        // thrust with one unit failed (N)
-  const OEI_margin    = (T_avail_oei-W_oei_)/W_oei_*100;   // % margin over hover weight
-  const P_mot_nom_oei = Phov/N_oei_;                  // nominal power per motor (kW)
-  const P_mot_oei     = Phov/(N_oei_-1);              // per-motor power after failure (kW)
+  const W_oei_        = MTOW*g0;  // @formula FORMULA-SIZING-470
+  const T_each_oei    = W_oei_*TW/N_oei_;             // per-motor design thrust (N)  // @formula FORMULA-SIZING-471
+  const T_avail_oei   = (N_oei_-1)*T_each_oei;        // thrust with one unit failed (N)  // @formula FORMULA-SIZING-472
+  const OEI_margin    = (T_avail_oei-W_oei_)/W_oei_*100;   // % margin over hover weight  // @formula FORMULA-SIZING-473
+  const P_mot_nom_oei = Phov/N_oei_;                  // nominal power per motor (kW)  // @formula FORMULA-SIZING-474
+  const P_mot_oei     = Phov/(N_oei_-1);              // per-motor power after failure (kW)  // @formula FORMULA-SIZING-475
   /* Steady check: can the surviving motors carry the new hover share?
      This is necessary but NOT sufficient — for 6 rotors it is only N/(N-1)=1.2x
      hover power, while NASA measured 2.9-3.8x transient demand during the
      failure itself. Both are reported so the difference is visible. */
   const oeiMotorOK       = P_mot_oei<=PpeakKW;                  // steady share within peak
-  const P_mot_transient  = PhovPerRotorKW*motorReq.factor;      // required transient capability
-  const oeiTransientOK   = PpeakKW>=P_mot_transient-1e-9;       // true by construction once sized to it
+  const P_mot_transient  = PhovPerRotorKW*motorReq.factor;      // required transient capability  // @formula FORMULA-SIZING-476
+  const oeiTransientOK   = PpeakKW>=P_mot_transient-1e-9;       // true by construction once sized to it  // @formula FORMULA-SIZING-477
   /* ── A LAYOUT WITH AN INTERCONNECT SHAFT DOES NOT LOSE A ROTOR ────────
      Everything above models ONE ROTOR STOPPING, which is the right failure
      for independent distributed propulsion and the wrong one for a
@@ -3672,8 +3672,8 @@ function runSizingCore(p0) {
        conventional tiltrotors   15-25
      Above ~25 lb/ft^2 an aircraft is outside all of them, and the downwash
      becomes a vertiport safety problem in its own right.  ══ */
-  const DL_lbft2 = DL_hover*0.020885;          // hover — comparable to published data
-  const DL_installed_lbft2 = DLrotor*0.020885;  // at installed thrust
+  const DL_lbft2 = DL_hover*0.020885;          // hover — comparable to published data  // @formula FORMULA-SIZING-478
+  const DL_installed_lbft2 = DLrotor*0.020885;  // at installed thrust  // @formula FORMULA-SIZING-479
   const dlVerdict= DL_lbft2 < 5  ? "very low — multicopter class, large rotors"
                  : DL_lbft2 < 15 ? "helicopter / NASA lift+cruise class"
                  : DL_lbft2 < 20 ? "high — NASA tiltwing class"
@@ -3686,10 +3686,10 @@ function runSizingCore(p0) {
      actually uses, was correct all along. The comment at the drag buildup
      says "DRAG AREA IS THE PRIMITIVE, CD0 IS A PRESENTATION"; this line was
      still reading the presentation. */
-  const Dq_m2   = Number.isFinite(dragAreasOut?.total) ? dragAreasOut.total : (CD0tot*Swing || 0);
-  const Dq_ft2  = Dq_m2*10.7639;
-  const Wklb    = MTOW*2.20462/1000;
-  const kNDARC  = Wklb>0 ? Dq_ft2/Math.pow(Wklb,2/3) : 0;
+  const Dq_m2   = Number.isFinite(dragAreasOut?.total) ? dragAreasOut.total : (CD0tot*Swing || 0);  // @formula FORMULA-SIZING-480
+  const Dq_ft2  = Dq_m2*10.7639;  // @formula FORMULA-SIZING-481
+  const Wklb    = MTOW*2.20462/1000;  // @formula FORMULA-SIZING-482
+  const kNDARC  = Wklb>0 ? Dq_ft2/Math.pow(Wklb,2/3) : 0;  // @formula FORMULA-SIZING-483
   const kVerdict= kNDARC<1.4 ? "below turboprop — implausibly clean for a rotor aircraft"
                 : kNDARC<1.6 ? "turboprop class — clean, check hubs/booms are counted"
                 : kNDARC<2.5 ? "tiltrotor class — plausible for a winged eVTOL"

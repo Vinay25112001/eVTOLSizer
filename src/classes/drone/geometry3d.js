@@ -52,7 +52,7 @@
    a length off, which is what this view is for.
    ===================================================================== */
 
-export const DEG = Math.PI / 180;
+export const DEG = Math.PI / 180;  // @formula FORMULA-GEOM-049
 
 /* ── COAXIAL FRAMES ARE NOT A SPECIAL CASE, THEY ARE A THIRD OF THEM ──
    Ten of the twenty-five frames ArduPilot ships put TWO motors at the
@@ -95,9 +95,9 @@ export function smallestAngularGap(azimuthsDeg) {
   let min = Infinity;
   for (let i = 0; i < a.length; i++) {
     const next = i === a.length - 1 ? a[0] + 360 : a[i + 1];
-    min = Math.min(min, next - a[i]);
+    min = Math.min(min, next - a[i]);  // @formula FORMULA-GEOM-050
   }
-  return min * DEG;
+  return min * DEG;  // @formula FORMULA-GEOM-051
 }
 
 /* The smallest ring radius at which no two discs overlap. */
@@ -107,9 +107,9 @@ export function minimumArmLengthM(azimuthsDeg, propRadiusM, tipGapFraction) {
     throw new Error("geometry3d: tipGapFraction must be declared and >= 0 — tip clearance "
       + "is a structural and acoustic choice, and no vendor in this survey publishes theirs");
   const dphi = smallestAngularGap(azimuthsDeg);
-  const s = Math.sin(dphi / 2);
+  const s = Math.sin(dphi / 2);  // @formula FORMULA-GEOM-052
   if (s <= 1e-9) throw new Error("geometry3d: two rotors share an azimuth; a coplanar ring cannot separate them");
-  return propRadiusM * (1 + tipGapFraction) / s;
+  return propRadiusM * (1 + tipGapFraction) / s;  // @formula FORMULA-GEOM-053
 }
 
 /* Build the airframe. Returns positions in metres in the body frame.
@@ -123,26 +123,26 @@ export function buildAirframe({
   bodyRadiusM = null, coaxialSpacingM = null,
 }) {
   if (!frame?.motors?.length) throw new Error("geometry3d: a frame with motors is required");
-  const R = propellerDiameterM / 2;
+  const R = propellerDiameterM / 2;  // @formula FORMULA-GEOM-054
   const arms = armsOf(frame.motors);
   const azim = arms.map((a) => a.angleDeg);
   const rMin = minimumArmLengthM(azim, R, tipGapFraction);
   const r = armLengthM ?? rMin;
   const maxPerArm = Math.max(...arms.map((a) => a.motors.length));
   const isCoaxial = maxPerArm > 1;
-  const spacing = coaxialSpacingM ?? 0.7 * R;
+  const spacing = coaxialSpacingM ?? 0.7 * R;  // @formula FORMULA-GEOM-055
 
   const rotors = [];
   for (const arm of arms) {
-    const phi = arm.angleDeg * DEG;
+    const phi = arm.angleDeg * DEG;  // @formula FORMULA-GEOM-056
     const n = arm.motors.length;
     arm.motors.forEach((m, k) => {
       /* Stack symmetrically about the arm plane. z is DOWN, so the first
          motor of a pair sits above (negative z) and the second below. */
-      const z = n === 1 ? 0 : (k - (n - 1) / 2) * spacing;
+      const z = n === 1 ? 0 : (k - (n - 1) / 2) * spacing;  // @formula FORMULA-GEOM-057
       rotors.push({
         motor: m.motor, angleDeg: m.angleDeg, rotation: m.rotation,
-        x: r * Math.cos(phi), y: r * Math.sin(phi), z,
+        x: r * Math.cos(phi), y: r * Math.sin(phi), z,  // @formula FORMULA-GEOM-058
         radiusM: R, testingOrder: m.testingOrder,
         armIndex: arms.indexOf(arm), stackIndex: k, coaxial: n > 1,
       });
@@ -179,14 +179,14 @@ export function buildAirframe({
 
 /* ── ROTATION AND PROJECTION ───────────────────────────────────────── */
 export function rotate({ x, y, z }, { yawDeg = 0, pitchDeg = 0, rollDeg = 0 }) {
-  const cy = Math.cos(yawDeg * DEG), sy = Math.sin(yawDeg * DEG);
-  const cp = Math.cos(pitchDeg * DEG), sp = Math.sin(pitchDeg * DEG);
-  const cr = Math.cos(rollDeg * DEG), sr = Math.sin(rollDeg * DEG);
+  const cy = Math.cos(yawDeg * DEG), sy = Math.sin(yawDeg * DEG);  // @formula FORMULA-GEOM-059
+  const cp = Math.cos(pitchDeg * DEG), sp = Math.sin(pitchDeg * DEG);  // @formula FORMULA-GEOM-060
+  const cr = Math.cos(rollDeg * DEG), sr = Math.sin(rollDeg * DEG);  // @formula FORMULA-GEOM-061
   /* yaw about z, then pitch about y, then roll about x */
-  let X = x * cy - y * sy, Y = x * sy + y * cy, Z = z;
-  const X2 = X * cp + Z * sp, Z2 = -X * sp + Z * cp;
+  let X = x * cy - y * sy, Y = x * sy + y * cy, Z = z;  // @formula FORMULA-GEOM-062
+  const X2 = X * cp + Z * sp, Z2 = -X * sp + Z * cp;  // @formula FORMULA-GEOM-063
   X = X2; Z = Z2;
-  const Y2 = Y * cr - Z * sr, Z3 = Y * sr + Z * cr;
+  const Y2 = Y * cr - Z * sr, Z3 = Y * sr + Z * cr;  // @formula FORMULA-GEOM-064
   return { x: X, y: Y2, z: Z3 };
 }
 
@@ -208,8 +208,8 @@ export function project(p, { scale = 1, cx = 0, cy = 0, viewYawDeg = 35, viewPit
 export function discPath(centre, radiusM, view, samples = 48) {
   const pts = [];
   for (let i = 0; i <= samples; i++) {
-    const t = (i / samples) * 2 * Math.PI;
-    const p = { x: centre.x + radiusM * Math.cos(t), y: centre.y + radiusM * Math.sin(t), z: centre.z };
+    const t = (i / samples) * 2 * Math.PI;  // @formula FORMULA-GEOM-065
+    const p = { x: centre.x + radiusM * Math.cos(t), y: centre.y + radiusM * Math.sin(t), z: centre.z };  // @formula FORMULA-GEOM-066
     const s = project(p, view);
     pts.push(`${i === 0 ? "M" : "L"}${s.sx.toFixed(2)},${s.sy.toFixed(2)}`);
   }
@@ -227,7 +227,7 @@ export function discPath(centre, radiusM, view, samples = 48) {
    measurement, which is exactly what this view refuses to imply. */
 export function parseDimsMm(s) {
   if (typeof s !== "string") return null;
-  const nums = s.match(/\d+(?:\.\d+)?/g);
+  const nums = s.match(/\d+(?:\.\d+)?/g);  // @formula FORMULA-GEOM-067
   if (!nums || nums.length < 2) return null;
   const [d, h] = nums.map(Number);
   return Number.isFinite(d) && Number.isFinite(h) && d > 0 && h > 0
@@ -242,8 +242,8 @@ export function cellLayout(pack, dims) {
   if (!pack || !dims) return null;
   const cols = Math.max(1, pack.cellsSeries ?? 1);
   const rows = Math.max(1, pack.cellsParallel ?? 1);
-  const dM = dims.diameterMm / 1000, hM = dims.heightMm / 1000;
-  const pitch = dM * 1.02;
+  const dM = dims.diameterMm / 1000, hM = dims.heightMm / 1000;  // @formula FORMULA-GEOM-068
+  const pitch = dM * 1.02;  // @formula FORMULA-GEOM-069
   const cells = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
@@ -269,7 +269,7 @@ export function cylinderPaths(base, radiusM, heightM, view, samples = 32) {
   const ring = (z) => {
     const pts = [];
     for (let i = 0; i <= samples; i++) {
-      const t = (i / samples) * 2 * Math.PI;
+      const t = (i / samples) * 2 * Math.PI;  // @formula FORMULA-GEOM-070
       pts.push(project({ x: base.x + radiusM * Math.cos(t), y: base.y + radiusM * Math.sin(t), z }, view));
     }
     return pts;
@@ -277,7 +277,7 @@ export function cylinderPaths(base, radiusM, heightM, view, samples = 32) {
   const toPath = (p) =>
     p.map((s, i) => `${i === 0 ? "M" : "L"}${s.sx.toFixed(2)},${s.sy.toFixed(2)}`).join(" ") + " Z";
   const bottom = ring(base.z);
-  const top = ring(base.z - heightM);
+  const top = ring(base.z - heightM);  // @formula FORMULA-GEOM-071
   return {
     bottom: toPath(bottom), top: toPath(top),
     wall: toPath([...bottom, ...[...top].reverse()]),

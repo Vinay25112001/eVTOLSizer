@@ -76,9 +76,9 @@ export function hoverDynamics(o = {}) {
   }
 
   /* Induced velocity and the thrust slope that produces all the damping. */
-  const vi = Math.sqrt(DL / (2 * rho));
-  const Thov = (m * G) / n;                 // per rotor, hover
-  const dTdw = Thov / vi;                   // per rotor, N per m/s
+  const vi = Math.sqrt(DL / (2 * rho));  // @formula FORMULA-STAB-161
+  const Thov = (m * G) / n;                 // per rotor, hover  // @formula FORMULA-STAB-162
+  const dTdw = Thov / vi;                   // per rotor, N per m/s  // @formula FORMULA-STAB-163
 
   const cgX = Number(o.cgX) || 0;
   const sumY2 = rotors.reduce((a, r) => a + r.y * r.y, 0);
@@ -87,21 +87,21 @@ export function hoverDynamics(o = {}) {
   const sumAbsX = rotors.reduce((a, r) => a + Math.abs(r.x - cgX), 0);
 
   /* Damping (negative = stable, restoring). */
-  const Zw = -G / vi;
-  const Lp = -(dTdw * sumY2) / Ixx;
-  const Mq = -(dTdw * sumX2) / Iyy;
+  const Zw = -G / vi;  // @formula FORMULA-STAB-164
+  const Lp = -(dTdw * sumY2) / Ixx;  // @formula FORMULA-STAB-165
+  const Mq = -(dTdw * sumX2) / Iyy;  // @formula FORMULA-STAB-166
 
   /* Control power from the thrust margin the loop already sized. Half the
      rotors push and half pull, so the moment uses the full arm sum. */
-  const dT = Thov * Math.max(0, Number(o.thrustMargin) || 0);
-  const Lmax = (dT * sumAbsY) / Ixx;        // rad/s^2
-  const Mmax = (dT * sumAbsX) / Iyy;
+  const dT = Thov * Math.max(0, Number(o.thrustMargin) || 0);  // @formula FORMULA-STAB-167
+  const Lmax = (dT * sumAbsY) / Ixx;        // rad/s^2  // @formula FORMULA-STAB-168
+  const Mmax = (dT * sumAbsX) / Iyy;  // @formula FORMULA-STAB-169
 
   /* Steady-state rate, final value theorem on x-dot = a x + b:  x_ss = -b/a. */
   const pSS = Lp !== 0 ? Lmax / -Lp : null;
   const qSS = Mq !== 0 ? Mmax / -Mq : null;
 
-  const deg = (x) => (x == null ? null : x * 180 / Math.PI);
+  const deg = (x) => (x == null ? null : x * 180 / Math.PI);  // @formula FORMULA-STAB-170
   return {
     applicable: true,
     vi_ms: +vi.toFixed(3), dTdw_NsPerM: +dTdw.toFixed(1),

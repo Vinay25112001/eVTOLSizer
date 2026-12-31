@@ -14,7 +14,7 @@ export function measuredTransportChecks() {
   if (!measured) {
     const real = TRANSPORT_REAL_CASES.map(c => {
       const v = c.pick(analyzeTransport(c.inputs));
-      return { id: c.id, name: c.name, unit: c.unit, actual: c.actual, predicted: v, errPct: (v / c.actual - 1) * 100 };
+      return { id: c.id, name: c.name, unit: c.unit, actual: c.actual, predicted: v, errPct: (v / c.actual - 1) * 100 };  // @formula FORMULA-MISC-050
     });
     const s = sizeTransport({});
     const sizing = B738_SIZING_TARGETS.map(t => ({ ...t, predicted: s[t.key], errPct: (s[t.key] / t.actual - 1) * 100 }));
@@ -23,7 +23,7 @@ export function measuredTransportChecks() {
   return measured;
 }
 
-const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);
+const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);  // @formula FORMULA-MISC-051
 
 export function transportWarnings(result) {
   const out = [];
@@ -36,7 +36,7 @@ export function transportWarnings(result) {
     out.push({ level: "error", category: "execution",
       text: `The mission needs ${Math.round(result.fuelLb).toLocaleString("en-US")} lb of fuel and the wing holds ${Math.round(result.fuelCapacityLb).toLocaleString("en-US")} lb. Add fuselage tanks, a larger wing or a shorter range.` });
   }
-  const pax = (p.firstClass ?? 0) + (p.businessClass ?? 0) + (p.economyClass ?? 0);
+  const pax = (p.firstClass ?? 0) + (p.businessClass ?? 0) + (p.economyClass ?? 0);  // @formula FORMULA-MISC-052
   const outside = [];
   if (!within(result.grossLb, D.grossLb, 0.05)) outside.push(`gross weight ${Math.round(result.grossLb).toLocaleString("en-US")} lb`);
   if (!within(pax, D.passengers, 0.1)) outside.push(`${pax} passengers`);

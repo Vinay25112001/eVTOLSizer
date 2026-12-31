@@ -274,7 +274,7 @@ export function designCTsigmaFor(configKey, nTilting = 0, nRotors = 0) {
   if (direct) return { value: direct.v, basis: direct.src };
   const lc = DESIGN_CT_SIGMA_BY_CONFIG.liftcruise.v;
   const tw = DESIGN_CT_SIGMA_BY_CONFIG.tiltrotor.v;
-  const f  = (nRotors > 0) ? Math.min(1, Math.max(0, nTilting / nRotors)) : 0;
+  const f  = (nRotors > 0) ? Math.min(1, Math.max(0, nTilting / nRotors)) : 0;  // @formula FORMULA-PROP-156
   return {
     value: lc + f * (tw - lc),
     basis: `[LAY] ${(f * 100).toFixed(0)}% tilting: blended L+C ${lc} - tiltwing ${tw} (both [SRC] NASA Table 12)`,
@@ -365,22 +365,22 @@ export function flapFreqBasis(p) {
 
 /* [SRC] NDARC TP-20250010468 29-2. All imperial in, lb out. */
 export const afdd82Blade = (nRotor, nBlade, R_ft, c_ft, vTip_fts, nu) =>
-  0.02606 * nRotor * Math.pow(nBlade, 0.6592) * Math.pow(R_ft, 1.3371) *
-  Math.pow(c_ft, 0.9959) * Math.pow(vTip_fts, 0.6682) * Math.pow(nu, 2.5279);
+  0.02606 * nRotor * Math.pow(nBlade, 0.6592) * Math.pow(R_ft, 1.3371) *  // @formula FORMULA-PROP-157
+  Math.pow(c_ft, 0.9959) * Math.pow(vTip_fts, 0.6682) * Math.pow(nu, 2.5279);  // @formula FORMULA-PROP-158
 
 export const afdd82Hub = (nRotor, nBlade, R_ft, vTip_fts, nu, wBlade_lb) =>
-  0.003722 * nRotor * Math.pow(nBlade, 0.2807) * Math.pow(R_ft, 1.5377) *
-  Math.pow(vTip_fts, 0.4290) * Math.pow(nu, 2.1414) *
-  Math.pow(Math.max(1e-9, wBlade_lb / nRotor), 0.5505);
+  0.003722 * nRotor * Math.pow(nBlade, 0.2807) * Math.pow(R_ft, 1.5377) *  // @formula FORMULA-PROP-159
+  Math.pow(vTip_fts, 0.4290) * Math.pow(nu, 2.1414) *  // @formula FORMULA-PROP-160
+  Math.pow(Math.max(1e-9, wBlade_lb / nRotor), 0.5505);  // @formula FORMULA-PROP-161
 
 export const afdd00Blade = (nRotor, nBlade, R_ft, c_ft, vTip_fts, nu, fTilt = 1.0) =>
-  0.0024419 * fTilt * nRotor * Math.pow(nBlade, 0.53479) * Math.pow(R_ft, 1.74231) *
-  Math.pow(c_ft, 0.77291) * Math.pow(vTip_fts, 0.87562) * Math.pow(nu, 2.51048);
+  0.0024419 * fTilt * nRotor * Math.pow(nBlade, 0.53479) * Math.pow(R_ft, 1.74231) *  // @formula FORMULA-PROP-162
+  Math.pow(c_ft, 0.77291) * Math.pow(vTip_fts, 0.87562) * Math.pow(nu, 2.51048);  // @formula FORMULA-PROP-163
 
 export const afdd00Hub = (nRotor, nBlade, R_ft, vTip_fts, nu, wBlade_lb) =>
-  0.0061182 * nRotor * Math.pow(nBlade, 0.20373) * Math.pow(R_ft, 0.60406) *
-  Math.pow(vTip_fts, 0.52803) * Math.pow(nu, 1.00218) *
-  Math.pow(Math.max(1e-9, wBlade_lb / nRotor), 0.87127);
+  0.0061182 * nRotor * Math.pow(nBlade, 0.20373) * Math.pow(R_ft, 0.60406) *  // @formula FORMULA-PROP-164
+  Math.pow(vTip_fts, 0.52803) * Math.pow(nu, 1.00218) *  // @formula FORMULA-PROP-165
+  Math.pow(Math.max(1e-9, wBlade_lb / nRotor), 0.87127);  // @formula FORMULA-PROP-166
 
 /* [SRC] f_tilt = 1.17940 for tilting rotors, 1.0 otherwise (NDARC 29-2). */
 export const F_TILT = 1.17940;
@@ -402,12 +402,12 @@ export function rotorGroup(p = {}, g = {}, calKgPerM2 = 2.0) {
      SUMMARY is written on, which is where the old default came from. */
   const model = p.rotorMassModel ?? "afdd82";
   const nRotor = Math.max(1, g.nRotors ?? 1);
-  const R_m = Math.max(1e-6, g.radius_m ?? 0);
-  const vTip = Math.max(1e-6, g.tipSpeed_ms ?? 0);
+  const R_m = Math.max(1e-6, g.radius_m ?? 0);  // @formula FORMULA-PROP-167
+  const vTip = Math.max(1e-6, g.tipSpeed_ms ?? 0);  // @formula FORMULA-PROP-168
   const tf = Math.max(0, p.rotorTechFactor ?? 1.0);
 
   if (model === "diskArea") {
-    const mass = tf * nRotor * calKgPerM2 * Math.max(0, g.diskArea_m2 ?? 0);
+    const mass = tf * nRotor * calKgPerM2 * Math.max(0, g.diskArea_m2 ?? 0);  // @formula FORMULA-PROP-169
     return { mass, bladeKg: null, hubKg: null, model: "diskArea", chord_m: null,
       note: `[CAL] ${calKgPerM2} kg/m^2 of disk area — no blade count, chord, `
           + `tip speed or flap frequency dependence` };
@@ -426,16 +426,16 @@ export function rotorGroup(p = {}, g = {}, calKgPerM2 = 2.0) {
      [CAL] model rather than inventing one. */
   const sigma = p.solidity;
   const fTw = sigmaTwToGeoFor(p);
-  const cTw_m = sigma > 0 ? sigma * Math.PI * R_m / nBlade : null;
-  const c_m = p.bladeChord_m != null ? p.bladeChord_m : (cTw_m !== null ? cTw_m / fTw : null);
+  const cTw_m = sigma > 0 ? sigma * Math.PI * R_m / nBlade : null;  // @formula FORMULA-PROP-170
+  const c_m = p.bladeChord_m != null ? p.bladeChord_m : (cTw_m !== null ? cTw_m / fTw : null);  // @formula FORMULA-PROP-171
   if (!(c_m > 0)) {
-    const mass = tf * nRotor * calKgPerM2 * Math.max(0, g.diskArea_m2 ?? 0);
+    const mass = tf * nRotor * calKgPerM2 * Math.max(0, g.diskArea_m2 ?? 0);  // @formula FORMULA-PROP-172
     return { mass, bladeKg: null, hubKg: null, model: "diskArea(fallback)", chord_m: null,
       note: "no solidity or chord supplied — AFDD needs a chord, so the [CAL] "
           + "disk-area model was used rather than assuming one" };
   }
 
-  const R_ft = R_m * FT, c_ft = c_m * FT, vTip_fts = vTip * FT;
+  const R_ft = R_m * FT, c_ft = c_m * FT, vTip_fts = vTip * FT;  // @formula FORMULA-PROP-173
   const fTilt = g.isTilting ? F_TILT : 1.0;
   const chiBlade = Math.max(0, p.rotorBladeTechFactor ?? NASA_ROTOR_TECH.blade);
   const chiHub = Math.max(0, p.rotorHubTechFactor ?? NASA_ROTOR_TECH.hub);
@@ -446,8 +446,8 @@ export function rotorGroup(p = {}, g = {}, calKgPerM2 = 2.0) {
   const wBladeRaw = model === "afdd82"
     ? afdd82Blade(nRotor, nBlade, R_ft, c_ft, vTip_fts, nu)
     : afdd00Blade(nRotor, nBlade, R_ft, c_ft, vTip_fts, nu, fTilt);
-  const wBlade = chiBlade * wBladeRaw;
-  const wHub = chiHub * (model === "afdd82"
+  const wBlade = chiBlade * wBladeRaw;  // @formula FORMULA-PROP-174
+  const wHub = chiHub * (model === "afdd82"  // @formula FORMULA-PROP-175
     ? afdd82Hub(nRotor, nBlade, R_ft, vTip_fts, nu, wBlade)
     : afdd00Hub(nRotor, nBlade, R_ft, vTip_fts, nu, wBlade));
 

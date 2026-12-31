@@ -178,8 +178,8 @@ export function assemblePack(cellIn, { series, parallel = 1, overheadFraction = 
       + `its own energy is not established: ${e.warnings[0]}`);
   if (!(cell.massG > 0))
     throw new Error(`battery: cannot assemble a pack from ${cell.model ?? "?"} — no published cell mass`);
-  const n = series * parallel;
-  const cellsMassG = cell.massG * n;
+  const n = series * parallel;  // @formula FORMULA-BATTERY-001
+  const cellsMassG = cell.massG * n;  // @formula FORMULA-BATTERY-002
   return Object.freeze({
     id: id ?? `${cell.id ?? "cell"}-${series}s${parallel}p`,
     manufacturer: cell.manufacturer, model: `${cell.model} ${series}S${parallel}P`,
@@ -214,23 +214,23 @@ export function assemblePack(cellIn, { series, parallel = 1, overheadFraction = 
    a nominal sits at 3.6-3.95 V/cell, a charge limit at 4.2 or above. */
 export function voltageFieldAudit(packIn) {
   const pack = normalisePack(packIn);
-  const ah = (pack.capacityMah ?? 0) / 1000;
+  const ah = (pack.capacityMah ?? 0) / 1000;  // @formula FORMULA-BATTERY-003
   const v = pack.voltagePrintedV ?? null;
   const cells = pack.cellsSeries ?? null;
   const whPub = pack.energyWhPublished ?? null;
   if (!(ah > 0) || !(v > 0))
     return { checkable: false, why: "capacity or voltage not published" };
-  const ahTimesV = ah * v;
-  const perCellPrinted = cells ? v / cells : null;
+  const ahTimesV = ah * v;  // @formula FORMULA-BATTERY-004
+  const perCellPrinted = cells ? v / cells : null;  // @formula FORMULA-BATTERY-005
   const out = {
     checkable: true, ahTimesVWh: ahTimesV, perCellPrintedV: perCellPrinted,
     energyWhPublished: whPub,
   };
   if (whPub > 0) {
-    out.errorPct = 100 * (ahTimesV - whPub) / whPub;
+    out.errorPct = 100 * (ahTimesV - whPub) / whPub;  // @formula FORMULA-BATTERY-006
     out.consistent = Math.abs(out.errorPct) <= ENERGY_TOLERANCE_PCT;
-    out.impliedNominalV = whPub / ah;
-    out.perCellImpliedV = cells ? (whPub / ah) / cells : null;
+    out.impliedNominalV = whPub / ah;  // @formula FORMULA-BATTERY-007
+    out.perCellImpliedV = cells ? (whPub / ah) / cells : null;  // @formula FORMULA-BATTERY-008
   } else {
     out.errorPct = null; out.consistent = null;
     out.impliedNominalV = null; out.perCellImpliedV = null;
@@ -325,10 +325,10 @@ export function enduranceMin({ usableWh, powerW }) {
    vendor publishes neither — unknown, never unlimited. */
 export function dischargeLimitStatus(packIn, busCurrentA) {
   const pack = normalisePack(packIn);
-  const ah = (pack.capacityMah ?? 0) / 1000;
+  const ah = (pack.capacityMah ?? 0) / 1000;  // @formula FORMULA-BATTERY-009
   const stated = pack.maxContinuousDischargeA ?? null;
   const cRating = pack.cRatingContinuous ?? null;
-  const maxA = stated ?? (cRating && ah ? cRating * ah : null);
+  const maxA = stated ?? (cRating && ah ? cRating * ah : null);  // @formula FORMULA-BATTERY-010
   if (maxA == null)
     return { currentA: busCurrentA, maxA: null, stated: false, within: null,
              cRateDemanded: ah ? busCurrentA / ah : null,

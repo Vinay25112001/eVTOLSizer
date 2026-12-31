@@ -48,7 +48,7 @@
 /* Sea-level ISA density. A caller sizing for altitude passes its own rho;
    this is only the default, and it is stated rather than buried. */
 export const RHO_SEA_LEVEL = 1.225;          // kg/m^3, ISA 15 C
-const FM_CONV = Math.sqrt(2 / Math.PI);      // propeller -> rotor convention
+const FM_CONV = Math.sqrt(2 / Math.PI);      // propeller -> rotor convention  // @formula FORMULA-PROP-025
 
 /* Measured static coefficients at an RPM.
 
@@ -72,11 +72,11 @@ export function staticCoefficients(prop, rpm) {
   if (rpm <= lo[0]) return { ct: lo[1], cp: lo[2], rpm, mode: rpm === lo[0] ? "measured" : "clamped-low", measuredRpm: lo[0] };
   if (rpm >= hi[0]) return { ct: hi[1], cp: hi[2], rpm, mode: rpm === hi[0] ? "measured" : "clamped-high", measuredRpm: hi[0] };
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
+    const a = pts[i - 1], b = pts[i];  // @formula FORMULA-PROP-026
     if (rpm === b[0]) return { ct: b[1], cp: b[2], rpm, mode: "measured", measuredRpm: b[0] };
     if (rpm > a[0] && rpm < b[0]) {
-      const t = (Math.log(rpm) - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0]));
-      return { ct: a[1] + t * (b[1] - a[1]), cp: a[2] + t * (b[2] - a[2]), rpm, mode: "interpolated" };
+      const t = (Math.log(rpm) - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0]));  // @formula FORMULA-PROP-027
+      return { ct: a[1] + t * (b[1] - a[1]), cp: a[2] + t * (b[2] - a[2]), rpm, mode: "interpolated" };  // @formula FORMULA-PROP-028
     }
   }
   throw new Error(`rotor: no bracket for ${rpm} rpm in ${prop.id}`);
@@ -85,16 +85,16 @@ export function staticCoefficients(prop, rpm) {
 /* Static (hover) thrust in newtons. T = C_T rho n^2 D^4, n in rev/s. */
 export function staticThrustN(prop, rpm, rho = RHO_SEA_LEVEL) {
   const { ct, mode } = staticCoefficients(prop, rpm);
-  const n = rpm / 60;
-  return { thrustN: ct * rho * n * n * Math.pow(prop.diameterM, 4), ct, mode };
+  const n = rpm / 60;  // @formula FORMULA-PROP-029
+  return { thrustN: ct * rho * n * n * Math.pow(prop.diameterM, 4), ct, mode };  // @formula FORMULA-PROP-030
 }
 
 /* Static shaft power in watts. P = C_P rho n^3 D^5. This is SHAFT power —
    what the motor must deliver. Electrical power is the motor block's job. */
 export function staticShaftPowerW(prop, rpm, rho = RHO_SEA_LEVEL) {
   const { cp, mode } = staticCoefficients(prop, rpm);
-  const n = rpm / 60;
-  return { powerW: cp * rho * n * n * n * Math.pow(prop.diameterM, 5), cp, mode };
+  const n = rpm / 60;  // @formula FORMULA-PROP-031
+  return { powerW: cp * rho * n * n * n * Math.pow(prop.diameterM, 5), cp, mode };  // @formula FORMULA-PROP-032
 }
 
 /* Figure of merit — hover efficiency against the momentum-theory ideal.
@@ -105,15 +105,15 @@ export function staticShaftPowerW(prop, rpm, rho = RHO_SEA_LEVEL) {
    a discovery. */
 export function figureOfMerit(prop, rpm) {
   const { ct, cp, mode } = staticCoefficients(prop, rpm);
-  return { fm: FM_CONV * Math.pow(ct, 1.5) / cp, ct, cp, mode };
+  return { fm: FM_CONV * Math.pow(ct, 1.5) / cp, ct, cp, mode };  // @formula FORMULA-PROP-033
 }
 
 /* Disc loading in N/m^2 at an operating point — the quantity that governs
    induced velocity, downwash and hover efficiency. */
 export function discLoading(prop, rpm, rho = RHO_SEA_LEVEL) {
   const { thrustN } = staticThrustN(prop, rpm, rho);
-  const area = Math.PI * Math.pow(prop.diameterM, 2) / 4;
-  return { discLoadingNM2: thrustN / area, areaM2: area, thrustN };
+  const area = Math.PI * Math.pow(prop.diameterM, 2) / 4;  // @formula FORMULA-PROP-034
+  return { discLoadingNM2: thrustN / area, areaM2: area, thrustN };  // @formula FORMULA-PROP-035
 }
 
 /* The RPM at which a propeller makes a required thrust.
@@ -134,9 +134,9 @@ export function rpmForThrust(prop, requiredN, rho = RHO_SEA_LEVEL) {
              measuredThrustRangeN: [tLo, tHi], measuredRpmRange: [loRpm, hiRpm] };
   let a = loRpm, b = hiRpm;
   for (let i = 0; i < 60; i++) {
-    const m = 0.5 * (a + b);
+    const m = 0.5 * (a + b);  // @formula FORMULA-PROP-036
     (staticThrustN(prop, m, rho).thrustN < requiredN ? (a = m) : (b = m));
   }
-  const rpm = 0.5 * (a + b);
+  const rpm = 0.5 * (a + b);  // @formula FORMULA-PROP-037
   return { rpm, ...staticThrustN(prop, rpm, rho), ...staticShaftPowerW(prop, rpm, rho) };
 }

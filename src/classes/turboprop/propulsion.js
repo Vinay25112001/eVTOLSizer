@@ -33,15 +33,15 @@ export const PROPELLER_TYPES = Object.freeze({
 export function propellerWeight({ type, diameterFt: D, blades: B, activityFactor: AF, rpm: N, shp, mach }) {
   const c = PROPELLER_TYPES[type];
   if (!c) throw new Error(`Unknown propeller type "${type}" (CR-114399 Table II has types 1-5)`);
-  const cw = c.y * (D / 10) ** 2 * B * (AF / 100) ** 2 * (20000 / (N * D)) ** 0.3;
-  return c.kw * ((D / 10) ** 2 * (B / 4) ** 0.7 * (AF / 100) ** c.u * (N * D / 20000) ** c.v
-         * (shp / (10 * D * D)) ** 0.12 * (mach + 1) ** 0.5) + cw;
+  const cw = c.y * (D / 10) ** 2 * B * (AF / 100) ** 2 * (20000 / (N * D)) ** 0.3;  // @formula FORMULA-PROP-040
+  return c.kw * ((D / 10) ** 2 * (B / 4) ** 0.7 * (AF / 100) ** c.u * (N * D / 20000) ** c.v  // @formula FORMULA-PROP-041
+         * (shp / (10 * D * D)) ** 0.12 * (mach + 1) ** 0.5) + cw;  // @formula FORMULA-PROP-042
 }
 
 /* One installed engine, lb. */
 export function turbopropGroup({ shp, specificWeight, sectionFactor, propeller }) {
-  const engine = specificWeight * shp;
-  const section = sectionFactor * engine;
+  const engine = specificWeight * shp;  // @formula FORMULA-PROP-043
+  const section = sectionFactor * engine;  // @formula FORMULA-PROP-044
   const prop = propellerWeight({ ...propeller, shp });
-  return { engine, section, propeller: prop, total: engine + section + prop };
+  return { engine, section, propeller: prop, total: engine + section + prop };  // @formula FORMULA-PROP-045
 }

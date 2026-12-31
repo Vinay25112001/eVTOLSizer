@@ -43,8 +43,8 @@ export const AIRFOILS = [
 /* Re-dependent CDmin: interpolate between the low-Re and high-Re values using
    the wing's operating Reynolds number, clamped outside the fitted range. */
 export function interpCDmin(af, ReMillions) {
-  const t = Math.max(0, Math.min(1, (ReMillions - 1.0) / (7.0 - 1.0)));
-  return af.CDmin_lo + t * (af.CDmin_hi - af.CDmin_lo);
+  const t = Math.max(0, Math.min(1, (ReMillions - 1.0) / (7.0 - 1.0)));  // @formula FORMULA-AERO-159
+  return af.CDmin_lo + t * (af.CDmin_hi - af.CDmin_lo);  // @formula FORMULA-AERO-160
 }
 
 /* Section drag at an operating lift coefficient, using the drag-bucket form
@@ -56,8 +56,8 @@ export function interpCDmin(af, ReMillions) {
 export const K_SECTION_POLAR = 0.010;
 
 export function sectionCd(af, CDmin_eff, CLop, kSec = K_SECTION_POLAR) {
-  const dCL = CLop - (af.CLd ?? 0);
-  return CDmin_eff + kSec * dCL * dCL;
+  const dCL = CLop - (af.CLd ?? 0);  // @formula FORMULA-AERO-161
+  return CDmin_eff + kSec * dCL * dCL;  // @formula FORMULA-AERO-162
 }
 
 /* Score every candidate and return the winner.
@@ -89,7 +89,7 @@ export function sectionCd(af, CDmin_eff, CLop, kSec = K_SECTION_POLAR) {
      0.15  |CM|   (trim drag and download on the tail)
    Re enters through interpCDmin, where it physically belongs. */
 export function selectAirfoil(p, Re_, CLop_) {
-  const ReM_ = Re_ / 1e6;
+  const ReM_ = Re_ / 1e6;  // @formula FORMULA-AERO-163
   const CLop = CLop_ ?? p.CLcruise ?? p.clDesign ?? 0.5;
   const interp_CDmin = (af) => interpCDmin(af, ReM_);
   const customAF = p.customAirfoil || null;
@@ -110,7 +110,7 @@ export function selectAirfoil(p, Re_, CLop_) {
       + 0.20 * (a.CLmax / clMaxBest)
       + 0.20 * (1 - Math.min(Math.abs(a.tc - p.tc) / Math.max(p.tc, 1e-3), 1))
       + 0.15 * (1 - Math.min(Math.abs(a.CM) / 0.12, 1));
-    const score = a.category === "Custom" ? Math.min(1, baseScore + 0.10) : baseScore;
+    const score = a.category === "Custom" ? Math.min(1, baseScore + 0.10) : baseScore;  // @formula FORMULA-AERO-164
     return { ...a, CDmin: CDmin_eff, Cd_op: +Cd_op.toFixed(5), CLop: +CLop.toFixed(3), score };
   });
   const selAF = afScored.reduce((a, b) => (b.score > a.score ? b : a));
@@ -167,7 +167,7 @@ export function vspSection(af) {
   /* 6-series: NACA 63-215, 63A-412, 65(2)-415, 63(3)-618.
      The family is the digits before the dash, less any low-drag-range
      bracket; the digit after the dash is ten times the design CL. */
-  let m = name.match(/^NACA\s+(6[3-7]A?)(?:\((\d)\))?-(\d)(\d\d)$/i);
+  let m = name.match(/^NACA\s+(6[3-7]A?)(?:\((\d)\))?-(\d)(\d\d)$/i);  // @formula FORMULA-AERO-165
   if (m) {
     const fam = SIX_FAMILY[m[1].toUpperCase()];
     if (fam != null) return {
@@ -177,14 +177,14 @@ export function vspSection(af) {
     };
   }
   /* 5-digit: NACA 23012 -> design CL = 2 x 0.15, camber at 3/20 chord. */
-  m = name.match(/^NACA\s+(\d)(\d)(\d)(\d\d)$/i);
+  m = name.match(/^NACA\s+(\d)(\d)(\d)(\d\d)$/i);  // @formula FORMULA-AERO-166
   if (m) return {
     type: XS_FIVE_DIGIT, container: "FiveDigit", exact: true,
     parms: { IdealCl: Number(m[1]) * 0.15, CamberLoc: Number(m[2]) / 20, ThickChord: tc },
     note: `NACA 5-digit, design CL ${(Number(m[1]) * 0.15).toFixed(2)}`,
   };
   /* 4-digit: NACA 4415 -> 4% camber at 40% chord, 15% thick. */
-  m = name.match(/^NACA\s+(\d)(\d)(\d\d)$/i);
+  m = name.match(/^NACA\s+(\d)(\d)(\d\d)$/i);  // @formula FORMULA-AERO-167
   if (m) return {
     type: XS_FOUR_SERIES, container: "FourSeries", exact: true,
     parms: { CamberInputFlag: 0, Camber: Number(m[1]) / 100,

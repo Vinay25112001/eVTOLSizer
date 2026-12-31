@@ -42,17 +42,17 @@ export const EMRAX_TAU_MAX_NM = 546;
  */
 export function motorMass({ model = "emraxTorque", P_kW, omega, gearRatio = 1, K }) {
   const g     = Math.max(1, gearRatio);
-  const tauNm = (P_kW * 1000) / Math.max(1e-6, omega * g);
+  const tauNm = (P_kW * 1000) / Math.max(1e-6, omega * g);  // @formula FORMULA-PROP-141
   let extrapolated = false;
   let kg;
 
   if (model === "specificPower") {
-    kg = P_kW / K.motorSpecPowerKWkg;
+    kg = P_kW / K.motorSpecPowerKWkg;  // @formula FORMULA-PROP-142
   } else if (model === "nasaTorque") {
-    const tauFt = tauNm * NM_TO_FTLB;
-    kg = (K.motorTechFactor * 0.5663 * Math.pow(Math.max(1e-9, tauFt), 0.8207)) / LB;
+    const tauFt = tauNm * NM_TO_FTLB;  // @formula FORMULA-PROP-143
+    kg = (K.motorTechFactor * 0.5663 * Math.pow(Math.max(1e-9, tauFt), 0.8207)) / LB;  // @formula FORMULA-PROP-144
   } else if (model === "torqueDensity") {
-    kg = tauNm / Math.max(1e-6, K.motorTorqueDensityNmKg);
+    kg = tauNm / Math.max(1e-6, K.motorTorqueDensityNmKg);  // @formula FORMULA-PROP-145
   } else {
     /* THE HAND-OFF MUST BE CONTINUOUS. A hard switch at 546 N-m is a STEP, and
        a design sitting near the boundary oscillates across it and never
@@ -63,12 +63,12 @@ export function motorMass({ model = "emraxTorque", P_kW, omega, gearRatio = 1, K
        power: the branches meet exactly at 546 N-m, and outside the fitted range
        mass grows linearly in power instead of extrapolating a power law 3.6x
        past its evidence. */
-    const fitAt = (t) => K.emraxA * Math.pow(Math.max(1e-9, t), K.emraxB);
+    const fitAt = (t) => K.emraxA * Math.pow(Math.max(1e-9, t), K.emraxB);  // @formula FORMULA-PROP-146
     if (tauNm <= EMRAX_TAU_MAX_NM) {
       kg = fitAt(tauNm);
     } else {
       extrapolated = true;
-      const P_at_tauMax = EMRAX_TAU_MAX_NM * Math.max(1e-6, omega * g) / 1000;
+      const P_at_tauMax = EMRAX_TAU_MAX_NM * Math.max(1e-6, omega * g) / 1000;  // @formula FORMULA-PROP-147
       kg = fitAt(EMRAX_TAU_MAX_NM)
          + Math.max(0, P_kW - P_at_tauMax) / K.motorSpecPowerKWkg;
     }

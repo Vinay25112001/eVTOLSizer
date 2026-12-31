@@ -158,7 +158,7 @@ function buildSamples() {
     const p = motorPoint(constFor[model], {
       torqueNm: row[COL.torqueNm], rpm: row[COL.rpm],
     });
-    const etaJoint = p.elecPowerW / row[COL.busW];
+    const etaJoint = p.elecPowerW / row[COL.busW];  // @formula FORMULA-PROP-004
     if (!(etaJoint <= 1)) { excluded.falsified++; continue; }
     kept.push({
       model, duty: p.voltageV / row[COL.packV], etaJoint,
@@ -195,7 +195,7 @@ const EDGES = Object.freeze([0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.0
 
 export const JOINT_RESIDUAL_TABLE = Object.freeze(
   EDGES.slice(0, -1).map((lo, i) => {
-    const hi = EDGES[i + 1];
+    const hi = EDGES[i + 1];  // @formula FORMULA-PROP-005
     const g = SAMPLES.filter((s) => s.duty >= lo && s.duty < hi);
     if (g.length < 5) return null;
     const e = g.map((s) => s.etaJoint).sort((a, b) => a - b);
@@ -228,10 +228,10 @@ export function jointResidualAt(duty) {
   if (duty <= first.duty) return out(first, duty === first.duty ? "measured" : "clamped-low");
   if (duty >= last.duty) return out(last, duty === last.duty ? "measured" : "clamped-high");
   for (let i = 1; i < T.length; i++) {
-    const a = T[i - 1], b = T[i];
+    const a = T[i - 1], b = T[i];  // @formula FORMULA-PROP-006
     if (duty >= a.duty && duty <= b.duty) {
-      const t = (duty - a.duty) / (b.duty - a.duty);
-      const mix = (x, y) => x + t * (y - x);
+      const t = (duty - a.duty) / (b.duty - a.duty);  // @formula FORMULA-PROP-007
+      const mix = (x, y) => x + t * (y - x);  // @formula FORMULA-PROP-008
       return {
         duty,
         median: mix(a.median, b.median),
@@ -274,7 +274,7 @@ export function escPoint(point, { packVoltageV, escEntry = null } = {}) {
   if (!(packVoltageV > 0))
     throw new Error(`esc: pack voltage must be positive, got ${packVoltageV}`);
   const warnings = [];
-  const duty = point.voltageV / packVoltageV;
+  const duty = point.voltageV / packVoltageV;  // @formula FORMULA-PROP-009
 
   /* An ESC bucks; it cannot boost. A duty above 1 means the pack cannot
      drive this operating point at all — a hard feasibility failure, not
@@ -304,7 +304,7 @@ export function escPoint(point, { packVoltageV, escEntry = null } = {}) {
     warnings.push(`motor current ${point.currentA.toFixed(1)} A is above the `
       + `${TABLE_PROVENANCE.motorCurrentRangeA[1].toFixed(1)} A the table was measured to`);
 
-  const busPowerW = point.elecPowerW / band.median;
+  const busPowerW = point.elecPowerW / band.median;  // @formula FORMULA-PROP-010
   return {
     duty, feasible,
     etaJoint: band.median,

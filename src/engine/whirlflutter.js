@@ -108,7 +108,7 @@ export function whirlFlutterCheck(o = {}) {
   }
 
   const tc = Number(o.tc);
-  const vKt = Number(o.vCruise_ms) * KT_PER_MS;
+  const vKt = Number(o.vCruise_ms) * KT_PER_MS;  // @formula FORMULA-STAB-172
 
   /* The reference boundary is chosen by which of Acree's two wings ours
      resembles, and NEVER interpolated between them: two points on one
@@ -119,7 +119,7 @@ export function whirlFlutterCheck(o = {}) {
   const ref = nearThick ? XV15_WHIRL.thick : XV15_WHIRL.thin;
   const thinnerThanRef = isFinite(tc) && tc < XV15_WHIRL.thin.tc;
 
-  const marginRatio = isFinite(vKt) && vKt > 0 ? ref.boundaryKt / vKt : null;
+  const marginRatio = isFinite(vKt) && vKt > 0 ? ref.boundaryKt / vKt : null;  // @formula FORMULA-STAB-173
 
   return {
     applies: true, why: app.why,

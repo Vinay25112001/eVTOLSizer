@@ -160,7 +160,7 @@ export function resolveConfiguration(p, nRotors) {
      carry, and `stoppedClampedByLayout` records that it happened rather than
      silently disagreeing with the user's input. */
   const aftStationFixed = !!(c.hasBooms && c.stoppedFrac > 0);
-  const minFixed = aftStationFixed ? Math.floor(N / 2) : 0;
+  const minFixed = aftStationFixed ? Math.floor(N / 2) : 0;  // @formula FORMULA-MISC-056
   const stoppedRequested = nStopped;
   if (nStopped < minFixed) nStopped = minFixed;
 
@@ -176,7 +176,7 @@ export function resolveConfiguration(p, nRotors) {
      At least one MIRRORED PAIR must tilt, because a single tilting rotor
      would be asymmetric in thrust. */
   const needsTiltForCruise = !c.hasCruiseProp && p.hasPusher !== true;
-  const maxStopped = needsTiltForCruise ? Math.max(0, N - 2) : N;
+  const maxStopped = needsTiltForCruise ? Math.max(0, N - 2) : N;  // @formula FORMULA-MISC-057
   if (nStopped > maxStopped) nStopped = maxStopped;
 
   /* ── A ROTOR THAT CANNOT TILT HAS NOTHING TO DO IN CRUISE BUT STOP ────
@@ -261,12 +261,12 @@ export function resolveConfiguration(p, nRotors) {
            configuration has more booms for rotor support when compared to
            coaxial rotor designs, its structural weight and form drag are
            expected to be larger". */
-        return coaxHere ? Math.max(1, Math.round(base / 2)) : base;
+        return coaxHere ? Math.max(1, Math.round(base / 2)) : base;  // @formula FORMULA-MISC-058
       }
-      const nTilt = Math.max(0, N - nStopped);
-      const nTip  = (nTilt >= 2 && (nStopped + nTilt - 2) <= 4) ? 2 : 0;
-      const onBooms = nStopped + Math.max(0, nTilt - nTip);
-      return onBooms > 0 ? Math.max(2, 2 * Math.ceil(onBooms / 4)) : 0;
+      const nTilt = Math.max(0, N - nStopped);  // @formula FORMULA-MISC-059
+      const nTip  = (nTilt >= 2 && (nStopped + nTilt - 2) <= 4) ? 2 : 0;  // @formula FORMULA-MISC-060
+      const onBooms = nStopped + Math.max(0, nTilt - nTip);  // @formula FORMULA-MISC-061
+      return onBooms > 0 ? Math.max(2, 2 * Math.ceil(onBooms / 4)) : 0;  // @formula FORMULA-MISC-062
     })(),
     /* ── WHO ACTUALLY CARRIES CRUISE THRUST ────────────────────────────
        ONE definition, because two modules were each deriving their own and
@@ -787,7 +787,7 @@ export function downloadFractionFor(key, nTilting, nRotors) {
   const d = DOWNLOAD_FRACTION[key];
   if (!d) return 0;
   if (d.k != null) return d.k;
-  const frac = nRotors > 0 ? Math.max(0, Math.min(1, nTilting / nRotors)) : 0;
+  const frac = nRotors > 0 ? Math.max(0, Math.min(1, nTilting / nRotors)) : 0;  // @formula FORMULA-MISC-063
   return +(d.scaleByTilting * frac).toFixed(4);
 }
 
@@ -797,7 +797,7 @@ export function downloadBasisFor(key, nTilting, nRotors) {
   const d = DOWNLOAD_FRACTION[key];
   if (!d) return "no entry for this configuration";
   if (d.k != null) return d.src || "configuration default";
-  const frac = nRotors > 0 ? Math.max(0, Math.min(1, nTilting / nRotors)) : 0;
+  const frac = nRotors > 0 ? Math.max(0, Math.min(1, nTilting / nRotors)) : 0;  // @formula FORMULA-MISC-064
   return `XV-15's measured 14.69% scaled by the tilting-rotor fraction `
        + `${nTilting}/${nRotors} = ${(frac * 100).toFixed(0)}% [LAY geometric argument]`;
 }
@@ -825,9 +825,9 @@ export function rotorDiameterExact(key, MTOW_kg, nRotors) {
   const d = CONFIG_DEFAULTS[key];
   if (!d || !(MTOW_kg > 0)) return null;
   const N = Math.max(1, nRotors ?? d.nRotors);
-  const DL_Nm2 = d.DL_lbft2 / 0.0208854;          // lb/ft² -> N/m²
-  const R = Math.sqrt((MTOW_kg * 9.80665) / (N * Math.PI * DL_Nm2));
-  return 2 * R;
+  const DL_Nm2 = d.DL_lbft2 / 0.0208854;          // lb/ft² -> N/m²  // @formula FORMULA-PROP-120
+  const R = Math.sqrt((MTOW_kg * 9.80665) / (N * Math.PI * DL_Nm2));  // @formula FORMULA-PROP-121
+  return 2 * R;  // @formula FORMULA-PROP-122
 }
 
 /* ── ROTOR DIAMETER MUST BE SOLVED, NOT EVALUATED ONCE ─────────────────
@@ -935,19 +935,19 @@ export function solveRotorDiameter(key, baseParams, runSizingFn, opts = {}) {
   /* RELATIVE, per NDARC sec. 5-1.1/5-1.2 (0.1 eps on a rotor radius, eps = .01).
      An absolute metre figure has no precedent in NDARC, FLOPS, GASP or Aviary
      and does not mean the same thing on a 1.6 m rotor as on a 15 m one. */
-  const relTol = opts.relTol ?? 1e-3;
+  const relTol = opts.relTol ?? 1e-3;  // @formula FORMULA-PROP-123
   const relax  = opts.relax  ?? 0.5;
 
   /* Seed from the payload rather than a fixed 3175 kg, so the first guess at
      least scales with the aircraft being asked for. */
-  let mtow = Number(opts.seedMTOW) || Math.max(200, (Number(baseParams.payload) || 400) * 6);
+  let mtow = Number(opts.seedMTOW) || Math.max(200, (Number(baseParams.payload) || 400) * 6);  // @formula FORMULA-PROP-124
   let D = rotorDiameterExact(key, mtow, N);
   let R = null, gap = null, iters = 0, status = "stalled";
   let lastGood = null, retreats = 0;
   const maxRetreat = opts.maxRetreat ?? 12;
 
   for (let i = 0; i < maxIter; i++) {
-    iters = i + 1;
+    iters = i + 1;  // @formula FORMULA-PROP-125
     R = runSizingFn({ ...baseParams, configType: key, nPropHover: N, propDiam: D });
 
     /* OUT OF DOMAIN. The inner sizing loop's own verdict is read BEFORE its
@@ -974,16 +974,16 @@ export function solveRotorDiameter(key, baseParams, runSizingFn, opts = {}) {
     const m = innerBad ? NaN : Number(R?.MTOW);
     if (innerBad || !isFinite(m) || m <= 0) {
       if (++retreats > maxRetreat) { status = innerBad ? "inner-diverged" : "inner-failed"; break; }
-      D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D * 0.9;
+      D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D * 0.9;  // @formula FORMULA-MISC-065
       continue;
     }
     lastGood = D;
 
     const Dn = rotorDiameterExact(key, m, N);
     if (!isFinite(Dn) || Dn <= 0) { status = "inner-failed"; break; }
-    gap = Math.abs(Dn - D);
+    gap = Math.abs(Dn - D);  // @formula FORMULA-MISC-066
     if (gap < relTol * Math.abs(Dn)) { D = Dn; status = "converged"; break; }
-    D = D + relax * (Dn - D);
+    D = D + relax * (Dn - D);  // @formula FORMULA-MISC-067
   }
 
   const converged = status === "converged";
@@ -1062,7 +1062,7 @@ export function oeiPowerFactorFor(key, nRotors) {
      thrust replacement does not apply and the published floor governs. */
   const raw = (d && d.oeiThrustShare === false) || N < 2
     ? OEI_POWER_FACTOR_MIN
-    : Math.pow(N / (N - 1), 1.5);
+    : Math.pow(N / (N - 1), 1.5);  // @formula FORMULA-MISC-068
   return +Math.min(OEI_POWER_FACTOR_MAX,
            Math.max(OEI_POWER_FACTOR_MIN, raw)).toFixed(3);
 }
@@ -1149,7 +1149,7 @@ export function solveControllableTW(key, baseParams, runSizingFn, opts = {}) {
     return { attainable: false, reason: "interconnect shaft — a motor failure does not cost a rotor, "
            + "so the rotor-loss controllability case does not apply to this layout" };
 
-  const maxIter = opts.maxIter ?? 6, tol = opts.tol ?? 5e-3;
+  const maxIter = opts.maxIter ?? 6, tol = opts.tol ?? 5e-3;  // @formula FORMULA-MISC-069
   let tw = twRatioFor(key, N), spins, last = null, converged = false;
 
   for (let i = 0; i < maxIter; i++) {
@@ -1159,12 +1159,12 @@ export function solveControllableTW(key, baseParams, runSizingFn, opts = {}) {
        function gated on R.Rrotor, which is undefined, so it broke out on the
        first iteration and silently returned the thrust-replacement margin
        marked "not converged". */
-    const Rrot = (Number(R?.Drotor) || 0) / 2;
+    const Rrot = (Number(R?.Drotor) || 0) / 2;  // @formula FORMULA-MISC-070
     if (!R || !(R.MTOW > 0) || !(Rrot > 0)) break;
     last = R;
-    const W = R.MTOW * 9.80665;
+    const W = R.MTOW * 9.80665;  // @formula FORMULA-MISC-071
     const ring = ringRadiusFor(N, Rrot, { interleaved: false });
-    const kMu = torqueToThrustRatio({ thrustPerRotorN: W / N, R_m: Rrot,
+    const kMu = torqueToThrustRatio({ thrustPerRotorN: W / N, R_m: Rrot,  // @formula FORMULA-MISC-072
                                       tipSpeed_ms: R.TipSpd, FM: baseParams.etaHov ?? 0.7 });
     const need = requiredTWForControllableOEI({ m: N, r: ring, kMu, weightN: W,
                                                 target: opts.target ?? "any",

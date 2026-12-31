@@ -157,8 +157,8 @@ export function balanceOf(result, opts = {}) {
      length, and it is the first place the two modules join up. */
   const fus = fuselageStructure(result);
   const shell = fus?.pressure?.applies ? { fwd: fus.pressure.fwdX, aft: fus.pressure.aftX } : null;
-  const xCabin = shell ? 0.5 * (shell.fwd + shell.aft) : STATION_FRACTIONS.cabin.f * L;
-  const lCabin = shell ? shell.aft - shell.fwd : 0.66 * L;
+  const xCabin = shell ? 0.5 * (shell.fwd + shell.aft) : STATION_FRACTIONS.cabin.f * L;  // @formula FORMULA-WEIGHT-001
+  const lCabin = shell ? shell.aft - shell.fwd : 0.66 * L;  // @formula FORMULA-WEIGHT-002
 
   const engineOnWing = ga.engineLocation === "wing" || ga.engineLocation === "wing+tail";
 
@@ -198,13 +198,13 @@ export function balanceOf(result, opts = {}) {
   const xWGrelWingCg = wingItems.reduce((t, i) => t + i.kg * i.xRelWingCg, 0) / mWG;
 
   /* ── B2: place the wing, Scholz (10.24) ───────────────────────────── */
-  const xCgLemac = o.targetCgPctMac * m.mac;
-  const wingCgAftLemac = WING_GROUP_OFFSETS.wingCgAftOfLemacMac * m.mac;
-  const xWGLemac = wingCgAftLemac + xWGrelWingCg;
-  const xLemac = xFG - xCgLemac + (mWG / mFG) * (xWGLemac - xCgLemac);
-  const xWingCg = xLemac + wingCgAftLemac;
+  const xCgLemac = o.targetCgPctMac * m.mac;  // @formula FORMULA-WEIGHT-003
+  const wingCgAftLemac = WING_GROUP_OFFSETS.wingCgAftOfLemacMac * m.mac;  // @formula FORMULA-WEIGHT-004
+  const xWGLemac = wingCgAftLemac + xWGrelWingCg;  // @formula FORMULA-WEIGHT-005
+  const xLemac = xFG - xCgLemac + (mWG / mFG) * (xWGLemac - xCgLemac);  // @formula FORMULA-WEIGHT-006
+  const xWingCg = xLemac + wingCgAftLemac;  // @formula FORMULA-WEIGHT-007
   /* The root leading edge, which is what a drawing needs. */
-  const xWingRootLE = xLemac - m.xLeMacFromRootLE;
+  const xWingRootLE = xLemac - m.xLeMacFromRootLE;  // @formula FORMULA-WEIGHT-008
 
   /* Resolve every station now that the wing is placed. */
   for (const i of items) i.x = i.group === "wing" ? xWingCg + i.xRelWingCg : i.xFixed;
@@ -232,7 +232,7 @@ export function balanceOf(result, opts = {}) {
      the wing goes, and adding it to either group would move the wing on
      the strength of an accounting residual. So groups.wing + groups.
      fuselage is the itemised mass, and oew.massKg is the aeroplane. */
-  const residualKg = Number.isFinite(result.oewKg) ? result.oewKg - mItems : 0;
+  const residualKg = Number.isFinite(result.oewKg) ? result.oewKg - mItems : 0;  // @formula FORMULA-WEIGHT-009
   if (Math.abs(residualKg) > 0.5) {
     items.push({
       name: "Unitemised balance of the operating empty weight", kg: residualKg,
@@ -247,7 +247,7 @@ export function balanceOf(result, opts = {}) {
   const mOEW = items.reduce((t, i) => t + i.kg, 0);
   const xCgOew = items.reduce((t, i) => t + i.kg * i.x, 0) / mOEW;
 
-  const pctMac = (x) => (x - xLemac) / m.mac;
+  const pctMac = (x) => (x - xLemac) / m.mac;  // @formula FORMULA-WEIGHT-010
 
   /* ── loaded states ────────────────────────────────────────────────── */
   const payloadKg = result.payloadKg, fuelKg = result.fuelKg;
@@ -258,19 +258,19 @@ export function balanceOf(result, opts = {}) {
      (A.302) — same answer, and the sweep is visible on the plot. */
   const loading = [];
   for (let k = 0; k <= 40; k++) {
-    const rPay = k / 40;
+    const rPay = k / 40;  // @formula FORMULA-WEIGHT-011
     for (const [xi, label] of [[0, "fwd"], [1, "aft"]]) {
-      const xPay = xCabin + lCabin * (xi - 0.5) * (1 - rPay);
-      const mass = mOEW + rPay * payloadKg;
-      const x = (mOEW * xCgOew + rPay * payloadKg * xPay) / mass;
+      const xPay = xCabin + lCabin * (xi - 0.5) * (1 - rPay);  // @formula FORMULA-WEIGHT-012
+      const mass = mOEW + rPay * payloadKg;  // @formula FORMULA-WEIGHT-013
+      const x = (mOEW * xCgOew + rPay * payloadKg * xPay) / mass;  // @formula FORMULA-WEIGHT-014
       loading.push({ rPay, label, mass, x, pctMac: pctMac(x), fuel: 0 });
     }
   }
   const zeroFuel = loading.filter((p) => Number.isFinite(p.pctMac));
   const cgFwd = zeroFuel.reduce((a, p) => (p.pctMac < a.pctMac ? p : a), zeroFuel[0]);
   const cgAft = zeroFuel.reduce((a, p) => (p.pctMac > a.pctMac ? p : a), zeroFuel[0]);
-  const mTow = mOEW + payloadKg + fuelKg;
-  const xCgTow = (mOEW * xCgOew + payloadKg * xCabin + fuelKg * xFuel) / mTow;
+  const mTow = mOEW + payloadKg + fuelKg;  // @formula FORMULA-WEIGHT-015
+  const xCgTow = (mOEW * xCgOew + payloadKg * xCabin + fuelKg * xFuel) / mTow;  // @formula FORMULA-WEIGHT-016
 
   /* ── B3: the explicit loading diagram ─────────────────────────────
      The sweep above is TASOPT's analytic form and STAYS: its critical
@@ -284,7 +284,7 @@ export function balanceOf(result, opts = {}) {
     type: result.type, inputs: result.raw?.inputs ?? {},
     mOEW, xCgOew, mac: m.mac, xLemac, xCabin, lCabin, fuselageLengthM: L,
     xWingRootLE, rootChord: m.rootChord, tipChord: m.tipChord, span: b,
-    tanLeSweep: Math.tan(leSweepRad(sweepC4, m.ar, taper)),
+    tanLeSweep: Math.tan(leSweepRad(sweepC4, m.ar, taper)),  // @formula FORMULA-WEIGHT-017
     fuselageWidthM: val(ga.fuselage.width),
     shellFwd: shell ? shell.fwd : xCabin - lCabin / 2,
     shellAft: shell ? shell.aft : xCabin + lCabin / 2,
@@ -293,19 +293,19 @@ export function balanceOf(result, opts = {}) {
 
   /* ── B4: neutral point ────────────────────────────────────────────── */
   const mach = result.cruise?.mach ?? 0.78;
-  const beta = Math.sqrt(Math.max(1e-6, 1 - mach * mach));
+  const beta = Math.sqrt(Math.max(1e-6, 1 - mach * mach));  // @formula FORMULA-WEIGHT-018
   const ar = m.ar;
   const htSpan = ga.ht.span, htArea = ga.ht.area;
-  const arH = htArea > 0 ? (htSpan * htSpan) / htArea : 5;
-  const tanL = Math.tan((sweepC4 * Math.PI) / 180);
-  const tanLh = Math.tan(val(ga.ht.sweepDeg) * Math.PI / 180);
-  const dClhDcl = ((beta + 2 / ar) / (beta + 2 / arH))
-                * Math.sqrt((beta * beta + tanL * tanL) / (beta * beta + tanLh * tanLh))
+  const arH = htArea > 0 ? (htSpan * htSpan) / htArea : 5;  // @formula FORMULA-WEIGHT-019
+  const tanL = Math.tan((sweepC4 * Math.PI) / 180);  // @formula FORMULA-WEIGHT-020
+  const tanLh = Math.tan(val(ga.ht.sweepDeg) * Math.PI / 180);  // @formula FORMULA-WEIGHT-021
+  const dClhDcl = ((beta + 2 / ar) / (beta + 2 / arH))  // @formula FORMULA-WEIGHT-022
+                * Math.sqrt((beta * beta + tanL * tanL) / (beta * beta + tanLh * tanLh))  // @formula FORMULA-WEIGHT-023
                 * (1 - o.downwashDepsDa);
 
   /* Wing aerodynamic centre at the quarter chord of the MAC — subsonic thin
      aerofoil, and the assumption every conceptual method here makes. */
-  const xAcWing = xLemac + 0.25 * m.mac;
+  const xAcWing = xLemac + 0.25 * m.mac;  // @formula FORMULA-WEIGHT-024
   /* THE TAILS ARE SWEPT AND THIS PUT THEIR MAC AT THE ROOT. The wing is
      placed correctly a few lines up -- xWingRootLE = xLemac -
      m.xLeMacFromRootLE -- because on a swept surface the leading edge of the
@@ -322,25 +322,25 @@ export function balanceOf(result, opts = {}) {
   const macOfSurface = (area, span, root, tip, sweepDeg) =>
     macOf({ area, span, taper: root > 0 ? tip / root : 1, sweepC4Deg: val(sweepDeg) });
   const htMac = macOfSurface(ga.ht.area, ga.ht.span, ga.ht.root, ga.ht.tip, ga.ht.sweepDeg);
-  const xAcTail = ga.ht.rootLE + htMac.xLeMacFromRootLE + 0.25 * ga.ht.mac;
-  const lH = xAcTail - xAcWing;
-  const xNpTailOnly = xAcWing + dClhDcl * (htArea / S) * lH;
+  const xAcTail = ga.ht.rootLE + htMac.xLeMacFromRootLE + 0.25 * ga.ht.mac;  // @formula FORMULA-WEIGHT-025
+  const lH = xAcTail - xAcWing;  // @formula FORMULA-WEIGHT-026
+  const xNpTailOnly = xAcWing + dClhDcl * (htArea / S) * lH;  // @formula FORMULA-WEIGHT-027
 
   /* The fuselage term, slender body, TASOPT (A.288): C_MVf1 ≈ 2 V_f / C_Lα.
      Reported, checked, and NOT silently folded in. */
-  const clAlpha = (2 * Math.PI * ar) / (2 + Math.sqrt(4 + (ar * ar * (1 + tanL * tanL)) / (beta * beta)));
-  const vFus = fus ? fus.shell.crossSectionM2 * (L - 0.5 * (fus.shell.noseLengthM + fus.shell.tailConeLengthM)) : null;
-  const cmvf1 = vFus !== null ? (2 * vFus) / clAlpha : null;
+  const clAlpha = (2 * Math.PI * ar) / (2 + Math.sqrt(4 + (ar * ar * (1 + tanL * tanL)) / (beta * beta)));  // @formula FORMULA-WEIGHT-028
+  const vFus = fus ? fus.shell.crossSectionM2 * (L - 0.5 * (fus.shell.noseLengthM + fus.shell.tailConeLengthM)) : null;  // @formula FORMULA-WEIGHT-029
+  const cmvf1 = vFus !== null ? (2 * vFus) / clAlpha : null;  // @formula FORMULA-WEIGHT-030
   /* ΔCm/ΔCL from the fuselage is +C_MVf1/S (destabilising), so the neutral
      point moves FORWARD by C_MVf1/(S·c̄) chords. */
-  const dxNpFus = cmvf1 !== null ? -cmvf1 / S : null;
-  const xNpWithFuselage = dxNpFus !== null ? xNpTailOnly + dxNpFus : null;
+  const dxNpFus = cmvf1 !== null ? -cmvf1 / S : null;  // @formula FORMULA-WEIGHT-031
+  const xNpWithFuselage = dxNpFus !== null ? xNpTailOnly + dxNpFus : null;  // @formula FORMULA-WEIGHT-032
   /* The one calibrated value in the literature, for comparison. */
-  const cmvf1Deck = 2390 * FT * FT * FT;          // TASOPT 737 deck, ft³ -> m³
-  const cmvf1Ratio = cmvf1 !== null ? cmvf1 / cmvf1Deck : null;
+  const cmvf1Deck = 2390 * FT * FT * FT;          // TASOPT 737 deck, ft³ -> m³  // @formula FORMULA-WEIGHT-033
+  const cmvf1Ratio = cmvf1 !== null ? cmvf1 / cmvf1Deck : null;  // @formula FORMULA-WEIGHT-034
 
-  const smTailOnly = (xNpTailOnly - cgAft.x) / m.mac;
-  const smWithFuselage = xNpWithFuselage !== null ? (xNpWithFuselage - cgAft.x) / m.mac : null;
+  const smTailOnly = (xNpTailOnly - cgAft.x) / m.mac;  // @formula FORMULA-WEIGHT-035
+  const smWithFuselage = xNpWithFuselage !== null ? (xNpWithFuselage - cgAft.x) / m.mac : null;  // @formula FORMULA-WEIGHT-036
 
   /* ── B6: the fin against engine-out yaw, TASOPT (A.306) ───────────── */
   const clMaxTo = result.raw?.inputs?.clMaxTakeoff ?? null;
@@ -352,12 +352,12 @@ export function balanceOf(result, opts = {}) {
   else if (!yEng) yaw = { available: false, why: "the engines are on the centreline, so there is no engine-out yawing moment to trim" };
   else if (!clMaxTo) yaw = { available: false, why: "this type reports no take-off CLmax, so the control speed cannot be found" };
   else if (clMaxTo && yEng && nEng >= 2) {
-    const wsPa = (mTow * 9.80665) / S;
-    const vStall = Math.sqrt((2 * wsPa) / (RHO0 * clMaxTo));
-    const vMc = o.vmcOverVsr * vStall;
-    const qMin = 0.5 * RHO0 * vMc * vMc;
+    const wsPa = (mTow * 9.80665) / S;  // @formula FORMULA-WEIGHT-037
+    const vStall = Math.sqrt((2 * wsPa) / (RHO0 * clMaxTo));  // @formula FORMULA-WEIGHT-038
+    const vMc = o.vmcOverVsr * vStall;  // @formula FORMULA-WEIGHT-039
+    const qMin = 0.5 * RHO0 * vMc * vMc;  // @formula FORMULA-WEIGHT-040
     const dFan = pods[0].d;
-    const aEng = (Math.PI / 4) * dFan * dFan;
+    const aEng = (Math.PI / 4) * dFan * dFan;  // @formula FORMULA-WEIGHT-041
     /* One engine's thrust at V_MC. The jets report thrust directly. The
        propeller classes report shaft power, so the thrust comes from
        actuator-disc momentum theory at that speed: P = T(V + w) with
@@ -366,32 +366,32 @@ export function balanceOf(result, opts = {}) {
     const prop = ga.props?.[0] ?? null;
     let fEngN = null, thrustFrom = "";
     if (result.propulsion?.kind === "thrust") {
-      fEngN = result.propulsion.perEngine * 1e3;
+      fEngN = result.propulsion.perEngine * 1e3;  // @formula FORMULA-WEIGHT-042
       thrustFrom = "the sized take-off thrust of one engine";
     } else if (result.propulsion?.kind === "power" && prop && prop.d > 0) {
-      const P = result.propulsion.perEngine * 1e3;           // W
-      const A = (Math.PI / 4) * prop.d * prop.d;
-      let w = Math.cbrt(P / (2 * RHO0 * A));                 // static value as the seed
+      const P = result.propulsion.perEngine * 1e3;           // W  // @formula FORMULA-WEIGHT-043
+      const A = (Math.PI / 4) * prop.d * prop.d;  // @formula FORMULA-WEIGHT-044
+      let w = Math.cbrt(P / (2 * RHO0 * A));                 // static value as the seed  // @formula FORMULA-WEIGHT-045
       for (let k = 0; k < 60; k++) {
-        const f = 2 * RHO0 * A * (vMc + w) * (vMc + w) * w - P;
-        const df = 2 * RHO0 * A * ((vMc + w) * (vMc + w) + 2 * (vMc + w) * w);
-        const step = f / df;
+        const f = 2 * RHO0 * A * (vMc + w) * (vMc + w) * w - P;  // @formula FORMULA-WEIGHT-046
+        const df = 2 * RHO0 * A * ((vMc + w) * (vMc + w) + 2 * (vMc + w) * w);  // @formula FORMULA-WEIGHT-047
+        const step = f / df;  // @formula FORMULA-WEIGHT-048
         w -= step;
         if (Math.abs(step) < 1e-9) break;
       }
-      fEngN = P / (vMc + w);
+      fEngN = P / (vMc + w);  // @formula FORMULA-WEIGHT-049
       thrustFrom = `actuator-disc momentum theory on ${(P / 1e3).toFixed(0)} kW through a `
                  + `${prop.d.toFixed(2)} m disc at V_MC`;
     }
     if (fEngN) {
-      const yawMoment = (fEngN + qMin * o.cdEngWindmill * aEng) * yEng;
+      const yawMoment = (fEngN + qMin * o.cdEngWindmill * aEng) * yEng;  // @formula FORMULA-WEIGHT-050
       /* As the tailplane above: the fin is the most swept surface on the
          aeroplane, so its MAC leading edge is furthest aft of its root. A
          fin's "span" is its height, its area counted once. */
       const vtMac = macOfSurface(ga.vt.area, ga.vt.height, ga.vt.root, ga.vt.tip, ga.vt.sweepDeg);
-      const xAcVt = ga.vt.rootLE + vtMac.xLeMacFromRootLE + 0.25 * ga.vt.mac;
-      const lV = xAcVt - xAcWing;
-      const svRequired = yawMoment / (qMin * o.clvYaw * lV);
+      const xAcVt = ga.vt.rootLE + vtMac.xLeMacFromRootLE + 0.25 * ga.vt.mac;  // @formula FORMULA-WEIGHT-051
+      const lV = xAcVt - xAcWing;  // @formula FORMULA-WEIGHT-052
+      const svRequired = yawMoment / (qMin * o.clvYaw * lV);  // @formula FORMULA-WEIGHT-053
       yaw = {
         available: true, vStall, vMc, qMin, aEng, yEng, lV, thrustFrom,
         thrustN: fEngN, windmillDragN: qMin * o.cdEngWindmill * aEng, yawMomentNm: yawMoment,
@@ -428,7 +428,7 @@ export function balanceOf(result, opts = {}) {
     type: result.type,
     mac: m.mac, yMac: m.yMac, ar: m.ar,
     xLemac, xWingRootLE, xWingCg, fuselageLengthM: L,
-    leSweepDeg: (leSweepRad(sweepC4, m.ar, taper) * 180) / Math.PI,
+    leSweepDeg: (leSweepRad(sweepC4, m.ar, taper) * 180) / Math.PI,  // @formula FORMULA-WEIGHT-054
     groups: {
       wing: { massKg: mWG, xRelWingCg: xWGrelWingCg, items: wingItems },
       fuselage: { massKg: mFG, xM: xFG, items: fusItems },

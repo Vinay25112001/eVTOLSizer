@@ -79,21 +79,21 @@ export const BRAKING = Object.freeze({
 export function dynamicResponseFactor(dampingRatio = 0) {
   const z = Number(dampingRatio);
   if (!(z >= 0) || z >= 1) return BRAKING.dynamicResponseFactor;
-  return 1 + Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z));
+  return 1 + Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z));  // @formula FORMULA-STRUCT-155
 }
 
 /* Static split. `weight` is any consistent force unit; the return is in
    the same unit. `noseArmA` and `mainArmB` are A and B above. */
 export function staticReactions({ weight, noseArmA, mainArmB }) {
   const A = Number(noseArmA), B = Number(mainArmB), W = Number(weight);
-  const wb = A + B;
+  const wb = A + B;  // @formula FORMULA-STRUCT-156
   if (!(wb > 0) || !(W > 0) || !(A >= 0) || !(B >= 0)) {
     return { resolved: false,
              why: "a static split needs a positive wheelbase and weight, with "
                 + "the CG between the gears" };
   }
-  const nose = (W * B) / wb;
-  const main = (W * A) / wb;
+  const nose = (W * B) / wb;  // @formula FORMULA-STRUCT-157
+  const main = (W * A) / wb;  // @formula FORMULA-STRUCT-158
   return {
     resolved: true, wheelbase: wb,
     noseLoad: nose, mainLoadTotal: main,
@@ -110,14 +110,14 @@ export function brakedNoseReaction({
 }) {
   const A = Number(noseArmA), B = Number(mainArmB), E = Number(cgHeightE);
   const W = Number(takeoffWeight), u = Number(friction);
-  const wb = A + B;
+  const wb = A + B;  // @formula FORMULA-STRUCT-159
   if (!(wb > 0) || !(W > 0) || !(E > 0)) {
     return { resolved: false,
              why: "25.493(e) needs a wheelbase, a take-off weight and a CG "
                 + "height above the ground" };
   }
-  const vN = (W / wb) * (B + (f * u * A * E) / (wb + u * E));
-  const stat = (W * B) / wb;
+  const vN = (W / wb) * (B + (f * u * A * E) / (wb + u * E));  // @formula FORMULA-STRUCT-160
+  const stat = (W * B) / wb;  // @formula FORMULA-STRUCT-161
   return {
     resolved: true, load: vN,
     staticLoad: stat,
@@ -146,7 +146,7 @@ export const NOSE_TYRE_CASES = Object.freeze([
 
 export function noseTyreLoads({ rampWeight, landingWeight, noseArmA, mainArmB, cgHeightE }) {
   const A = Number(noseArmA), B = Number(mainArmB), E = Number(cgHeightE);
-  const wb = A + B;
+  const wb = A + B;  // @formula FORMULA-STRUCT-162
   if (!(wb > 0) || !(E >= 0)) {
     return { resolved: false, why: "needs a wheelbase and a CG height" };
   }
@@ -156,7 +156,7 @@ export function noseTyreLoads({ rampWeight, landingWeight, noseArmA, mainArmB, c
     if (!(w > 0)) return { ...c, resolved: false, why: `no ${c.weight} weight supplied` };
     /* Forward inertia n_x W acting at height E pitches the aeroplane onto
        the nose: the couple n_x W E is reacted over the wheelbase. */
-    const load = (w * B) / wb + (c.nx * w * E) / wb;
+    const load = (w * B) / wb + (c.nx * w * E) / wb;  // @formula FORMULA-STRUCT-163
     return { ...c, resolved: true, load, weightUsed: w,
              /* what the tyre's RATING must cover for this case */
              requiredRating: load / c.limitFactor };

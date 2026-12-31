@@ -156,7 +156,7 @@ export const MOTOR_BURST_TO_CONTINUOUS = 2.00;
  */
 export function propulsionSizingConditions(p, g) {
   const N       = Math.max(1, g.nRotors || 1);
-  const PhovEa  = (g.Phov || 0) / N;               // steady hover, per motor
+  const PhovEa  = (g.Phov || 0) / N;               // steady hover, per motor  // @formula FORMULA-MISC-085
   const conds   = [];
 
   /* 1. HOVER OGE at design gross weight. NDARC's "takeoff (hover ...)".
@@ -197,7 +197,7 @@ export function propulsionSizingConditions(p, g) {
         within each. */
   const tw = Math.max(1, p.twRatio ?? 1.0);
   conds.push({ key:"twInstalled", label:`Hover at installed T/W = ${tw.toFixed(2)}`,
-    kW: PhovEa * Math.pow(tw, 1.5),
+    kW: PhovEa * Math.pow(tw, 1.5),  // @formula FORMULA-MISC-086
     basis:"[SRC] momentum theory P ∝ T^1.5 at fixed disk area and density; "
         + "rated because NASA size at 100% MRP, which is a rating",
     duty:"sustained", sustained:true });
@@ -210,11 +210,11 @@ export function propulsionSizingConditions(p, g) {
         which is the standard axial-climb momentum solution. v_h is the hover
         induced velocity sqrt(T/(2 rho A)). */
   const vh = (g.rhoHov > 0 && g.diskArea > 0)
-    ? Math.sqrt(Math.max(0, (g.W || 0) / N) / (2 * g.rhoHov * g.diskArea))
+    ? Math.sqrt(Math.max(0, (g.W || 0) / N) / (2 * g.rhoHov * g.diskArea))  // @formula FORMULA-MISC-087
     : 0;
   const Vz = Math.max(0, p.rateOfClimb ?? 0);
   const climbRatio = vh > 0
-    ? (Vz / (2 * vh)) + Math.sqrt(Math.pow(Vz / (2 * vh), 2) + 1)
+    ? (Vz / (2 * vh)) + Math.sqrt(Math.pow(Vz / (2 * vh), 2) + 1)  // @formula FORMULA-MISC-088
     : 1;
   conds.push({ key:"vertClimb", label:`Vertical climb at ${Vz.toFixed(2)} m/s`,
     kW: PhovEa * climbRatio,
@@ -253,7 +253,7 @@ export function propulsionSizingConditions(p, g) {
         right answer for a lift+cruise. */
   const nTilt = Math.max(0, g.nTilting ?? 0);
   const units = Math.max(1, g.cruiseThrustUnits || 1);
-  const pusherShare = g.hasCruiseProp ? 1 / units : 0;
+  const pusherShare = g.hasCruiseProp ? 1 / units : 0;  // @formula FORMULA-MISC-089
   const cruisePerLiftMotor = nTilt > 0
     ? (g.Pcr || 0) * (1 - pusherShare) / nTilt
     : 0;
@@ -347,7 +347,7 @@ export function propulsionSizingConditions(p, g) {
     : worstSust;
 
   const margin = Math.max(1, p.installationMargin ?? 1.00);   // [LAY], unity by default
-  const ratedContKW = governing.contEquivKW * margin;
+  const ratedContKW = governing.contEquivKW * margin;  // @formula FORMULA-MISC-090
 
   return {
     conditions: conds,
@@ -371,7 +371,7 @@ export function propulsionSizingConditions(p, g) {
     burstToContinuous: btc,
     peakShortfallPct: (() => {
       const req = Math.max(worstTran ? worstTran.kW : 0, ratedContKW);
-      const av  = ratedContKW * btc;
+      const av  = ratedContKW * btc;  // @formula FORMULA-MISC-091
       return av > 0 ? +(((req - av) / av) * 100).toFixed(1) : null;
     })(),
     /* TOLERANCE, and it is NOT cosmetic. When the OEI transient is the

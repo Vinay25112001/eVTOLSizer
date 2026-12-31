@@ -13,13 +13,13 @@ const KG = 0.45359237;
 let measured = null;
 export function measuredTurbopropChecks() {
   if (!measured) {
-    const err = (v, a) => (v / a - 1) * 100;
+    const err = (v, a) => (v / a - 1) * 100;  // @formula FORMULA-PROP-102
     const real = TURBOPROP_REAL_CASES.map(c => {
       const v = c.pick(analyzeTurboprop(c.inputs));
       return { id: c.id, name: c.name, unit: c.unit, actual: c.actual, predicted: v, errPct: err(v, c.actual) };
     });
     const block = TURBOPROP_BLOCK_FUEL.map(c => {
-      const v = tripFuel(analyzeTurboprop(c.inputs).fuel, c.rangeNm, c.landingKg / KG) * KG;
+      const v = tripFuel(analyzeTurboprop(c.inputs).fuel, c.rangeNm, c.landingKg / KG) * KG;  // @formula FORMULA-PROP-103
       return { id: c.id, name: c.name, unit: "kg", actual: c.actual, predicted: v, errPct: err(v, c.actual) };
     });
     const s = sizeTurboprop({});
@@ -29,7 +29,7 @@ export function measuredTurbopropChecks() {
   return measured;
 }
 
-const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);
+const within = (v, [lo, hi], tol = 0) => v >= lo * (1 - tol) && v <= hi * (1 + tol);  // @formula FORMULA-PROP-104
 const signed = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}%`;
 
 export function turbopropWarnings(result) {
@@ -48,7 +48,7 @@ export function turbopropWarnings(result) {
       text: "The engines as given cannot hold the cruise Mach at any altitude up to the ceiling with the assumed power lapse; the range shown assumes they can." });
   }
   const outside = [];
-  const kg = result.grossLb * KG;
+  const kg = result.grossLb * KG;  // @formula FORMULA-PROP-105
   if (!within(kg, D.grossKg, 0.05)) outside.push(`take-off mass ${Math.round(kg).toLocaleString("en-US")} kg`);
   if (!within(p.passengers, D.passengers, 0.1)) outside.push(`${p.passengers} passengers`);
   if (!within(p.designRange, D.rangeNm, 0.1)) outside.push(`range ${p.designRange} nm`);

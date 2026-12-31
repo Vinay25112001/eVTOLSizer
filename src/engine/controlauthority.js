@@ -83,15 +83,15 @@ export function torqueToThrustRatio({ thrustPerRotorN, R_m, tipSpeed_ms, FM, rho
   const T = Number(thrustPerRotorN), R = Number(R_m), Vt = Number(tipSpeed_ms);
   const fm = Number(FM);
   if (![T, R, Vt, fm].every((x) => isFinite(x) && x > 0)) return null;
-  const vi = Math.sqrt(T / (2 * rho * Math.PI * R * R));
-  return (vi * R) / (fm * Vt);
+  const vi = Math.sqrt(T / (2 * rho * Math.PI * R * R));  // @formula FORMULA-STAB-126
+  return (vi * R) / (fm * Vt);  // @formula FORMULA-STAB-127
 }
 
 /** Build Du et al. eq. (5). rotors: [{ r, phi, w, eta }] */
 export function effectivenessMatrix(rotors, kMu) {
   return rotors.map((ro) => {
     const e = ro.eta == null ? 1 : Number(ro.eta);
-    return [e, -e * ro.r * Math.sin(ro.phi), e * ro.r * Math.cos(ro.phi), e * ro.w * kMu];
+    return [e, -e * ro.r * Math.sin(ro.phi), e * ro.r * Math.cos(ro.phi), e * ro.w * kMu];  // @formula FORMULA-STAB-128
   });               // columns b_i, returned row-per-rotor for convenience
 }
 
@@ -104,7 +104,7 @@ function nullVec4(u, v, w) {
   const minor = (skip) => {
     const c = [0, 1, 2, 3].filter((i) => i !== skip);
     const [a, b, d] = c;
-    return M[0][a] * (M[1][b] * M[2][d] - M[1][d] * M[2][b])
+    return M[0][a] * (M[1][b] * M[2][d] - M[1][d] * M[2][b])  // @formula FORMULA-STAB-129
          - M[0][b] * (M[1][a] * M[2][d] - M[1][d] * M[2][a])
          + M[0][d] * (M[1][a] * M[2][b] - M[1][b] * M[2][a]);
   };
@@ -141,12 +141,12 @@ export function acai(o = {}) {
     for (let j = i + 1; j < m; j++)
       for (let k = j + 1; k < m; k++) {
         const n = nullVec4(gens[i], gens[j], gens[k]);
-        const nn = Math.hypot(...n);
+        const nn = Math.hypot(...n);  // @formula FORMULA-STAB-130
         if (nn < 1e-12) continue;                  // degenerate triple, no facet
         const support = gens.reduce((s, g) => s + Math.abs(dot(n, g)), 0);
         const proj = dot(n, d);
         /* distance to the two parallel facets normal to n */
-        const dist = (support - Math.abs(proj)) / nn;
+        const dist = (support - Math.abs(proj)) / nn;  // @formula FORMULA-STAB-131
         if (dist < best) {
           best = dist;
           limiting = ["thrust", "roll", "pitch", "yaw"][
@@ -164,7 +164,7 @@ export function acai(o = {}) {
     if (Math.abs(A[piv][col]) < 1e-9) continue;
     [A[row], A[piv]] = [A[piv], A[row]];
     for (let rr = 0; rr < 4; rr++) if (rr !== row) {
-      const f = A[rr][col] / A[row][col];
+      const f = A[rr][col] / A[row][col];  // @formula FORMULA-STAB-132
       for (let cc = 0; cc < m; cc++) A[rr][cc] -= f * A[row][cc];
     }
     row++; rank++;
@@ -177,7 +177,7 @@ export function acai(o = {}) {
      reported controllable on a residue of order 1e-16. The published result
      is that ALL of them are not. The tolerance is scaled by the weight, so
      it is dimensionally consistent with the thrust axis it guards. */
-  const tol = 1e-9 * Math.max(1, Math.abs(W));
+  const tol = 1e-9 * Math.max(1, Math.abs(W));  // @formula FORMULA-STAB-133
   const strictlyPositive = best > tol;
 
   return {
@@ -201,7 +201,7 @@ export const alternating = (m) => Array.from({ length: m }, (_, i) => (i % 2 ? -
 export function ringRotors(m, r, spins) {
   const w = spins || alternating(m);
   return Array.from({ length: m }, (_, i) => ({
-    r, phi: (2 * Math.PI * i) / m, w: w[i], eta: 1,
+    r, phi: (2 * Math.PI * i) / m, w: w[i], eta: 1,  // @formula FORMULA-STAB-134
   }));
 }
 
@@ -247,8 +247,8 @@ export const failRotor = (rotors, i) =>
 export function balancedSpins(m) {
   if (m % 2 !== 0 || m < 4) return [];
   const out = [];
-  const need = m / 2 - 1;                    // further +1s among indices 1..m-1
-  const rest = m - 1;
+  const need = m / 2 - 1;                    // further +1s among indices 1..m-1  // @formula FORMULA-STAB-135
+  const rest = m - 1;  // @formula FORMULA-STAB-136
   const rec = (i, chosen, acc) => {
     if (chosen === need) {
       const w = Array(m).fill(-1);
@@ -358,7 +358,7 @@ export function requiredTWForControllableOEI(o = {}) {
   if (m < 4) return { reason: "fewer than 4 rotors cannot span the 4-axis allocation" };
   if (m % 2 !== 0) return { reason: "an odd rotor count is not yaw-trimmed at equal thrust" };
 
-  const bestAt = (tw) => bestSpinArrangement({ m, r, kMu, weightN, fMaxN: weightN * tw / m });
+  const bestAt = (tw) => bestSpinArrangement({ m, r, kMu, weightN, fMaxN: weightN * tw / m });  // @formula FORMULA-STAB-137
 
   /* Is it attainable at all inside the search ceiling? */
   const top = bestAt(hi);
@@ -376,7 +376,7 @@ export function requiredTWForControllableOEI(o = {}) {
   /* Bisect between the known-bad floor and the known-good ceiling. Thrust
      replacement N/(N-1) is the natural floor: below it the surviving rotors
      cannot hold the weight at all, so controllability is moot. */
-  const floor = m / (m - 1);
+  const floor = m / (m - 1);  // @formula FORMULA-STAB-138
   const atFloor = bestAt(floor);
   if ((atFloor.best?.survivable ?? 0) >= target)
     return { twRequired: +floor.toFixed(3), spins: atFloor.best.spins,
@@ -385,7 +385,7 @@ export function requiredTWForControllableOEI(o = {}) {
 
   let a = floor, b = hi;
   for (let i = 0; i < 24 && b - a > 1e-3; i++) {
-    const mid = (a + b) / 2;
+    const mid = (a + b) / 2;  // @formula FORMULA-STAB-139
     if ((bestAt(mid).best?.survivable ?? 0) >= target) b = mid; else a = mid;
   }
   const at = bestAt(b);

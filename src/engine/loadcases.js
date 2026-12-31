@@ -213,22 +213,22 @@ export function airframeLoadFactors(p, lc) {
 }
 
 export function loadCases(p, g) {
-  const WS   = (g.MTOW * G0) / Math.max(0.5, g.Swing);   // wing loading, N/m^2
+  const WS   = (g.MTOW * G0) / Math.max(0.5, g.Swing);   // wing loading, N/m^2  // @formula FORMULA-STRUCT-220
   const rho  = g.rho ?? 1.225;
   const rho0 = g.rho0 ?? 1.225;                          // sea-level, for EAS
   const a    = g.CLaW ?? 5.0;                            // lift-curve slope, /rad
   const cBar = Math.max(0.1, g.MAC ?? 1.5);
 
   /* Aircraft mass ratio and gust alleviation factor. */
-  const mu = 2 * WS / (rho * cBar * a * G0);
-  const Kg = 0.88 * mu / (5.3 + mu);
+  const mu = 2 * WS / (rho * cBar * a * G0);  // @formula FORMULA-STRUCT-221
+  const Kg = 0.88 * mu / (5.3 + mu);  // @formula FORMULA-STRUCT-222
 
   /* Design speeds. VH is taken as cruise (max continuous); VD and VB follow the
      usual conceptual relations to it. These are [LAY] proportions — the MOC
      defines the speeds by their own rules, which need a full flight envelope. */
   const VH = g.vCruise;
-  const VD = VH * 1.25;
-  const VB = VH * 0.85;
+  const VD = VH * 1.25;  // @formula FORMULA-STRUCT-223
+  const VB = VH * 0.85;  // @formula FORMULA-STRUCT-224
   const speeds = { VH, VD, VB };
 
   /* ── MANOEUVRE CASE ───────────────────────────────────────────────────
@@ -256,15 +256,15 @@ export function loadCases(p, g) {
     .filter((gc) => gc.speedKey !== "VB" || (p.vtolCategory ?? "enhanced") === "enhanced")
     .map((gc) => {
       const V  = speeds[gc.speedKey];
-      const dn = Kg * gc.Ude * V * a * rho0 / (2 * WS);
-      return { ...gc, V, deltaN: dn, nLimit: 1 + dn, nLimitNeg: 1 - dn };
+      const dn = Kg * gc.Ude * V * a * rho0 / (2 * WS);  // @formula FORMULA-STRUCT-225
+      return { ...gc, V, deltaN: dn, nLimit: 1 + dn, nLimitNeg: 1 - dn };  // @formula FORMULA-STRUCT-226
     });
 
   const worstGust = gusts.reduce((x, y) => (y.nLimit > x.nLimit ? y : x), gusts[0]);
   const gustGoverns = worstGust.nLimit > nManLimit;
 
   const nLimit    = Math.max(nManLimit, worstGust.nLimit);
-  const nUltimate = ULTIMATE_FACTOR_OF_SAFETY * nLimit;
+  const nUltimate = ULTIMATE_FACTOR_OF_SAFETY * nLimit;  // @formula FORMULA-STRUCT-227
 
   return {
     wingLoadingNm2: WS, massRatio: mu, gustAlleviation: Kg,

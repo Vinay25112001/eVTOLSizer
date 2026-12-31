@@ -47,17 +47,17 @@ export const OSWALD_MIN_AR = 5;     // [SRC] Howe via Scholz: "aspect ratio of A
 export const OSWALD_MAX_MACH = 0.95; // [SRC] same: "transonic flows (M < 0.95)"
 
 export function oswaldTaperTerm(taper) {
-  return 0.005 * (1 + 1.5 * (taper - 0.6) ** 2);
+  return 0.005 * (1 + 1.5 * (taper - 0.6) ** 2);  // @formula FORMULA-AERO-185
 }
 
 export function oswaldEfficiency({ AR, taper, tc, mach = 0, sweep25Deg = 0, nWingEngines = 0 }) {
   const inDomain = AR > OSWALD_MIN_AR && mach < OSWALD_MAX_MACH
     && taper > 0 && tc > 0 && Number.isFinite(AR);
   if (!(AR > 0) || !(taper > 0) || !(tc > 0)) return { e: null, inDomain: false };
-  const cos2 = Math.cos(sweep25Deg * Math.PI / 180) ** 2;
-  const planform = (0.142 + oswaldTaperTerm(taper) * AR * Math.pow(10 * tc, 0.33)) / cos2;
-  const nacelle = 0.1 * (3 * nWingEngines + 1) / Math.pow(4 + AR, 0.8);
-  const e = 1 / ((1 + 0.12 * mach ** 6) * (1 + planform + nacelle));
+  const cos2 = Math.cos(sweep25Deg * Math.PI / 180) ** 2;  // @formula FORMULA-AERO-186
+  const planform = (0.142 + oswaldTaperTerm(taper) * AR * Math.pow(10 * tc, 0.33)) / cos2;  // @formula FORMULA-AERO-187
+  const nacelle = 0.1 * (3 * nWingEngines + 1) / Math.pow(4 + AR, 0.8);  // @formula FORMULA-AERO-188
+  const e = 1 / ((1 + 0.12 * mach ** 6) * (1 + planform + nacelle));  // @formula FORMULA-AERO-189
   return { e, inDomain };
 }
 
@@ -151,15 +151,15 @@ export function wingArea(p, W, q) {
      saved design can be re-opened with its original geometry, and so the change
      above is auditable rather than merely asserted. */
   if (p.wingSizedBy === "cl") {
-    const S = 2 * W / (2 * q) / p.clDesign;   // = W/(q*clDesign)
+    const S = 2 * W / (2 * q) / p.clDesign;   // = W/(q*clDesign)  // @formula FORMULA-AERO-190
     return { Swing: S, driver: "fixed cruise CL (legacy)", S_ws: S, S_cl: S };
   }
 
   const WS      = p.wingLoadingNm2 ?? WING_LOADING_DEFAULT_NM2;
   const CLmaxCr = p.clCruiseMax ?? CL_CRUISE_MAX_DEFAULT;
 
-  const S_ws = W / Math.max(1e-6, WS);          // from the design wing loading
-  const S_cl = W / Math.max(1e-6, q * CLmaxCr); // from the cruise-CL ceiling
+  const S_ws = W / Math.max(1e-6, WS);          // from the design wing loading  // @formula FORMULA-AERO-191
+  const S_cl = W / Math.max(1e-6, q * CLmaxCr); // from the cruise-CL ceiling  // @formula FORMULA-AERO-192
 
   const Swing = Math.max(S_ws, S_cl);
   return {

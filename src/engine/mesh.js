@@ -23,7 +23,7 @@ export function ring(x, y, z, w, h, n, r = 0) {
   const pts = [];
   if (!(r > 0.001)) {
     for (let i = 0; i < n; i++) {
-      const a = (2 * Math.PI * i) / n;
+      const a = (2 * Math.PI * i) / n;  // @formula FORMULA-GEOM-336
       pts.push([x, y + w * Math.cos(a), z + h * Math.sin(a)]);
     }
     return pts;
@@ -34,12 +34,12 @@ export function ring(x, y, z, w, h, n, r = 0) {
      four arcs and four lines because it cannot produce degenerate facets when
      `seg` is small, which is the regime this renderer works in. */
   const rr = Math.max(0.02, Math.min(0.5, r));
-  const nExp = 2 + 6 * (1 - rr / 0.5);          // r=0.5 -> 2 (ellipse), r->0 -> 8
+  const nExp = 2 + 6 * (1 - rr / 0.5);          // r=0.5 -> 2 (ellipse), r->0 -> 8  // @formula FORMULA-GEOM-337
   for (let i = 0; i < n; i++) {
-    const a = (2 * Math.PI * i) / n;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const fy = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / nExp);
-    const fz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / nExp);
+    const a = (2 * Math.PI * i) / n;  // @formula FORMULA-GEOM-338
+    const ca = Math.cos(a), sa = Math.sin(a);  // @formula FORMULA-GEOM-339
+    const fy = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / nExp);  // @formula FORMULA-GEOM-340
+    const fz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / nExp);  // @formula FORMULA-GEOM-341
     pts.push([x, y + w * fy, z + h * fz]);
   }
   return pts;
@@ -48,13 +48,13 @@ export function ring(x, y, z, w, h, n, r = 0) {
 /** Loft a body (fuselage / sponson / nacelle) into quads between stations. */
 function loftFaces(b, seg, colour) {
   const out = [];
-  const L = b.x1 - b.x0;
+  const L = b.x1 - b.x0;  // @formula FORMULA-GEOM-342
   const rings = b.stations.map(s =>
     ring(b.x0 + s.t * L, b.y, b.z + (s.dz || 0), s.w / 2, s.h / 2, seg, s.r || 0));
   for (let k = 0; k < rings.length - 1; k++) {
-    const A = rings[k], B = rings[k + 1];
+    const A = rings[k], B = rings[k + 1];  // @formula FORMULA-GEOM-343
     for (let i = 0; i < seg; i++) {
-      const j = (i + 1) % seg;
+      const j = (i + 1) % seg;  // @formula FORMULA-GEOM-344
       out.push({ v: [A[i], A[j], B[j], B[i]], colour });
     }
   }
@@ -69,27 +69,27 @@ function panelFaces(o, colour) {
   const { x, y = 0, z, span, rootChord, tipChord, sweepDeg = 0,
           dihedralDeg = 0, thickRatio = 0.12, bothSides = true } = o;
   const out = [];
-  const sw = Math.tan((sweepDeg * Math.PI) / 180);
-  const dh = Math.tan((dihedralDeg * Math.PI) / 180);
+  const sw = Math.tan((sweepDeg * Math.PI) / 180);  // @formula FORMULA-GEOM-345
+  const dh = Math.tan((dihedralDeg * Math.PI) / 180);  // @formula FORMULA-GEOM-346
   const sides = bothSides ? [-1, 1] : [1];
   for (const s of sides) {
-    const half = span / 2;
+    const half = span / 2;  // @formula FORMULA-GEOM-347
     /* A FIN IS NOT A PANEL AT 90 DEGREES OF DIHEDRAL. tan(90 deg) is 1.6e16,
        so expressing a vertical surface that way sent the tip to infinity and
        the whole render collapsed to a line the first time a fin was drawn.
        `vertical` places the tip straight up (or down, for a negative span)
        with no lateral offset, which is what a fin actually is. */
-    const yT = o.vertical ? y : y + s * half;
-    const zT = o.vertical ? z + span : z + Math.abs(half) * dh;
-    const xT = x + Math.abs(o.vertical ? span : half) * sw;
-    const tR = rootChord * thickRatio / 2, tT = tipChord * thickRatio / 2;
+    const yT = o.vertical ? y : y + s * half;  // @formula FORMULA-GEOM-348
+    const zT = o.vertical ? z + span : z + Math.abs(half) * dh;  // @formula FORMULA-GEOM-349
+    const xT = x + Math.abs(o.vertical ? span : half) * sw;  // @formula FORMULA-GEOM-350
+    const tR = rootChord * thickRatio / 2, tT = tipChord * thickRatio / 2;  // @formula FORMULA-GEOM-351
     /* Root and tip sections as thin boxes; enough for a solid silhouette. */
-    const root = [[x, y, z - tR], [x + rootChord, y, z - tR],
+    const root = [[x, y, z - tR], [x + rootChord, y, z - tR],  // @formula FORMULA-GEOM-352
                   [x + rootChord, y, z + tR], [x, y, z + tR]];
-    const tip  = [[xT, yT, zT - tT], [xT + tipChord, yT, zT - tT],
+    const tip  = [[xT, yT, zT - tT], [xT + tipChord, yT, zT - tT],  // @formula FORMULA-GEOM-353
                   [xT + tipChord, yT, zT + tT], [xT, yT, zT + tT]];
     for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
+      const j = (i + 1) % 4;  // @formula FORMULA-GEOM-354
       out.push({ v: [root[i], root[j], tip[j], tip[i]], colour });
     }
     out.push({ v: root.slice().reverse(), colour });
@@ -118,7 +118,7 @@ const tiltFaces = (faces, ang, c) => faces.map(f => ({
    about its wing-plane pivot as it converts, which is the direction RAVEN's
    nacelles travel. */
 const tiltPt = (px, py, pz, cx, cy, cz, ang) => {
-  const c = Math.cos(ang), s = Math.sin(ang);
+  const c = Math.cos(ang), s = Math.sin(ang);  // @formula FORMULA-GEOM-355
   return [cx + px * c - pz * s, cy + py, cz + px * s + pz * c];
 };
 
@@ -142,7 +142,7 @@ const tiltPt = (px, py, pz, cx, cy, cz, ang) => {
    call sites below. */
 export function tiltAngleRad(b, tiltDeg) {
   if (!b || !b.tilting) return 0;
-  return ((b.kind === "nacelle" ? tiltDeg - 90 : tiltDeg) * Math.PI) / 180;
+  return ((b.kind === "nacelle" ? tiltDeg - 90 : tiltDeg) * Math.PI) / 180;  // @formula FORMULA-GEOM-356
 }
 
 export { tiltPt };
@@ -188,10 +188,10 @@ export const PALETTE = {
     at a glance — which is the whole point of showing the layout in 3D. */
 function rotorFaces(r, colDisk, colBlade, tiltDeg) {
   const out = [];
-  const ang = r.tilting ? (tiltDeg * Math.PI) / 180 : 0;
+  const ang = r.tilting ? (tiltDeg * Math.PI) / 180 : 0;  // @formula FORMULA-GEOM-357
   const R = r.radius, nB = Math.max(2, r.blades || 3);
-  const chord = Math.max(0.04 * R, (r.solidity || 0.1) * Math.PI * R / nB);
-  const hubR = Math.max(0.06 * R, chord * 0.7);
+  const chord = Math.max(0.04 * R, (r.solidity || 0.1) * Math.PI * R / nB);  // @formula FORMULA-GEOM-358
+  const hubR = Math.max(0.06 * R, chord * 0.7);  // @formula FORMULA-GEOM-359
 
   /* ── ONE HUB PER ROTOR, AND IT IS THE MEASURED ONE ────────────────
      This drew a hub cylinder on the disc axis while addRotor ALSO builds a
@@ -208,12 +208,12 @@ function rotorFaces(r, colDisk, colBlade, tiltDeg) {
   if (!r.hasStack) {
     const hub = [-0.5, 0.5].map(o =>
       Array.from({ length: seg }, (_, i) => {
-        const a = (2 * Math.PI * i) / seg;
-        return tiltPt(hubR * Math.cos(a), hubR * Math.sin(a), o * hubR * 1.1,
+        const a = (2 * Math.PI * i) / seg;  // @formula FORMULA-GEOM-360
+        return tiltPt(hubR * Math.cos(a), hubR * Math.sin(a), o * hubR * 1.1,  // @formula FORMULA-GEOM-361
                       r.x, r.y, r.z, ang);
       }));
     for (let i = 0; i < seg; i++) {
-      const j = (i + 1) % seg;
+      const j = (i + 1) % seg;  // @formula FORMULA-GEOM-362
       out.push({ v: [hub[0][i], hub[0][j], hub[1][j], hub[1][i]], colour: colBlade });
     }
     out.push({ v: hub[1], colour: colBlade });
@@ -221,10 +221,10 @@ function rotorFaces(r, colDisk, colBlade, tiltDeg) {
 
   /* Blades, evenly spaced, each a flat tapered plate in the disk plane. */
   for (let b = 0; b < nB; b++) {
-    const th = (2 * Math.PI * b) / nB;
-    const ct = Math.cos(th), st = Math.sin(th);
-    const r0 = hubR * 1.2, c0 = chord * 1.05, c1 = chord * 0.62;
-    const th2 = Math.max(0.004, chord * 0.06);
+    const th = (2 * Math.PI * b) / nB;  // @formula FORMULA-GEOM-363
+    const ct = Math.cos(th), st = Math.sin(th);  // @formula FORMULA-GEOM-364
+    const r0 = hubR * 1.2, c0 = chord * 1.05, c1 = chord * 0.62;  // @formula FORMULA-GEOM-365
+    const th2 = Math.max(0.004, chord * 0.06);  // @formula FORMULA-GEOM-366
     const quad = [];
     for (const [rr, cc] of [[r0, c0], [R, c1]])
       for (const sgn of [-1, 1])
@@ -236,12 +236,12 @@ function rotorFaces(r, colDisk, colBlade, tiltDeg) {
   }
   /* Faint disk annulus so the swept area is readable. */
   const ringPts = (rad) => Array.from({ length: 40 }, (_, i) => {
-    const a = (2 * Math.PI * i) / 40;
-    return tiltPt(rad * Math.cos(a), rad * Math.sin(a), 0, r.x, r.y, r.z, ang);
+    const a = (2 * Math.PI * i) / 40;  // @formula FORMULA-GEOM-367
+    return tiltPt(rad * Math.cos(a), rad * Math.sin(a), 0, r.x, r.y, r.z, ang);  // @formula FORMULA-GEOM-368
   });
-  const inner = ringPts(R * 0.985), outer = ringPts(R);
+  const inner = ringPts(R * 0.985), outer = ringPts(R);  // @formula FORMULA-GEOM-369
   for (let i = 0; i < 40; i++) {
-    const j = (i + 1) % 40;
+    const j = (i + 1) % 40;  // @formula FORMULA-GEOM-370
     out.push({ v: [inner[i], inner[j], outer[j], outer[i]], colour: colDisk, thin: true });
   }
   return out;
@@ -252,14 +252,14 @@ function rotorFaces(r, colDisk, colBlade, tiltDeg) {
     selected, so the wheel is drawn at the size that was actually chosen. */
 export function wheelFaces(b, colour) {
   const seg = 14, out = [];
-  const R = b.radius || 0.25, hw = (b.width || 0.15) / 2;
+  const R = b.radius || 0.25, hw = (b.width || 0.15) / 2;  // @formula FORMULA-GEOM-371
   const rings = [-hw, hw].map(off =>
     Array.from({ length: seg }, (_, i) => {
-      const a2 = (2 * Math.PI * i) / seg;
-      return [b.x + R * Math.cos(a2), b.y + off, b.z + R * Math.sin(a2)];
+      const a2 = (2 * Math.PI * i) / seg;  // @formula FORMULA-GEOM-372
+      return [b.x + R * Math.cos(a2), b.y + off, b.z + R * Math.sin(a2)];  // @formula FORMULA-GEOM-373
     }));
   for (let i = 0; i < seg; i++) {
-    const j = (i + 1) % seg;
+    const j = (i + 1) % seg;  // @formula FORMULA-GEOM-374
     out.push({ v: [rings[0][i], rings[0][j], rings[1][j], rings[1][i]], colour });
   }
   out.push({ v: rings[0].slice().reverse(), colour });
@@ -276,15 +276,15 @@ export function controlFaces(b, colour) {
   const q = b.quad;
   if (!q || q.length !== 4) return [];
   const lift = 0.012;
-  const up = (pt) => [pt[0], pt[1], pt[2] + lift];
-  const dn = (pt) => [pt[0], pt[1], pt[2] - lift];
+  const up = (pt) => [pt[0], pt[1], pt[2] + lift];  // @formula FORMULA-GEOM-375
+  const dn = (pt) => [pt[0], pt[1], pt[2] - lift];  // @formula FORMULA-GEOM-376
   const out = [];
   const top = q.map(up), bot = q.map(dn);
   out.push({ v: top, colour });
   out.push({ v: bot.slice().reverse(), colour });
   /* close the rim so the surface reads as a solid panel from any angle */
   for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
+    const j = (i + 1) % 4;  // @formula FORMULA-GEOM-377
     out.push({ v: [bot[i], bot[j], top[j], top[i]], colour });
   }
   return out;
@@ -299,12 +299,12 @@ export function boomFaces(b, colour) {
      zero plan length and collapsed to a degenerate shape. Rotor hubs sit above
      their booms on exactly such struts (RAVEN carries a hub/spacer/motor stack
      there), so this has to work in any direction. */
-  const d = [x1 - x0, y1 - y0, z1 - z0];
-  const len = Math.hypot(...d) || 1e-6;
+  const d = [x1 - x0, y1 - y0, z1 - z0];  // @formula FORMULA-GEOM-378
+  const len = Math.hypot(...d) || 1e-6;  // @formula FORMULA-GEOM-379
   const u = d.map(c => c / len);
   /* Any vector not parallel to u, to build the ring basis from. */
   const ref = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const cross = (a2, b2) => [a2[1]*b2[2]-a2[2]*b2[1], a2[2]*b2[0]-a2[0]*b2[2], a2[0]*b2[1]-a2[1]*b2[0]];
+  const cross = (a2, b2) => [a2[1]*b2[2]-a2[2]*b2[1], a2[2]*b2[0]-a2[0]*b2[2], a2[0]*b2[1]-a2[1]*b2[0]];  // @formula FORMULA-GEOM-380
   const norm = (v) => { const L = Math.hypot(...v) || 1; return v.map(c => c / L); };
   const e1 = norm(cross(u, ref)), e2 = norm(cross(u, e1));
   const R = b.radius || 0.1;
@@ -317,20 +317,20 @@ export function boomFaces(b, colour) {
      them carries the x direction. */
   const chord = Number(b.chord) || 0;
   const rings = [0, 1].map(t => Array.from({ length: seg }, (_, i) => {
-    const a2 = (2 * Math.PI * i) / seg, c = Math.cos(a2), s2 = Math.sin(a2);
+    const a2 = (2 * Math.PI * i) / seg, c = Math.cos(a2), s2 = Math.sin(a2);  // @formula FORMULA-GEOM-381
     let A = R, Bx = R;
     if (chord > 0) {
       /* how much of each basis vector points along x */
       const w1 = Math.abs(e1[0]), w2 = Math.abs(e2[0]);
-      A  = R + (chord / 2 - R) * w1;
-      Bx = R + (chord / 2 - R) * w2;
+      A  = R + (chord / 2 - R) * w1;  // @formula FORMULA-GEOM-382
+      Bx = R + (chord / 2 - R) * w2;  // @formula FORMULA-GEOM-383
     }
-    return [x0 + d[0] * t + A * e1[0] * c + Bx * e2[0] * s2,
+    return [x0 + d[0] * t + A * e1[0] * c + Bx * e2[0] * s2,  // @formula FORMULA-GEOM-384
             y0 + d[1] * t + A * e1[1] * c + Bx * e2[1] * s2,
             z0 + d[2] * t + A * e1[2] * c + Bx * e2[2] * s2];
   }));
   for (let i = 0; i < seg; i++) {
-    const j = (i + 1) % seg;
+    const j = (i + 1) % seg;  // @formula FORMULA-GEOM-385
     out.push({ v: [rings[0][i], rings[0][j], rings[1][j], rings[1][i]], colour });
   }
   out.push({ v: rings[0].slice().reverse(), colour });
@@ -363,7 +363,7 @@ export function buildMesh(geo, palette, opts = {}) {
      always trying to show, and it is a defined endpoint of the convention
      rather than a rake somebody liked the look of. */
   const nacelleTiltDeg = opts.nacelleTiltDeg ?? 90;  // RAVEN: 0 = airplane, 90 = helicopter
-  const tiltDeg = 90 - nacelleTiltDeg;               // this file's internal sense
+  const tiltDeg = 90 - nacelleTiltDeg;               // this file's internal sense  // @formula FORMULA-GEOM-386
   const seg = opts.seg ?? 16;
   const P = palette;
   const faces = [];
@@ -435,7 +435,7 @@ export function buildMesh(geo, palette, opts = {}) {
          The sweep is the engine's sweep_vt, measured IN THE PANEL'S PLANE, so the tip LE
          is x + span tan(sweep): over span cos(gamma) that is atan(tan / cos) (CHG-020). */
       faces.push(...panelFaces({ ...b, sweepDeg: Math.atan(Math.tan(((b.sweepDeg ?? 0) * Math.PI) / 180) / Math.cos(((b.dihedralDeg ?? 45) * Math.PI) / 180)) * 180 / Math.PI,
-        span: b.span * 2 * Math.cos(((b.dihedralDeg ?? 45) * Math.PI) / 180) },
+        span: b.span * 2 * Math.cos(((b.dihedralDeg ?? 45) * Math.PI) / 180) },  // @formula FORMULA-GEOM-387
         P.tail));
     else if (b.kind === "vfin")
       /* A fin is a HALF surface standing on one side of its root. A negative

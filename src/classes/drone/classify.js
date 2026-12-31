@@ -69,9 +69,9 @@ export const ENVELOPE = Object.freeze({
 const DISC_LOADING_NM2 = 213.0;               // largest measured prop at its top measured RPM
 const G = 9.80665;
 export function requiredRotorDiameterIn(massKg, rotors, twr = ENVELOPE.twr) {
-  const thrustPerRotorN = massKg * G * twr / rotors;
-  const areaM2 = thrustPerRotorN / DISC_LOADING_NM2;
-  return Math.sqrt(4 * areaM2 / Math.PI) / 0.0254;
+  const thrustPerRotorN = massKg * G * twr / rotors;  // @formula FORMULA-PROP-001
+  const areaM2 = thrustPerRotorN / DISC_LOADING_NM2;  // @formula FORMULA-PROP-002
+  return Math.sqrt(4 * areaM2 / Math.PI) / 0.0254;  // @formula FORMULA-PROP-003
 }
 
 /* Every threshold at or below this mass, i.e. the ones it has crossed,

@@ -97,18 +97,18 @@ export function uRefFtS(altFt) {
 /* 25.341(a)(6): F_g = 0.5(F_gz + F_gm), increased linearly from the sea
    level value to 1.0 at the maximum operating altitude of 25.1527. */
 export function flightProfileAlleviation({ zMoFt, mlwKg, mzfwKg, mtowKg, altFt }) {
-  const fgz = 1 - zMoFt / 250000;
-  const r1 = mlwKg / mtowKg, r2 = mzfwKg / mtowKg;
-  const fgm = Math.sqrt(r2 * Math.tan((Math.PI * r1) / 4));
-  const fgSl = 0.5 * (fgz + fgm);
-  const f = Math.min(1, Math.max(0, altFt / Math.max(zMoFt, 1)));
-  return { fg: fgSl + (1 - fgSl) * f, fgSeaLevel: fgSl, fgz, fgm, r1, r2 };
+  const fgz = 1 - zMoFt / 250000;  // @formula FORMULA-STRUCT-001
+  const r1 = mlwKg / mtowKg, r2 = mzfwKg / mtowKg;  // @formula FORMULA-STRUCT-002
+  const fgm = Math.sqrt(r2 * Math.tan((Math.PI * r1) / 4));  // @formula FORMULA-STRUCT-003
+  const fgSl = 0.5 * (fgz + fgm);  // @formula FORMULA-STRUCT-004
+  const f = Math.min(1, Math.max(0, altFt / Math.max(zMoFt, 1)));  // @formula FORMULA-STRUCT-005
+  return { fg: fgSl + (1 - fgSl) * f, fgSeaLevel: fgSl, fgz, fgm, r1, r2 };  // @formula FORMULA-STRUCT-006
 }
 
 /* 25.337(b), already used by the sizing loop; repeated here so the diagram
    is self-contained and cannot drift from it. */
 export function limitManoeuvreN(mtowLb) {
-  return Math.min(3.8, Math.max(2.5, 2.1 + 24000 / (mtowLb + 10000)));
+  return Math.min(3.8, Math.max(2.5, 2.1 + 24000 / (mtowLb + 10000)));  // @formula FORMULA-STRUCT-007
 }
 
 /* Compressible lift-curve slope, per radian. 25.335(d) asks for the
@@ -117,14 +117,14 @@ export function limitManoeuvreN(mtowLb) {
    lower gust increment, so the substitution is NOT conservative and is
    flagged in the result. */
 export function liftCurveSlope({ ar, mach, sweepC4Deg }) {
-  const beta2 = Math.max(1e-6, 1 - mach * mach);
-  const tanL = Math.tan((sweepC4Deg * Math.PI) / 180);
-  return (2 * Math.PI * ar) / (2 + Math.sqrt(4 + (ar * ar * (1 + tanL * tanL)) / beta2));
+  const beta2 = Math.max(1e-6, 1 - mach * mach);  // @formula FORMULA-STRUCT-008
+  const tanL = Math.tan((sweepC4Deg * Math.PI) / 180);  // @formula FORMULA-STRUCT-009
+  return (2 * Math.PI * ar) / (2 + Math.sqrt(4 + (ar * ar * (1 + tanL * tanL)) / beta2));  // @formula FORMULA-STRUCT-010
 }
 
 /* The Pratt-Walker gust increment, in the regulation's own units. */
 export function gustIncrement({ kg, uDsFtS, veKt, aPerRad, wLbFt2 }) {
-  return (kg * uDsFtS * veKt * aPerRad) / (498 * wLbFt2);
+  return (kg * uDsFtS * veKt * aPerRad) / (498 * wLbFt2);  // @formula FORMULA-STRUCT-011
 }
 
 /* The classes this rule applies to. The trainer is certificated under
@@ -151,11 +151,11 @@ export function flightEnvelope(result, opts = {}) {
 
   /* Weight for the envelope. 25.321(b) wants the corners swept; this does
      the design take-off weight and says so. */
-  const wKgM2 = mtow / S;
-  const wLbFt2 = wKgM2 * 9.80665 * LB_FT2_PER_PA;
-  const sFt2 = S / (FT * FT);
-  const cBarFt = (S / b) / FT;                       // mean GEOMETRIC chord, 25.335(d)
-  const ar = (b * b) / S;
+  const wKgM2 = mtow / S;  // @formula FORMULA-STRUCT-012
+  const wLbFt2 = wKgM2 * 9.80665 * LB_FT2_PER_PA;  // @formula FORMULA-STRUCT-013
+  const sFt2 = S / (FT * FT);  // @formula FORMULA-STRUCT-014
+  const cBarFt = (S / b) / FT;                       // mean GEOMETRIC chord, 25.335(d)  // @formula FORMULA-STRUCT-015
+  const ar = (b * b) / S;  // @formula FORMULA-STRUCT-016
   /* The lift-curve slope belongs to the point the ENVELOPE is drawn at, not
      to the cruise point. Using the cruise Mach at a sea-level envelope
      applies a Prandtl-Glauert correction that does not belong there and
@@ -166,18 +166,18 @@ export function flightEnvelope(result, opts = {}) {
      25.335(d)(1) says C_NAmax explicitly. */
   const clMax = opts.clMax ?? p.clMaxClean ?? 1.4;
   const cnFactor = opts.cnOverCl ?? 1.03;
-  const cnMax = clMax * cnFactor;
+  const cnMax = clMax * cnFactor;  // @formula FORMULA-STRUCT-017
   /* A first slope at low Mach, to get V_S1; the gust slope is recomputed at
      the envelope's own Mach once V_C is settled. */
   const aLowSpeed = liftCurveSlope({ ar, mach: 0.2, sweepC4Deg: p.wingSweep ?? 0 });
   /* The negative branch. This is the one number in the whole diagram with
      no source behind it. */
-  const cnMinAbs = (opts.cnMinOverCnMax ?? 0.70) * cnMax;
+  const cnMinAbs = (opts.cnMinOverCnMax ?? 0.70) * cnMax;  // @formula FORMULA-STRUCT-018
 
-  const vs1Kt = Math.sqrt((2 * mtow * 9.80665) / (1.225 * S * cnMax)) / KT;
-  const vs1NegKt = Math.sqrt((2 * mtow * 9.80665) / (1.225 * S * cnMinAbs)) / KT;
+  const vs1Kt = Math.sqrt((2 * mtow * 9.80665) / (1.225 * S * cnMax)) / KT;  // @formula FORMULA-STRUCT-019
+  const vs1NegKt = Math.sqrt((2 * mtow * 9.80665) / (1.225 * S * cnMinAbs)) / KT;  // @formula FORMULA-STRUCT-020
 
-  const nLim = limitManoeuvreN(mtow / 0.45359237);
+  const nLim = limitManoeuvreN(mtow / 0.45359237);  // @formula FORMULA-STRUCT-021
 
   /* V_C and V_D are the applicant's. No transport TCDS publishes them — the
      research grepped every one in the corpus — so they are inputs, and the
@@ -189,7 +189,7 @@ export function flightEnvelope(result, opts = {}) {
      cruise EAS: cruise EAS on a 737-class comes out near 250 kt against a
      real V_C of about 340, because cruise is flown well inside the envelope.
      Whichever route is taken, `vcIsAssumed` says so. */
-  const aSoundKt = 661.4788 * Math.sqrt(tempRatio(altFt));
+  const aSoundKt = 661.4788 * Math.sqrt(tempRatio(altFt));  // @formula FORMULA-STRUCT-022
   /* The fallback is the REGULATORY MINIMUM, not a guess at the real V_C.
      25.335(a)(2): "V_C may not be less than V_B + 1.32 U_REF". V_B itself
      depends on V_C through 25.335(d)(1), so the pair is solved by a short
@@ -198,38 +198,38 @@ export function flightEnvelope(result, opts = {}) {
      sea-level speed, where V_MO governs and the tool has no V_MO. */
   const uRefHere = uRefFtS(altFt);
   const aGuess = liftCurveSlope({ ar, mach: 0.3, sweepC4Deg: p.wingSweep ?? 0 });
-  let vcFallbackKt = 1.5 * vs1Kt;
+  let vcFallbackKt = 1.5 * vs1Kt;  // @formula FORMULA-STRUCT-023
   for (let i = 0; i < 40; i++) {
-    const muI = (2 * wLbFt2) / (RHO0_SLUG * densityRatio(altFt) * cBarFt * aGuess * G_FT);
-    const kgI = (0.88 * muI) / (5.3 + muI);
-    const vbI = vs1Kt * Math.sqrt(1 + (kgI * uRefHere * vcFallbackKt * aGuess) / (498 * wLbFt2));
-    const next = Math.max(1.5 * vs1Kt, vbI + (1.32 * uRefHere) / 1.6878);
+    const muI = (2 * wLbFt2) / (RHO0_SLUG * densityRatio(altFt) * cBarFt * aGuess * G_FT);  // @formula FORMULA-STRUCT-024
+    const kgI = (0.88 * muI) / (5.3 + muI);  // @formula FORMULA-STRUCT-025
+    const vbI = vs1Kt * Math.sqrt(1 + (kgI * uRefHere * vcFallbackKt * aGuess) / (498 * wLbFt2));  // @formula FORMULA-STRUCT-026
+    const next = Math.max(1.5 * vs1Kt, vbI + (1.32 * uRefHere) / 1.6878);  // @formula FORMULA-STRUCT-027
     if (Math.abs(next - vcFallbackKt) < 1e-6) { vcFallbackKt = next; break; }
     vcFallbackKt = next;
   }
   const vcKt = opts.vcKt ?? vcFallbackKt;
   const vcIsAssumed = opts.vcKt === undefined;
-  const vdKt = opts.vdKt ?? vcKt / 0.8;              // 25.335(b): V_C <= 0.8 V_D
+  const vdKt = opts.vdKt ?? vcKt / 0.8;              // 25.335(b): V_C <= 0.8 V_D  // @formula FORMULA-STRUCT-028
   const vdIsAssumed = opts.vdKt === undefined;
 
   /* Now the envelope's own Mach, and the slope that goes with it. */
-  const envMach = (vcKt / Math.sqrt(densityRatio(altFt))) / aSoundKt;
+  const envMach = (vcKt / Math.sqrt(densityRatio(altFt))) / aSoundKt;  // @formula FORMULA-STRUCT-029
   const aPerRad = liftCurveSlope({ ar, mach: Math.min(0.95, envMach), sweepC4Deg: p.wingSweep ?? 0 });
   const zMoFt = opts.zMoFt ?? p.cruiseAltFt ?? 35000;
-  const fg = flightProfileAlleviation({ zMoFt, mlwKg: result.mlwKg ?? mtow * 0.85,
+  const fg = flightProfileAlleviation({ zMoFt, mlwKg: result.mlwKg ?? mtow * 0.85,  // @formula FORMULA-STRUCT-030
     mzfwKg: result.mzfwKg ?? mtow * 0.8, mtowKg: mtow, altFt });
 
   /* Pratt's mass ratio and alleviation factor, 25.335(d) fig ER09FE96.017. */
-  const rho = RHO0_SLUG * densityRatio(altFt);
-  const mu = (2 * wLbFt2) / (rho * cBarFt * aPerRad * G_FT);
-  const kg = (0.88 * mu) / (5.3 + mu);
+  const rho = RHO0_SLUG * densityRatio(altFt);  // @formula FORMULA-STRUCT-031
+  const mu = (2 * wLbFt2) / (rho * cBarFt * aPerRad * G_FT);  // @formula FORMULA-STRUCT-032
+  const kg = (0.88 * mu) / (5.3 + mu);  // @formula FORMULA-STRUCT-033
 
   /* The bridge: K_g was derived at H = 12.5 chords; the AC identifies the
      same distance; nothing joins them officially. */
-  const hStarFt = Math.min(12.5 * cBarFt, 350);
-  const hClipped = 12.5 * cBarFt > 350;
+  const hStarFt = Math.min(12.5 * cBarFt, 350);  // @formula FORMULA-STRUCT-034
+  const hClipped = 12.5 * cBarFt > 350;  // @formula FORMULA-STRUCT-035
   const uRef = uRefFtS(altFt);
-  const uDs = uRef * fg.fg * Math.pow(hStarFt / 350, 1 / 6);
+  const uDs = uRef * fg.fg * Math.pow(hStarFt / 350, 1 / 6);  // @formula FORMULA-STRUCT-036
 
   const dnAt = (veKt, half = false) =>
     gustIncrement({ kg, uDsFtS: half ? 0.5 * uDs : uDs, veKt, aPerRad, wLbFt2 });
@@ -238,7 +238,7 @@ export function flightEnvelope(result, opts = {}) {
      V_S1 sqrt(n_gust at V_C) exactly as V_A is V_S1 sqrt(n_man) — which
      makes V_B/V_A a pure indicator of which case governs, computable with
      no modelling at all. */
-  const nGustVc = 1 + dnAt(vcKt);
+  const nGustVc = 1 + dnAt(vcKt);  // @formula FORMULA-STRUCT-037
   /* CAREFUL — TWO DIFFERENT GUST VELOCITIES, BY REGULATION.
      25.335(d)(1) builds V_B from the RAW reference gust velocity U_ref: it
      names "U_ref = the reference gust velocity ... from § 25.341(a)(5)(i)"
@@ -247,30 +247,30 @@ export function flightEnvelope(result, opts = {}) {
      appreciably smaller. So V_B's implied gust factor is NOT the one the
      wing is sized to, and V_B/V_A must be compared against the U_ref
      version or the two disagree for a reason that looks like a bug. */
-  const nGustVcUref = 1 + gustIncrement({ kg, uDsFtS: uRef, veKt: vcKt, aPerRad, wLbFt2 });
-  const vbMinKt = vs1Kt * Math.sqrt(nGustVcUref);
+  const nGustVcUref = 1 + gustIncrement({ kg, uDsFtS: uRef, veKt: vcKt, aPerRad, wLbFt2 });  // @formula FORMULA-STRUCT-038
+  const vbMinKt = vs1Kt * Math.sqrt(nGustVcUref);  // @formula FORMULA-STRUCT-039
   const vbKt = Math.min(opts.vbKt ?? vbMinKt, vcKt);      // 25.335(d)(2)(ii)
 
   /* 25.335(c): V_A >= V_S1 sqrt(n), need not exceed V_C. */
-  const vaKt = Math.min(vs1Kt * Math.sqrt(nLim), vcKt);
+  const vaKt = Math.min(vs1Kt * Math.sqrt(nLim), vcKt);  // @formula FORMULA-STRUCT-040
   const vhKt = vs1NegKt;                                   // inverted corner at n = -1
 
   /* ── the two diagrams ──────────────────────────────────────────────── */
   const manoeuvre = [];
   const N = 60;
   for (let i = 0; i <= N; i++) {
-    const v = (vaKt * i) / N;
+    const v = (vaKt * i) / N;  // @formula FORMULA-STRUCT-041
     manoeuvre.push({ v, nPos: (v / vs1Kt) ** 2, branch: "stall" });
   }
   for (let i = 1; i <= N; i++) manoeuvre.push({ v: vaKt + ((vdKt - vaKt) * i) / N, nPos: nLim, branch: "limit" });
   const negative = [];
   for (let i = 0; i <= N; i++) {
-    const v = (vhKt * i) / N;
+    const v = (vhKt * i) / N;  // @formula FORMULA-STRUCT-042
     negative.push({ v, nNeg: -((v / vs1NegKt) ** 2) });
   }
   for (let i = 1; i <= N; i++) negative.push({ v: vhKt + ((vcKt - vhKt) * i) / N, nNeg: -1 });
   for (let i = 1; i <= N; i++) {
-    const v = vcKt + ((vdKt - vcKt) * i) / N;
+    const v = vcKt + ((vdKt - vcKt) * i) / N;  // @formula FORMULA-STRUCT-043
     negative.push({ v, nNeg: -1 * ((vdKt - v) / Math.max(vdKt - vcKt, 1e-9)) });
   }
 
@@ -293,7 +293,7 @@ export function flightEnvelope(result, opts = {}) {
      reading is the pre-1996 "+43 knots" and that the literal reading fails
      a real certificated aeroplane (Citation M2) by 29 kt, so the conversion
      is applied and the trap is named. */
-  const vcMin132 = vbKt + (1.32 * uRef) / 1.6878;
+  const vcMin132 = vbKt + (1.32 * uRef) / 1.6878;  // @formula FORMULA-STRUCT-044
 
   return {
     weightKg: mtow, altFt, wingLoadingLbFt2: wLbFt2, meanGeometricChordFt: cBarFt,
@@ -337,12 +337,12 @@ export function flightEnvelope(result, opts = {}) {
 
 /* ISA temperature ratio, for the speed of sound. */
 function tempRatio(altFt) {
-  const h = Math.max(0, altFt) * FT;
-  return h < 11000 ? 1 - 2.25577e-5 * h * (1 / (1 - 0)) * 1 : 0.751865;
+  const h = Math.max(0, altFt) * FT;  // @formula FORMULA-STRUCT-045
+  return h < 11000 ? 1 - 2.25577e-5 * h * (1 / (1 - 0)) * 1 : 0.751865;  // @formula FORMULA-STRUCT-046
 }
 
 function densityRatio(altFt) {
-  const h = Math.max(0, altFt) * FT;
-  if (h < 11000) return Math.pow(1 - 2.25577e-5 * h, 4.25588);
-  return 0.297076 * Math.exp(-(h - 11000) / 6341.62);
+  const h = Math.max(0, altFt) * FT;  // @formula FORMULA-STRUCT-047
+  if (h < 11000) return Math.pow(1 - 2.25577e-5 * h, 4.25588);  // @formula FORMULA-STRUCT-048
+  return 0.297076 * Math.exp(-(h - 11000) / 6341.62);  // @formula FORMULA-STRUCT-049
 }

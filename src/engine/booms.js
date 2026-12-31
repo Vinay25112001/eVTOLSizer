@@ -210,13 +210,13 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
      against 1.5 ultimate is 2.0 and sits under the 3.00 used here. The other
      two are a real gap in this model and are not silently covered by keeping
      a larger number. */
-  const nz       = p.nzUltimate ?? (1.5 * thrustBorneLimitFactor(p));
-  const Rrot     = Math.max(0.1, (p.propDiam ?? 3) / 2);
+  const nz       = p.nzUltimate ?? (1.5 * thrustBorneLimitFactor(p));  // @formula FORMULA-GEOM-112
+  const Rrot     = Math.max(0.1, (p.propDiam ?? 3) / 2);  // @formula FORMULA-GEOM-113
 
   /* Thrust carried per boom, in hover, by the lift rotors mounted on it. */
-  const Ttotal   = g.Thov ?? ((g.MTOW ?? 0) * 9.80665);
-  const Tstopped = Ttotal * (nStopped / Math.max(1, g.nRotors || nStopped));
-  const Tboom    = Tstopped / nBooms;
+  const Ttotal   = g.Thov ?? ((g.MTOW ?? 0) * 9.80665);  // @formula FORMULA-GEOM-114
+  const Tstopped = Ttotal * (nStopped / Math.max(1, g.nRotors || nStopped));  // @formula FORMULA-GEOM-115
+  const Tboom    = Tstopped / nBooms;  // @formula FORMULA-GEOM-116
 
   /* The cantilever arm is the distance from the WING ATTACHMENT to the rotor,
      not a quarter of the boom span. Using the actual stations: rotors sit at
@@ -225,14 +225,14 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
      L^2). An earlier version averaged them into boomSpan/4 = 1.26 m and
      under-predicted the aft boom by a factor of ~8. */
   const fL       = p.fusLen ?? 7.2;
-  const xWing    = (p.wingLEfrac ?? 0.2589) * fL;
-  const xFwd     = (p.rotorFwdFrac ?? 0.10) * fL;
-  const xAft     = (p.rotorAftFrac ?? 0.80) * fL;
-  const armFwd   = Math.max(0.2, Math.abs(xWing - xFwd));
-  const armAft   = Math.max(0.2, Math.abs(xAft - xWing));
+  const xWing    = (p.wingLEfrac ?? 0.2589) * fL;  // @formula FORMULA-GEOM-117
+  const xFwd     = (p.rotorFwdFrac ?? 0.10) * fL;  // @formula FORMULA-GEOM-118
+  const xAft     = (p.rotorAftFrac ?? 0.80) * fL;  // @formula FORMULA-GEOM-119
+  const armFwd   = Math.max(0.2, Math.abs(xWing - xFwd));  // @formula FORMULA-GEOM-120
+  const armAft   = Math.max(0.2, Math.abs(xAft - xWing));  // @formula FORMULA-GEOM-121
   /* Half the stopped rotors forward, half aft; each pair sized on its own arm.
      Root-mean-square of the two arms preserves the L^2 weighting. */
-  let   armM     = Math.sqrt((armFwd * armFwd + armAft * armAft) / 2);
+  let   armM     = Math.sqrt((armFwd * armFwd + armAft * armAft) / 2);  // @formula FORMULA-GEOM-122
 
   /* ── RADIAL LAYOUTS: THE ARM CANNOT BE SHORTER THAN NON-OVERLAP ──────
      The fore/aft station model above is lift+cruise geometry — rotors on two
@@ -294,7 +294,7 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
     armM = Math.max(armM, ringMin);
   }
 
-  const radiusM  = Math.max(K.minRadiusM, K.radiusFracRotor * Rrot);
+  const radiusM  = Math.max(K.minRadiusM, K.radiusFracRotor * Rrot);  // @formula FORMULA-GEOM-123
 
   /* ── WALL THICKNESS IS THE WORST OF THREE CRITERIA, NOT JUST STRESS ──
      The closed form this replaced,
@@ -308,11 +308,11 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
        (c) minimum gauge:    a manufacturable laminate
      Mass then follows from the thickness actually required, rather than the
      thickness stress alone would allow. */
-  const M_bend   = nz * Tboom * armM;                       // N-m at the root
-  const classical= 1 / Math.sqrt(3 * (1 - K.poisson * K.poisson));   // 0.6053
-  const tStress  = M_bend / (Math.PI * radiusM * radiusM * K.sigmaAllowPa);
-  const tBuckle  = Math.sqrt(Math.max(0, M_bend /
-                     (Math.PI * radiusM * K.bucklingKnockdown * classical * K.E_laminate)));
+  const M_bend   = nz * Tboom * armM;                       // N-m at the root  // @formula FORMULA-GEOM-124
+  const classical= 1 / Math.sqrt(3 * (1 - K.poisson * K.poisson));   // 0.6053  // @formula FORMULA-GEOM-125
+  const tStress  = M_bend / (Math.PI * radiusM * radiusM * K.sigmaAllowPa);  // @formula FORMULA-GEOM-126
+  const tBuckle  = Math.sqrt(Math.max(0, M_bend /  // @formula FORMULA-GEOM-127
+                     (Math.PI * radiusM * K.bucklingKnockdown * classical * K.E_laminate)));  // @formula FORMULA-GEOM-128
   const tReq     = Math.max(tStress, tBuckle, K.minWallM);
   const driver   = tReq === K.minWallM ? "minimum gauge"
                  : tReq === tBuckle    ? "shell buckling" : "bending stress";
@@ -368,32 +368,32 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
   if (sandwich) {
     const hC       = K.coreThkM;
     /* Two faces at radius r carry the bending as a couple: Z ~ pi r^2 (2 t_f). */
-    const tFbend   = M_bend / (2 * Math.PI * radiusM * radiusM * K.sigmaAllowPa);
+    const tFbend   = M_bend / (2 * Math.PI * radiusM * radiusM * K.sigmaAllowPa);  // @formula FORMULA-GEOM-129
     let   tF       = Math.max(K.minFaceM, tFbend);
     /* HexWeb guide, as sourced in wingbox.js. Wrinkling is a LOCAL mode and is
        independent of curvature, so the flat-panel expression carries over. */
-    const sWrinkle = 0.5 * Math.cbrt(core.Ec * core.Gc * K.E_laminate);
-    const sDimple  = 2 * K.E_laminate * Math.pow(tF / core.cellSize, 2);
-    const sOverall = K.E_laminate * (hC + tF)
-                   / (radiusM * Math.sqrt(1 - K.poisson * K.poisson));
+    const sWrinkle = 0.5 * Math.cbrt(core.Ec * core.Gc * K.E_laminate);  // @formula FORMULA-GEOM-130
+    const sDimple  = 2 * K.E_laminate * Math.pow(tF / core.cellSize, 2);  // @formula FORMULA-GEOM-131
+    const sOverall = K.E_laminate * (hC + tF)  // @formula FORMULA-GEOM-132
+                   / (radiusM * Math.sqrt(1 - K.poisson * K.poisson));  // @formula FORMULA-GEOM-133
     const sAllow   = Math.min(K.sigmaAllowPa, sWrinkle, sDimple, sOverall);
     tF = Math.max(K.minFaceM,
-                  M_bend / (2 * Math.PI * radiusM * radiusM * sAllow));
+                  M_bend / (2 * Math.PI * radiusM * radiusM * sAllow));  // @formula FORMULA-GEOM-134
     faceM      = tF;
-    wallM      = 2 * tF + hC;
+    wallM      = 2 * tF + hC;  // @formula FORMULA-GEOM-135
     wallDriver = sAllow >= K.sigmaAllowPa ? "sandwich, strength-sized"
                : sAllow === sWrinkle      ? "sandwich, face wrinkling"
                : sAllow === sDimple       ? "sandwich, intracell dimpling"
                                           : "sandwich, overall shell buckling";
     if (tF <= K.minFaceM) wallDriver = "sandwich, minimum face gauge";
-    perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armM;
+    perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armM;  // @formula FORMULA-GEOM-136
   }
-  const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armM;
+  const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armM;  // @formula FORMULA-GEOM-137
   const construction = sandwich ? "sandwich" : "monolithic";
   if (!sandwich) { perBoom = perBoomMono; }
 
-  const tubeMass   = perBoom * nBooms;
-  const attachMass = tubeMass * K.attachmentFrac;
+  const tubeMass   = perBoom * nBooms;  // @formula FORMULA-GEOM-138
+  const attachMass = tubeMass * K.attachmentFrac;  // @formula FORMULA-GEOM-139
 
   return {
     mass: tubeMass + attachMass,

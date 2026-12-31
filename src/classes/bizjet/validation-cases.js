@@ -19,7 +19,7 @@
      compilations for the same engine family, or assumed where none exists.
    ===================================================================== */
 
-const KG = 0.45359237, FT = 0.3048, M2 = FT * FT, LBF = 4.4482216;
+const KG = 0.45359237, FT = 0.3048, M2 = FT * FT, LBF = 4.4482216;  // @formula FORMULA-MISC-001
 
 const aircraft = ({ mtow, wing, span, length, cabin, thrustKN, fuel, seats, carried, mach, alt, tsfc, bpr, crew = 2, alternateNm = 200, engineKg }) => ({
   grossLb: mtow / KG, wingAreaFt2: wing / M2, thrustEachLbf: thrustKN * 1e3 / LBF, fuelCapacityLb: fuel / KG,

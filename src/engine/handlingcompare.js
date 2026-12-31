@@ -73,7 +73,7 @@ export function compareHandling(cases = [], perturb = 0.5) {
     const flips = [];
     for (const sign of [-1, 1]) {
       const alt = rows.map(r => {
-        const p2 = { ...r.p, twRatio: 1 + Math.max(0.05, ((r.p.twRatio ?? 1.3) - 1) * (1 + sign * perturb)) };
+        const p2 = { ...r.p, twRatio: 1 + Math.max(0.05, ((r.p.twRatio ?? 1.3) - 1) * (1 + sign * perturb)) };  // @formula FORMULA-MISC-075
         return { key: r.key, v: m.get(hoverQualities(p2, r.SR)) };
       }).filter(x => isFinite(x.v));
       const altOrder = alt.slice().sort((a, b) => b.v - a.v).map(x => x.key);

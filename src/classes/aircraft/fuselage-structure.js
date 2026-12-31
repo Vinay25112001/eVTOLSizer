@@ -78,7 +78,7 @@ import { generalArrangement, val } from "./geometry.js";
 import { SPARS_BY_CLASS } from "./wing-structure.js";
 
 const FT = 0.3048, IN = 0.0254;
-const M2_PER_FT2 = FT * FT;
+const M2_PER_FT2 = FT * FT;  // @formula FORMULA-STRUCT-122
 
 /* Frame pitch. Only two classes have a verified number. */
 export const FRAME_PITCH_BY_CLASS = Object.freeze({
@@ -115,16 +115,16 @@ const PRESSURIZED = new Set(["transport", "bizjet", "turboprop"]);
    is not circular on any of these classes and pi*d would misstate the
    stringer count by several per cent on a wide, shallow section. */
 export function ellipsePerimeter(a, b) {
-  const h = ((a - b) * (a - b)) / ((a + b) * (a + b));
-  return Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
+  const h = ((a - b) * (a - b)) / ((a + b) * (a + b));  // @formula FORMULA-STRUCT-123
+  return Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));  // @formula FORMULA-STRUCT-124
 }
 
 /* 14 CFR 25.365(e)(2), verbatim in the research extract
    eVTOL_Sizing_Research/classes/transport/extracted/14CFR_25.365.txt */
 export function decompressionVent(crossSectionM2) {
-  const asFt2 = crossSectionM2 / M2_PER_FT2;
-  const P = asFt2 / 6240 + 0.024;
-  const raw = P * asFt2;
+  const asFt2 = crossSectionM2 / M2_PER_FT2;  // @formula FORMULA-STRUCT-125
+  const P = asFt2 / 6240 + 0.024;  // @formula FORMULA-STRUCT-126
+  const raw = P * asFt2;  // @formula FORMULA-STRUCT-127
   const capped = raw > 20;
   const hoFt2 = capped ? 20 : raw;
   return {
@@ -147,25 +147,25 @@ export function fuselageStructure(result, opts = {}) {
   const lengthSized = ga.fuselage.length.sized;
   const widthSized = ga.fuselage.width.sized && ga.fuselage.height.sized;
 
-  const crossSectionM2 = (Math.PI / 4) * W * H;
-  const perimeterM = ellipsePerimeter(W / 2, H / 2);
-  const equivDiaM = Math.sqrt((4 * crossSectionM2) / Math.PI);
+  const crossSectionM2 = (Math.PI / 4) * W * H;  // @formula FORMULA-STRUCT-128
+  const perimeterM = ellipsePerimeter(W / 2, H / 2);  // @formula FORMULA-STRUCT-129
+  const equivDiaM = Math.sqrt((4 * crossSectionM2) / Math.PI);  // @formula FORMULA-STRUCT-130
 
   /* The pressurized shell runs from the back of the nose to the front of
      the tail cone. Both of those lengths are drawing conventions in the
      general arrangement, so the two bulkhead stations are conventions too
      and are reported as such. */
   const noseL = val(ga.fuselage.noseLength), tailL = val(ga.fuselage.tailLength);
-  const fwdX = noseL, aftX = L - tailL;
-  const shellLengthM = Math.max(0, aftX - fwdX);
+  const fwdX = noseL, aftX = L - tailL;  // @formula FORMULA-STRUCT-131
+  const shellLengthM = Math.max(0, aftX - fwdX);  // @formula FORMULA-STRUCT-132
 
   /* Frames. Pitch sourced, count computed, station positions anchored to a
      convention - all three stated separately because they differ. */
   const fp = FRAME_PITCH_BY_CLASS[type] ?? FRAME_PITCH_BY_CLASS.transport;
   let frames = null;
   if (fp.pitchM) {
-    const count = Math.max(2, Math.round(shellLengthM / fp.pitchM) + 1);
-    const pitchActualM = shellLengthM / (count - 1);
+    const count = Math.max(2, Math.round(shellLengthM / fp.pitchM) + 1);  // @formula FORMULA-STRUCT-133
+    const pitchActualM = shellLengthM / (count - 1);  // @formula FORMULA-STRUCT-134
     const stations = [];
     for (let i = 0; i < count; i++) stations.push({ i, x: fwdX + i * pitchActualM });
     frames = {
@@ -184,8 +184,8 @@ export function fuselageStructure(result, opts = {}) {
 
   /* Stringers around the circumference. */
   const sp = STRINGER_PITCH.metal;
-  const stringerCount = Math.max(4, Math.round(perimeterM / sp.pitchM));
-  const stringerPitchActualM = perimeterM / stringerCount;
+  const stringerCount = Math.max(4, Math.round(perimeterM / sp.pitchM));  // @formula FORMULA-STRUCT-135
+  const stringerPitchActualM = perimeterM / stringerCount;  // @formula FORMULA-STRUCT-136
   const stringers = {
     pitchNominalM: sp.pitchM, pitchM: stringerPitchActualM, count: stringerCount,
     perimeterM, source: sp.source,

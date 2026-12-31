@@ -78,7 +78,7 @@ const firstLevel = (tests) => { for (let L = 1; L <= 3; L++) if (tests[L - 1]())
 export function phugoidLevel(zeta, wn) {
   const T = MIL_F_8785C.phugoid;
   if (!Number.isFinite(zeta)) return { level: null, why: "no phugoid damping" };
-  const T2 = zeta < 0 && wn > 0 ? Math.log(2) / (-zeta * wn) : null;   // time to double, s
+  const T2 = zeta < 0 && wn > 0 ? Math.log(2) / (-zeta * wn) : null;   // time to double, s  // @formula FORMULA-STAB-156
   const level = firstLevel([() => zeta >= T.level1.zetaMin, () => zeta >= T.level2.zetaMin, () => T2 != null && T2 >= T.level3.T2min_s]);
   return { level, zeta, timeToDouble_s: T2, rule: `zeta >= ${T.level1.zetaMin} / >= ${T.level2.zetaMin} / T2 >= ${T.level3.T2min_s} s`, src: T.src };
 }
@@ -86,7 +86,7 @@ export function phugoidLevel(zeta, wn) {
 export function shortPeriodFrequencyLevel(wn, nAlpha) {
   const T = MIL_F_8785C.shortPeriodFrequency;
   if (!(wn > 0) || !(nAlpha > 0)) return { level: null, why: "short period needs omega_sp > 0 and n/alpha > 0" };
-  const cap = wn * wn / nAlpha;
+  const cap = wn * wn / nAlpha;  // @formula FORMULA-STAB-157
   const level = firstLevel([() => inBand(cap, T.level1), () => inBand(cap, T.level2), () => inBand(cap, T.level3)]);
   return { level, omegaSq_over_nAlpha: cap, wn, nAlpha, rule: `${T.level1[0]}-${T.level1[1]} / ${T.level2[0]}-${T.level2[1]} / >= ${T.level3[0]}`, src: T.src };
 }
@@ -108,11 +108,11 @@ export function dutchRollLevel(zeta, wn) {
              src: T.src, table: T };
   }
   if (!Number.isFinite(zeta) || !(wn > 0)) return { level: null, why: "no Dutch-roll frequency and damping" };
-  const meets = (r) => zeta >= r.zetaMin && (r.zetaWnMin == null || zeta * wn >= r.zetaWnMin) && wn >= r.wnMin;
+  const meets = (r) => zeta >= r.zetaMin && (r.zetaWnMin == null || zeta * wn >= r.zetaWnMin) && wn >= r.wnMin;  // @formula FORMULA-STAB-158
   const level = firstLevel([() => meets(T.level1), () => meets(T.level2), () => meets(T.level3)]);
-  const bindingOf = (r) => zeta < r.zetaMin ? "zeta" : (r.zetaWnMin != null && zeta * wn < r.zetaWnMin) ? "zeta*omega" : wn < r.wnMin ? "omega" : null;
+  const bindingOf = (r) => zeta < r.zetaMin ? "zeta" : (r.zetaWnMin != null && zeta * wn < r.zetaWnMin) ? "zeta*omega" : wn < r.wnMin ? "omega" : null;  // @formula FORMULA-STAB-159
   const next = level === 1 ? null : level === 2 ? T.level1 : level === 3 ? T.level2 : T.level3;
-  return { level, zeta, wn, zetaWn: zeta * wn, bindingForNextLevel: next ? bindingOf(next) : null,
+  return { level, zeta, wn, zetaWn: zeta * wn, bindingForNextLevel: next ? bindingOf(next) : null,  // @formula FORMULA-STAB-160
            rule: `zeta >= ${T.level1.zetaMin}, zeta*omega >= ${T.level1.zetaWnMin}, omega >= ${T.level1.wnMin} for Level 1; ${T.level2.zetaMin}/${T.level2.zetaWnMin}/${T.level2.wnMin} for 2; ${T.level3.zetaMin}/-/${T.level3.wnMin} for 3`,
            src: T.src, note: T.note };
 }

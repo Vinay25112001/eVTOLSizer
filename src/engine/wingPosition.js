@@ -53,7 +53,7 @@ export const WING_FRAC_MIN = 0.06, WING_FRAC_MAX = 0.65;
  */
 export function solveWingPosition(p, core) {
   const targetSM = p.targetSM ?? 0.15;
-  const smTol    = p.wingPosSMTol ?? 1e-3;    // 0.1 percentage point of MAC
+  const smTol    = p.wingPosSMTol ?? 1e-3;    // 0.1 percentage point of MAC  // @formula FORMULA-AERO-193
   const maxEval  = p.wingPosMaxEval ?? 45;    // hard ceiling on full sizings
   /* Independent of maxEval. evals only counts CACHE MISSES, so a solver that
      oscillates between two stations it has already evaluated would never
@@ -88,7 +88,7 @@ export function solveWingPosition(p, core) {
   };
 
   let lastSeed;
-  const g     = (frac) => { const sm = smAt(frac); return sm == null ? null : sm - targetSM; };
+  const g     = (frac) => { const sm = smAt(frac); return sm == null ? null : sm - targetSM; };  // @formula FORMULA-AERO-194
   const clamp = (f) => Math.min(WING_FRAC_MAX, Math.max(WING_FRAC_MIN, f));
 
   const trace = [];
@@ -102,7 +102,7 @@ export function solveWingPosition(p, core) {
   const offer = (frac) => {
     const sm = smCache.get(frac.toFixed(6));
     if (sm == null) return;
-    const e = Math.abs(sm - targetSM);
+    const e = Math.abs(sm - targetSM);  // @formula FORMULA-AERO-195
     if (e < bestErr) { bestErr = e; bestFrac = frac; }
   };
 
@@ -119,7 +119,7 @@ export function solveWingPosition(p, core) {
   /* ── Phase 1: secant on the true function ─────────────────────────────── */
   if (!converged) {
     let fa = baseFrac;
-    let fb = clamp(seed != null ? seed : baseFrac + 0.02);
+    let fb = clamp(seed != null ? seed : baseFrac + 0.02);  // @formula FORMULA-AERO-196
     g(fb); note(fb, "secant-init"); offer(fb);
 
     let iter = 0;
@@ -127,7 +127,7 @@ export function solveWingPosition(p, core) {
       const ga = g(fa), gb = g(fb);
       if (gb != null && Math.abs(gb) <= smTol) { converged = true; solFrac = fb; break; }
       if (ga == null || gb == null || ga === gb) break;
-      const next = clamp(fb - gb * (fb - fa) / (gb - ga));
+      const next = clamp(fb - gb * (fb - fa) / (gb - ga));  // @formula FORMULA-AERO-197
       if (!isFinite(next) || Math.abs(next - fb) < 1e-6) break;
       /* Revisiting an already-evaluated station means the secant is cycling
          rather than converging — hand over to bracketed bisection. */
@@ -145,17 +145,17 @@ export function solveWingPosition(p, core) {
     const pts = [];
     const N = 12;
     for (let i = 0; i <= N && evals < maxEval; i++) {
-      const f = WING_FRAC_MIN + (WING_FRAC_MAX - WING_FRAC_MIN) * i / N;
+      const f = WING_FRAC_MIN + (WING_FRAC_MAX - WING_FRAC_MIN) * i / N;  // @formula FORMULA-AERO-198
       if (g(f) != null) { pts.push(f); offer(f); }
     }
     let lo = null, hi = null;
     for (let i = 1; i < pts.length; i++) {
-      const g1 = g(pts[i - 1]), g2 = g(pts[i]);
+      const g1 = g(pts[i - 1]), g2 = g(pts[i]);  // @formula FORMULA-AERO-199
       if (g1 != null && g2 != null && g1 * g2 <= 0) { lo = pts[i - 1]; hi = pts[i]; bracketed = true; break; }
     }
     let biter = 0;
     while (bracketed && !converged && evals < maxEval && ++biter <= maxIter) {
-      const mid = 0.5 * (lo + hi);
+      const mid = 0.5 * (lo + hi);  // @formula FORMULA-AERO-200
       const gm = g(mid);
       note(mid, "bisect"); offer(mid);
       if (gm == null) break;

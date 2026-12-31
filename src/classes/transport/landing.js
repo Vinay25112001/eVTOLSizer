@@ -90,11 +90,11 @@ const G = 9.80665, FT = 0.3048, RHO0 = 1.225;
 function isa(hM) {
   const T0 = 288.15, P0 = 101325, L = 0.0065, R = 287.05287;
   if (hM <= 11000) {
-    const T = T0 - L * hM;
-    return { T, P: P0 * Math.pow(T / T0, G / (L * R)) };
+    const T = T0 - L * hM;  // @formula FORMULA-MISSION-007
+    return { T, P: P0 * Math.pow(T / T0, G / (L * R)) };  // @formula FORMULA-MISSION-008
   }
   const T = 216.65;
-  return { T, P: 22632.06 * Math.exp((-G * (hM - 11000)) / (R * T)) };
+  return { T, P: 22632.06 * Math.exp((-G * (hM - 11000)) / (R * T)) };  // @formula FORMULA-MISSION-009
 }
 
 /* 14 CFR 121.195(b): the despatch rule that turns a certified landing
@@ -110,32 +110,32 @@ export const SCREEN_HEIGHT_M = 50 * FT;
 /* The certified landing distance and the field length it implies, at a
    given landing wing loading. */
 export function landingFieldLength(p, wsLandingKgM2) {
-  const atm = isa(p.fieldElevationFt * FT);
-  const rho = atm.P / (287.05287 * (atm.T + p.fieldDeltaIsaC));
-  const wsN = wsLandingKgM2 * G;
+  const atm = isa(p.fieldElevationFt * FT);  // @formula FORMULA-MISSION-010
+  const rho = atm.P / (287.05287 * (atm.T + p.fieldDeltaIsaC));  // @formula FORMULA-MISSION-011
+  const wsN = wsLandingKgM2 * G;  // @formula FORMULA-MISSION-012
 
   /* 25.103: the reference stall speed is a 1-g speed. */
-  const vsr0 = Math.sqrt((2 * wsN) / (rho * p.clMaxLanding));
-  const vRef = VREF_OVER_VSR0 * vsr0;
-  const vTd = (p.vTouchdownOverVref ?? 0.95) * vRef;
+  const vsr0 = Math.sqrt((2 * wsN) / (rho * p.clMaxLanding));  // @formula FORMULA-MISSION-013
+  const vRef = VREF_OVER_VSR0 * vsr0;  // @formula FORMULA-MISSION-014
+  const vTd = (p.vTouchdownOverVref ?? 0.95) * vRef;  // @formula FORMULA-MISSION-015
 
   /* Landing polar: clean profile drag plus the flap and gear increments
      the matching chart already uses (Scholz 5.19-5.21b), induced at the
      flapped Oswald factor. Same construction as takeoff.js. */
-  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldFlaps);
-  const flap = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);
-  const cd = (cl) => p.cd0Clean + flap(cl) + 0.015 + k * cl * cl;
+  const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldFlaps);  // @formula FORMULA-MISSION-016
+  const flap = (cl) => (cl >= 1.1 ? 0.05 * cl - 0.055 : 0);  // @formula FORMULA-MISSION-017
+  const cd = (cl) => p.cd0Clean + flap(cl) + 0.015 + k * cl * cl;  // @formula FORMULA-MISSION-018
 
   /* AIR DISTANCE. Mean lift coefficient over the segment, from the mean of
      the squared speeds, which is what the energy form wants. */
-  const vBar2 = 0.5 * (vRef * vRef + vTd * vTd);
-  const clBar = (2 * wsN) / (rho * vBar2);
-  const dOverW = cd(clBar) / clBar;
-  const sAir = (SCREEN_HEIGHT_M + (vRef * vRef - vTd * vTd) / (2 * G)) / dOverW;
+  const vBar2 = 0.5 * (vRef * vRef + vTd * vTd);  // @formula FORMULA-MISSION-019
+  const clBar = (2 * wsN) / (rho * vBar2);  // @formula FORMULA-MISSION-020
+  const dOverW = cd(clBar) / clBar;  // @formula FORMULA-MISSION-021
+  const sAir = (SCREEN_HEIGHT_M + (vRef * vRef - vTd * vTd) / (2 * G)) / dOverW;  // @formula FORMULA-MISSION-022
 
   /* GROUND ROLL. Integrated from touchdown, with a transition during which
      the brakes are not yet developed. */
-  const q = (V) => 0.5 * rho * V * V;
+  const q = (V) => 0.5 * rho * V * V;  // @formula FORMULA-MISSION-023
   /* LANDING-SPECIFIC, and separate from the rejected take-off's values on
      purpose. The one thing that is unambiguously different is the ground
      spoilers: on landing they deploy and destroy lift, which is what puts
@@ -146,10 +146,10 @@ export function landingFieldLength(p, wsLandingKgM2) {
   const muBrake = p.landingMuBraking ?? p.muBraking;
   const brakedFraction = p.brakedWeightFraction;
   const decel = (V, braking) => {
-    const lOverW = (q(V) * clGround) / wsN;
-    const dragOverW = (q(V) * cd(clGround)) / wsN;
-    const mu = braking ? muBrake * brakedFraction : p.muRolling;
-    return -G * (dragOverW + mu * Math.max(0, 1 - lOverW));
+    const lOverW = (q(V) * clGround) / wsN;  // @formula FORMULA-MISSION-024
+    const dragOverW = (q(V) * cd(clGround)) / wsN;  // @formula FORMULA-MISSION-025
+    const mu = braking ? muBrake * brakedFraction : p.muRolling;  // @formula FORMULA-MISSION-026
+    return -G * (dragOverW + mu * Math.max(0, 1 - lOverW));  // @formula FORMULA-MISSION-027
   };
   /* Free roll at touchdown: 25.125 leaves the delay to the applicant, and
      this reuses the take-off model's transition rather than inventing a
@@ -170,7 +170,7 @@ export function landingFieldLength(p, wsLandingKgM2) {
   }
   const sGround = s;
 
-  const sLanding = sAir + sGround;
+  const sLanding = sAir + sGround;  // @formula FORMULA-MISSION-028
   return {
     fieldLengthM: sLanding / DESPATCH_FACTOR,
     landingDistanceM: sLanding,
@@ -184,13 +184,13 @@ export function landingFieldLength(p, wsLandingKgM2) {
    landing line of the matching chart, computed rather than fitted. Field
    length rises monotonically with wing loading, so bisect. */
 export function landingWingLoading(p, requiredM) {
-  const f = (ws) => landingFieldLength(p, ws).fieldLengthM - requiredM;
+  const f = (ws) => landingFieldLength(p, ws).fieldLengthM - requiredM;  // @formula FORMULA-MISSION-029
   let lo = 50, hi = 1200;
   if (f(lo) > 0) return lo;                       // even a tiny wing loading overruns
   if (f(hi) < 0) return hi;                       // the requirement never binds
   for (let i = 0; i < 60; i++) {
-    const m = 0.5 * (lo + hi);
+    const m = 0.5 * (lo + hi);  // @formula FORMULA-MISSION-030
     if (f(m) < 0) lo = m; else hi = m;
   }
-  return 0.5 * (lo + hi);
+  return 0.5 * (lo + hi);  // @formula FORMULA-MISSION-031
 }

@@ -23431,3 +23431,124 @@ build has no Supabase project, instead of sending a request to "undefined/functi
   `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-132 — Formulas found by name, not by line: a `// @formula <ID>` marker on every registered line, the register gate finds each formula by it, and a tool keeps the line cells current
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user, 2026-12-30, chose "Switch to named markers (Recommended)" for the formula register's line
+pins: each pinned formula gets a marker comment; a gate checks the marker exists and the formula is unchanged; the
+rows' formulas and sources stay unchanged. Before this change `validation/formula-register.mjs` held every one of
+the 2,429 registered formulas to its line number, so any edit above a formula in its file, a comment included,
+failed the gate on a formula that had not changed. (Claude's first answer to the user put the pins at 1,288; that
+is the number of relations AUDIT/PHASE-2-LEDGER.md retains. All 2,429 register rows were pinned.) This change moves
+no sizing number: the 114 source files differ from CHG-131's only by the markers (the proof below).
+
+**The choices (Claude's, under "dont wait for me").**
+(a) The marker is a trailing comment, `  // @formula FORMULA-<DOMAIN>-<n>`, at the end of the registered line, so no
+line moves and every line cell in the register is still exact today. Every registered line is in a `.js` file and
+holds one formula; the one with a backtick has it inside a comment. One ID per marker; a line with two formulas
+would carry two markers. (A marker listing several IDs was first allowed; no line needs it, a mutant that broke it
+survived for that reason, and it was removed rather than kept untested.)
+(b) The register gate now requires, for every row, exactly one marker, in the row's own file, and no marker for an
+ID the register lacks; it compares the expression on the MARKED line, with the same string blanking and the same
+zero allowance as before. A formula that only moved passes; a changed one fails.
+(c) The register's line column is reported when it is behind the code, not enforced. `tools/formula-lines.mjs`
+lists the cells that are behind and, with `--write`, rewrites those line cells and the matching `file:line` sites in
+AUDIT/PHASE-2-LEDGER.md, and no other byte of either document. It refuses while any marker is missing, doubled or
+in another file. `npm run formula-lines` runs it.
+(d) This change writes neither document: today no cell is behind. The holder's yes of 2026-12-30 is read as
+covering the tool's later rewriting of line cells and sites only, by `--write`, when a change has moved lines;
+formulas, functions, classes, sources and verdicts stay holder-only.
+(e) The `PHASE-2-LEDGER` gate is not changed: it compares the ledger's sites with the register's line cells, and the
+tool keeps the two together.
+
+### AFTER
+
+- 114 files under src/ (src/engine.js, src/engine/**, src/classes/**): `  // @formula <ID>` appended to each of the
+  2,429 registered lines, and nothing else.
+- `validation/formula-register.mjs`: finds each formula by its marker; checks "exactly one marker, in its own file"
+  and "no marker for an ID the register lacks" replace "every registered line is inside its file"; "has moved" is
+  now "has changed"; an INFO line gives the line cells behind the code. 15 checks (14 before).
+- `validation/formula-markers.mjs` (new), in `npm test` after `formula-register.mjs`, and its row in
+  `harness-manifest.mjs`; `package.json`: `test:formula-markers`, `formula-lines`.
+- `tools/formula-lines.mjs` (new).
+
+### MOVED NUMBERS
+
+- **None.** Comments only in src/ (below).
+
+### FORMULA / SOURCE
+
+- No formula. The register's rows, formulas and sources are unchanged; so is every line cell and ledger site.
+
+### LIMITS
+
+- The gate still does not check that the register is complete: a formula added to src/ without a row and a
+  marker is not noticed, as before (the gate says so).
+- A marker can be left on a line whose formula was rewritten into a different expression: the gate then fails on
+  that row, as it should, and the row is the holder's to update.
+- A line with two markers is allowed but not exercised: no registered line has two formulas.
+
+### VALIDATION
+
+- **Comments only, three ways** (`prove132.mjs`, scratch, on all 114 files against CHG-131's): Babel's syntax tree
+  without comments or positions is identical; esbuild's comment-free minified output is identical; the text with the
+  markers removed is byte-identical. The proof was itself checked: with one `*` changed to `/` in
+  `src/engine/atmosphere.js`, all three comparisons report the file.
+- **The register gate on the marked tree**: 15 checks passed; 2,429 marked once in place, 2,429 markers, 0 orphans,
+  2,429 matched on their marked lines, 0 line cells behind.
+- **The new gate, 9 checks** (`validation/formula-markers.mjs`): on the tree as it is the tool places every row
+  with none behind; on a copy with 3 lines inserted at the top of src/engine.js and 1 inside src/engine/geometry.js,
+  415 formulas move, both gates still pass and the register gate reports exactly 415 behind; the tool names 415 line
+  cells and 228 ledger sites and writes nothing; `--write` moves each by the lines inserted above it and changes no
+  other byte of either document; after it nothing is behind and both gates pass; with a marker removed the tool
+  refuses and writes nothing and the register gate fails; the register gate fails on a doubled marker, a marker in
+  another file and a marker for an unknown ID; with an operator changed on a marked line it fails; no bare
+  `@formula`. The tool's first version wrote the formula ID where the ledger's file belongs; this gate found it.
+- **Mutants, 17, all killed**: in the source, a marker removed, doubled, for an unknown ID, one line below its
+  formula, a formula changed on its marked line, a bare `@formula`; in the register gate, doubled markers not
+  counted, a marker in another file accepted, orphans ignored, lines behind never counted, the registered line
+  compared instead of the marked one; in the tool, off by one, the function cell rewritten too, the ledger not
+  written, no refusal, a report that writes, a ledger site shifted by the wrong row.
+- **The gates that read the edited documents and files**, on the draft: phase2-ledger (25 checks, 1,288 relations),
+  report-manifest (runner 197, report 152, runner-only 45), and the 45 gates that read one of the 114 marked
+  files as text (found by name in each gate's file reads): 44 passed; `evtol-build-lab.mjs` fails only its N-31 check
+  ("three.js is imported by the scene modules only"), as it does at HEAD.
+- Gates run on this tree, all exit 0 (200): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`,
+  `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`,
+  `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `drawing-datums`, `drive-failure`, `drone-airframe`, `drone-arm-load`,
+  `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`, `drone-coaxial-pair`,
+  `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`, `drone-failure-explorer`,
+  `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`, `drone-flight-worker`,
+  `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`, `drone-motor-internals`,
+  `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`, `drone-risk`, `drone-rotor`,
+  `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`, `env-config`, `evtol-cabin-view`,
+  `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`,
+  `flow-speed`, `flying-qualities`, `formula-markers`, `formula-register`, `fuselage-bending`,
+  `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`,
+  `gear-drag`, `gear-geometry`, `general-arrangement`, `geometry-export`, `geometry-preview`,
+  `golden-master`, `ground-line`, `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`,
+  `landing-gear`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`,
+  `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`,
+  `noise-view`, `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`,
+  `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`,
+  `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`,
+  `review-record`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

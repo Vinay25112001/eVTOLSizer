@@ -91,7 +91,7 @@ export function rotorcraftTailArea(configType, R, armM) {
   const V = ROTORCRAFT_TAIL_VOLUME[configType];
   const Rm = Number(R), l = Number(armM);
   if (!V || !isFinite(Rm) || !isFinite(l) || Rm <= 0 || l <= 0) return null;
-  const A = Math.PI * Rm * Rm;
+  const A = Math.PI * Rm * Rm;  // @formula FORMULA-PROP-155
   return {
     Sh: (V.Vh * Rm * A) / l,
     Sv: (V.Vv * Rm * A) / l,

@@ -46,7 +46,7 @@ export const DRAG_CONSTANTS = {
    it can be added straight to the existing Raymer buildup. */
 export function rotorcraftDragCD0(p, Swing, K = DRAG_CONSTANTS) {
   const N = Math.max(1, p.nPropHover);
-  const A = Math.PI * Math.pow(p.propDiam / 2, 2);        // disk area per rotor
+  const A = Math.PI * Math.pow(p.propDiam / 2, 2);        // disk area per rotor  // @formula FORMULA-AERO-168
   /* Design rotor solidity. WAS a hardcoded 0.10 here AND a second hardcoded
      0.10 in engine.js's chord/noise calculation — two copies of one design
      quantity, the same duplication defect that `cruiseThrustUnits` had. It is
@@ -95,11 +95,11 @@ export function rotorcraftDragCD0(p, Swing, K = DRAG_CONSTANTS) {
      Raymer number cannot be converted, so gear drag falls back to a fraction
      of the fuselage drag area and is FLAGGED as unsourced rather than silently
      invented. A proper wingless gear D/q needs a rotorcraft gear source. */
-  const hubArea     = cfg.nHubsExposed * A * K.CD_hub;
-  const stoppedArea = nStopped * (sigma * A) * K.CD_blade;
+  const hubArea     = cfg.nHubsExposed * A * K.CD_hub;  // @formula FORMULA-AERO-169
+  const stoppedArea = nStopped * (sigma * A) * K.CD_blade;  // @formula FORMULA-AERO-170
   const hasWing     = Swing > 0 && isFinite(Swing);
-  const gearArea    = hasWing ? gear * Swing : null;
-  const miscArea    = hasWing ? K.miscCD0 * Swing : null;
+  const gearArea    = hasWing ? gear * Swing : null;  // @formula FORMULA-AERO-171
+  const miscArea    = hasWing ? K.miscCD0 * Swing : null;  // @formula FORMULA-AERO-172
   return {
     /* Dimensional areas, m^2 — the NDARC primitive */
     hubArea, stoppedArea, gearArea, miscArea,

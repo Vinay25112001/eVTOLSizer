@@ -28,7 +28,7 @@ export const B738_ACAPS = Object.freeze({
 
 export const A320_INPUTS = Object.freeze({
   grossLb: 73500 / KG, wingAreaFt2: 122.4 / FT2, thrustEachLbf: 111.2e3 / LBF, fuelCapacityLb: 23860 * 0.785 / KG,
-  wingAspectRatio: 33.91 ** 2 / 122.4,
+  wingAspectRatio: 33.91 ** 2 / 122.4,  // @formula FORMULA-MISC-049
   fuselageLength: 37.57 / 0.3048, fuselageWidth: 3.95 / 0.3048, fuselageHeight: 4.14 / 0.3048,
   passengerCompartmentLength: (37.57 / 0.3048) * 98.5 / 124.75,
   firstClass: 12, economyClass: 138, designRange: 2700,

@@ -95,8 +95,8 @@ export function interpolateAcn(ref, massKg) {
              why: `${Math.round(massKg)} kg is outside ${ref.aircraft}'s published range ${lo.massKg}-${hi.massKg} kg; ` +
                   "the source's error statement holds only inside it, so nothing is extrapolated" };
   }
-  const f = (massKg - lo.massKg) / (hi.massKg - lo.massKg);
-  const lerp = (a, b) => a + (b - a) * f;
+  const f = (massKg - lo.massKg) / (hi.massKg - lo.massKg);  // @formula FORMULA-STRUCT-164
+  const lerp = (a, b) => a + (b - a) * f;  // @formula FORMULA-STRUCT-165
   return {
     resolved: true, aircraft: ref.aircraft, source: ref.source, fraction: f,
     flexible: lo.flexible.map((v, i) => lerp(v, hi.flexible[i])),
@@ -128,7 +128,7 @@ export function chooseReference(massKg, { wheelsPerAxle, legs }) {
 export function pavementOf(gear, result) {
   if (!gear?.resolved) return { resolved: false, why: gear?.why ?? "no landing gear" };
   const massKg = result?.mtowKg;
-  const wLb = massKg * LB_PER_KG;
+  const wLb = massKg * LB_PER_KG;  // @formula FORMULA-STRUCT-166
   const { main, nose, legs, wheelsPerAxle } = gear.tyres;
   const st = gear.statics;
 

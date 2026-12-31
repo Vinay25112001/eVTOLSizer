@@ -74,14 +74,14 @@ const DISTANCE_KINDS = new Set(["cruise", "divert"]);
    polar of this form, so it keeps Pcr and the segment reports that its speed
    was ignored rather than silently returning a wrong number. */
 export function cruisePowerAt(r, V, opts = {}) {
-  const S   = r.Swing, W = (r.MTOW ?? 0) * 9.80665;
+  const S   = r.Swing, W = (r.MTOW ?? 0) * 9.80665;  // @formula FORMULA-AERO-173
   const rho = opts.rho ?? null, AR = opts.AR ?? null, e = opts.eOsw ?? null;
   const eta = opts.etaSys ?? null, CD0 = r.CD0tot;
   if (!(S > 0 && W > 0 && rho > 0 && AR > 0 && e > 0 && eta > 0 && CD0 > 0 && V > 0))
     return null;
-  const q = 0.5 * rho * V * V;
-  const D = q * S * CD0 + W * W / (q * S * Math.PI * AR * e);
-  return D * V / (eta * 1000);
+  const q = 0.5 * rho * V * V;  // @formula FORMULA-AERO-174
+  const D = q * S * CD0 + W * W / (q * S * Math.PI * AR * e);  // @formula FORMULA-AERO-175
+  return D * V / (eta * 1000);  // @formula FORMULA-AERO-176
 }
 
 /**
@@ -143,7 +143,7 @@ export function evaluateProfile(r, segments, opts = {}) {
          allowed. Ground speed is floored just above zero so a headwind at or
          beyond the airspeed reports as an error rather than dividing by zero
          or, worse, returning a negative time. */
-      const gs = speed - (s.headwindMS ?? 0);
+      const gs = speed - (s.headwindMS ?? 0);  // @formula FORMULA-AERO-177
       if (!(gs > 0.1)) {
         rows.push({ index: i, kind: s.kind,
           error: "headwind " + (s.headwindMS ?? 0) + " m/s is at or above the "
@@ -151,18 +151,18 @@ export function evaluateProfile(r, segments, opts = {}) {
         continue;
       }
       groundSpeedMS = gs;
-      seconds = distanceKm * 1000 / gs;
+      seconds = distanceKm * 1000 / gs;  // @formula FORMULA-AERO-178
     }
     if (seconds == null || !(seconds >= 0)) {
       rows.push({ index: i, kind: s.kind, error: "needs seconds or distanceKm" });
       continue;
     }
     if (distanceKm == null && DISTANCE_KINDS.has(s.kind) && speed > 0) {
-      groundSpeedMS = speed - (s.headwindMS ?? 0);
-      distanceKm = Math.max(0, groundSpeedMS) * seconds / 1000;
+      groundSpeedMS = speed - (s.headwindMS ?? 0);  // @formula FORMULA-AERO-179
+      distanceKm = Math.max(0, groundSpeedMS) * seconds / 1000;  // @formula FORMULA-AERO-180
     }
 
-    const kWh = P * seconds / 3600;
+    const kWh = P * seconds / 3600;  // @formula FORMULA-AERO-181
     cum += kWh; cumTime += seconds; cumDist += distanceKm ?? 0;
     rows.push({
       index: i, kind: s.kind, label: s.label ?? kind.label,
@@ -178,7 +178,7 @@ export function evaluateProfile(r, segments, opts = {}) {
   }
 
   const usable    = r.PackUsablekWh;
-  const available = usable * (1 - reserveFraction);
+  const available = usable * (1 - reserveFraction);  // @formula FORMULA-AERO-182
   const total     = cum;
   const errors    = rows.filter((x) => x.error);
 
@@ -191,7 +191,7 @@ export function evaluateProfile(r, segments, opts = {}) {
     for (const x of rows) {
       if (x.error) continue;
       if (acc + x.energyKWh > available) {
-        const frac = x.energyKWh > 0 ? (available - acc) / x.energyKWh : 0;
+        const frac = x.energyKWh > 0 ? (available - acc) / x.energyKWh : 0;  // @formula FORMULA-AERO-183
         ranDryAt = {
           index: x.index, kind: x.kind, label: x.label,
           fractionThroughSegment: frac,
@@ -237,7 +237,7 @@ export function defaultProfile(r, p) {          // eslint-disable-line no-unused
      the loop cruises 79 km of a 100 km trip and the other 21 km are flown
      during climb and descent. Sizing a cruise segment on the full range
      double-counts that distance and charges cruise power for it. */
-  const seg = (P, E) => (P > 0 && E > 0 ? 3600 * E / P : 0);
+  const seg = (P, E) => (P > 0 && E > 0 ? 3600 * E / P : 0);  // @formula FORMULA-AERO-184
   return [
     { kind: "hover",   seconds: seg(r?.Phov, r?.Eto), label: "Takeoff hover" },
     { kind: "climb",   seconds: seg(r?.Pcl,  r?.Ecl) },

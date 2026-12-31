@@ -110,7 +110,7 @@ export function pavementCode(psi) {
 /* Tyres are emitted sorted by rated load, so the first satisfying row IS
    the smallest. Kept as an assertion rather than a comment because the
    search depends on it. */
-const ASCENDING = TYRES.every((t, i) => i === 0 || TYRES[i - 1].loadLb <= t.loadLb);
+const ASCENDING = TYRES.every((t, i) => i === 0 || TYRES[i - 1].loadLb <= t.loadLb);  // @formula FORMULA-STRUCT-189
 
 /* THE REGULATION. Does a given tyre comply with every rule that applies to
    it? `demands` is [{ label, requiredRatingLb, src }], already divided by
@@ -152,8 +152,8 @@ function smallestTyre(needLb, { maxPsi = Infinity, minSpeedMph = 0 } = {}) {
 
 /* Operating pressure for a tyre carrying less than its rating. */
 function operatingPsi(tyre, actualLoadLb) {
-  const ratio = Math.min(1, actualLoadLb / tyre.loadLb);
-  return { psi: tyre.psi * ratio, ratio,
+  const ratio = Math.min(1, actualLoadLb / tyre.loadLb);  // @formula FORMULA-STRUCT-190
+  return { psi: tyre.psi * ratio, ratio,  // @formula FORMULA-STRUCT-191
            src: "Goodyear data book: inflation may be reduced proportionately "
               + "for loads below the maximum" };
 }
@@ -165,13 +165,13 @@ export function selectMainTyre({
   mainLoadTotalLb, legs = 2, wheelsPerAxle = 2, liftOffMph = null, maxPsi = Infinity,
 }) {
   const total = Number(mainLoadTotalLb);
-  const n = legs * wheelsPerAxle;
+  const n = legs * wheelsPerAxle;  // @formula FORMULA-STRUCT-192
   if (!(total > 0) || !(n > 0)) {
     return { resolved: false, why: "a main tyre needs a positive load and wheel count" };
   }
-  const perTyre = total / n;
+  const perTyre = total / n;  // @formula FORMULA-STRUCT-193
   const k = wheelsPerAxle > 1 ? MULTI_WHEEL_FACTOR : 1.0;
-  const need = k * perTyre;
+  const need = k * perTyre;  // @formula FORMULA-STRUCT-194
   const tyre = smallestTyre(need, { maxPsi, minSpeedMph: liftOffMph || 0 });
   if (!tyre) {
     return { resolved: false, needLb: need, legs, wheelsPerAxle,

@@ -20,7 +20,7 @@
    `log` in GASP is the common logarithm (Aviary: np.log10).
    ===================================================================== */
 
-const log10 = Math.log10;
+const log10 = Math.log10;  // @formula FORMULA-WEIGHT-113
 
 /* ── LOADS AND DESIGN SPEEDS ───────────────────────────────────────────
    GASP V.1.30-V.1.43 as Aviary implements them (design_load.py), for the
@@ -40,32 +40,32 @@ const RHO_SL_SLUG = 0.0023769;
 
 /* Helmbold lift-curve slope, per radian (Aviary design_load.py). */
 export function liftCurveSlope(AR, sweepQuarterRad = 0, mach = 0) {
-  const c = Math.cos(sweepQuarterRad);
-  return Math.PI * AR / (1 + Math.sqrt(1 + (AR / (2 * c)) ** 2 * (1 - (mach * c) ** 2)));
+  const c = Math.cos(sweepQuarterRad);  // @formula FORMULA-WEIGHT-114
+  return Math.PI * AR / (1 + Math.sqrt(1 + (AR / (2 * c)) ** 2 * (1 - (mach * c) ** 2)));  // @formula FORMULA-WEIGHT-115
 }
 
 export function designLoads({ category = "normal", wingLoading, maxStructSpeedKt, meanChordFt, AR }) {
   const cat = MANOEUVRE_LIMIT[category] ? category : null;
   if (!cat) throw new Error(`Unknown certification category "${category}"`);
   const over20 = wingLoading > 20;
-  const vcCoef = VC_COEF[cat] - (over20 ? VC_SLOPE[cat] * (wingLoading - 20) : 0);
-  const vcMin = Math.min(vcCoef * Math.sqrt(wingLoading), 0.9 * maxStructSpeedKt);
-  const vdCoef = VD_COEF[cat] - (over20 ? VD_SLOPE[cat] * (wingLoading - 20) : 0);
-  const vdMin = Math.max(vdCoef * vcMin, maxStructSpeedKt);
+  const vcCoef = VC_COEF[cat] - (over20 ? VC_SLOPE[cat] * (wingLoading - 20) : 0);  // @formula FORMULA-WEIGHT-116
+  const vcMin = Math.min(vcCoef * Math.sqrt(wingLoading), 0.9 * maxStructSpeedKt);  // @formula FORMULA-WEIGHT-117
+  const vdCoef = VD_COEF[cat] - (over20 ? VD_SLOPE[cat] * (wingLoading - 20) : 0);  // @formula FORMULA-WEIGHT-118
+  const vdMin = Math.max(vdCoef * vcMin, maxStructSpeedKt);  // @formula FORMULA-WEIGHT-119
   const a = liftCurveSlope(AR);
-  const mu = 2 * wingLoading / (GUST_DENSITY_RATIO * RHO_SL_SLUG * meanChordFt * a * 32.2);
-  const kg = 0.88 * mu / (5.3 + mu);
-  const nGustCruise = 1 + kg * 50 * vcMin * a / (498 * wingLoading);
-  const nGustDive = 1 + kg * 25 * vdMin * a / (498 * wingLoading);
+  const mu = 2 * wingLoading / (GUST_DENSITY_RATIO * RHO_SL_SLUG * meanChordFt * a * 32.2);  // @formula FORMULA-WEIGHT-120
+  const kg = 0.88 * mu / (5.3 + mu);  // @formula FORMULA-WEIGHT-121
+  const nGustCruise = 1 + kg * 50 * vcMin * a / (498 * wingLoading);  // @formula FORMULA-WEIGHT-122
+  const nGustDive = 1 + kg * 25 * vdMin * a / (498 * wingLoading);  // @formula FORMULA-WEIGHT-123
   const nGust = Math.max(nGustCruise, nGustDive);
   const nManoeuvre = MANOEUVRE_LIMIT[cat];
-  const ultimate = 1.5 * Math.max(nManoeuvre, nGust);
+  const ultimate = 1.5 * Math.max(nManoeuvre, nGust);  // @formula FORMULA-WEIGHT-124
   return { vcKt: vcMin, vdKt: vdMin, nManoeuvre, nGust, ultimate,
            governing: nGust > nManoeuvre ? "gust" : "manoeuvre", liftCurveSlope: a };
 }
 
 /* Dynamic pressure at 1.15 × VD, lb/ft² (Aviary control.py: (1.15 VD)²/391). */
-export const diveDynamicPressure = (vdKt) => (1.15 * vdKt) ** 2 / 391;
+export const diveDynamicPressure = (vdKt) => (1.15 * vdKt) ** 2 / 391;  // @formula FORMULA-WEIGHT-125
 
 /* ── WING (V.1.67-72) ──────────────────────────────────────────────────
    Implicit in the wing weight (F_OO uses W_G − 0.8 W_W), solved by
@@ -81,62 +81,62 @@ export function wingWeight({ grossLb, ultimate, spanFt, taper, tcRoot, cosHalfCh
      1.2213 for a 117.8 ft wing) and which brings the 737-200 wing of
      Fig V.1.14 within about 2% of GASP's own prediction; the printed sign
      under-predicts it by 40%. Third misprint in Vol V. */
-  const skNO = 1 + 2.5 / Math.sqrt(spanFt / cosHalfChordSweep);
-  const skSTR = 1 - strutFraction ** 2;
+  const skNO = 1 + 2.5 / Math.sqrt(spanFt / cosHalfChordSweep);  // @formula FORMULA-WEIGHT-126
+  const skSTR = 1 - strutFraction ** 2;  // @formula FORMULA-WEIGHT-127
   const skGEAR = gearOnWing ? 1.0 : 0.95;
-  const shape = 1e-5 * skWW * skNO * enginePositionFactor * skGEAR * spanFt ** 1.049
-              * (1 + taper) ** 0.4 / (tcRoot ** 0.4 * cosHalfChordSweep ** 1.535);
+  const shape = 1e-5 * skWW * skNO * enginePositionFactor * skGEAR * spanFt ** 1.049  // @formula FORMULA-WEIGHT-128
+              * (1 + taper) ** 0.4 / (tcRoot ** 0.4 * cosHalfChordSweep ** 1.535);  // @formula FORMULA-WEIGHT-129
   /* W_W1 is the whole wing including high-lift devices, as in Aviary's
      implicit solve (its residual compares the total, flaps included, with
      the equation). Excluding the flaps from W_W1 is 1% heavy on Aviary's
      GASP-derived test case. */
-  let w = 0.1 * grossLb, iters = 0;
+  let w = 0.1 * grossLb, iters = 0;  // @formula FORMULA-WEIGHT-130
   for (; iters < 100; iters++) {
-    const next = shape * (skSTR * ultimate * (grossLb - 0.8 * w)) ** 0.757 + highLiftLb;
+    const next = shape * (skSTR * ultimate * (grossLb - 0.8 * w)) ** 0.757 + highLiftLb;  // @formula FORMULA-WEIGHT-131
     if (Math.abs(next - w) < 1e-9) { w = next; break; }
     w = next;
   }
-  return { wingLb: w, wingBoxLb: w - highLiftLb, highLiftLb, iterations: iters, skNO };
+  return { wingLb: w, wingBoxLb: w - highLiftLb, highLiftLb, iterations: iters, skNO };  // @formula FORMULA-WEIGHT-132
 }
 
 /* ── TAILS (V.1.60-66, V.1.63 corrected) ───────────────────────────── */
 export const tailRootChord = (areaFt2, spanFt, taper) => 2 * areaFt2 / (spanFt * (1 + taper));
 
 function horizontalLoad({ grossLb, skY, fuselageLengthFt, spanHT, taperHT, skTL = 1 }) {
-  return 1e-6 * grossLb * skY * fuselageLengthFt * spanHT * skTL * (1 + 2 * taperHT) / (1 + taperHT);
+  return 1e-6 * grossLb * skY * fuselageLengthFt * spanHT * skTL * (1 + 2 * taperHT) / (1 + taperHT);  // @formula FORMULA-WEIGHT-133
 }
 
 export function tailWeights({ grossLb, vdKt, fuselageLengthFt, wingSpanFt,
                               ht, vt, skY, skZ, skTL = 1, htOnVtFraction = 0 }) {
   const FH = horizontalLoad({ grossLb, skY, fuselageLengthFt, spanHT: ht.span, taperHT: ht.taper, skTL });
   const crH = tailRootChord(ht.area, ht.span, ht.taper);
-  const kH = FH * ht.area * log10(vdKt) / (100 * ht.arm * ht.tc * crH);
-  const FV = 0.5e-6 * grossLb * skZ * (fuselageLengthFt + wingSpanFt) * vt.span
+  const kH = FH * ht.area * log10(vdKt) / (100 * ht.arm * ht.tc * crH);  // @formula FORMULA-WEIGHT-134
+  const FV = 0.5e-6 * grossLb * skZ * (fuselageLengthFt + wingSpanFt) * vt.span  // @formula FORMULA-WEIGHT-135
            * (1 + 2 * vt.taper) / (1 + vt.taper);
   const crV = tailRootChord(vt.area, vt.span, vt.taper);
-  const kV = (FV + htOnVtFraction * FH / 2) * vt.area * log10(vdKt) / (100 * vt.arm * vt.tc * crV);
-  return { horizontalLb: 350 * kH ** 0.54, verticalLb: 380 * kV ** 0.54 };
+  const kV = (FV + htOnVtFraction * FH / 2) * vt.area * log10(vdKt) / (100 * vt.arm * vt.tc * crV);  // @formula FORMULA-WEIGHT-136
+  return { horizontalLb: 350 * kH ** 0.54, verticalLb: 380 * kV ** 0.54 };  // @formula FORMULA-WEIGHT-137
 }
 
 /* ── FUSELAGE (V.1.73-74, V.1.74 corrected) ────────────────────────── */
 export function fuselageWeight({ contentsLb, wettedFt2, widthFt, lengthFt, vdKt,
                                  pressureDiffPsi = 0, ultimate, skB = 136, pylonFt = 0 }) {
-  const k = (1e-4 * contentsLb) ** 0.7 * (1e-3 * wettedFt2) * widthFt
-          * (lengthFt + pylonFt) ** 0.5 * log10(vdKt)
-          * (pressureDiffPsi + 1) ** 0.2 * ultimate ** 0.3;
-  return skB * k ** 0.508;
+  const k = (1e-4 * contentsLb) ** 0.7 * (1e-3 * wettedFt2) * widthFt  // @formula FORMULA-WEIGHT-138
+          * (lengthFt + pylonFt) ** 0.5 * log10(vdKt)  // @formula FORMULA-WEIGHT-139
+          * (pressureDiffPsi + 1) ** 0.2 * ultimate ** 0.3;  // @formula FORMULA-WEIGHT-140
+  return skB * k ** 0.508;  // @formula FORMULA-WEIGHT-141
 }
 
 /* FLOPS (NASA/TM-2017-219627) Eq 61 and Eq 57, PDF-checked in session 1:
    wetted area of a fuselage from length and average diameter. */
 export function fuselageWettedArea({ lengthFt, widthFt, depthFt }) {
-  const dav = (widthFt + depthFt) / 2;
-  return Math.PI * (lengthFt / dav - 1.7) * dav ** 2;
+  const dav = (widthFt + depthFt) / 2;  // @formula FORMULA-WEIGHT-142
+  return Math.PI * (lengthFt / dav - 1.7) * dav ** 2;  // @formula FORMULA-WEIGHT-143
 }
 
 /* FLOPS Eq 60, the general-aviation fuselage, as a second opinion only. */
 export function fuselageWeightFLOPS({ wettedFt2, ultimate, grossLb, cruiseQ }) {
-  return 0.052 * wettedFt2 ** 1.086 * (ultimate * grossLb) ** 0.177 * cruiseQ ** 0.241;
+  return 0.052 * wettedFt2 ** 1.086 * (ultimate * grossLb) ** 0.177 * cruiseQ ** 0.241;  // @formula FORMULA-WEIGHT-144
 }
 
 /* ── LANDING GEAR (V.1.57) ─────────────────────────────────────────── */
@@ -147,10 +147,10 @@ export const landingGearWeight = ({ grossLb, skLG }) => skLG * grossLb;
    of it (V-1.41: "The difference between these two weights is considered the
    fixed wing surface control portion"). */
 export function flightControlsWeight({ wingAreaFt2, grossLb, ultimate, vdKt, skFW, skCC }) {
-  const total = skFW * wingAreaFt2 ** 0.317 * (1e-3 * grossLb) ** 0.602
-              * ultimate ** 0.525 * diveDynamicPressure(vdKt) ** 0.345;
-  const cockpit = skCC * (1e-3 * grossLb) ** 0.41;
-  return { totalLb: total, cockpitLb: cockpit, surfaceLb: total - cockpit };
+  const total = skFW * wingAreaFt2 ** 0.317 * (1e-3 * grossLb) ** 0.602  // @formula FORMULA-WEIGHT-145
+              * ultimate ** 0.525 * diveDynamicPressure(vdKt) ** 0.345;  // @formula FORMULA-WEIGHT-146
+  const cockpit = skCC * (1e-3 * grossLb) ** 0.41;  // @formula FORMULA-WEIGHT-147
+  return { totalLb: total, cockpitLb: cockpit, surfaceLb: total - cockpit };  // @formula FORMULA-WEIGHT-148
 }
 
 /* ── FUEL SYSTEM (V.1.80; Aviary fuel.py) ──────────────────────────── */
@@ -174,8 +174,8 @@ export const PROPELLER_CLASS = {
 export function propellerWeight({ diameterFt, blades, activityFactor, rpm, shp, mach, kind = "fixed" }) {
   const c = PROPELLER_CLASS[kind];
   if (!c) throw new Error(`Unknown propeller kind "${kind}"`);
-  return c.kw * ((diameterFt / 10) ** 2 * (blades / 4) ** 0.7 * (activityFactor / 100) ** 0.75
-         * (rpm * diameterFt / 20000) ** 0.5 * (shp / (10 * diameterFt ** 2)) ** 0.12 * (mach + 1) ** 0.5);
+  return c.kw * ((diameterFt / 10) ** 2 * (blades / 4) ** 0.7 * (activityFactor / 100) ** 0.75  // @formula FORMULA-WEIGHT-149
+         * (rpm * diameterFt / 20000) ** 0.5 * (shp / (10 * diameterFt ** 2)) ** 0.12 * (mach + 1) ** 0.5);  // @formula FORMULA-WEIGHT-150
 }
 
 /* ── FIXED EQUIPMENT ───────────────────────────────────────────────────
@@ -190,7 +190,7 @@ export function fixedEquipment({ grossLb, pax, fuselageLengthFt, wingSpanFt, fus
                                  controlsLb, gearLb, cwInstruments, cwHydControls, cwHydGear,
                                  cwAirCond = 1.0, pressureDiffPsi = 0, engines = 1 }) {
   if (pax > 12) throw new Error("The trainer equipment branches cover up to 12 passengers");
-  const electrical = 0.03217 * grossLb - 20.0;
+  const electrical = 0.03217 * grossLb - 20.0;  // @formula FORMULA-WEIGHT-151
   let avionics = 27.0;
   if (grossLb >= 3000) avionics = 65.0;
   if (grossLb >= 5500) avionics = 113.0;
@@ -199,15 +199,15 @@ export function fixedEquipment({ grossLb, pax, fuselageLengthFt, wingSpanFt, fus
   /* Above 10,000 lb Aviary switches to an airliner furnishings model; that
      is outside this class, so the value is undefined and the sizing loop
      stops with a reason rather than sizing something else. */
-  const furnishings = grossLb <= TRAINER_MAX_GROSS_LB ? 0.065 * grossLb - 59.0 : NaN;
+  const furnishings = grossLb <= TRAINER_MAX_GROSS_LB ? 0.065 * grossLb - 59.0 : NaN;  // @formula FORMULA-WEIGHT-152
   /* air_conditioning.py: 5 lb up to 3,500 lb, then
      CW(6)(1.5 + ΔP)(0.358 L w²)^0.5 with CW(6) default 1.0. */
   const airConditioning = grossLb <= 3500 ? 5.0
-    : cwAirCond * (1.5 + pressureDiffPsi) * Math.sqrt(0.358 * fuselageLengthFt * fuselageWidthFt ** 2);
+    : cwAirCond * (1.5 + pressureDiffPsi) * Math.sqrt(0.358 * fuselageLengthFt * fuselageWidthFt ** 2);  // @formula FORMULA-WEIGHT-153
   const pilots = pax > 9 ? 2 : 1;
-  const instruments = cwInstruments * grossLb ** 0.386 * engines ** 0.687 * pilots ** 0.31
-                    * fuselageLengthFt ** 0.05 * wingSpanFt ** 0.696;
-  const hydraulics = cwHydControls * controlsLb + (fixedGear ? 0 : cwHydGear * gearLb);
+  const instruments = cwInstruments * grossLb ** 0.386 * engines ** 0.687 * pilots ** 0.31  // @formula FORMULA-WEIGHT-154
+                    * fuselageLengthFt ** 0.05 * wingSpanFt ** 0.696;  // @formula FORMULA-WEIGHT-155
+  const hydraulics = cwHydControls * controlsLb + (fixedGear ? 0 : cwHydGear * gearLb);  // @formula FORMULA-WEIGHT-156
   const oxygen = pax < 9 ? (grossLb > 3000 ? 3.0 : 0.0) : 10.0;
   const parts = { electrical, avionics, furnishings, airConditioning, instruments, hydraulics, oxygen };
   const total = Object.values(parts).reduce((a, b) => a + b, 0);

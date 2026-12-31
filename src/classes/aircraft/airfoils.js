@@ -73,26 +73,26 @@ export const TECH = Object.freeze({
 
 export const DESIGN_MARGIN = 0.025;   // 0.02-0.03; see the header
 
-const rad = (d) => (d * Math.PI) / 180;
+const rad = (d) => (d * Math.PI) / 180;  // @formula FORMULA-AERO-001
 
 /* Mason Eq. (7-4), forwards: the wing's drag-divergence Mach number. */
 export function dragDivergenceMach({ techFactor, tc, sweepDeg, cl }) {
-  const c = Math.cos(rad(sweepDeg));
-  return techFactor / c - tc / (c * c) - cl / (10 * c * c * c);
+  const c = Math.cos(rad(sweepDeg));  // @formula FORMULA-AERO-002
+  return techFactor / c - tc / (c * c) - cl / (10 * c * c * c);  // @formula FORMULA-AERO-003
 }
 
 /* The same relation solved for the technology factor a wing needs to reach
    a required M_dd. */
 export function requiredTechFactor({ mDdRequired, tc, sweepDeg, cl }) {
-  const c = Math.cos(rad(sweepDeg));
-  return c * (mDdRequired + tc / (c * c) + cl / (10 * c * c * c));
+  const c = Math.cos(rad(sweepDeg));  // @formula FORMULA-AERO-004
+  return c * (mDdRequired + tc / (c * c) + cl / (10 * c * c * c));  // @formula FORMULA-AERO-005
 }
 
 /* Map the tool's existing FLOPS airfoil-technology scalar (1 conventional
    to 2 supercritical) onto A, so the two descriptions cannot disagree. */
 export const techFactorFromFlops = (airfoilTech) => {
   const t = Math.min(2, Math.max(1, Number(airfoilTech) || 1));
-  return TECH.conventional.A + (t - 1) * (TECH.supercritical.A - TECH.conventional.A);
+  return TECH.conventional.A + (t - 1) * (TECH.supercritical.A - TECH.conventional.A);  // @formula FORMULA-AERO-006
 };
 
 /* The design-point lift coefficient the section works at. Uses the cruise
@@ -120,7 +120,7 @@ export function airfoilAdvice(result, opts = {}) {
             + "coefficient together, and the drag-divergence relation needs all three." };
   }
 
-  const mDdRequired = mach + margin;
+  const mDdRequired = mach + margin;  // @formula FORMULA-AERO-007
   /* Feasibility is judged on reaching the cruise Mach itself. The design
      margin is a separate question - how much is in hand - and folding it
      into the verdict would declare real aeroplanes impossible: the 737-800
@@ -131,7 +131,7 @@ export function airfoilAdvice(result, opts = {}) {
   const haveA = techFactorFromFlops(p.airfoilTech ?? 1);
   const achieved = dragDivergenceMach({ techFactor: haveA, tc, sweepDeg, cl });
 
-  const marginInHand = achieved - mach;
+  const marginInHand = achieved - mach;  // @formula FORMULA-AERO-008
   const verdict =
     needA <= TECH.conventional.A
       ? { level: "conventional", text: "A conventional section reaches this cruise Mach." }
@@ -145,7 +145,7 @@ export function airfoilAdvice(result, opts = {}) {
       + "so this wing is working close to its divergence boundary.";
 
   /* Sections that survive the normal-component Mach, with the same margin. */
-  const mNormal = mach * Math.cos(rad(sweepDeg));
+  const mNormal = mach * Math.cos(rad(sweepDeg));  // @formula FORMULA-AERO-009
   const candidates = AIRFOILS
     .filter((a) => Number.isFinite(a.mDd))
     .filter((a) => !type || a.suits.length === 0 || a.suits.includes(type))

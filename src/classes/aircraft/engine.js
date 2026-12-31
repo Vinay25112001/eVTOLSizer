@@ -111,7 +111,7 @@ function runClass(id, mode, params) {
 
 /* ── common result ───────────────────────────────────────────────────── */
 
-const kg = (lb) => (Number.isFinite(lb) ? lb * LB : NaN);
+const kg = (lb) => (Number.isFinite(lb) ? lb * LB : NaN);  // @formula FORMULA-SIZING-001
 const sumObj = (o) => Object.values(o || {}).reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0);
 const group = (name, items, labels = {}) => ({
   name, kg: kg(sumObj(items)),
@@ -137,7 +137,7 @@ function normalize(id, mode, r) {
                  stopReason: r.stopReason ?? null, iterations: r.iterations ?? 0, warnings: [] };
   if (id === "trainer") {
     const g = r.geometry;
-    const payloadLb = mode === "analyse" ? (p.pax + 1) * p.massPerOccupantLb : r.payloadLb;
+    const payloadLb = mode === "analyse" ? (p.pax + 1) * p.massPerOccupantLb : r.payloadLb;  // @formula FORMULA-SIZING-002
     return { ...base,
       mtowKg: kg(r.grossLb), emptyKg: kg(r.emptyLb), oewKg: kg(r.emptyLb), payloadKg: kg(payloadLb),
       fuelKg: kg(r.fuelLb), fuelCapacityKg: kg(r.fuelLb), zfwKg: kg(r.emptyLb + payloadLb),
@@ -163,14 +163,14 @@ function normalize(id, mode, r) {
     const shp = mode === "analyse" ? p.shpEach : r.shpEach;
     const f = r.fuel;
     /* Split the class's own fuel figure in the proportion the fractions give. */
-    const fuelTotKg = kg(mode === "analyse" ? r.grossLb * (1 - f.Mff) : r.fuelLb);
-    const tripShare = (1 - f.trip) / (1 - f.Mff);
-    const tripKg = fuelTotKg * tripShare, resKg = fuelTotKg * (1 - tripShare);
+    const fuelTotKg = kg(mode === "analyse" ? r.grossLb * (1 - f.Mff) : r.fuelLb);  // @formula FORMULA-SIZING-003
+    const tripShare = (1 - f.trip) / (1 - f.Mff);  // @formula FORMULA-SIZING-004
+    const tripKg = fuelTotKg * tripShare, resKg = fuelTotKg * (1 - tripShare);  // @formula FORMULA-SIZING-005
     return { ...base,
       mtowKg: kg(r.grossLb), emptyKg: kg(t.empty), oewKg: kg(t.operatingEmpty), payloadKg: kg(t.payload),
       fuelKg: kg(mode === "analyse" ? r.fuelAvailableLb : r.fuelLb),
       fuelCapacityKg: kg(mode === "analyse" ? p.fuelCapacityLb : r.fuelCapacityLb), zfwKg: kg(t.zeroFuel),
-      wingAreaM2: S * FT2, spanM: Math.sqrt(p.wingAspectRatio * S) * FT, aspectRatio: p.wingAspectRatio,
+      wingAreaM2: S * FT2, spanM: Math.sqrt(p.wingAspectRatio * S) * FT, aspectRatio: p.wingAspectRatio,  // @formula FORMULA-SIZING-006
       wingLoadingKgM2: kg(r.grossLb) / (S * FT2),
       propulsion: { kind: "power", engines: p.numEngines, perEngine: shp * HP / 1000, unit: "kW", perEngineImperial: shp, unitImperial: "shp",
                     toWeight: r.powerToMass, toWeightUnit: "W/kg", governedBy: r.powerGovernedBy ?? "given",
@@ -210,7 +210,7 @@ function normalize(id, mode, r) {
        bound the payload-range diagram: the maximum payload is MZFW − OEW,
        not the design payload, and the landing weight has to fit under MLW. */
     mzfwKg: kg(r.grossLb * p.mzfwRatio), mlwKg: kg(r.grossLb * p.landingToTakeoffMass),
-    wingAreaM2: S * FT2, spanM: Math.sqrt(p.wingAspectRatio * S) * FT, aspectRatio: p.wingAspectRatio,
+    wingAreaM2: S * FT2, spanM: Math.sqrt(p.wingAspectRatio * S) * FT, aspectRatio: p.wingAspectRatio,  // @formula FORMULA-SIZING-007
     wingLoadingKgM2: kg(r.grossLb) / (S * FT2),
     propulsion: { kind: "thrust", engines: p.numEngines, perEngine: T * LBF / 1000, unit: "kN", perEngineImperial: T, unitImperial: "lbf",
                   toWeight: (T * p.numEngines) / r.grossLb, toWeightUnit: "T/W", governedBy: r.thrustGovernedBy ?? "given" },
@@ -242,7 +242,7 @@ export function constraintDiagram(result) {
   if (result.mode !== "size") return null;
   if (type === "trainer") {
     const wsDesign = r.wingLoading;                                       // lb/ft²
-    const xs = linspace(wsDesign * 0.4, wsDesign * 1.8, 40);
+    const xs = linspace(wsDesign * 0.4, wsDesign * 1.8, 40);  // @formula FORMULA-SIZING-008
     const pol = TP.polar(p), polClimb = TP.polar({ ...p, e: p.eClimb });
     const W = r.grossLb;
     const climb = xs.map((ws) => [ws, TP.climbPowerRequired({ weightLb: W, wingLoading: ws, rocFpm: p.rocFpm, altFt: 0, pol: polClimb, eta: p.etaClimb }) / W]);
@@ -255,7 +255,7 @@ export function constraintDiagram(result) {
   }
   if (type === "turboprop") {
     const c = r.constraints, ws0 = c.wsTakeoff;
-    const xs = linspace(ws0 * 0.4, ws0 * 1.6, 40);
+    const xs = linspace(ws0 * 0.4, ws0 * 1.6, 40);  // @formula FORMULA-SIZING-009
     const takeoff = xs.map((ws) => [ws, c.pmTakeoff * ws / ws0]);
     const cr = xs.map((ws) => [ws, tpCruise(p, ws, r.cruise.swetOverS).pm]);
     return { xLabel: "Wing loading m/S (kg/m²)", yLabel: "Power-to-mass P/m (W/kg)",
@@ -267,12 +267,12 @@ export function constraintDiagram(result) {
              design: { x: ws0, y: r.powerToMass }, feasible: "above the curves, left of the landing line" };
   }
   const c = r.constraints, ws0 = c.wsTakeoff;
-  const xs = linspace(ws0 * 0.4, ws0 * 1.6, 40);
-  const hM = p.cruiseAltFt * FT, atm = isa(hM);
-  const q = 0.5 * 1.4 * atm.P * p.cruiseMach ** 2;
+  const xs = linspace(ws0 * 0.4, ws0 * 1.6, 40);  // @formula FORMULA-SIZING-010
+  const hM = p.cruiseAltFt * FT, atm = isa(hM);  // @formula FORMULA-SIZING-011
+  const q = 0.5 * 1.4 * atm.P * p.cruiseMach ** 2;  // @formula FORMULA-SIZING-012
   const cr = r.cruise;
   const cd0 = cr.cd0;
-  const kEff = cr.dragMethod === "flops" ? (cr.cd - cr.cd0) / (cr.cl * cr.cl) : 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);
+  const kEff = cr.dragMethod === "flops" ? (cr.cd - cr.cd0) / (cr.cl * cr.cl) : 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);  // @formula FORMULA-SIZING-013
   /* The lapse the sizing actually used, not a second opinion: the class
      returns it, and recomputing it here is how the chart and the sizing
      came to disagree in the first place. */
@@ -290,13 +290,13 @@ export function constraintDiagram(result) {
                     ...(c.icaAltFt && c.ica ? [{
                       name: `Initial cruise altitude ${c.icaAltFt.toLocaleString("en-US")} ft at ${p.icaResidualRocFpm} ft/min`,
                       points: (() => {
-                        const hI = c.icaAltFt * FT, aI = isa(hI);
-                        const qI = 0.5 * 1.4 * aI.P * p.cruiseMach ** 2, VI = p.cruiseMach * aI.a;
-                        const roc = p.icaResidualRocFpm * FT / 60;
+                        const hI = c.icaAltFt * FT, aI = isa(hI);  // @formula FORMULA-SIZING-014
+                        const qI = 0.5 * 1.4 * aI.P * p.cruiseMach ** 2, VI = p.cruiseMach * aI.a;  // @formula FORMULA-SIZING-015
+                        const roc = p.icaResidualRocFpm * FT / 60;  // @formula FORMULA-SIZING-016
                         return xs.map((ws) => {
-                          const cl = ws * G / qI;
-                          const cd = cd0 + kEff * cl * cl;
-                          return [ws, (cd / cl + roc / VI) / c.ica.lapse];
+                          const cl = ws * G / qI;  // @formula FORMULA-SIZING-017
+                          const cd = cd0 + kEff * cl * cl;  // @formula FORMULA-SIZING-018
+                          return [ws, (cd / cl + roc / VI) / c.ica.lapse];  // @formula FORMULA-SIZING-019
                         });
                       })(),
                     }] : [])],
@@ -322,33 +322,33 @@ function rangeAt(result, grossLb, fuelLb) {
    the sizing. Where a maximum landing weight is known, each corner is
    checked against it. */
 export function payloadRange(result) {
-  const LBk = 1 / LB;
-  const mtow = result.mtowKg * LBk, oew = result.oewKg * LBk;
-  const plDesign = result.payloadKg * LBk;
-  const mzfw = result.mzfwKg > 0 ? result.mzfwKg * LBk : 0;
-  const mlw = result.mlwKg > 0 ? result.mlwKg * LBk : 0;
-  const eps = 1e-6 * mtow;
+  const LBk = 1 / LB;  // @formula FORMULA-SIZING-020
+  const mtow = result.mtowKg * LBk, oew = result.oewKg * LBk;  // @formula FORMULA-SIZING-021
+  const plDesign = result.payloadKg * LBk;  // @formula FORMULA-SIZING-022
+  const mzfw = result.mzfwKg > 0 ? result.mzfwKg * LBk : 0;  // @formula FORMULA-SIZING-023
+  const mlw = result.mlwKg > 0 ? result.mlwKg * LBk : 0;  // @formula FORMULA-SIZING-024
+  const eps = 1e-6 * mtow;  // @formula FORMULA-SIZING-025
   /* The structural payload limit. MZFW is entered as a fraction of the
      take-off weight, which is the form the manufacturers publish it in, but
      that makes it only as good as the sized take-off weight: if the loop
      sizes MTOW low, the implied MZFW can come out under the design payload,
      which is not a real aircraft. Say so rather than draw it. */
-  const plStruct = mzfw > 0 ? Math.max(0, mzfw - oew) : 0;
-  const mzfwBelowDesign = mzfw > 0 && plStruct < plDesign - eps;
+  const plStruct = mzfw > 0 ? Math.max(0, mzfw - oew) : 0;  // @formula FORMULA-SIZING-026
+  const mzfwBelowDesign = mzfw > 0 && plStruct < plDesign - eps;  // @formula FORMULA-SIZING-027
   const plMax = mzfw > 0 && !mzfwBelowDesign ? plStruct : plDesign;
-  const cap = (result.fuelCapacityKg > 0 ? result.fuelCapacityKg : result.fuelKg) * LBk;
-  const pts = [{ label: "Maximum payload", rangeNm: 0, payloadKg: plMax * LB }];
-  const fuelA = Math.min(cap, mtow - oew - plMax);
+  const cap = (result.fuelCapacityKg > 0 ? result.fuelCapacityKg : result.fuelKg) * LBk;  // @formula FORMULA-SIZING-028
+  const pts = [{ label: "Maximum payload", rangeNm: 0, payloadKg: plMax * LB }];  // @formula FORMULA-SIZING-029
+  const fuelA = Math.min(cap, mtow - oew - plMax);  // @formula FORMULA-SIZING-030
   if (fuelA > 0) pts.push({ label: "Maximum payload at MTOW", rangeNm: rangeAt(result, mtow, fuelA), payloadKg: plMax * LB, fuelKg: fuelA * LB });
   /* The design mission, which sits inside the structural corner whenever the
      aircraft is not loaded to its maximum zero-fuel weight. This is the point
      the aircraft was sized at, so it should fall on the design range. */
   if (plDesign < plMax - eps) {
-    const fuelD = Math.min(cap, mtow - oew - plDesign);
+    const fuelD = Math.min(cap, mtow - oew - plDesign);  // @formula FORMULA-SIZING-031
     if (fuelD > 0) pts.push({ label: "Design payload at MTOW", rangeNm: rangeAt(result, mtow, fuelD), payloadKg: plDesign * LB, fuelKg: fuelD * LB, design: true });
   }
   if (cap < mtow - oew) {
-    const plB = mtow - oew - cap;
+    const plB = mtow - oew - cap;  // @formula FORMULA-SIZING-032
     if (plB < plMax - eps) pts.push({ label: "Full tanks at MTOW", rangeNm: rangeAt(result, mtow, cap), payloadKg: plB * LB, fuelKg: cap * LB });
     pts.push({ label: "Ferry (no payload, full tanks)", rangeNm: rangeAt(result, oew + cap, cap), payloadKg: 0, fuelKg: cap * LB });
   } else {
@@ -360,19 +360,19 @@ export function payloadRange(result) {
      short stages at heavy payload, where the aircraft can be over MLW at
      the destination without ever exceeding MTOW. */
   const mission = result.raw?.fuel?.mission;
-  const reserveKg = mission?.total > 0 ? result.fuelKg * (mission.reserve / mission.total) : 0;
+  const reserveKg = mission?.total > 0 ? result.fuelKg * (mission.reserve / mission.total) : 0;  // @formula FORMULA-SIZING-033
   if (mlw > 0 && reserveKg > 0) for (const pt of pts) {
     if (!(pt.fuelKg > 0)) continue;
-    const landingKg = result.oewKg + pt.payloadKg + Math.min(pt.fuelKg, reserveKg);
+    const landingKg = result.oewKg + pt.payloadKg + Math.min(pt.fuelKg, reserveKg);  // @formula FORMULA-SIZING-034
     pt.landingKg = landingKg;
-    pt.overMlw = landingKg > result.mlwKg * (1 + 1e-9);
+    pt.overMlw = landingKg > result.mlwKg * (1 + 1e-9);  // @formula FORMULA-SIZING-035
   }
   const note = mzfwBelowDesign
     ? `The entered maximum zero-fuel mass (${Math.round(result.mzfwKg).toLocaleString("en-US")} kg) leaves only ${Math.round(plStruct * LB).toLocaleString("en-US")} kg of payload over this aircraft's operating empty mass, which is less than its own design payload of ${Math.round(result.payloadKg).toLocaleString("en-US")} kg. That is a disagreement between the sized take-off mass and the entered ratio, not a real limit, so the design payload is used as the maximum here. Ranges include the same reserves as the sizing.`
     : mzfw > 0
     ? `Maximum payload is the structural limit, MZFW − OEW = ${Math.round(plMax * LB).toLocaleString("en-US")} kg; the design payload is ${Math.round(result.payloadKg).toLocaleString("en-US")} kg. Ranges include the same reserves as the sizing.`
     : "Maximum payload is taken as the design payload (this type has no maximum zero-fuel weight); ranges include the same reserves as the sizing.";
-  return { points: pts, fuelCapacityKg: cap * LB, designRangeNm: result.designRangeNm, designPayloadKg: result.payloadKg,
+  return { points: pts, fuelCapacityKg: cap * LB, designRangeNm: result.designRangeNm, designPayloadKg: result.payloadKg,  // @formula FORMULA-SIZING-036
            maxPayloadKg: plMax * LB, mzfwKg: result.mzfwKg, mlwKg: result.mlwKg, mzfwBelowDesign, note };
 }
 
@@ -386,8 +386,8 @@ export function polarCurve(result) {
     return { mach: result.cruise.mach, altFt: p.cruiseAltFt, points: cls.map((cl) => ({ cl, cd: pol.CD(cl) })), method: "parabolic, CD0 + CL²/(πAe)" };
   }
   if (result.type === "turboprop") {
-    const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);
-    const cd0 = (r.cruise.clMd ** 2) * k;
+    const k = 1 / (Math.PI * p.wingAspectRatio * p.oswaldCruise);  // @formula FORMULA-SIZING-037
+    const cd0 = (r.cruise.clMd ** 2) * k;  // @formula FORMULA-SIZING-038
     return { mach: p.cruiseMach, altFt: r.cruise.altFt, points: cls.map((cl) => ({ cl, cd: cd0 + k * cl * cl })), method: "parabolic, Scholz k_E L/D_max" };
   }
   return { mach: p.cruiseMach, altFt: p.cruiseAltFt, points: transportPolarCurve(r, p.cruiseMach, p.cruiseAltFt, cls),
@@ -406,7 +406,7 @@ export function numericInputs(type) {
 export function sensitivityCases(type, params, step = 0.05) {
   return numericInputs(type).map(([k, s]) => {
     const v = params[k] ?? s.value;
-    const nv = Number.isInteger(s.value) && Math.abs(v) < 20 ? v + 1 : v * (1 + step);
+    const nv = Number.isInteger(s.value) && Math.abs(v) < 20 ? v + 1 : v * (1 + step);  // @formula FORMULA-SIZING-039
     return { key: k, label: s.label, unit: s.unit, from: v, to: nv, params: { ...params, [k]: nv } };
   });
 }
@@ -441,10 +441,10 @@ export function typeEnvelopes(reference) {
 
 /* Map a common requirement onto each type's inputs. */
 export function requirementParams(type, req) {
-  const machAt = (kt, altFt) => kt * KT / isa(altFt * FT).a;
+  const machAt = (kt, altFt) => kt * KT / isa(altFt * FT).a;  // @formula FORMULA-SIZING-040
   if (type === "trainer") return { pax: Math.max(0, req.seats - 1), rangeNm: req.rangeNm, cruiseKt: Math.min(req.cruiseKt, 200) };
   if (type === "turboprop") {
-    const alt = 25000 * 0.9;
+    const alt = 25000 * 0.9;  // @formula FORMULA-SIZING-041
     return { passengers: req.seats, cargo: 0, designRange: req.rangeNm, cruiseMach: Math.min(0.7, machAt(req.cruiseKt, alt)),
              takeoffFieldLengthM: req.runwayM, landingFieldLengthM: req.runwayM * 0.85 };
   }
@@ -474,7 +474,7 @@ export function compareTypes(req, reference) {
     let r = null, error = null;
     try { r = designAircraft({ type: id, mode: "size", params }); } catch (x) { error = x.message; }
     if (r && !r.converged) error = r.stopReason;
-    const fuelPerSeatNm = r ? r.fuelKg / Math.max(1, req.seats) / Math.max(1, req.rangeNm) : NaN;
+    const fuelPerSeatNm = r ? r.fuelKg / Math.max(1, req.seats) / Math.max(1, req.rangeNm) : NaN;  // @formula FORMULA-SIZING-042
     return { id, label: typeOf(id).label, inEnvelope: reasons.length === 0, reasons, error, result: r,
              mtowKg: r?.mtowKg, fuelKg: r?.fuelKg, fuelPerSeatNm, speedKt: r?.cruise.speedKt,
              blockHours: r ? req.rangeNm / Math.max(1, r.cruise.speedKt) : NaN, params };
@@ -486,11 +486,11 @@ export function compareTypes(req, reference) {
 export function realityCheck(result, reference, k = 8) {
   const t = typeOf(result.type);
   const rows = reference.filter((r) => t.categories.includes(r.category) && Number.isFinite(r.mtow_kg));
-  const lg = (v) => Math.log(Math.max(v, 1));
+  const lg = (v) => Math.log(Math.max(v, 1));  // @formula FORMULA-SIZING-043
   const dist = (r) => {
-    let d = (lg(r.mtow_kg) - lg(result.mtowKg)) ** 2 * 2;
-    if (Number.isFinite(r.range_nm) && Number.isFinite(result.designRangeNm)) d += (lg(r.range_nm) - lg(result.designRangeNm)) ** 2;
-    if (Number.isFinite(r.wing_area_m2)) d += (lg(r.wing_area_m2) - lg(result.wingAreaM2)) ** 2 * 0.5;
+    let d = (lg(r.mtow_kg) - lg(result.mtowKg)) ** 2 * 2;  // @formula FORMULA-SIZING-044
+    if (Number.isFinite(r.range_nm) && Number.isFinite(result.designRangeNm)) d += (lg(r.range_nm) - lg(result.designRangeNm)) ** 2;  // @formula FORMULA-SIZING-045
+    if (Number.isFinite(r.wing_area_m2)) d += (lg(r.wing_area_m2) - lg(result.wingAreaM2)) ** 2 * 0.5;  // @formula FORMULA-SIZING-046
     return d;
   };
   const near = rows.map((r) => ({ r, d: dist(r) })).sort((a, b) => a.d - b.d).slice(0, k).map(({ r }) => r);

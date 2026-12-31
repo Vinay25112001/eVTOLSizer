@@ -113,13 +113,13 @@ export function aeroPropulsive(o = {}) {
   if (o.wingBorne && S > 0 && b > 0 && V > 0 && blowers.length && Tcruise > 0) {
     const Adisc = blowers.reduce((a, r) => a + Math.PI * (r.radius || 0) ** 2, 0);
     if (Adisc > 0) {
-      const qRatio = 1 + (2 * Tcruise) / (rho * Adisc * V * V);
+      const qRatio = 1 + (2 * Tcruise) / (rho * Adisc * V * V);  // @formula FORMULA-AERO-150
       /* [LAY] blown fraction: the rotor diameters that overlap the span,
          capped at 1. Crude, and the crudest thing in this module. */
       const dSum = blowers.reduce((a, r) => a + 2 * (r.radius || 0), 0);
-      const blown = Math.max(0, Math.min(1, dSum / b));
+      const blown = Math.max(0, Math.min(1, dSum / b));  // @formula FORMULA-AERO-151
       /* lift on the blown strip scales with the local dynamic pressure */
-      const clFactor = 1 + blown * (qRatio - 1);
+      const clFactor = 1 + blown * (qRatio - 1);  // @formula FORMULA-AERO-152
       out.slipstream = {
         qRatio: +qRatio.toFixed(3), blownFraction: +blown.toFixed(3),
         liftAugmentation: +clFactor.toFixed(3),
@@ -141,7 +141,7 @@ export function aeroPropulsive(o = {}) {
 
   /* 3. thrust-speed derivative and its effect on phugoid damping */
   if (V > 0) {
-    const dTdV = -T / (V + vi);            // constant shaft power
+    const dTdV = -T / (V + vi);            // constant shaft power  // @formula FORMULA-AERO-153
     out.dTdV_NsPerM = +dTdV.toFixed(1);
     out.effects.push(
       `at constant shaft power dT/dV = ${dTdV.toFixed(0)} N per m/s; thrust falling with `
@@ -160,13 +160,13 @@ export function aeroPropulsive(o = {}) {
 /** Phugoid damping WITH the thrust-speed term, against the Lanchester value. */
 export function phugoidWithThrust({ LD, U, vi, m, thrustTotal, g = 9.80665 }) {
   if (!(LD > 0 && U > 0 && m > 0)) return null;
-  const wn = (Math.SQRT2 * g) / U;
-  const zetaClassic = 1 / (Math.SQRT2 * LD);
+  const wn = (Math.SQRT2 * g) / U;  // @formula FORMULA-AERO-154
+  const zetaClassic = 1 / (Math.SQRT2 * LD);  // @formula FORMULA-AERO-155
   /* X_u picks up (1/m) dT/dV on top of the aerodynamic term. The classical
      result corresponds to the aerodynamic part alone. */
-  const dTdV = -(Number(thrustTotal) || 0) / (U + (Number(vi) || 0));
-  const dXu = dTdV / m;                       // 1/s, negative
-  const zeta = zetaClassic + -dXu / (2 * wn);
+  const dTdV = -(Number(thrustTotal) || 0) / (U + (Number(vi) || 0));  // @formula FORMULA-AERO-156
+  const dXu = dTdV / m;                       // 1/s, negative  // @formula FORMULA-AERO-157
+  const zeta = zetaClassic + -dXu / (2 * wn);  // @formula FORMULA-AERO-158
   return {
     wn: +wn.toFixed(4),
     zetaClassic: +zetaClassic.toFixed(4),

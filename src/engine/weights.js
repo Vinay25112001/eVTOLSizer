@@ -204,9 +204,9 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
   const Nz    = g.nzUltimate;
   if (!(Number.isFinite(Nz) && Nz > 0))
     throw new Error("componentWeights: g.nzUltimate is required (got " + Nz + ")");
-  const Wdg   = g.MTOW * LB;                // design gross weight, lb
-  const q     = 0.5 * g.rhoCr * g.vCruise ** 2 * PSF;   // dynamic pressure, lb/ft²
-  const cosL  = Math.max(0.5, Math.cos((g.sweepLE_deg || 0) * Math.PI / 180));
+  const Wdg   = g.MTOW * LB;                // design gross weight, lb  // @formula FORMULA-WEIGHT-245
+  const q     = 0.5 * g.rhoCr * g.vCruise ** 2 * PSF;   // dynamic pressure, lb/ft²  // @formula FORMULA-WEIGHT-246
+  const cosL  = Math.max(0.5, Math.cos((g.sweepLE_deg || 0) * Math.PI / 180));  // @formula FORMULA-WEIGHT-247
 
   /* ── Wing [EQ] ────────────────────────────────────────────────────────
      WAS Raymer Eq. 15.46 — a general-aviation regression fitted to METAL,
@@ -239,26 +239,26 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
 
      NOTE the grouping is (1 + taper)/THICKNESS, not (1+taper)/taper — the two
      are easy to confuse and the ASCII text extraction of the manual mangles it. */
-  const Sw       = Math.max(1, g.Swing * FT2);
+  const Sw       = Math.max(1, g.Swing * FT2);  // @formula FORMULA-WEIGHT-248
   const fLGloc_w = p.gearOnWing === true ? 1.7247 : 1.0;
   const fLift    = p.wingLiftFactor ?? 1.0;
   const bFold    = p.wingFoldFrac ?? 0;
-  const wing_lb = 5.66411 * fLGloc_w
-    * Math.pow(Math.max(1e-3, Wdg * fLift / (1000 * cosL)), 0.847)
-    * Math.pow(Math.max(1, Nz), 0.39579)
-    * Math.pow(Sw, 0.21754)
-    * Math.pow(Math.max(1, p.AR), 0.50016)
-    * Math.pow((1 + Math.max(0.05, p.taper)) / Math.max(0.04, p.tc), 0.09359)
-    * Math.pow(Math.max(0.05, 1 - bFold), -0.14356);
+  const wing_lb = 5.66411 * fLGloc_w  // @formula FORMULA-WEIGHT-249
+    * Math.pow(Math.max(1e-3, Wdg * fLift / (1000 * cosL)), 0.847)  // @formula FORMULA-WEIGHT-250
+    * Math.pow(Math.max(1, Nz), 0.39579)  // @formula FORMULA-WEIGHT-251
+    * Math.pow(Sw, 0.21754)  // @formula FORMULA-WEIGHT-252
+    * Math.pow(Math.max(1, p.AR), 0.50016)  // @formula FORMULA-WEIGHT-253
+    * Math.pow((1 + Math.max(0.05, p.taper)) / Math.max(0.04, p.tc), 0.09359)  // @formula FORMULA-WEIGHT-254
+    * Math.pow(Math.max(0.05, 1 - bFold), -0.14356);  // @formula FORMULA-WEIGHT-255
   /* NO WING, NO WING WEIGHT. AFDD93 does not vanish at S=0 — its leading
      bracket is [W_SD f_L/(1000 cos L)]^0.847, which depends on gross weight,
      not on wing area, so a "wingless" aircraft was still being charged ~386 kg
      of wing. NDARC handles this structurally: nWing=0 means the wing group
      does not exist, it is not an equation evaluated at zero. */
-  const wing = (g.hasWing === false) ? 0 : (wing_lb / LB) * K.compositeWing;
+  const wing = (g.hasWing === false) ? 0 : (wing_lb / LB) * K.compositeWing;  // @formula FORMULA-WEIGHT-256
 
   /* ── Fuselage [EQ] Raymer Eq. 15.48, unpressurised (ΔP term = 0) ────── */
-  const lamF   = Math.max(2, p.fusLen / p.fusDiam);
+  const lamF   = Math.max(2, p.fusLen / p.fusDiam);  // @formula FORMULA-WEIGHT-257
   /* ONE WETTED AREA, NOT TWO. This was the bare cylinder pi*D*L = 37.3 m2 for
      the default body, while engine.js:595 forms the SAME fuselage's wetted
      area for DRAG with Raymer's fineness correction,
@@ -272,15 +272,15 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      Raymer expression here broke the VoloCity check: the fit is invalid below
      fineness 2.5 and a multicopter pod lives there. */
   const Swf_m2 = fuselageWettedArea(p.fusLen, p.fusDiam)
-    * Math.pow(Math.max(1 - 2 / lamF, 0.05), 2 / 3) * (1 + 1 / (lamF * lamF));
-  const Sf     = Math.max(1, Swf_m2 * FT2);
-  const Lt_ft  = Math.max(1, g.lv * FT);
+    * Math.pow(Math.max(1 - 2 / lamF, 0.05), 2 / 3) * (1 + 1 / (lamF * lamF));  // @formula FORMULA-WEIGHT-258
+  const Sf     = Math.max(1, Swf_m2 * FT2);  // @formula FORMULA-WEIGHT-259
+  const Lt_ft  = Math.max(1, g.lv * FT);  // @formula FORMULA-WEIGHT-260
   const fus_lb = 0.052
-    * Math.pow(Sf, 1.086)
-    * Math.pow(Nz * Wdg, 0.177)
-    * Math.pow(Lt_ft, -0.051)
-    * Math.pow(lamF, -0.072)
-    * Math.pow(Math.max(q, 1), 0.241);
+    * Math.pow(Sf, 1.086)  // @formula FORMULA-WEIGHT-261
+    * Math.pow(Nz * Wdg, 0.177)  // @formula FORMULA-WEIGHT-262
+    * Math.pow(Lt_ft, -0.051)  // @formula FORMULA-WEIGHT-263
+    * Math.pow(lamF, -0.072)  // @formula FORMULA-WEIGHT-264
+    * Math.pow(Math.max(q, 1), 0.241);  // @formula FORMULA-WEIGHT-265
   /* ── AFDD84 — RECOVERED 2026-08-26, AND IT REPLACES A REFERENCE-CLASS ERROR
      Raymer Eq.15.48 above is a regression on METAL, FUEL-BURNING LIGHT GA
      AEROPLANES. Applying it to a rotorcraft is the same defect that has now
@@ -317,15 +317,15 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      exponent-to-base binding is right; a misread exponent would not do that.
 
      `p.fuselageModel = "raymer"` restores the legacy GA equation. */
-  const WSD_lb   = g.MTOW * LB;                 // structural design gross weight
+  const WSD_lb   = g.MTOW * LB;                 // structural design gross weight  // @formula FORMULA-WEIGHT-266
   const fLGloc   = (p.gearOnFuselage !== false) ? 1.1627 : 1.0;
   const fLGret   = (p.gearOnFuselage !== false && p.gearType === "retractable") ? 1.1437 : 1.0;
   const fRamp    = p.cargoRamp === true ? 1.2749 : 1.0;
-  const afdd84_lb = 25.41 * fLGloc * fLGret * fRamp
-    * Math.pow(Math.max(1e-6, Wdg / 1000), 0.4879)
-    * Math.pow(Math.max(1e-6, Nz * WSD_lb / 1000), 0.2075)
-    * Math.pow(Sf, 0.1676)
-    * Math.pow(Math.max(1, p.fusLen * FT), 0.1512);
+  const afdd84_lb = 25.41 * fLGloc * fLGret * fRamp  // @formula FORMULA-WEIGHT-267
+    * Math.pow(Math.max(1e-6, Wdg / 1000), 0.4879)  // @formula FORMULA-WEIGHT-268
+    * Math.pow(Math.max(1e-6, Nz * WSD_lb / 1000), 0.2075)  // @formula FORMULA-WEIGHT-269
+    * Math.pow(Sf, 0.1676)  // @formula FORMULA-WEIGHT-270
+    * Math.pow(Math.max(1, p.fusLen * FT), 0.1512);  // @formula FORMULA-WEIGHT-271
   /* NASA'S OWN FUSELAGE FACTORS, AVAILABLE PER RUN. Johnson, Silva & Solis
      (AHS 2018, NTRS 20180003381) Table 6, "Technology factors for all designs
      (net, including calibration factors)": fuselage basic 0.76, crashworthiness
@@ -355,7 +355,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
   const chiCw    = Number.isFinite(p.fuselageCrashTech)  ? p.fuselageCrashTech  : 1.0;
   const fCw      = Number.isFinite(p.fuselageCrashFrac)  ? p.fuselageCrashFrac  : 0;
   const fusInc   = Number.isFinite(p.fuselageIncrementKg) ? p.fuselageIncrementKg : 0;
-  const fuselage = (p.fuselageModel === "raymer" ? fus_lb / LB : afdd84_lb / LB)
+  const fuselage = (p.fuselageModel === "raymer" ? fus_lb / LB : afdd84_lb / LB)  // @formula FORMULA-WEIGHT-272
                  * chiBasic * (1 + chiCw * fCw) + fusInc;
 
   /* ── V-tail — same Raymer-derived relation already used downstream ──── */
@@ -371,7 +371,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
   const gear = gearOut.mass;
 
   /* ── Propulsion ───────────────────────────────────────────────────── */
-  const diskArea  = Math.PI * Math.pow(p.propDiam / 2, 2);
+  const diskArea  = Math.PI * Math.pow(p.propDiam / 2, 2);  // @formula FORMULA-WEIGHT-273
   /* INSTALLED MOTOR POWER IS SIZED BY THE WORST DESIGN CONDITION, not by a
      fixed multiple of hover. Was `(Phov * 1.15)/nRotors` — an unsourced 15%
      margin on steady hover, while engine/motor.js was simultaneously computing
@@ -430,7 +430,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      the torque regression while the gearbox doing the speed change weighed
      nothing, so every geared design scored better than it can be built. Gear
      ratio and gearbox mass now move together or not at all. */
-  const omegaRotor = Math.max(1e-6,
+  const omegaRotor = Math.max(1e-6,  // @formula FORMULA-WEIGHT-274
     (p.tipSpeed ?? 167.64) / Math.max(1e-6, p.propDiam / 2));   // rad/s
   const gearRatio  = Math.max(1, p.motorGearRatio ?? 1);
   const NM_TO_FTLB = 0.737562;
@@ -446,7 +446,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
     return r.kg;
   };
   const model = p.motorMassModel ?? "emraxTorque";
-  const motors = g.nRotors * motorOne(PmotKW, omegaRotor, model);
+  const motors = g.nRotors * motorOne(PmotKW, omegaRotor, model);  // @formula FORMULA-WEIGHT-275
   /* [SRC] Gear box + rotor shaft, NDARC AFDD00 (TP-20250010468 29-7.4), applied
      PER DRIVE TRAIN — see engine/drivesystem.js for why the per-train reading
      beats the helicopter whole-aircraft one (0.2-3.8% vs NASA's own published
@@ -501,7 +501,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
                 driveOut.PdsLimitKW = dsFail.PdsLimitKW;
                 driveOut.hoverShareKW = +PmotKW.toFixed(2); }
   const driveSys  = driveOut.mass;
-  const inverters = g.nRotors * PmotKW / K.inverterSpecPowerKWkg;   // [CAL]
+  const inverters = g.nRotors * PmotKW / K.inverterSpecPowerKWkg;   // [CAL]  // @formula FORMULA-WEIGHT-276
   /* ── ROTOR GROUP — was a single invented constant, now NDARC AFDD ──────
      WAS  rotors = nRotors * 2.0 kg/m^2 * diskArea   // [CAL], no source.
      That constant took no account of blade count, chord, tip speed or flap
@@ -529,8 +529,8 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      better than blending a frequency that enters at the 2.53 power. */
   const nRotTotal   = g.nRotors;
   const nRotStopped = Math.max(0, Math.min(nRotTotal, cfg0.nStopped ?? 0));
-  const nRotFree    = nRotTotal - nRotStopped;
-  const perRotorArea = nRotTotal > 0 ? diskArea / nRotTotal : 0;
+  const nRotFree    = nRotTotal - nRotStopped;  // @formula FORMULA-WEIGHT-277
+  const perRotorArea = nRotTotal > 0 ? diskArea / nRotTotal : 0;  // @formula FORMULA-WEIGHT-278
   /* AFDD00's f_tilt = 1.1794 is defined by NDARC "for tilting rotors; 1.0
      otherwise". It was being applied whenever `nTilting > 0`, and nTilting is
      computed as N - nStopped, i.e. "any rotor that does not STOP in cruise".
@@ -620,8 +620,8 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      above — the two halves of the cruise split were computed from different
      denominators, so they did not sum to the cruise power. */
   const nCruiseUnits  = cfg.cruiseThrustUnits ?? 1;
-  const pusherShare   = p.pusherThrustShare ?? (1 / Math.max(1, nCruiseUnits));
-  const Pcruise_pusher = (g.Pcr ?? 0) * pusherShare;
+  const pusherShare   = p.pusherThrustShare ?? (1 / Math.max(1, nCruiseUnits));  // @formula FORMULA-WEIGHT-279
+  const Pcruise_pusher = (g.Pcr ?? 0) * pusherShare;  // @formula FORMULA-WEIGHT-280
   /* ── THE PUSHER HAD ZERO THERMAL MARGIN ──────────────────────────────
      Its mass was Pcruise / motorSpecPowerKWkg, and that specific power is a
      CONTINUOUS figure — so the pusher was rated at EXACTLY its cruise power.
@@ -634,13 +634,13 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      asks for. [LAY] 0.80, inherited from that check rather than invented here,
      so the two cannot disagree again. */
   const cruiseDutyLimit = Math.min(1, Math.max(0.5, p.cruiseDutyLimit ?? 0.80));
-  const Pcruise_rating = Pcruise_pusher / cruiseDutyLimit;
-  const cruiseMotor    = hasCruiseProp ? Pcruise_rating / K.motorSpecPowerKWkg    : 0;
-  const cruiseInverter = hasCruiseProp ? Pcruise_rating / K.inverterSpecPowerKWkg : 0;
+  const Pcruise_rating = Pcruise_pusher / cruiseDutyLimit;  // @formula FORMULA-WEIGHT-281
+  const cruiseMotor    = hasCruiseProp ? Pcruise_rating / K.motorSpecPowerKWkg    : 0;  // @formula FORMULA-WEIGHT-282
+  const cruiseInverter = hasCruiseProp ? Pcruise_rating / K.inverterSpecPowerKWkg : 0;  // @formula FORMULA-WEIGHT-283
   const cruisePropDiam = p.cruisePropDiam ?? p.propDiam;
   const cruiseProp     = hasCruiseProp
-    ? K.rotorMassPerDiskAreaKgM2 * Math.PI * Math.pow(cruisePropDiam / 2, 2) : 0;
-  const cruisePropulsion = cruiseMotor + cruiseInverter + cruiseProp;
+    ? K.rotorMassPerDiskAreaKgM2 * Math.PI * Math.pow(cruisePropDiam / 2, 2) : 0;  // @formula FORMULA-WEIGHT-284
+  const cruisePropulsion = cruiseMotor + cruiseInverter + cruiseProp;  // @formula FORMULA-WEIGHT-285
   const cruiseRatingKW   = hasCruiseProp ? Pcruise_rating : 0;
 
   /* ── Systems [FRAC] ───────────────────────────────────────────────── */
@@ -655,7 +655,7 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      and it is flagged here rather than hidden. */
   const packSys = g.packSystems ?? 0;
 
-  const nSeats        = Math.max(1, Math.round(p.payload / 90));
+  const nSeats        = Math.max(1, Math.round(p.payload / 90));  // @formula FORMULA-WEIGHT-286
   /* ── FLIGHT CONTROLS SCALE WITH THE AIRFRAME, NOT WITH MTOW ──────────
      WAS  flightControlsFrac * MTOW.  The fraction (2.5%) turned out to be
      right; the BASE was wrong. Measured against NASA Table 12's published
@@ -683,15 +683,15 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
 
      `WbatPrev` is the previous iteration's battery mass, threaded in the same
      way `packSystems` is, and converges with the outer loop. */
-  const airframeMass  = Math.max(0, g.MTOW - (g.WbatPrev ?? 0));
+  const airframeMass  = Math.max(0, g.MTOW - (g.WbatPrev ?? 0));  // @formula FORMULA-WEIGHT-287
   const fcOut         = flightControlsGroup(p, {
     MTOW: g.MTOW, airframeMass, nRotors: g.nRotors,
     radius_m: p.propDiam / 2, tipSpeed_ms: p.tipSpeed ?? 167.64,
     sHt_m2: 0, nTilting: cfg0.nTilting ?? 0,
   }, K.flightControlsFrac);
   const flightControls= fcOut.mass;
-  const electrical    = K.electricalFrac * g.MTOW;
-  const ecs           = K.ecsAntiIceFrac * g.MTOW;
+  const electrical    = K.electricalFrac * g.MTOW;  // @formula FORMULA-WEIGHT-288
+  const ecs           = K.ecsAntiIceFrac * g.MTOW;  // @formula FORMULA-WEIGHT-289
   /* Avionics was a flat 45 kg. Now a component list whose lane count on the
      flight-critical chain follows SC-VTOL category — see engine/avionics.js. */
   const avOut         = avionics(p);

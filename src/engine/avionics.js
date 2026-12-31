@@ -88,12 +88,12 @@ export function avionics(p, K = AVIONICS_CONSTANTS) {
     if (it.pilotedOnly && !piloted) continue;
     if (it.autonomousOnly && piloted) continue;
     const n = it.flightCritical ? lanes : (it.count ?? 1);
-    const m = it.kg * n;
+    const m = it.kg * n;  // @formula FORMULA-MISC-053
     core += m;
     items.push({ ...it, units: n, massKg: +m.toFixed(2) });
   }
-  const wiring = core * K.wiringFrac;
-  const mass   = core + wiring;
+  const wiring = core * K.wiringFrac;  // @formula FORMULA-MISC-054
+  const mass   = core + wiring;  // @formula FORMULA-MISC-055
   items.push({ key: "wiring", name: "Harness and racking", units: 1,
                massKg: +wiring.toFixed(2), note: "fraction of the rest" });
 

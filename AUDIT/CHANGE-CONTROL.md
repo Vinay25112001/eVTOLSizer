@@ -23552,3 +23552,137 @@ tool keeps the two together.
   `wing-planform`, `wing-station`, `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-133 — The code's layers held by a gate, pages for whoever changes the code next, and a staging stage on Cloudflare Pages kept out of search results
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN.
+
+**Decision:** the user, 2026-12-30, asked for the front end, updates and back end to be organised "so every update in
+future and also adding more features will not be a problem", with development, staging and production stages, and
+chose "Cloudflare Pages (Recommended)" for staging (the user makes the account and connects the repository). CHG-130
+gave each build its stage, CHG-131 took the AI key off the page, and CHG-132 freed the code from formula line
+numbers; this change adds the last part of the plan: rules for what may import what, the pages that say where things
+go, and the staging stage. Nothing here is pushed or set up outside this repository: every step on GitHub,
+Cloudflare, Supabase or DNS is listed in `docs/STAGING.md` as the user's.
+
+**The choices (Claude's, under "dont wait for me").**
+(a) The new pages are `docs/CODE-MAP.md`, `docs/ADDING-A-FEATURE.md` and `docs/STAGING.md`. Not `docs/ARCHITECTURE.md`:
+`AUDIT/ARCHITECTURE.md` exists, the formula-register gate holds its headings, and two pages with one name would
+drift. The code map points to it for the measured picture and does not repeat it.
+(b) No `RELEASE.md`: `DEPLOY.md` already covers production and "Cutting a release". It gains a short "Stages" section
+pointing to the new pages.
+(c) Staging is its own Cloudflare Pages project whose production branch is `staging`. Cloudflare's build-configuration
+page does not say whether previews and the production branch can hold different variables, so every build of the
+project is treated as staging, with its own Supabase project.
+(d) Search engines are kept off staging by `public/_headers`, using the rule form Cloudflare's headers page gives for
+`pages.dev` (`https://:project.pages.dev/*` and `https://:version.:project.pages.dev/*`, `X-Robots-Tag: noindex`), plus
+`staging.evtolsizer.live`. Not an HTML tag switched by a variable: Vite leaves an undefined `%NAME%` in the page as
+text ("it will be ignored and not replaced"), so production would print it. No rule names `evtolsizer.live` or `www`,
+and none is a bare path, so the live site cannot be reached by the file whatever host reads it. The file has no
+comment lines: Cloudflare's page, as read, does not say comments are allowed.
+(e) `verify.yml` also runs on pushes to `staging`; `deploy.yml` is unchanged and publishes from `main` only.
+(f) The layer rules come from esbuild's parse of every file (esbuild is installed with vite and used by many gates),
+not a text search: an import named in a comment or a string is not an import, and a dynamic or multi-line one is.
+(g) The view is `.jsx`, `src/panels/`, `src/tabs/`, `src/ui/` and the packages react, react-dom and recharts. three.js
+is allowed outside the engine (19 files draw 3-D scenes with it). The engine may not import three.js or a Node
+built-in, since it runs in the browser, in Node and in the gates.
+(h) Computation reaches the view on 13 older edges, not the 9 of the plan: the plan's count, by a text search, missed
+`src/export/report.js` to recharts, to `src/ui/primitives.jsx` and to `src/ui/axis-ticks.js`, and
+`src/classes/drone/detail/flight-plan.js` to `src/ui/axis-ticks.js`. The 13 are listed in the gate, which also fails
+on a listed edge that is gone, so the list can only shrink. Removing them is later work.
+(i) "No import cycle" holds the value `AUDIT/ARCHITECTURE.md` recorded on 2026-09-29 (0); it is still 0.
+(j) Each Supabase function may import only its own folder. Whether the deploy bundles a sibling folder such as
+`../_shared/` was left unconfirmed in CHG-131, so the gate keeps each function whole on its own.
+(k) The code map says "some older edges", not a number, so removing an edge does not also need a page edit.
+
+### AFTER
+
+- `validation/layer-boundaries.mjs` (new), 9 checks: the scan on a fixture; every source file read; the engine
+  rule; Node built-ins only in `src/api.js`; nothing outside `src/`; the 13 edges exactly; no cycle; each function on
+  its own; and each rule (B to G) broken once in memory, 8 breaches, each caught by its own rule.
+- `validation/dev-docs.mjs` (new), 11 checks: the three pages exist; the code map's `src/` table names every entry
+  at the top of `src/` and nothing else; every repository path the pages give exists; every `npm run` command is a
+  script; every gate they name runs in `npm test`; `verify.yml` runs on pull requests and pushes to `main` and
+  `staging`; the staging page names verify's job as the required check and the staging build, and `deploy.yml`
+  publishes from `main` only; `public/_headers` sets noindex on the `pages.dev` and staging addresses and on nothing
+  else; no rule can reach the domain in `CNAME`; vite copies `public/`; `DEPLOY.md` and `README.md` link the pages.
+- Both in `npm test` after `import-resolution.mjs`, with `test:layers` and `test:dev-docs`, and rows in
+  `validation/harness-manifest.mjs`.
+- `docs/CODE-MAP.md`, `docs/ADDING-A-FEATURE.md`, `docs/STAGING.md` (new); `public/_headers` (new).
+- `.github/workflows/verify.yml`: `staging` added to the push branches.
+- `DEPLOY.md`: a "Stages" section; `README.md`: a line linking the three pages.
+
+### MOVED NUMBERS
+
+- **None.** No file in `src/` changes.
+
+### FORMULA / SOURCE
+
+- No formula. Sources for the staging steps, read 2026-12-30: Cloudflare Pages documentation, the headers page
+  (host rules, the `pages.dev` noindex example), custom domains (a subdomain by CNAME at an outside DNS provider,
+  added in the Pages project first, or the address fails with 522; nothing is served before a production
+  deployment), build configuration (variables under Settings > Variables and Secrets, taking effect on the next
+  deployment), preview deployments (noindex by default), branch build controls (Settings > Build > Branch control),
+  and the limits read earlier the same day (a free build stops after 20 minutes); Vite, "Env Variables and Modes"
+  (HTML constant replacement).
+
+### LIMITS
+
+- None of the Cloudflare, GitHub, Supabase or DNS steps has been tried: they are the user's. In particular, the
+  headers page does not say whether `_headers` applies to a project's production deployment as well as previews;
+  `docs/STAGING.md` ends with the one-line check that settles it on the real address.
+- The developer-pages gate checks paths, commands, links and the staging facts, not the prose.
+- three.js outside the engine is not policed, and the 13 older edges stay until a change removes them.
+
+### VALIDATION
+
+- `validation/layer-boundaries.mjs` 9/9 and `validation/dev-docs.mjs` 11/11 on the draft. The scan reads 448
+  source files and 1,364 imports between them (18 dynamic) in about 2 s a scan; the whole gate takes about 7 s.
+- **Mutants, 29, all killed.** In the layer gate: the engine allowed a vehicle class, Node built-ins allowed
+  anywhere, files outside `src/` allowed, new view edges allowed, stale allowances kept, cycles ignored, dynamic imports
+  dropped, `.jsx` files not read, function leaks ignored (this one first SURVIVED: no breach exercised rule G; one was
+  added). In the tree: React in the engine, a tab imported by a helper, a cycle in the engine, an allowed edge
+  removed, the function importing the site, a new folder in `src/`. In the pages and settings: a folder renamed in the
+  map, a path that does not exist, a script that does not exist, a gate `npm test` does not run, `staging` dropped from
+  `verify.yml`, verify's job renamed, `deploy.yml` also publishing from `staging`, the live domain noindexed, a bare path
+  rule, the staging rule removed, noindex weakened, a comment line, `publicDir` moved, the README link removed.
+- **Related gates on the draft:** report-manifest (runner 199, report 154, runner-only 45), formula-register (15
+  checks), scope-check, citations, deploy-env, env-config (11/11), cpacs-export (25 checks): all pass.
+- Gates run on this tree, all exit 0 (202): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`, `boom-construction`,
+  `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`, `chart-markers`,
+  `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`,
+  `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`,
+  `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtol-autopilot`,
+  `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`,
+  `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`,
+  `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

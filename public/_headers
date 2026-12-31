@@ -1,0 +1,6 @@
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://staging.evtolsizer.live/*
+  X-Robots-Tag: noindex

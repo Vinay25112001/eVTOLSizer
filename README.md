@@ -57,6 +57,8 @@ from — this README deliberately quotes none.
 - [Transport aircraft](docs/TRANSPORT-MODE.md): the jet-airliner and
   business-jet method, sources and validation.
 - [Changelog](CHANGELOG.md) and [deployment](DEPLOY.md).
+- For whoever changes the code: [code map](docs/CODE-MAP.md),
+  [adding a feature](docs/ADDING-A-FEATURE.md) and [staging](docs/STAGING.md).
 
 ## Features
 

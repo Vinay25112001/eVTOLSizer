@@ -17,6 +17,14 @@ deployment in another.
 Read the pre-flight list before the first push. Two of its items are the
 kind that fail silently.
 
+## Stages
+
+A change reaches the live site in two steps: a pull request into the
+`staging` branch, which Cloudflare Pages builds as the staging copy with its
+own address and data (`docs/STAGING.md`), and then a pull request from
+`staging` into `main`, which this page covers. Where the code lives and how
+to add to it: `docs/CODE-MAP.md` and `docs/ADDING-A-FEATURE.md`.
+
 ---
 
 ## Pre-flight

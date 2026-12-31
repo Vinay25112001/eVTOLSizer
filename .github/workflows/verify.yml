@@ -27,7 +27,7 @@ name: Verification gates
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, staging ]
   pull_request:
   workflow_dispatch:
   workflow_call:

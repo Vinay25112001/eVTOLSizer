@@ -15,15 +15,17 @@
    ═══════════════════════════════════════════════════════════════════ */
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { AuthModal, SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from "./AuthSystem";
+import { AuthModal, SUPABASE_URL as SB_URL } from "./AuthSystem";
+import { restHeaders } from "./lib/auth-api.js";
 import { makeDesignRecord, recordToRow, receivedState } from "./lib/designfile.js";
 
-/* ── HTTP helpers ── */
-const baseHdrs = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
-
+/* ── HTTP helpers ──
+   Each call carries the signed-in user's token (lib/auth-api.js), so the
+   database's row rules (supabase/rls-policies.sql) know who is asking:
+   a session's rows reach its host and members only. */
 async function dbGet(path) {
   try {
-    const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: baseHdrs });
+    const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: await restHeaders() });
     if (!r.ok) return [];
     const t = await r.text();
     const d = t ? JSON.parse(t) : [];
@@ -34,7 +36,7 @@ async function dbGet(path) {
 async function dbPost(path, body, prefer = "return=representation") {
   const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
     method: "POST",
-    headers: { ...baseHdrs, "Prefer": prefer },
+    headers: await restHeaders({ "Prefer": prefer }),
     body: JSON.stringify(body),
   });
   if (!r.ok) { const t = await r.text(); throw new Error(`POST ${r.status}: ${t.slice(0,100)}`); }
@@ -44,11 +46,21 @@ async function dbPost(path, body, prefer = "return=representation") {
 async function dbPatch(path, body) {
   const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
     method: "PATCH",
-    headers: { ...baseHdrs, "Prefer": "return=representation" },
+    headers: await restHeaders({ "Prefer": "return=representation" }),
     body: JSON.stringify(body),
   });
   if (!r.ok) { const t = await r.text(); throw new Error(`PATCH ${r.status}: ${t.slice(0,100)}`); }
   return null;
+}
+
+/* A database function (supabase/auth-schema.sql): what the row rules do
+   not let a caller do directly, done one narrow way. */
+async function dbRpc(name, args) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, {
+    method: "POST", headers: await restHeaders(), body: JSON.stringify(args),
+  });
+  if (!r.ok) { const t = await r.text(); throw new Error(`RPC ${name} ${r.status}: ${t.slice(0,100)}`); }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
 }
 
 /* ── Interval-based state sync ──
@@ -455,7 +467,9 @@ export async function getPublicDesign(shareId) {
   try {
     const rows = await dbGet(`evtol_public_designs?share_id=eq.${shareId}&is_public=eq.true`);
     if (!rows?.length) return null;
-    await dbPatch(`evtol_public_designs?share_id=eq.${shareId}`, { view_count: (rows[0].view_count||0)+1 });
+    /* Counting a view is all a visitor may change: one database function
+       adds one, where a PATCH used to let anyone write any count. */
+    try { await dbRpc("bump_view", { p_share_id: shareId }); } catch { /* the count is not the design */ }
     return rows[0];
   } catch { return null; }
 }
@@ -479,6 +493,13 @@ export async function createCollabSession(hostId, hostName, params) {
 export async function getCollabSession(sid) {
   const rows = await dbGet(`evtol_collab_sessions?session_id=eq.${sid}`);
   return rows[0] || null;
+}
+
+/* Before joining, a guest may learn only that the session exists and whose
+   it is; its design reaches members only. */
+async function peekCollabSession(sid) {
+  try { const rows = await dbRpc("collab_peek", { p_sid: sid }); return rows?.[0] || null; }
+  catch { return null; }
 }
 
 export async function pushCollabState(sid, params, editorId) {
@@ -815,7 +836,7 @@ export function CollabPanel({ user, params, onParamChange, C, onAuth }) {
     if (!user) { setErr("Sign in to join."); return; }
     setBusy(true); setErr("");
     try {
-      const session = await getCollabSession(joinId.trim());
+      const session = await peekCollabSession(joinId.trim());
       if (!session) { setErr("Session not found — check the ID."); setBusy(false); return; }
 
       const reqId = await reqJoin(joinId.trim(), myId.current, myName);

@@ -1,4 +1,5 @@
-import { SUPABASE_URL, SUPABASE_KEY } from "../config/env.js";
+import { SUPABASE_URL } from "../config/env.js";
+import { restHeaders } from "../lib/auth-api.js";
 import { makeDesignRecord, embedRecord } from "../lib/designfile.js";
 import { useState, useEffect } from "react";
 import { SC } from "../lib/theme.js";
@@ -13,9 +14,10 @@ const SI_UNITS = makeUnits(false);
 export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, user, onAuth, U }) {
   const uc = U || SI_UNITS;
   // ── Supabase config (same project as auth/chat) ──────────────────────
+  /* Reads go to everyone; publishing, renaming and deleting carry the
+     signed-in user's token, and the row rules allow them on that user's own
+     entries only (supabase/rls-policies.sql). */
   const SB_URL = SUPABASE_URL;
-  const SB_KEY = SUPABASE_KEY;
-  const SB_HDR = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
   const TABLE  = "community_gallery";
 
   const [filter,         setFilter]         = useState({mtow:'all', range:'all', sort:'mtow'});
@@ -34,17 +36,16 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   const [actMsg,         setActMsg]          = useState('');    // why a delete, rename or update did not happen
   const plans = useGalleryPlans();
 
-  // ── Owner identity: email if logged in, stable guest token otherwise ─
-  const ownerToken = user?.email || (() => {
-    let t = localStorage.getItem('evtol_owner_token');
-    if (!t) { t = 'guest_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('evtol_owner_token', t); }
-    return t;
-  })();
+  /* ── Owner: the account id. This used to be the publisher's EMAIL (a
+     browser token for guests), written into a column every visitor could
+     read, and "owner" was whoever held that string. The database now checks
+     the signed-in account against owner_id itself. ── */
+  const ownerId = user?.id || null;
 
   // ── Fetch all community designs from Supabase ─────────────────────────
   const fetchDesigns = () => {
     setLoading(true);
-    galleryRead((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?order=created_at.desc&limit=100`, { headers: SB_HDR })
+    restHeaders().then((h) => galleryRead((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?order=created_at.desc&limit=100`, { headers: h }))
       .then(({ rows, error }) => { if (!error) setDbDesigns(rows); setLoadErr(error); setLoading(false); });
   };
 
@@ -60,7 +61,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
     author: 'Wright State University',
     mtow: 2969, range_km: 185.8, bwing: 13.5, n_prop: 6, drotor: 3.0,
     payload: 455, sm: 14.0, etot: 192,
-    tags: ['Thesis', 'WSU'], color: '#f59e0b', owner_token: '__seed__',
+    tags: ['Thesis', 'WSU'], color: '#f59e0b', owner_id: '__seed__',
     params: JSON.stringify({
       configType:'liftcruise', payload:455, range:185.8, vCruise:67, cruiseAlt:1000, rateOfClimb:5.08, climbAngle:5,
       reserveMinutes:21, hoverHeight:15.24, LD:15, climbLDPenalty:0.13, nPropHover:6,
@@ -91,7 +92,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
     Etot:    d.etot   || d.Etot   || 0,
     tags:    tagsOf((() => { try { return Array.isArray(d.tags) ? d.tags : JSON.parse(d.tags||'[]'); } catch { return []; } })(), own.nProp),
     color:   d.color  || '#22c55e',
-    owner:   d.owner_token || '__seed__',
+    owner:   d.owner_id || '__seed__',
     params:  paramsOf(d),
   }; };
 
@@ -105,7 +106,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
     (d.mtow || d.MTOW || 0) > 0
   );
   const ALL      = [...SEED, ...filteredDbDesigns].map(norm);
-  const isOwner  = (d) => d.owner !== '__seed__' && d.owner === ownerToken;
+  const isOwner  = (d) => !!ownerId && d.owner !== '__seed__' && d.owner === ownerId;
 
   const filtered = ALL.filter(d => {
     if (filter.mtow==='light'  && d.MTOW > 1000) return false;
@@ -131,9 +132,9 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
     setSaving(true);
     const result = resultColumns(embedRecord(makeDesignRecord({params, customAirfoil, name: shareName.trim()})));
     if (!result) { setShareMsg(`⚠ ${NOT_CONVERGED}`); setSaving(false); return; }
-    const row = { name: shareName.trim(), author: authorOf(user), color: '#22c55e', owner_token: ownerToken, ...result };
+    const row = { name: shareName.trim(), author: authorOf(user), color: '#22c55e', owner_id: ownerId, ...result };
     const done = await galleryWrite((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}`,
-      { method: 'POST', headers: SB_HDR, body: JSON.stringify(row) }, 'Publishing', { wantRow: false });
+      { method: 'POST', headers: await restHeaders(), body: JSON.stringify(row) }, 'Publishing', { wantRow: false });
     if (done.ok) {
       setShareName(''); setShowShareModal(false); setShareMsg('');
       fetchDesigns();   // refresh grid
@@ -144,7 +145,7 @@ export function DesignGallery({ SC, onLoadDesign, SR, params, customAirfoil, use
   /* A change or a deletion, and what came of it. The list is fetched again
      either way; the panel stays open when nothing changed. */
   const change = async (id, what, init) => {
-    const done = await galleryWrite((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(id)}`, { ...init, headers: SB_HDR }, what);
+    const done = await galleryWrite((u, i) => fetch(u, i), `${SB_URL}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(id)}`, { ...init, headers: await restHeaders() }, what);
     setActMsg(done.ok ? '' : done.message);
     fetchDesigns();
     return done.ok;

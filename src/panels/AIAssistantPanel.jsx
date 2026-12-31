@@ -1,4 +1,5 @@
-import { SUPABASE_URL, SUPABASE_KEY } from "../config/env.js";
+import { SUPABASE_URL } from "../config/env.js";
+import { restHeaders } from "../lib/auth-api.js";
 import { aiFetch } from "../lib/ai-client.js";
 import { useState, useEffect, useRef } from "react";
 import { SC } from "../lib/theme.js";
@@ -14,9 +15,11 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
   useEffect(()=>{ srRef.current = SR; }, [SR]);
 
   // ── SUPABASE CONFIG ──
+  /* The chat is stored per account with the user's own token: the row rule
+     gives each person their own chat only (supabase/rls-policies.sql). The
+     table did not exist on the live database before CHG-134, so these calls
+     failed quietly and the chat lived in this browser alone. */
   const SB_URL = SUPABASE_URL;
-  const SB_KEY = SUPABASE_KEY;
-  const SB_HDR = { "apikey": SB_KEY, "Authorization": `Bearer ${SB_KEY}`, "Content-Type": "application/json" };
 
   const LS_KEY = 'evtol_ai_chat_local'; // localStorage key for instant refresh restore
 
@@ -61,8 +64,8 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
   useEffect(()=>{
     if (!user?.id) { setChatLoaded(true); return; }
     const uid = user.id;
-    fetch(`${SB_URL}/rest/v1/evtol_ai_chat?user_id=eq.${uid}&order=created_at.desc&limit=1`, { headers: SB_HDR })
-      .then(r=>r.json())
+    restHeaders().then(h=>fetch(`${SB_URL}/rest/v1/evtol_ai_chat?user_id=eq.${encodeURIComponent(uid)}&limit=1`, { headers: h }))
+      .then(r=>r.ok?r.json():[])
       .then(rows=>{
         if (rows && rows[0] && rows[0].messages_json) {
           try {
@@ -94,7 +97,7 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
       try {
         await fetch(`${SB_URL}/rest/v1/evtol_ai_chat`, {
           method: "POST",
-          headers: { ...SB_HDR, "Prefer": "resolution=merge-duplicates,return=minimal" },
+          headers: await restHeaders({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
           body: JSON.stringify(payload),
         });
       } catch {}
@@ -114,9 +117,9 @@ export function AIAssistantPanel({ params, SR, SC, onParamChange, user, customAi
     // Clear Supabase if logged in
     if (!user?.id) return;
     try {
-      await fetch(`${SB_URL}/rest/v1/evtol_ai_chat?user_id=eq.${user.id}`, {
+      await fetch(`${SB_URL}/rest/v1/evtol_ai_chat?user_id=eq.${encodeURIComponent(user.id)}`, {
         method: "DELETE",
-        headers: SB_HDR,
+        headers: await restHeaders(),
       });
     } catch {}
   };

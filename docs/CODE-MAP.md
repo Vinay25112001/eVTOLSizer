@@ -35,7 +35,7 @@ The rules, which `validation/layer-boundaries.mjs` enforces:
 |---|---|
 | `src/main.jsx` | the start: mounts `src/classes/Root.jsx` and the stage badge |
 | `src/App.jsx` | the eVTOL studio: its inputs, its tabs, and the call into `src/engine.js` |
-| `src/AuthSystem.jsx` | sign-up, sign-in and the one-time code email |
+| `src/AuthSystem.jsx` | the sign-in window and the profile; every decision is made by the function `auth` (`docs/AUTH.md`) |
 | `src/CommunityFeatures.jsx` | sharing, the leaderboard, and working on one design together (live shared edits and voice) |
 | `src/Components.jsx` | eVTOL panels used by several tabs, among them the weight-and-balance envelope and the component database with its AI lookup |
 | `src/api.js` | the Node entry point (`docs/API.md`); `bin/evtol-size.mjs` is its command line |
@@ -60,7 +60,7 @@ that needs it, so a long calculation does not freeze the page.
 | `validation/` | the gates. `npm test` runs them in the order its `test` script lists; `validation/harness-manifest.mjs` says what each proves; `validation/report.mjs` writes `VALIDATION.md` (`npm run report`) |
 | `tools/` | scripts run by hand: data extraction, renders, and `formula-lines.mjs`, which brings the formula register's line numbers up to date |
 | `bin/` | the command line, `evtol-size.mjs` |
-| `supabase/` | `functions/ai-chat/`, the server side of the AI features (`docs/AI-PROXY.md`), and `rls-policies.sql` |
+| `supabase/` | `functions/ai-chat/`, the server side of the AI features (`docs/AI-PROXY.md`); `functions/auth/`, sign-in, with `auth-schema.sql`, `rls-policies.sql`, `rls-rollback.sql` and `rls-check.sql` (`docs/AUTH.md`) |
 | `public/` | files served as they are: the UIUC airfoil set, the icon, and `_headers` (read by Cloudflare Pages only; see `docs/STAGING.md`) |
 | `AUDIT/` | the audit: `ARCHITECTURE.md`, `FORMULA-REGISTER.md`, `PHASE-2-LEDGER.md`, `FINDINGS.md`, `CHANGE-CONTROL.md` |
 | `docs/` | the user guide, the theory, the mode notes, and these pages |

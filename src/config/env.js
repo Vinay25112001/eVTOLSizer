@@ -43,17 +43,11 @@ export const BASE_URL = HAS ? import.meta.env.BASE_URL : undefined;
 export const SUPABASE_URL = HAS ? import.meta.env.VITE_SUPABASE_URL : undefined;
 export const SUPABASE_KEY = HAS ? import.meta.env.VITE_SUPABASE_KEY : undefined;
 
-/* "custom" (the default) or "supabase". See src/lib/supabaseAuth.js. */
-export const AUTH_MODE = (HAS ? import.meta.env.VITE_AUTH_MODE || "custom" : "custom");
-
-/* EmailJS: one-time-password mail. Empty means unconfigured, and
-   sendOTPEmail fails loudly rather than borrowing another account. */
-export const EMAILJS_SERVICE  = (HAS ? import.meta.env.VITE_EMAILJS_SERVICE  || "" : "");
-export const EMAILJS_TEMPLATE = (HAS ? import.meta.env.VITE_EMAILJS_TEMPLATE || "" : "");
-export const EMAILJS_KEY      = (HAS ? import.meta.env.VITE_EMAILJS_KEY      || "" : "");
-
-/* Single sign-on code. Empty disables SSO sign-up, the secure default. */
-export const SSO_CODE = (HAS ? import.meta.env.VITE_SSO_CODE ?? "" : "");
+/* There are no sign-in settings here (CHG-134). Codes are made, mailed
+   and checked, and passwords checked, by the Supabase Edge Function auth,
+   which holds the EmailJS keys as server secrets (docs/AUTH.md). The
+   EmailJS keys, the "custom"/"supabase" auth mode and the shared SSO code
+   that used to be read here were all in the public bundle. */
 
 /* There is no AI key here. The AI features reach Groq through the
    Supabase Edge Function ai-chat (src/lib/ai-client.js), which keeps the

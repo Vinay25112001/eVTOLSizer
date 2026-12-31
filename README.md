@@ -79,8 +79,9 @@ from — this README deliberately quotes none.
   with warnings attached to every result; see [docs/API.md](docs/API.md).
 - **Accounts and community features** (optional; need a configured Supabase
   project) — registration with name, email, mobile number and password,
-  email one-time-code verification via EmailJS, sign-in by email, mobile or
-  username; shared designs, a leaderboard, and collaboration sessions.
+  sign-in by email, mobile or username with an emailed one-time code, all
+  checked on the server by a Supabase Edge Function (see `docs/AUTH.md`);
+  shared designs, a leaderboard, and collaboration sessions.
 - **AI assistant** via the Groq API, called through a Supabase Edge Function
   that keeps the key on the server (optional; see `docs/AI-PROXY.md`).
 - **Dark and light themes.**
@@ -113,7 +114,7 @@ src/
   lib/               defaults, design files, provenance, theme, persistence
   tabs/ panels/ ui/  interface
   export/            report and OpenVSP exporters
-  AuthSystem.jsx     accounts (Supabase + EmailJS)
+  AuthSystem.jsx     accounts (the Supabase function auth)
   CommunityFeatures.jsx  sharing, leaderboard, collaboration
 bin/evtol-size.mjs   command-line sizing
 validation/          the verification gates run by `npm test`
@@ -129,7 +130,7 @@ Requires Node.js 20 or later.
 git clone https://github.com/Vinay25112001/eVTOLSizer.git
 cd eVTOLSizer
 npm install
-cp .env.example .env     # optional: Supabase and EmailJS settings
+cp .env.example .env     # optional: Supabase settings
 npm run dev              # http://localhost:5173
 npm test                 # every verification gate; all must pass
 ```

@@ -48,11 +48,15 @@ Settings → Secrets and variables → Actions:
 
 | secret | used for | absent means |
 | --- | --- | --- |
-| `VITE_EMAILJS_SERVICE_ID` | one-time-password email | **deploy fails** |
-| `VITE_EMAILJS_TEMPLATE_ID` | one-time-password email | **deploy fails** |
-| `VITE_EMAILJS_PUBLIC_KEY` | one-time-password email | **deploy fails** |
-| `VITE_SUPABASE_URL` | accounts, saved designs | local-only auth |
-| `VITE_SUPABASE_KEY` | accounts, saved designs | local-only auth |
+| `VITE_SUPABASE_URL` | accounts, saved designs | **deploy fails** |
+| `VITE_SUPABASE_KEY` | accounts, saved designs | **deploy fails** |
+
+Sign-in needs no GitHub secret either (CHG-134). The emailed codes are made,
+mailed and checked by the Supabase Edge Function `auth`, which holds the
+EmailJS keys as its own secrets; `docs/AUTH.md` has the steps. Once the live
+site runs CHG-134, delete the old `VITE_EMAILJS_SERVICE_ID`,
+`VITE_EMAILJS_TEMPLATE_ID` and `VITE_EMAILJS_PUBLIC_KEY` repository secrets:
+nothing reads them.
 
 The AI features need no GitHub secret. Their Groq key is a secret of the
 Supabase Edge Function `ai-chat` (`GROQ_API_KEY`), set with the Supabase
@@ -61,30 +65,14 @@ CLI, never a `VITE_*` value: those are public in the built site.
 still in the repository settings, delete it and revoke that key at Groq:
 it was in every build that used it.
 
-The workflow maps these secret names onto the environment variable names
-the source actually reads, which are different — `VITE_EMAILJS_SERVICE_ID`
-becomes `VITE_EMAILJS_SERVICE`, and so on. That mapping was wrong until
-2026-09-08 and all three EmailJS values reached the bundle as `undefined`,
-so the OTP path was dead on the live site while every signal said it was
-fine. `npm test` now runs `validation/deploy-env.mjs`, which compares what
-the source reads against what the workflow supplies and fails if a variable
-with no fallback is missing.
-
-The three EmailJS secrets stop the deploy outright if empty. They are read
-with `|| ""`, so nothing crashes at build time, but `AuthSystem.jsx` throws
-"Email delivery is not configured" the moment a visitor tries to sign up —
-the fallback breaks the feature rather than disabling it, and it breaks on
-their screen. `VITE_SSO_CODE` is the contrast: `?? ""` genuinely disables
-single sign-on, which is the intended secure default, so it is not required.
-
-That check used to be three `if [ -z ... ]` tests against
-`VITE_EMAILJS_SERVICE_ID` while its own env block supplied
-`VITE_EMAILJS_SERVICE`. It read variables that were never set, printed
-"WARNING: ... is empty!" on every run no matter what the secrets held, and
-exited 0 regardless. It now tests the names the build receives, and fails.
-
-`VITE_SSO_CODE` and `VITE_AUTH_MODE` are deliberately NOT set. Single
-sign-on is disabled when the code is empty, which is the secure default.
+Until 2026-09-08 the workflow mapped the EmailJS secret names onto the
+wrong variable names, and all three values reached the bundle as
+`undefined`: the code email was dead on the live site while every signal
+said it was fine. `npm test` has since run `validation/deploy-env.mjs`,
+which compares what the source reads against what the workflow supplies
+and fails if a variable with no fallback is missing. The two Supabase
+secrets stop the deploy outright if empty, because without them the build
+would have no accounts and no saved designs.
 
 **3. Rotate anything that was ever committed in the clear.**
 Earlier revisions of this repository contained live EmailJS identifiers and
@@ -190,7 +178,8 @@ first deployment.
 2. Settings → Pages — source is GitHub Actions, custom domain
    `evtolsizer.live`, **Enforce HTTPS** on.
 3. Open the live site and check the three things that fail quietly:
-   - sign-up sends an OTP email (proves the EmailJS mapping works)
+   - signing in sends a code email (proves the `auth` function and its
+     EmailJS secrets work)
    - a design saves and reloads (proves Supabase is reachable)
    - a tab deep-link works, e.g. `?tab=9&theme=dark`
 

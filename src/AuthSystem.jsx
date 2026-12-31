@@ -1,4 +1,5 @@
-import { SUPABASE_URL, SUPABASE_KEY, EMAILJS_SERVICE, EMAILJS_TEMPLATE, EMAILJS_KEY, SSO_CODE as ENV_SSO_CODE } from "./config/env.js";
+import { SUPABASE_URL, SUPABASE_KEY } from "./config/env.js";
+import { authCall, accessToken, restHeaders, buildSession, getSession, saveSession, clearSession } from "./lib/auth-api.js";
 import { useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import { SC } from "./lib/theme.js";
@@ -6,10 +7,13 @@ import { DisplaySettings } from "./ui/glass.jsx";
 import { smText } from "./lib/wing-borne.js";
 
 /* ═══════════════════════════════════════════════════════════════
-   eVTOL SIZER — AUTH SYSTEM v3.0
-   Register: firstName, lastName, mobile, email, password + OTP verify
-   Login: email OR mobile OR username + password → OTP verify
-   Forgot: enter email → OTP → reset password
+   eVTOL SIZER — AUTH SYSTEM v4.0 (CHG-134)
+   Every check runs on the server, in the Supabase Edge Function "auth"
+   (supabase/functions/auth); this file only asks it (lib/auth-api.js).
+   Register: first and last name, mobile, email, password → emailed code
+   Login: email OR mobile OR username + password → emailed code
+   Email code: an email address → emailed code (no password)
+   Forgot: email → emailed code → new password
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── Colours: the app's own palette ──
@@ -95,53 +99,13 @@ const fmtTime = (iso) => {
   return d.toLocaleDateString();
 };
 
-/* ── EmailJS ── */
-import { hashPassword, verifyPassword } from "./lib/password.js";
-import * as SBAuth from "./lib/supabaseAuth.js";
-
-/* Credentials come from the environment, not from source. NOTE that Vite
-   inlines VITE_* into the client bundle, so these are still readable by anyone
-   who opens the bundle — moving them out of git history is the win here, not
-   secrecy. Anything that must actually stay secret has to live server-side. */
-/* NO CREDENTIAL FALLBACKS. These carried the author's own EmailJS service,
-   template and public key as `|| "..."` defaults, three lines below a comment
-   saying "moving them out of git history is the win here" -- they had never
-   actually been moved. Anyone cloning this repository would have sent mail
-   through that account by default, and the values shipped in every built
-   bundle. Unset now means UNCONFIGURED, which fails loudly in sendOTPEmail
-   rather than silently borrowing somebody's account. */
-const EJS_SERVICE  = EMAILJS_SERVICE;
-const EJS_TEMPLATE = EMAILJS_TEMPLATE;
-const EJS_KEY      = EMAILJS_KEY;
-
-async function sendOTPEmail(toEmail, otpCode) {
-  if (!EJS_SERVICE || !EJS_TEMPLATE || !EJS_KEY)
-    throw new Error("Email delivery is not configured. Set VITE_EMAILJS_SERVICE, "
-      + "VITE_EMAILJS_TEMPLATE and VITE_EMAILJS_KEY — see .env.example.");
-  const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-      service_id:EJS_SERVICE, template_id:EJS_TEMPLATE, user_id:EJS_KEY,
-      template_params:{ to_email:toEmail, otp_code:otpCode },
-    }),
-  });
-  if(!res.ok){ const t=await res.text().catch(()=>""); throw new Error(`EmailJS ${res.status}: ${t}`); }
-}
-
-/* ── OTP store ── */
-const otpStore = {};
-function generateOTP(email) {
-  const code = String(Math.floor(100000+Math.random()*900000));
-  otpStore[email] = { code, expires: Date.now()+5*60*1000 };
-  return code;
-}
-function verifyOTP(email, code) {
-  const e=otpStore[email];
-  if(!e||Date.now()>e.expires) return false;
-  return /^\d{6}$/.test(code) && e.code===code;
-}
-function clearOTP(email){ delete otpStore[email]; }
+/* ── Codes and passwords: on the server since CHG-134 ──
+   This file used to make the 6-digit code in the browser, keep it in a
+   variable here, email it through EmailJS from the page and compare it
+   here; and it read the account's password hash and compared that here
+   too. Anyone could skip or read all of it. The auth function now makes,
+   sends and checks the codes and checks the passwords; the page never
+   sees a code it did not type or any account but its own. */
 
 /* ══════════════════════════════════════════════════════════════
    SUPABASE CLIENT — cross-device persistence
@@ -153,15 +117,14 @@ export { SUPABASE_URL, SUPABASE_KEY };
 
 async function sbFetch(path, opts={}){
   const { prefer, headers:extraHeaders={}, body, method="GET" } = opts;
+  /* The signed-in user's token when there is one (lib/auth-api.js): the
+     database answers each person with their own rows only. */
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method,
-    headers:{
-      "apikey": SUPABASE_KEY,
-      "Authorization": `Bearer ${SUPABASE_KEY}`,
-      "Content-Type": "application/json",
+    headers:await restHeaders({
       "Prefer": prefer||"return=representation",
       ...extraHeaders,
-    },
+    }),
     ...(body ? { body } : {}),
   });
   if(!res.ok){
@@ -173,65 +136,25 @@ async function sbFetch(path, opts={}){
   return text ? JSON.parse(text) : null;
 }
 
-/* ── User DB — Supabase table: evtol_users ── */
-async function getUsers(){ try{ return await sbFetch("evtol_users?select=*"); }catch{ return []; } }
-
-async function getUserByEmail(email){
-  if(!email) return null;
+/* ── The signed-in account's own row (evtol_users) ──
+   Since CHG-134 the database returns only the caller's own row, and only
+   these columns: pw_hash and auth_id are never sent to a browser. Accounts
+   are made, and passwords set or changed, only by the auth function. */
+const PROFILE_COLUMNS="id,email,first_name,last_name,username,mobile,org,provider,avatar,created_at";
+async function getMyProfile(){
   try{
-    const rows=await sbFetch(`evtol_users?email=eq.${encodeURIComponent(email.trim().toLowerCase())}&select=*`);
-    console.log("getUserByEmail:", email, "→ found:", rows?.length, rows?.[0]?.email);
+    const rows=await sbFetch(`evtol_users?select=${PROFILE_COLUMNS}&limit=1`);
     return rows?.[0]||null;
-  }catch(e){ console.error("getUserByEmail error:", e); return null; }
+  }catch(e){ console.error("getMyProfile error:", e); return null; }
+}
+const PROFILE_EDITABLE=["first_name","last_name","username","mobile","org","avatar"];
+async function updateMyProfile(id, patch){
+  const allowed={};
+  for(const k of PROFILE_EDITABLE) if(k in patch) allowed[k]=patch[k];
+  return sbFetch(`evtol_users?id=eq.${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify(allowed)});
 }
 
-async function getUserByMobileOrUsername(identifier){
-  try{
-    const id=identifier.trim().toLowerCase();
-    const rows=await sbFetch(`evtol_users?or=(mobile.eq.${encodeURIComponent(id)},username.eq.${encodeURIComponent(id)})&select=*`);
-    return rows?.[0]||null;
-  }catch(e){ console.error("getUserByMobileOrUsername error:", e); return null; }
-}
-
-async function upsertUser(u){
-  try{
-    // Only send columns that exist in Supabase (snake_case only)
-    const clean={
-      id:         u.id,
-      email:      u.email?.toLowerCase(),
-      first_name: u.first_name||u.firstName||"",
-      last_name:  u.last_name||u.lastName||"",
-      username:   u.username||"",
-      mobile:     u.mobile||null,
-      org:        u.org||null,
-      pw_hash:    u.pw_hash||u.pwHash||"",
-      provider:   u.provider||null,
-      avatar:     u.avatar||"",
-      created_at: u.created_at||u.createdAt||nowISO(),
-    };
-    const result=await sbFetch("evtol_users",{
-      method:"POST",
-      prefer:"resolution=merge-duplicates,return=representation",
-      headers:{"Prefer":"resolution=merge-duplicates,return=representation"},
-      body:JSON.stringify(clean),
-    });
-    console.log("upsertUser success:", clean.email, result);
-    return result;
-  }catch(e){ console.error("upsertUser error:",e); throw e; }
-}
-
-/* ── Session — still localStorage (per-device token) ── */
-function getSession(){ try{return JSON.parse(localStorage.getItem("evtol_session")||"null");}catch{return null;} }
-function saveSession(s){ localStorage.setItem("evtol_session",JSON.stringify(s)); }
-function clearSession(){ localStorage.removeItem("evtol_session"); }
-
-/* ── Find user (async, checks Supabase) ── */
-async function findUser(identifier){
-  const id=identifier.trim().toLowerCase();
-  const byEmail=await getUserByEmail(id);
-  if(byEmail) return byEmail;
-  return getUserByMobileOrUsername(id);
-}
+/* ── Session: localStorage, kept by lib/auth-api.js with its tokens ── */
 
 /* ── Notifications — Supabase table: evtol_notifs ── */
 async function getNotifs(userId){
@@ -293,11 +216,6 @@ async function addReport(userId,{name,params,results,pdfHtml}){
 }
 async function deleteReport(reportId){
   try{ await sbFetch(`evtol_reports?id=eq.${reportId}`,{method:"DELETE"}); }catch{}
-}
-
-/* ── Get full user from Supabase ── */
-async function getFullUser(email){
-  return getUserByEmail(email);
 }
 
 /* ── Fix session name — handle old/missing firstName/lastName ── */
@@ -470,34 +388,36 @@ function OTPInput({value,onChange}){
 /* ══════════════════════════════════════════════════════════════
    OTP SCREEN — mandatory after every credential check
    ══════════════════════════════════════════════════════════════ */
-function OTPScreen({email, onVerified, onBack, title="Verify Your Email"}){
+function OTPScreen({flow, onVerified, onBack, title="Verify Your Email"}){
+  const email=flow?.email||"";
   const[otp,setOtp]=useState("");
   const[loading,setLoading]=useState(false);
-  const[sending,setSending]=useState(true);
+  const[sending,setSending]=useState(false);
   const[err,setErr]=useState("");
-  const[info,setInfo]=useState("");
+  const[info,setInfo]=useState(flow?.testCode?`Staging test address: the code is ${flow.testCode}`:`6-digit code sent to ${email}`);
   const[timer,setTimer]=useState(0);
   const timerRef=useRef(null);
 
-  const startTimer=()=>{
-    setTimer(60);
+  const startTimer=(s=60)=>{
+    setTimer(s);
     clearInterval(timerRef.current);
     timerRef.current=setInterval(()=>{
       setTimer(t=>{ if(t<=1){clearInterval(timerRef.current);return 0;} return t-1; });
     },1000);
   };
 
-  useEffect(()=>{ sendCode(); return()=>clearInterval(timerRef.current); },[]);
+  /* The server sent the first code when this step began. */
+  useEffect(()=>{ startTimer(); return()=>clearInterval(timerRef.current); },[]);
 
-  const sendCode=async()=>{
+  const resend=async()=>{
     setErr(""); setInfo(""); setSending(true); setOtp("");
-    try{
-      const code=generateOTP(email);
-      await sendOTPEmail(email,code);
-      startTimer();
-      setInfo(`6-digit code sent to ${email}`);
-    }catch(e){
-      setErr("Failed to send OTP: "+e.message);
+    const r=await authCall("resend",{ticket:flow?.ticket});
+    if(r.ok){
+      startTimer(r.data.resendIn||60);
+      setInfo(r.data.testCode?`Staging test address: the code is ${r.data.testCode}`:`A new 6-digit code was sent to ${email}`);
+    }else{
+      if(r.error.retryIn) startTimer(r.error.retryIn);
+      setErr(r.error.message);
     }
     setSending(false);
   };
@@ -507,14 +427,10 @@ function OTPScreen({email, onVerified, onBack, title="Verify Your Email"}){
     const clean=otp.replace(/\D/g,"");
     if(clean.length!==6) return setErr("Enter all 6 digits.");
     setLoading(true);
-    await new Promise(r=>setTimeout(r,400));
-    if(!verifyOTP(email,clean)){
-      setLoading(false); setOtp("");
-      return setErr("Wrong or expired code. Try again or request a new one.");
-    }
-    clearOTP(email);
+    const r=await authCall("finish",{ticket:flow?.ticket, code:clean, ...(flow?.password?{password:flow.password}:{})});
     setLoading(false);
-    onVerified();
+    if(!r.ok){ setOtp(""); return setErr(r.error.message); }
+    onVerified(r.data);
   };
 
   return(
@@ -539,7 +455,7 @@ function OTPScreen({email, onVerified, onBack, title="Verify Your Email"}){
           <Btn variant="primary" fullWidth onClick={handleVerify} loading={loading}>Verify and continue</Btn>
           <div style={{textAlign:"center",marginTop:12,fontSize:11,color:C.muted,fontFamily:SANS}}>
             {timer>0?<span>Resend in {timer}s</span>:(
-              <button onClick={sendCode} type="button"
+              <button onClick={resend} type="button"
                 style={{background:"none",border:"none",color:C.amber,cursor:"pointer",fontSize:11,fontFamily:SANS,fontWeight:700,padding:0}}>
                 Resend code
               </button>
@@ -563,7 +479,8 @@ function OTPScreen({email, onVerified, onBack, title="Verify Your Email"}){
 /* ══════════════════════════════════════════════════════════════
    RESET PASSWORD SCREEN — after OTP verified for forgot password
    ══════════════════════════════════════════════════════════════ */
-function ResetPasswordScreen({email, onDone}){
+function ResetPasswordScreen({flow, onDone}){
+  const email=flow?.email||"";
   const[pw,setPw]=useState("");
   const[pw2,setPw2]=useState("");
   const[err,setErr]=useState("");
@@ -574,18 +491,10 @@ function ResetPasswordScreen({email, onDone}){
     if(pw.length<8) return setErr("Password must be at least 8 characters.");
     if(pw!==pw2) return setErr("Passwords do not match.");
     setLoading(true);
-    try{
-      const u=await getUserByEmail(email.toLowerCase());
-      if(!u){ setLoading(false); return setErr("Account not found."); }
-      const setHash=await hashPassword(pw);
-      await upsertUser({...u, pw_hash:setHash, pwHash:setHash});
-      setLoading(false);
-      addNotif(u.id,{title:"Password Reset",body:"Your password has been reset successfully.",type:"success"});
-      onDone();
-    }catch(e){
-      setLoading(false);
-      setErr("Failed to reset password — check connection. "+e.message);
-    }
+    const r=await authCall("set-password",{ticket:flow?.ticket, password:pw});
+    setLoading(false);
+    if(!r.ok) return setErr(r.error.message);
+    onDone();
   };
 
   return(
@@ -613,11 +522,12 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
   const[flow,setFlow]=useState(defaultFlow);
   const[dbStatus,setDbStatus]=useState("checking"); // "checking"|"ok"|"error"
 
-  // Test Supabase connection on mount
+  // Ask the sign-in server whether it is up (it holds the account checks now)
   useEffect(()=>{
-    sbFetch("evtol_users?limit=1&select=id")
-      .then(()=>setDbStatus("ok"))
-      .catch(e=>{ console.error("DB connection test failed:",e); setDbStatus("error"); });
+    authCall("ping").then(r=>{
+      if(!r.ok) console.error("Sign-in server check failed:", r.status, r.error?.code);
+      setDbStatus(r.ok?"ok":"error");
+    });
   },[]);
 
   // Register fields
@@ -648,36 +558,35 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
   const[loading,setLoading]=useState(false);
   const[err,setErr]=useState("");
 
-  // pending user — set after creds verified, before OTP
-  const pendingUser=useRef(null);
-  // email to use for OTP (could differ from login identifier)
-  const otpEmail=useRef("");
+  /* The server's sign-in step in progress: {ticket, email, resendIn, testCode?}
+     plus, for a new account, the chosen password, which the server receives
+     only with the right emailed code. Nothing here decides who is signed in. */
+  const[flowStep,setFlowStep]=useState(null);
 
   const reset=()=>{ setErr(""); setLoginPwErr(""); };
-  const switchFlow=(f)=>{ reset(); setFlow(f); setStage("creds"); };
+  const switchFlow=(f)=>{ reset(); setFlow(f); setStage("creds"); setFlowStep(null); };
 
-  /* ── after OTP verified → complete login ── */
-  const handleOTPVerified=()=>{
-    const u=pendingUser.current;
-    if(!u) return;
-    const fn=u.first_name||u.firstName||"";
-    const ln=u.last_name||u.lastName||"";
-    const displayName=buildDisplayName({firstName:fn,lastName:ln,email:u.email});
-    const session={
-      id:u.id, name:displayName,
-      firstName:fn, lastName:ln,
-      email:u.email, mobile:u.mobile||null, org:u.org||null,
-      avatar:displayName[0].toUpperCase(), token:uid()
-    };
+  /* ── the emailed code was right: the server answered with the session ── */
+  const handleOTPVerified=(data)=>{
+    if(!data?.session?.access_token||!data?.profile) return setErr("Sign-in failed. Start again.");
+    const session=buildSession(data.profile,data.session);
     saveSession(session);
-    addNotif(u.id,{title:"Login Successful",body:`Welcome back, ${fn||displayName}! OTP verified.`,type:"success"});
+    setFlowStep(null);
     onAuth(session);
   };
 
-  const proceedToOTP=(user,emailForOTP)=>{
-    pendingUser.current=user;
-    otpEmail.current=emailForOTP||user.email;
-    setStage("otp");
+  /* Starts a server step; on success shows the code screen. */
+  const startStep=async(action,body,next="otp",keep={})=>{
+    setLoading(true);
+    const r=await authCall(action,body);
+    setLoading(false);
+    if(!r.ok){
+      if(r.error.code==="bad_password") setLoginPwErr(r.error.message);
+      else setErr(r.error.message);
+      return;
+    }
+    setFlowStep({...r.data,...keep});
+    setStage(next);
   };
 
   /* ── REGISTER ── */
@@ -689,217 +598,47 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
     if(mobile && !/^\+?[\d\s\-]{7,15}$/.test(mobile)) return setErr("Enter a valid mobile number.");
     if(regPw.length<8) return setErr("Password must be at least 8 characters.");
     if(regPw!==regPw2) return setErr("Passwords do not match.");
-    setLoading(true);
-    try{
-      const emailKey=regEmail.trim().toLowerCase();
-      const existing=await getUserByEmail(emailKey);
-      if(existing){ setLoading(false); return setErr("An account with this email already exists. Please log in."); }
-      const username=`${firstName.toLowerCase()}${lastName.toLowerCase()}`.replace(/\s/g,"");
-      const u={
-        id:uid(),
-        first_name:firstName.trim(), last_name:lastName.trim(),
-        // keep camelCase only for in-memory session use — NOT sent to Supabase
-        firstName:firstName.trim(), lastName:lastName.trim(),
-        email:emailKey, mobile:mobile.trim()||null,
-        username, org:org.trim()||null,
-        /* In supabase mode the credential of record lives in Supabase Auth;
-           this column is kept only so a rollback to custom mode still works. */
-        pw_hash:await hashPassword(regPw),
-        created_at:nowISO(),
-        avatar:firstName[0].toUpperCase(),
-      };
-      /* In supabase mode the credential of record is created SERVER-side first.
-         If that fails the account is not written at all — better no account than
-         a profile row with no way to authenticate against it. */
-      if(SBAuth.usingSupabaseAuth){
-        try{
-          const {needsEmailConfirm}=await SBAuth.signUp(emailKey,regPw,
-            {first_name:u.first_name,last_name:u.last_name});
-          await upsertUser(u);
-          setLoading(false);
-          if(needsEmailConfirm){
-            return setErr("Account created. Please confirm your email address, "
-              +"then sign in.");
-          }
-          addNotif(u.id,{title:"Welcome to eVTOL Sizer!",body:`Hi ${u.firstName}, your account is ready.`,type:"success"});
-          return proceedToOTP(u,emailKey);
-        }catch(e){
-          setLoading(false);
-          return setErr("Registration failed: "+e.message);
-        }
-      }
-
-      await upsertUser(u);
-      setLoading(false);
-      addNotif(u.id,{title:"Welcome to eVTOL Sizer!",body:`Hi ${u.firstName}, your account is ready.`,type:"success"});
-      proceedToOTP(u,emailKey);
-    }catch(e){
-      setLoading(false);
-      setErr("Registration failed — check your connection and try again. "+e.message);
-    }
+    await startStep("register",{
+      firstName:firstName.trim(), lastName:lastName.trim(),
+      email:regEmail.trim().toLowerCase(), mobile:mobile.trim(), org:org.trim(),
+    },"otp",{password:regPw});
   };
 
-  /* ── LOGIN ── */
+  /* ── LOGIN: the server checks the password, then emails a code ── */
   const handleLogin=async()=>{
     reset();
     if(!loginId.trim()) return setErr("Enter your email, mobile, or username.");
     if(!loginPw) return setErr("Password is required.");
-    setLoading(true);
-    try{
-      const u=await findUser(loginId.trim());
-      if(!u){
-        setLoading(false);
-        return setErr("No account found with that email, mobile, or username.");
-      }
-      const storedHash=u.pw_hash||u.pwHash||"";
-
-      /* ── SUPABASE AUTH PATH (opt-in, VITE_AUTH_MODE=supabase) ─────────
-         Passwords are verified SERVER-side against bcrypt; the credential
-         never reaches this client. Legacy accounts migrate on first sign-in,
-         and only after their password has been proven against the local hash —
-         so a leaked hash cannot be used to mint an auth account. */
-      if(SBAuth.usingSupabaseAuth){
-        let signedIn=false;
-        try{
-          await SBAuth.signIn(u.email, loginPw);
-          signedIn=true;
-        }catch(_){
-          const m=await SBAuth.migrateLegacyAccount(
-            u.email, loginPw,
-            async(pw)=>(await verifyPassword(pw,storedHash)).ok,
-            {first_name:u.first_name||"", last_name:u.last_name||""});
-          if(m.migrated) signedIn=true;
-          else if(m.needsEmailConfirm){
-            setLoading(false);
-            return setErr("Your account needs migrating and this project has email "
-              +"confirmation enabled. Check your inbox, then sign in again.");
-          }
-        }
-        if(!signedIn){
-          setLoading(false);
-          setLoginPwErr("Wrong password. Please try again.");
-          return;
-        }
-        setLoading(false);
-        proceedToOTP(u,u.email);
-        return;
-      }
-
-      /* ── CUSTOM TABLE PATH (default) ──────────────────────────────── */
-      const {ok,needsUpgrade}=await verifyPassword(loginPw,storedHash);
-      if(!ok){
-        setLoading(false);
-        setLoginPwErr("Wrong password. Please try again.");
-        return;
-      }
-      /* Transparent migration off the old reversible base64 form. Runs only
-         after the password is already proven correct, and a failure here must
-         never block a valid login. */
-      if(needsUpgrade){
-        try{
-          const upgraded=await hashPassword(loginPw);
-          await upsertUser({...u, pw_hash:upgraded, pwHash:upgraded});
-        }catch(_){ /* migration is best-effort; the user is already verified */ }
-      }
-      setLoading(false);
-      proceedToOTP(u,u.email);
-    }catch(e){
-      setLoading(false);
-      setErr("Login failed — check your connection. "+e.message);
-    }
+    await startStep("login",{identifier:loginId.trim(), password:loginPw});
   };
 
-  /* ── GOOGLE ── */
+  /* ── EMAIL CODE: no password, the emailed code alone. This button used to
+     be labelled "Continue with Google" although it never spoke to Google:
+     it was this same emailed-code sign-in, so it now says what it is. ── */
   const handleGoogle=async()=>{
     reset();
-    if(!googleEmail.trim()) return setErr("Enter your Gmail address.");
+    if(!googleEmail.trim()) return setErr("Enter your email address.");
     if(!googleEmail.includes("@")) return setErr("Enter a valid email.");
-    setLoading(true);
-    try{
-      const gEmail=googleEmail.trim().toLowerCase();
-      let u=await getUserByEmail(gEmail);
-      if(!u){
-        const nameParts=gEmail.split("@")[0].replace(/[._]/g," ").split(" ");
-        u={id:uid(),
-          first_name:nameParts[0]||"", last_name:nameParts[1]||"",
-          firstName:nameParts[0]||"", lastName:nameParts[1]||"",
-          email:gEmail, mobile:null, username:gEmail.split("@")[0], org:null,
-          pw_hash:"", provider:"google",
-          created_at:nowISO(), avatar:(nameParts[0]||"G")[0].toUpperCase()};
-        await upsertUser(u);
-      }
-      setLoading(false);
-      proceedToOTP(u,gEmail);
-    }catch(e){
-      setLoading(false);
-      setErr("Google sign-in failed — check your connection. "+e.message);
-    }
+    await startStep("email",{email:googleEmail.trim().toLowerCase()});
   };
 
   /* ── FORGOT PASSWORD ── */
   const handleForgotSend=async()=>{
     reset();
     if(!forgotEmail.includes("@")) return setErr("Enter your registered email.");
-    setLoading(true);
-    try{
-      const u=await getUserByEmail(forgotEmail.trim().toLowerCase());
-      if(!u){ setLoading(false); return setErr("No account found with that email."); }
-      setLoading(false);
-      otpEmail.current=forgotEmail.trim().toLowerCase();
-      pendingUser.current=u;
-      setStage("reset_otp");
-    }catch(e){
-      setLoading(false);
-      setErr("Could not reach server — check your connection. "+e.message);
-    }
+    await startStep("reset",{email:forgotEmail.trim().toLowerCase()},"reset_otp");
   };
 
-  /* ── ORG SSO ── */
+  /* ── ORG SSO ──
+     There is no organisation sign-in behind this yet. It used to make an
+     account for anyone who typed a shared code (an authentication bypass,
+     already switched off on the live site); accounts are made only by the
+     sign-in server now, so this says so instead. */
   const handleOrg=async()=>{
     reset();
-    if(!orgName.trim()) return setErr("Enter your organization name.");
-    if(!orgCode.trim()) return setErr("Enter your SSO access code.");
-    setLoading(true);
-    try{
-      /* Demo SSO code. This is an authentication BYPASS: anyone who knows the
-         string gets an account. It is behind an env var so it can be changed
-         without a code change, and it should be disabled entirely in
-         production by setting VITE_SSO_CODE empty. */
-      /* DEFAULT IS DISABLED, NOT "WSU2025". .env.example already describes this
-         as "AN AUTHENTICATION BYPASS: anyone who knows this string can create an
-         account" and says to set it empty in production -- while the code
-         defaulted to a guessable literal that shipped in the public bundle. The
-         guard below already handles empty by disabling SSO sign-up. */
-      const SSO_CODE=ENV_SSO_CODE.toUpperCase();
-      if(!SSO_CODE){ setLoading(false); return setErr("SSO sign-up is disabled."); }
-      if(orgCode.toUpperCase()!==SSO_CODE){ setLoading(false); return setErr("Invalid SSO code."); }
-      const name=orgName.trim();
-      const mockEmail=`user@${name.toLowerCase().replace(/\s+/g,"")}.edu`;
-      let u=await getUserByEmail(mockEmail);
-      if(!u){
-        u={id:uid(), first_name:"SSO", last_name:"User",
-          firstName:"SSO", lastName:"User",
-          email:mockEmail, mobile:null,
-          username:`sso_${name.toLowerCase().replace(/\s/g,"")}`, org:name,
-          pw_hash:"", created_at:nowISO(), avatar:name[0].toUpperCase()};
-        await upsertUser(u);
-      }
-      setLoading(false);
-      proceedToOTP(u,mockEmail);
-    }catch(e){
-      setLoading(false);
-      setErr("SSO failed — check your connection. "+e.message);
-    }
+    setErr("Organization sign-in (SSO) is not available yet. Sign in with your email instead.");
   };
 
-  const GoogleSVG=()=>(
-    <svg width="16" height="16" viewBox="0 0 24 24">
-      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-    </svg>
-  );
 
   const stageTitles={
     creds:{login:"Sign In",register:"Create Account",forgot:"Forgot Password",org:"Organization Login"},
@@ -944,14 +683,14 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
 
         {/* ── OTP VERIFY (after login/register/google/org) ── */}
         {stage==="otp"&&(
-          <OTPScreen email={otpEmail.current} onVerified={handleOTPVerified}
+          <OTPScreen flow={flowStep} onVerified={handleOTPVerified}
             onBack={()=>{ setStage("creds"); setErr(""); }}
             title="Verify Your Identity"/>
         )}
 
         {/* ── OTP VERIFY (for forgot password) ── */}
         {stage==="reset_otp"&&(
-          <OTPScreen email={otpEmail.current}
+          <OTPScreen flow={flowStep}
             onVerified={()=>setStage("reset_pw")}
             onBack={()=>{ setStage("creds"); setFlow("forgot"); setErr(""); }}
             title="Verify to Reset Password"/>
@@ -959,7 +698,7 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
 
         {/* ── RESET PASSWORD ── */}
         {stage==="reset_pw"&&(
-          <ResetPasswordScreen email={otpEmail.current}
+          <ResetPasswordScreen flow={flowStep}
             onDone={()=>{
               setStage("creds"); setFlow("login");
               setErr("");
@@ -979,18 +718,18 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
                 {showGoogleInput?(
                   <div className="gc-well" style={{padding:"12px 14px",marginBottom:14}}>
                     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-                      <GoogleSVG/>
-                      <span style={{fontSize:11,fontWeight:700,color:C.text,fontFamily:SANS}}>Continue with Google</span>
+                      <Icon name="mail" size={16}/>
+                      <span style={{fontSize:11,fontWeight:700,color:C.text,fontFamily:SANS}}>Continue with email</span>
                       <button onClick={()=>{setShowGoogleInput(false);reset();}} type="button" className="gc-icon-btn"
                         aria-label="Close" style={{marginLeft:"auto",width:28,height:28}}><Icon name="close" size={15}/></button>
                     </div>
-                    <div style={{fontSize:11.5,color:C.muted,fontFamily:SANS,marginBottom:8}}>OTP will be sent to this email to verify.</div>
-                    <Input value={googleEmail} onChange={setGoogleEmail} placeholder="yourname@gmail.com" autoFocus type="email"/>
+                    <div style={{fontSize:11.5,color:C.muted,fontFamily:SANS,marginBottom:8}}>A 6-digit code will be sent to this email.</div>
+                    <Input value={googleEmail} onChange={setGoogleEmail} placeholder="you@example.com" autoFocus type="email"/>
                     <Btn variant="google" fullWidth onClick={handleGoogle} loading={loading}>Send code and continue</Btn>
                   </div>
                 ):(
                   <Btn variant="google" fullWidth onClick={()=>{reset();setShowGoogleInput(true);}}>
-                    <GoogleSVG/> Continue with Google
+                    <Icon name="mail" size={16}/> Continue with email
                   </Btn>
                 )}
                 <Divider text="or sign in with credentials"/>
@@ -1026,17 +765,18 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
                 {showGoogleInput?(
                   <div className="gc-well" style={{padding:"12px 14px",marginBottom:14}}>
                     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-                      <GoogleSVG/>
-                      <span style={{fontSize:11,fontWeight:700,color:C.text,fontFamily:SANS}}>Sign up with Google</span>
+                      <Icon name="mail" size={16}/>
+                      <span style={{fontSize:11,fontWeight:700,color:C.text,fontFamily:SANS}}>Sign up with email</span>
                       <button onClick={()=>{setShowGoogleInput(false);reset();}} type="button" className="gc-icon-btn"
                         aria-label="Close" style={{marginLeft:"auto",width:28,height:28}}><Icon name="close" size={15}/></button>
                     </div>
-                    <Input value={googleEmail} onChange={setGoogleEmail} placeholder="yourname@gmail.com" autoFocus type="email"/>
-                    <Btn variant="google" fullWidth onClick={handleGoogle} loading={loading}>Send code to Gmail</Btn>
+                    <div style={{fontSize:11.5,color:C.muted,fontFamily:SANS,marginBottom:8}}>A 6-digit code will be sent to this email.</div>
+                    <Input value={googleEmail} onChange={setGoogleEmail} placeholder="you@example.com" autoFocus type="email"/>
+                    <Btn variant="google" fullWidth onClick={handleGoogle} loading={loading}>Send code</Btn>
                   </div>
                 ):(
                   <Btn variant="google" fullWidth onClick={()=>{reset();setShowGoogleInput(true);}}>
-                    <GoogleSVG/> Sign up with Google
+                    <Icon name="mail" size={16}/> Sign up with email
                   </Btn>
                 )}
                 <Divider text="or create with email"/>
@@ -1058,7 +798,7 @@ function AuthModal({onClose, onAuth, defaultFlow="login"}){
                   </span>
                 </div>
                 <div style={{fontSize:11,color:C.subtle,fontFamily:SANS,marginBottom:14,lineHeight:1.6}}>
-                  By creating an account you agree to our Terms of Service and Privacy Policy. An OTP will be sent to verify your email.
+                  By creating an account you agree to our Terms of Service and Privacy Policy. A code will be sent to verify your email.
                 </div>
                 <Btn variant="primary" fullWidth onClick={handleRegister} loading={loading}>Create account and verify email</Btn>
                 <div style={{textAlign:"center",marginTop:16,fontSize:11,color:C.muted,fontFamily:SANS}}>
@@ -1234,7 +974,7 @@ function ProfileModal({user,onClose,onUpdate}){
   const[loadingUser,setLoadingUser]=useState(true);
 
   useEffect(()=>{
-    getUserByEmail(user.email).then(data=>{
+    getMyProfile().then(data=>{
       setFu(data);
       setLoadingUser(false);
     }).catch(()=>setLoadingUser(false));
@@ -1288,16 +1028,16 @@ function ProfileModal({user,onClose,onUpdate}){
   const handleSave=async()=>{
     setSaving(true);
     try{
-      const u=await getUserByEmail(user.email);
+      const u=await getMyProfile();
       if(u){
-        const updatedUser={...u,
+        /* Only the fields a person may change on their own row; the database
+           refuses the rest (CHG-134 column grants). */
+        await updateMyProfile(u.id,{
           first_name:firstName.trim(), last_name:lastName.trim(),
-          firstName:firstName.trim(), lastName:lastName.trim(),
           mobile:mobile.trim()||null,
           org:org.trim()||null,
           username:u.username||username,
-        };
-        await upsertUser(updatedUser);
+        });
         const newName=`${firstName.trim()} ${lastName.trim()}`.trim()||parsedFirstName;
         const updatedSession={
           ...getSession(),
@@ -1323,16 +1063,14 @@ function ProfileModal({user,onClose,onUpdate}){
   const handlePasswordChange=async()=>{
     setPwErr(""); setPwOk("");
     try{
-      const u=await getUserByEmail(user.email);
-      if(!u) return setPwErr("Account not found.");
-      const storedHash=u.pw_hash||u.pwHash||"";
-      const {ok:oldOk}=await verifyPassword(oldPw,storedHash);
-      if(!oldOk) return setPwErr("Current password is incorrect.");
+      if(!oldPw) return setPwErr("Enter your current password.");
       if(newPw.length<8) return setPwErr("New password must be ≥ 8 characters.");
       if(newPw!==newPw2) return setPwErr("New passwords do not match.");
-      const newHash=await hashPassword(newPw);
-      await upsertUser({...u, pw_hash:newHash, pwHash:newHash});
-      addNotif(user.id,{title:"Password Changed",body:"Your password has been updated successfully.",type:"success"});
+      /* The server checks the current password and sets the new one. */
+      const token=await accessToken();
+      if(!token) return setPwErr("Sign in again to change your password.");
+      const r=await authCall("change-password",{oldPassword:oldPw, password:newPw},{token});
+      if(!r.ok) return setPwErr(r.error.message);
       setPwOk("✓ Password changed successfully!");
       setOldPw(""); setNewPw(""); setNewPw2("");
       setTimeout(()=>setShowPwSection(false),1500);
@@ -1354,7 +1092,7 @@ function ProfileModal({user,onClose,onUpdate}){
   ];
 
   return(
-    <Popup title="My profile" subtitle={`Joined ${fu?.createdAt?new Date(fu.createdAt).toLocaleDateString():"—"}`} onClose={onClose} width={500}>
+    <Popup title="My profile" subtitle={`Joined ${fu?.created_at?new Date(fu.created_at).toLocaleDateString():"—"}`} onClose={onClose} width={500}>
       <div className="pf-who" style={{marginBottom:18,padding:14,borderRadius:14,border:`1px solid ${C.rim}`,background:"rgb(var(--glass-rgb) / 0.5)"}}>
         <span className="pf-avatar is-big" aria-hidden="true">{initialsOf(displayFullName)||displayAvatar}</span>
         <div style={{minWidth:0}}>
@@ -1593,7 +1331,7 @@ function ReportHistoryModal({user,onClose}){
    ══════════════════════════════════════════════════════════════ */
 function ProfileCard({user,popRef,popStyle,onClose,onSignIn,onRegister,onSignOut,onOpenProfile,onOpenDesigns,onOpenReports}){
   const[fu,setFu]=useState(null);
-  useEffect(()=>{ if(user?.email) getUserByEmail(user.email).then(setFu).catch(()=>{}); },[user?.email]);
+  useEffect(()=>{ if(user?.email) getMyProfile().then(setFu).catch(()=>{}); },[user?.email]);
   /* close first, then open: the dialogs mount after the card has gone */
   const go=(fn)=>()=>{ onClose(false); setTimeout(()=>fn&&fn(),50); };
   if(!user) return(

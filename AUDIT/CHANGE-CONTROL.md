@@ -23686,3 +23686,195 @@ on a listed edge that is gone, so the list can only shrink. Removing them is lat
   `wing-winglet`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-134 — Sign-in decided on the server: a Supabase Edge Function, auth, checks passwords and codes, and database rules give each account only its own rows
+
+**Findings:** none opened. N-31, N-214, N-215, N-216, N-219, N-220, N-221 and N-224 are unchanged and OPEN. For the
+holder, and not findings of the engine: the production database was found open on 2026-12-30, from its catalog only,
+with no row read. (1) Every one of its 12 tables let anyone holding the site's public key read, add, change and delete
+every row. That includes `evtol_users`, with each account's email, mobile number and password hash. (2) Sign-in was
+decided in the browser: the page downloaded the account row and compared the hash itself, and it made the emailed code
+itself, so anyone could sign in as anyone. (3) The gallery wrote the publisher's email into `community_gallery.owner_token`,
+which anyone could read. (4) One account's password was stored in a reversible form. With the user's yes, at 13:36 that
+day, it was replaced by the hash of a random password that was never stored; that person resets it. (5) Saving
+branding never worked: its rule compared `user_id` with `auth.uid()`, which the site's own sign-in never set. This
+change closes all five once it is live, in the order `docs/AUTH.md` gives.
+
+**Decision:** the user, 2026-12-30, after being told of the open database: "fix everything that is what i said to you,
+you need to work everything by yourself, and you should take care of it so be careful". The order given to the user:
+CHG-131 to 133, the staging push, then this change. Putting it live (the push to main, the production SQL and the
+production function) waits for one plain yes from the user.
+
+**The choices (Claude's, under "dont wait for me").**
+(a) Supabase Auth holds the passwords. `evtol_users` stays the profile table, linked by a new `auth_id`, and
+`public.app_uid()` maps the signed-in Supabase Auth id to the site's own account id. So every row already keyed by
+the old ids (designs, reports, notes, sessions) keeps working without moving any data.
+(b) The site's two steps are kept, now on the server: the password first, then the emailed code. The session is made
+only after the code: `auth.admin.generateLink` (magic link) then `verifyOtp` with its `token_hash`. This route was tried
+on the staging project before it was built.
+(c) Each step returns a random 43-character ticket. The database keeps HMAC-SHA256 hashes of the ticket and the
+six-digit code, never the values, and compares them in constant time. A code lives 5 minutes and a step 30. Five wrong
+codes end the step, counted in the database by `auth_flow_attempt`, so six at once still stop at five. A new code
+can be sent after 60 s, at most 5 per step, and only the newest works. Ten steps per email per hour; 20 requests per
+address per minute (best effort, in memory). Steps older than 24 hours are deleted whenever a new one is made.
+(d) Older passwords: only the PBKDF2 form the site wrote (`pbkdf2$210000$salt$key`) is checked. At the first good
+sign-in the password moves into Supabase Auth and `pw_hash` becomes `auth`. A stored count above 2,000,000 is refused
+unrun.
+(e) The "Continue with Google" button never used Google: it was the emailed-code way in. It is now labelled "Continue
+with email". Single sign-on says it is not available; on production it was already off.
+(f) Creating an account: the password is sent with the code, at the second step, and never kept in the step. Reset
+takes two steps. A reset code alone signs nobody in; a new password can be set within 10 minutes of it, once.
+(g) Gallery entries are owned by the account id. `auth-schema.sql` moves old entries owned by an email to that
+account's id and blanks the emails.
+(h) To ask to join a session, a visitor needs its host's name before being a member. `collab_peek` returns that and
+the session id, nothing else. Views are counted by `bump_view`, for public designs only, so no visitor can write the
+count.
+(i) The EmailJS keys leave the browser build and `deploy.yml`. The function sends through EmailJS's REST API with the
+private key.
+(j) A session saved before this change has no token and reads as signed out: people sign in once more.
+(k) `AUTH_TEST_MODE=example.test-only` makes the function return the code to `@example.test` addresses instead of
+mailing it. It is for the staging project only, so the sign-in window can be tried end to end.
+(l) The rules are a separate file, applied after the new site is published, so the live site keeps working through
+the switch. `rls-rollback.sql` puts back exactly the 23 rules production had.
+(m) `ai-chat` is unchanged.
+
+### AFTER
+
+- `supabase/functions/auth/` (new): `handler.js` (`makeHandler`, `makeLimiter`, `LIMITS`, `PROFILE_COLUMNS`,
+  `publicProfile`; actions ping, login, register, email, reset, resend, finish, set-password, change-password),
+  `pbkdf2.js` (`verifyPbkdf2`), `index.ts` (reads `SUPABASE_URL`, `SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS`,
+  `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `AUTH_CODE_PEPPER`,
+  `AUTH_TEST_MODE`, `AUTH_PER_MINUTE`).
+- `supabase/auth-schema.sql` (new, re-runnable): `evtol_users.auth_id`, `auth_flows`, `auth_flow_attempt`,
+  `evtol_ai_chat`, `community_gallery.owner_id` with the move of old owners, `app_uid`, `collab_is_host`,
+  `collab_role`, `collab_peek`, `bump_view`.
+- `supabase/rls-policies.sql` (replaced): all rules on the 13 tables dropped and 34 written; column grants on
+  `evtol_users`. `supabase/rls-rollback.sql` (new). `supabase/rls-check.sql` (new): 88 checks on a real database,
+  never kept.
+- `src/lib/auth-api.js` (new): the session, `accessToken` (renewed under a minute from expiry, once for all callers),
+  `restHeaders`, `authCall`, `buildSession`. `src/AuthSystem.jsx`: every sign-in step through the function; the profile
+  read and edited by column list. `src/lib/auth-session.jsx`: follows the session event.
+  `src/CommunityFeatures.jsx`, `src/App.jsx`, `src/panels/DesignGallery.jsx`, `src/panels/AIAssistantPanel.jsx`:
+  every database call with `restHeaders()`; `dbRpc`, `collab_peek`, `bump_view`; gallery owner by account id.
+  `src/lib/supabaseAuth.js` and `src/lib/password.js` removed.
+- `src/config/env.js`: the auth mode, EmailJS and SSO settings removed. `.env.example`, `.github/workflows/deploy.yml`
+  (requires only the two Supabase secrets), `DEPLOY.md`, `README.md`, `docs/CODE-MAP.md`: the same.
+- `docs/AUTH.md` (new): how sign-in works, the files, the function's settings, the order for a project, going back,
+  and checking it.
+- `validation/auth-function.mjs` and `validation/rls-policies.mjs` (new), in `npm test` after `ai-proxy.mjs`, with
+  their rows in `harness-manifest.mjs`. `validation/gallery.mjs`: the published row carries the account id and no
+  address; two mutants added. `validation/env-config.mjs`: `env.js` reads no sign-in setting.
+
+### MOVED NUMBERS
+
+- **None.** No engine file changes.
+
+### FORMULA / SOURCE
+
+- No formula. Supabase Auth's admin API (`createUser`, `generateLink`, `updateUserById`, `signOut`), `verifyOtp` with
+  `token_hash`, `signInWithPassword` and `getUser`, tried on the staging project 2026-12-30 (a probe function, deleted after). EmailJS REST API
+  `POST /api/v1.0/email/send` with `accessToken` for the private key. PostgreSQL row level security, including its
+  rules for insert-or-update (`ON CONFLICT DO UPDATE`), tried on the staging database by `supabase/rls-check.sql`.
+
+### LIMITS
+
+- Not live. Production needs, in order: `auth-schema.sql`, the function and its secrets, the site, `rls-policies.sql`,
+  and public sign-up turned off (`docs/AUTH.md`). That is the user's yes.
+- People signed in before must sign in once more. Accounts without a password sign in with an emailed code.
+- The per-address limit is best effort (choice c); the per-email and per-step limits are in the database.
+- Mail depends on the EmailJS account and its plan.
+- Tried on the staging project (2026-12-30): `auth` deployed with AUTH_TEST_MODE, then 21 of 21 steps passed
+  end to end against its real database and Supabase Auth with two @example.test accounts: register, a second
+  register refused, wrong and right password, wrong code (4 tries left) and right code, a used step refused,
+  change-password without and with a token, the old password refused and the new one taken, reset (no new
+  password before the code), the email way in, and that account told to use a code. Its rows then held only
+  `auth` or an empty pw_hash, and auth_flows only 64-character hashes. The two accounts were deleted
+  afterwards.
+- `supabase/rls-check.sql` passed its 88 checks on the same project and kept nothing; three loosened copies
+  of the rules each failed at the check meant to catch them.
+- Not tried on staging: a real email (test mode returns the code only for @example.test addresses).
+- Not tried in a browser yet: the staging site on Cloudflare Pages waits on the GitHub connection, which is the
+  holder's step. Until it exists, the sign-in screens are covered by the bundle scan and the function's own
+  scenarios below, not by a run in Chrome. That run comes with the staging site, before any live deploy, and is
+  recorded with it.
+
+### VALIDATION
+
+- **`validation/auth-function.mjs`, 35 checks and 29 mutants, 64 in all**: 18 sign-in scenarios on the function's own `handler.js` against an
+  in-memory database, mailbox and Supabase Auth: a wrong password gets no code; lookup by mobile and username; hashes
+  only stored; tries left 4, 3, 2, 1, 0, then 429 even for the right code, and six wrong codes at once give five 400s
+  and one 429; one session per step, with exactly the ten profile columns plus `has_password`; code and step expiry;
+  the resend wait, the five-code cap and only the newest code; the move of an old hash after checking it, and the old
+  base64 form refused; `code_only`; registration; the email way in; reset in two steps; change-password needing the
+  token and the current password; ten steps an hour; mail failure 502; the test hook; CORS, 405, 503, 400, 413 and a
+  silent 500; the 429 limits. `pbkdf2.js` against OpenSSL's PBKDF2, nine tampered forms refused, a huge count refused
+  in under half a second. `index.ts` bundled with a stand-in Deno and supabase-js: 503 without any one of its seven
+  secrets, EmailJS called with the private key, the code returned only with the test mode and only to `@example.test`,
+  the database reached with the secret key. `src/lib/auth-api.js`: an old session dropped, the token on every call,
+  one renewal for two callers, sign-out on a refused renewal, `authCall`'s answers. `src/`: no code, hash or mail key
+  in any of 447 files; every file calling the database uses `restHeaders()`; the nine actions.
+- **Mutants, 29, all caught**: the password not checked; a wrong code accepted; wrong codes not limited; the code never
+  expiring; the step never expiring; a used step accepted again; a reset code signing in; a password set without the
+  confirmed code; the confirmed reset never running out; the code answered to everyone; the hash shown to the browser;
+  an old hash moved unchecked; no hourly limit; no resend wait; a password-less account signed in with any password;
+  registration without a password; the ticket stored as it is; change-password without the token; a mail failure taken
+  for sent; a crash's message passed on; an action from the prototype; any PBKDF2 key accepted; the base64 form
+  accepted; any count run; the test hook without the test mode; the test hook for every address; running without the
+  mail keys; EmailJS without the private key; the test mode on for any value.
+- **`validation/rls-policies.mjs`, 22 checks and 38 mutants, 60 in all**: the rules file as one transaction; all 13 tables dropped and RLS on;
+  no rule for everyone and anon only reading; only the leaderboard and gallery open to read, public designs only where
+  `is_public`; every write asking whose row; every update checking the changed row; the account table's grants (ten
+  columns seen, six editable, never `pw_hash` or `auth_id`); own-rows rules on five tables; owner writes on three;
+  the collaboration rules; `auth-schema.sql` only adding; the sign-in steps closed; fixed `search_path` on six
+  functions; `app_uid`, `collab_peek`, `bump_view`; the gallery's move; the rollback equal to production's 23 rules;
+  `rls-check.sql` unable to keep anything; every table the site calls covered; the columns asked equal to the columns
+  granted; the database functions the page calls runnable. **All 38 mutants caught**, each a loosened rule, grant, function or check file.
+- **`supabase/rls-check.sql` on the staging database**: `RLS CHECK PASSED: 88 checks (nothing kept)`. Afterwards no
+  test row, no helper schema and the 34 rules in place. Three copies, each with one rule loosened (designs readable by
+  all, `pw_hash` granted, a request allowed to start accepted), failed at "A reads only A's designs", "A reads a
+  password hash" and "A asks to join as accepted".
+- **The gates that read the edited files**, on the draft: gallery (38 checks, 28 mutants), env-config (12),
+  deploy-env, dev-docs, report-manifest, layer-boundaries, scope-check, ai-proxy (24), chart-markers (189),
+  design-file, wing-borne-display: all passed.
+- **A real Vite build** of the draft with probe values for the Supabase URL and key and for every removed EmailJS,
+  SSO and auth-mode setting: none of the five probe values, no `api.emailjs.com`, `pw_hash`, `generateOTP`, guest owner
+  token, `select=*&` or "Continue with Google" is in the bundle; `functions/v1/auth`, `rpc/bump_view`, `collab_peek`
+  and "Continue with email" are.
+- Gates run on this tree, all exit 0 (204): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`,
+  `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

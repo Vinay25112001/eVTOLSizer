@@ -27,6 +27,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import {
   AuthModal, UserHeaderBar, getSession, saveSession, clearSession,
 } from "../AuthSystem";
+import { SESSION_EVENT } from "./auth-api.js";
 
 const AuthSessionContext = createContext(null);
 
@@ -39,7 +40,13 @@ export function AuthSessionProvider({ children }) {
   useEffect(() => {
     const onStorage = () => setUser(getSession());
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    /* This tab too: lib/auth-api.js signs out here when the server refuses
+       to renew the token (the account was signed out or removed). */
+    window.addEventListener(SESSION_EVENT, onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SESSION_EVENT, onStorage);
+    };
   }, []);
 
   /* saveSession FIRST, then state: App.jsx's original handler persisted

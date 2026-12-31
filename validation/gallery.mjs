@@ -12,7 +12,8 @@
    2. The top view against the geometry: each body where the geometry has it,
       each disc with its own place, size and flag, nothing left out but wheels,
       control surfaces and motor parts.
-   3. What is published: no address anywhere but the owner key, and the
+   3. What is published: no address anywhere (since CHG-134 the owner is
+      the account id, owner_id, and no owner_token is written), and the
       numbers of exactly the inputs that are stored.
    4. Writes and reads that fail are told; ones that work are not.
    5. One design in the worker at a time, and a failed one answered for.
@@ -295,9 +296,9 @@ async function publishFindings(V) {
     await globalThis.__h.handleShare();
     const post = sent.find((s) => s.init.method === "POST"), row = post && JSON.parse(post.init.body);
     if (!row) { out.push(`${c.key}: nothing published`); continue; }
-    const { owner_token, ...rest } = row;
-    if (/private\.name|mail\.test/.test(JSON.stringify(rest))) out.push(`${c.key}: an address outside the owner key`);
-    if (row.author !== "Ada Byron" || row.name !== "Gate design" || owner_token !== USER.email) out.push(`${c.key}: published by "${row.author}" as "${row.name}"`);
+    if (/private\.name|mail\.test/.test(JSON.stringify(row))) out.push(`${c.key}: an address in the published row`);
+    if ("owner_token" in row) out.push(`${c.key}: the old owner token is still written`);
+    if (row.author !== "Ada Byron" || row.name !== "Gate design" || row.owner_id !== USER.id) out.push(`${c.key}: published by "${row.author}" as "${row.name}", owner ${row.owner_id}`);
     const R = sized(c), want = { config: LABEL[c.key], mtow: R.MTOW, range_km: c.inputs.range, bwing: +(R.bWing || 0).toFixed(1), n_prop: c.inputs.nPropHover, drotor: c.inputs.propDiam,
       payload: c.inputs.payload, sm: Number.isFinite(R.SM) ? +(R.SM * 100).toFixed(1) : 0, etot: +(R.Etot || 0).toFixed(1), tags: JSON.stringify(["Community", `${c.inputs.nPropHover}-rotor`]) };
     for (const [k, w] of Object.entries(want)) if (row[k] !== w) out.push(`${c.key}: published ${k} ${row[k]}, the design's is ${w}`);
@@ -310,7 +311,7 @@ async function publishFindings(V) {
     const patch = sent.find((s) => s.init.method === "PATCH"), u = patch && JSON.parse(patch.init.body);
     if (!u) { out.push(`${c.key}: nothing updated`); continue; }
     for (const [k, w] of Object.entries(want)) if (u[k] !== w) out.push(`${c.key}: updated ${k} ${u[k]}, the design's is ${w}`);
-    if ("author" in u || "owner_token" in u || "name" in u) out.push(`${c.key}: an update changes the owner's columns`);
+    if ("author" in u || "owner_id" in u || "owner_token" in u || "name" in u) out.push(`${c.key}: an update changes the owner's columns`);
   }
   const far = [];
   globalThis.fetch = async (url, init = {}) => { far.push(init); return { ok: true, status: 201, json: async () => [{}], text: async () => "" }; };
@@ -420,7 +421,7 @@ console.log(`  ${GOOD.length} of ${CASES.length} layouts converge as the app swi
 check(RUN.r2Diverged === true || RUN.r2Converged === false, "the run-away design does not converge (the check would pass for the wrong reason)");
 check(GOOD.length >= 4 && GOOD.some((c) => c.key === "multicopter" || c.key === "sideBySide"), "at least four layouts converge, one of them without a wing");
 const NAMES = { rows: "every row says its own layout, rotors and diameter, in the display unit", plan: "the top view is the geometry's, on every layout that converges", runaway: "a sizing that does not converge is neither drawn, nor published, nor given a mass",
-  moved: "numbers today's engine does not reproduce are told, others are not", publish: "what is published is the design's, and no address but the owner key", request: "a failed write or read is told, one that worked is not",
+  moved: "numbers today's engine does not reproduce are told, others are not", publish: "what is published is the design's, its owner is the account id, and no address is in it", request: "a failed write or read is told, one that worked is not",
   queue: "one design in the worker at a time, and a failed one answered for", seed: "the gallery's own entry" };
 for (const [k, f] of Object.entries(ALL)) { const r = await f(V0); check(!r.length, NAMES[k], r.slice(0, 4).join("; ")); }
 
@@ -448,7 +449,9 @@ const MUTANTS = [
   ["publish", "the account's address as the author (the old row)", GAL, "author: authorOf(user), color", "author: user?.email, color"],
   ["publish", "the display name, part of the address, as the author", LIB, "const full = [user?.firstName ?? user?.first_name, user?.lastName ?? user?.last_name]", "const full = [user?.name]"],
   ["publish", "an address in an old row shown", GAL, "author:  shownAuthor(d.author),", "author:  d.author,"],
-  ["publish", "the mass on screen instead of the stored design's", GAL, "owner_token: ownerToken, ...result };", "owner_token: ownerToken, ...result, mtow: SR.MTOW };"],
+  ["publish", "the mass on screen instead of the stored design's", GAL, "owner_id: ownerId, ...result };", "owner_id: ownerId, ...result, mtow: SR.MTOW };"],
+  ["publish", "the publisher's address as the owner (the old owner token)", GAL, "owner_id: ownerId, ...result };", "owner_id: ownerId, owner_token: user?.email, ...result };"],
+  ["publish", "the owner left off the published row", GAL, "owner_id: ownerId, ...result };", "...result };"],
   ["request", "a refused write not noticed (the old handlers)", LIB, "if (!r.ok) {\n    let why", "if (false) {\n    let why"],
   ["request", "a write that changed nothing taken for done", LIB, "return Array.isArray(rows) && rows.length ? { ok: true } :", "return Array.isArray(rows) ? { ok: true } :"],
   ["request", "a list that could not be read shown as an empty one", LIB, "if (!r.ok) return { rows: [], error:", "if (!r.ok) return { rows: [], error: \"\" && "],

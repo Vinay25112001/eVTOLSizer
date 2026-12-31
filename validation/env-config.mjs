@@ -64,7 +64,7 @@ const readNames = new Set([...envSrc.matchAll(/import\.meta\.env\.(VITE_[A-Z0-9_
 const docNames = new Set([...read(".env.example").matchAll(/^(VITE_[A-Z0-9_]+)=/gm)].map((m) => m[1]));
 const undocumented = [...readNames].filter((n) => !docNames.has(n));
 const unread = [...docNames].filter((n) => !readNames.has(n));
-check(readNames.size >= 7 && undocumented.length === 0 && unread.length === 0,
+check(readNames.size >= 2 && undocumented.length === 0 && unread.length === 0,
   "every setting env.js reads is documented in .env.example, and nothing else is",
   `${readNames.size} read, ${docNames.size} documented` +
   (undocumented.length ? `; undocumented: ${undocumented.join(", ")}` : "") +
@@ -73,10 +73,16 @@ check(readNames.size >= 7 && undocumented.length === 0 && unread.length === 0,
 /* 5 ── plain Node ─────────────────────────────────────────────────────── */
 let E = null, loadErr = "";
 try { E = await import(pathToFileURL(join(ROOT, ENVF)).href); } catch (e) { loadErr = String(e); }
-check(!!E && E.STAGE === "development" && E.SUPABASE_URL === undefined && E.AUTH_MODE === "custom"
-  && E.EMAILJS_KEY === "" && E.SSO_CODE === "",
+check(!!E && E.STAGE === "development" && E.SUPABASE_URL === undefined && E.SUPABASE_KEY === undefined,
   "env.js loads under plain Node with no build environment, as development with nothing configured",
-  E ? `STAGE ${E.STAGE}, AUTH_MODE ${E.AUTH_MODE}` : loadErr);
+  E ? `STAGE ${E.STAGE}, SUPABASE_URL ${E.SUPABASE_URL}` : loadErr);
+
+/* CHG-134: sign-in settings left the bundle (mail keys, auth mode, SSO code). */
+const gone = E ? ["AUTH_MODE", "EMAILJS_SERVICE", "EMAILJS_TEMPLATE", "EMAILJS_KEY", "SSO_CODE"].filter((k) => k in E) : ["(not loaded)"];
+const goneSrc = ["VITE_AUTH_MODE", "VITE_EMAILJS", "VITE_SSO_CODE"].filter((k) => envSrc.includes(k));
+check(gone.length === 0 && goneSrc.length === 0,
+  "env.js reads no sign-in setting: mail keys, an auth mode and an SSO code are not in the bundle",
+  gone.length || goneSrc.length ? `still there: ${[...gone, ...goneSrc].join(", ")}` : "none of the five is exported or read");
 
 /* 3 ── mode to stage ──────────────────────────────────────────────────── */
 if (E) {
@@ -113,15 +119,15 @@ try {
   const entry = join(TMP, "e.jsx"), outfile = join(TMP, "o.mjs");
   writeFileSync(entry, [`export * from ${src(ENVF)};`, `export { StageBadge } from ${src("src/ui/StageBadge.jsx")};`].join("\n"));
   const defined = { MODE: "staging", BASE_URL: "/base/", VITE_SUPABASE_URL: "https://stage.test", VITE_SUPABASE_KEY: "pk",
-    VITE_AUTH_MODE: "supabase", VITE_EMAILJS_SERVICE: "svc", VITE_SSO_CODE: "" };
+    VITE_EMAILJS_SERVICE: "svc" };
   await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile, logLevel: "error",
     jsx: "automatic", nodePaths: [join(ROOT, "node_modules")], define: { "import.meta.env": JSON.stringify(defined) },
     external: ["react", "react-dom", "react/jsx-runtime", "react-dom/server"] });
   const B = await import(pathToFileURL(outfile).href);
   check(B.STAGE === "staging" && B.BASE_URL === "/base/" && B.SUPABASE_URL === "https://stage.test" && B.SUPABASE_KEY === "pk"
-    && B.AUTH_MODE === "supabase" && B.EMAILJS_SERVICE === "svc" && B.EMAILJS_TEMPLATE === "" && B.SSO_CODE === "",
-    "bundled with the environment defined, env.js returns the defined values and the fallbacks for the rest",
-    `STAGE ${B.STAGE}, SUPABASE_URL ${B.SUPABASE_URL}, AUTH_MODE ${B.AUTH_MODE}, EMAILJS_TEMPLATE ${JSON.stringify(B.EMAILJS_TEMPLATE)}`);
+    && !("EMAILJS_SERVICE" in B),
+    "bundled with the environment defined, env.js returns the defined values, and a mail key in the environment reaches nothing",
+    `STAGE ${B.STAGE}, SUPABASE_URL ${B.SUPABASE_URL}, EMAILJS_SERVICE ${"EMAILJS_SERVICE" in B ? "exported" : "not exported"}`);
 
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");

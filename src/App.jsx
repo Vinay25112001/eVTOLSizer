@@ -1,4 +1,5 @@
-import { SUPABASE_URL, SUPABASE_KEY } from "./config/env.js";
+import { SUPABASE_URL } from "./config/env.js";
+import { restHeaders } from "./lib/auth-api.js";
 import { mark } from "./ui/marks.jsx";
 import React, { useState, useMemo, useCallback, useEffect, useRef, useDeferredValue } from "react";
 import { AuthGate, UserHeaderBar, saveSession, clearSession, addNotif, saveDesign, addReport } from "./AuthSystem";
@@ -207,9 +208,11 @@ export default function App(){
   const[showPdfBranding,setShowPdfBranding]=useState(false);
 
   // ── Branding Supabase sync ──────────────────────────────────────────────
+  /* With the user's own token (lib/auth-api.js): the row rules give each
+     person their own branding row only. Before CHG-134 this sent the public
+     key, which the branding rule (user_id = auth.uid()) never matched, so
+     branding never reached the database at all. */
   const BRAND_SB_URL = SUPABASE_URL;
-  const BRAND_SB_KEY = SUPABASE_KEY;
-  const BRAND_HDR = {"apikey": BRAND_SB_KEY, "Authorization": "Bearer " + BRAND_SB_KEY, "Content-Type": "application/json"};
   const BRAND_LS_KEY = "evtol_pdfBranding";
   const brandDebounce = useRef(null);
   const [brandSynced, setBrandSynced] = useState(false); // true once remote load attempted
@@ -234,8 +237,8 @@ export default function App(){
   useEffect(()=>{
     if(!user?.id){ setBrandSynced(false); return; }
     setBrandSynced(false);
-    fetch(BRAND_SB_URL+"/rest/v1/evtol_user_branding?user_id=eq."+encodeURIComponent(user.id)+"&limit=1",
-      {headers:BRAND_HDR})
+    restHeaders().then(h=>fetch(BRAND_SB_URL+"/rest/v1/evtol_user_branding?user_id=eq."+encodeURIComponent(user.id)+"&limit=1",
+      {headers:h}))
       .then(r=>{
         if(!r.ok) throw new Error("HTTP "+r.status);
         return r.json();
@@ -287,10 +290,9 @@ export default function App(){
         // Try UPSERT via POST with on-conflict update
         const resp = await fetch(BRAND_SB_URL+"/rest/v1/evtol_user_branding",{
           method:"POST",
-          headers:{
-            ...BRAND_HDR,
+          headers:await restHeaders({
             "Prefer":"resolution=merge-duplicates,return=minimal",
-          },
+          }),
           body:JSON.stringify(payload),
         });
 
@@ -301,7 +303,7 @@ export default function App(){
           const patchResp = await fetch(
             BRAND_SB_URL+"/rest/v1/evtol_user_branding?user_id=eq."+encodeURIComponent(user.id),{
             method:"PATCH",
-            headers:{...BRAND_HDR,"Prefer":"return=minimal"},
+            headers:await restHeaders({"Prefer":"return=minimal"}),
             body:JSON.stringify({
               branding_json: JSON.stringify(pdfBranding),
               updated_at:    new Date().toISOString(),
@@ -414,17 +416,15 @@ export default function App(){
   useEffect(()=>{
     if(!sharedDesignId) return;
     const SB_URL=SUPABASE_URL;
-    const SB_KEY=SUPABASE_KEY;
-    fetch(`${SB_URL}/rest/v1/evtol_public_designs?share_id=eq.${sharedDesignId}&is_public=eq.true`,{
-      headers:{"apikey":SB_KEY,"Authorization":`Bearer ${SB_KEY}`,"Content-Type":"application/json"}
-    }).then(r=>r.json()).then(rows=>{
+    restHeaders().then(h=>fetch(`${SB_URL}/rest/v1/evtol_public_designs?share_id=eq.${encodeURIComponent(sharedDesignId)}&is_public=eq.true`,{
+      headers:h
+    })).then(r=>r.json()).then(async rows=>{
       if(!rows||!rows.length) return;
       const d=rows[0];
-      // increment view count
-      fetch(`${SB_URL}/rest/v1/evtol_public_designs?share_id=eq.${sharedDesignId}`,{
-        method:"PATCH",
-        headers:{"apikey":SB_KEY,"Authorization":`Bearer ${SB_KEY}`,"Content-Type":"application/json","Prefer":"return=representation"},
-        body:JSON.stringify({view_count:(d.view_count||0)+1})
+      // count one view: the one change a visitor may make (supabase/auth-schema.sql bump_view)
+      fetch(`${SB_URL}/rest/v1/rpc/bump_view`,{
+        method:"POST", headers:await restHeaders(),
+        body:JSON.stringify({p_share_id:sharedDesignId})
       }).catch(()=>{});
       try{
         openDesign(recordFromRow(d.params,d.results),{source:"shared link"});

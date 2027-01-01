@@ -30,7 +30,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { readdirSync, readFileSync, mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, dirname, relative } from "node:path";
+import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildIndex } from "../tools/uiuc-index.mjs";
 import { UIUC_COUNT, UIUC_INDEX } from "../src/data/uiuc-index.js";
@@ -90,7 +90,7 @@ const panelSrc = readFileSync(join(ROOT, "src", "panels", "SectionFlowPanel.jsx"
 check("only the panel loads the index, and only when the set is chosen (a dynamic import): the app's first download does not carry it",
   naming.length === 1 && naming[0].endsWith(join("panels", "SectionFlowPanel.jsx")) && panelSrc.includes('import("../data/uiuc-index.js")')
   && !/^\s*import\s[^;]*uiuc-index/m.test(panelSrc),
-  naming.map((p) => relative(ROOT, p)).join(", "));
+  naming.map((p) => relative(ROOT, p).split(sep).join("/")).join(", "));   // the same on every OS (CHG-150)
 
 /* ── 3. The search ──────────────────────────────────────────────────── */
 console.log("\n3. THE SEARCH");

@@ -25685,3 +25685,61 @@ Changed gates:
   `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-150 — The report is checked on the Node that wrote it: verify.yml names Node 24.18.0 exactly, report.mjs refuses to write or check it on any other, and uiuc-set prints its path the same on every system
+
+**Findings:** one found and closed.
+
+- N-246 found here and CLOSED (MEDIUM: it kept every staging run red, and the live deploy waits on the same
+  check): CHG-149 did not make report:check pass. Run 53125347630, on f97de39, passed all the gates and failed
+  "Validation report is current" on 4 lines. One line was a path: `uiuc-set.mjs` printed
+  `src\panels\SectionFlowPanel.jsx`, the Windows separator, where the runner prints `/`. The other three were
+  results no normalising rule should hide: section-flow's coefficients at full precision (0.005393691091287003
+  committed, ...028 on the runner), and cgrid's iteration counts for S1223 and NACA 4412, 615 against 614 and 597
+  against 595, with CL and CD the same to every printed digit. The runner's log shows the cause that can be
+  checked: `node-version: 24` resolved to Node 24.24.0 ("Found in cache @ /opt/hostedtoolcache/node/24.24.0"),
+  while VALIDATION.md is written here on Node 24.18.0. The workflow's own comment says the version was pinned
+  to the one the golden master was recorded on, but it pinned only the major.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231, N-234, N-236, N-238 and N-243 are
+unchanged and OPEN. This corrects two earlier lists: CHG-149's left out N-31, N-214, N-215, N-216, N-219 and
+N-220, and CHG-141's left out N-243, which CHG-149 opened. The records are append-only, so the correction is
+made here.
+
+**Decision:** recorded by me under the standing instructions ("hey why the deployment keep failing look and
+fix that"; "decide with the recommended option"):
+
+- Pin the exact version rather than widen the normaliser. The three result lines are the kind of difference
+  report:check exists to catch; masking iteration counts or shortening printed digits would hide them from
+  every later change as well. With one V8 build on both sides, the report should reproduce bit for bit.
+- That the Node version is the cause is inferred, not yet shown. This laptop has no second Node, and a Linux
+  Node in WSL waits on the user's yes. The next staging run is the test. If it is green, the pin was the
+  cause. If those lines still differ, the operating system is, and the prints change in a change of their own.
+- report.mjs refuses to write or check the report on a Node other than the pin, before any harness runs, so the
+  pin and the Node that writes the report cannot drift apart silently. Moving to a new Node means moving the pin,
+  the Node, and the report together.
+
+BEFORE: `node-version: 24` (the runner took 24.24.0), the report written on 24.18.0, report:check red on 4 lines.
+AFTER: `node-version: 24.18.0`. report.mjs on any other Node stops in about 350 ms with
+"FAIL: this is Node v24.18.0, and verify.yml checks the report on Node 24.24.0 ..." (tried with the pin set to
+24.24.0), or with "verify.yml names no exact Node version" (tried with `24`). Exit 2 in both cases.
+
+- `.github/workflows/verify.yml`: `node-version: 24.18.0`, with the reason beside it.
+- `validation/lib/report-norm.mjs`: `pinnedNode(yml)` reads the exact pin (a bare major, a range or a
+  commented-out line is no pin); `nodeRefusal(version, yml)` is the refusal report.mjs prints.
+- `validation/report.mjs`: the refusal, first thing after the imports.
+- `validation/report-norm.mjs`: the pin reader on six workflow lines; the refusal on run 53125347630's
+  24.24.0, on 22.18.0 and on the old floating pin, and its acceptance of 24.18.0; verify.yml holding exactly one
+  exact pin. It reads the module as LF, because on a CRLF checkout (Windows' autocrlf) the four mutants whose
+  text ends in a newline were not found, and their checks failed. Three new mutants, each caught: the pin read as a bare
+  major, a commented-out pin read, and the refusal comparing majors only.
+- `validation/uiuc-set.mjs`: the path it prints uses `/` on every system.
+- `validation/harness-manifest.mjs`: report-norm's line says what it now holds.
+- `docs/CODE-MAP.md`: report.mjs writes VALIDATION.md on the Node verify.yml names and on no other.
+
+Sources: GitHub Actions run 53125347630, job 164509626167 (its setup-node step and its report:check output, read
+in the browser); actions/setup-node's `node-version` input, which takes a version spec and resolves it to the
+newest matching release in the runner's tool cache or the download manifest.
+
+- Gates run on this tree, all exit 0 (12): `constants`, `cpacs-export`, `dev-docs`, `harness-manifest`,
+  `layer-boundaries`, `load-factor-source`, `phase2-ledger`, `report-closure`, `report-manifest`,
+  `report-norm`, `review-record`, `uiuc-set`.

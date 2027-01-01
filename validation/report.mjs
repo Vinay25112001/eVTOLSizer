@@ -41,7 +41,15 @@ const STD = "NASA-STD-7009B, Standard for Models and Simulations, w/Change 1, 5 
    harness-manifest.mjs so that report-manifest.mjs can check it against
    package.json without importing this file and running the whole suite. */
 import { HARNESSES } from "./harness-manifest.mjs";
-import { NORM } from "./lib/report-norm.mjs";
+import { NORM, nodeRefusal } from "./lib/report-norm.mjs";
+
+/* THE NODE THAT WROTE IT (CHG-150): the report is written and checked on the
+   one Node version verify.yml names, or not at all (lib/report-norm.mjs says
+   why). This runs before any harness does, so a wrong Node fails at once. */
+{
+  const no = nodeRefusal(process.version, readFileSync(".github/workflows/verify.yml", "utf8"));
+  if (no) { console.log(`\nFAIL: ${no}.`); process.exit(2); }
+}
 
 /* ── the authored judgements ────────────────────────────────────────────
    7009B scores eleven factors 0-4 across two assessments. The standard is

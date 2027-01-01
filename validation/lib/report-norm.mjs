@@ -26,6 +26,28 @@
    are still compared. Run times in seconds are not masked at all: seconds in
    this report are flight times and time constants, so the four harnesses
    that timed themselves in seconds now print ms. */
+/* THE NODE THAT WROTE IT (CHG-150). Run 53125347630, on f97de39, still failed
+   the check after the rules below, on three lines none of them should hide:
+   section-flow's coefficients at full precision (0.005393691091287003 in the
+   committed report, ...028 on the runner) and cgrid's iteration counts for two
+   UIUC sections (615 against 614, 597 against 595, lift and drag the same to
+   every printed digit). The runner had Node 24.24.0, because verify.yml asked
+   for `24` and got the newest; the report was written on Node 24.18.0. Those
+   are two V8 builds. So verify.yml now names one version exactly, and
+   report.mjs refuses to write or check the report on any other: the two sides
+   can no longer differ by the engine that runs them. pinnedNode reads that
+   line; a bare major, a range or a commented-out line is no pin. */
+export const pinnedNode = (yml) =>
+  (/^[ \t]*node-version:[ \t]*["']?v?(\d+\.\d+\.\d+)["']?[ \t]*(?:#.*)?$/m.exec(yml) || [])[1] ?? null;
+export const nodeRefusal = (version, yml) => {
+  const pin = pinnedNode(yml);
+  if (pin === null)
+    return "verify.yml names no exact Node version (node-version: x.y.z), so the runner could check this report on another V8 build";
+  if (version !== `v${pin}`)
+    return `this is Node ${version}, and verify.yml checks the report on Node ${pin}: run the report on ${pin}, or change the pin and the report together`;
+  return null;
+};
+
 export const NORM = (t) => t
   .replace(/^(\s*PASS\s+a Python with lxml is available to validate against the schema\s+—\s+)\S+\s*$/gm,
            "$1<python>")

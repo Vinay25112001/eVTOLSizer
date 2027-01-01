@@ -57,7 +57,7 @@ that needs it, so a long calculation does not freeze the page.
 
 | folder | what it holds |
 |---|---|
-| `validation/` | the gates. `npm test` runs them in the order its `test` script lists; `validation/harness-manifest.mjs` says what each proves; `validation/report.mjs` writes `VALIDATION.md` (`npm run report`) |
+| `validation/` | the gates. `npm test` runs them in the order its `test` script lists; `validation/harness-manifest.mjs` says what each proves; `validation/report.mjs` writes `VALIDATION.md` (`npm run report`), on the one Node version `.github/workflows/verify.yml` names and on no other |
 | `tools/` | scripts run by hand: data extraction, renders, and `formula-lines.mjs`, which brings the formula register's line numbers up to date |
 | `bin/` | the command line, `evtol-size.mjs` |
 | `supabase/` | `functions/ai-chat/`, the server side of the AI features (`docs/AI-PROXY.md`); `functions/auth/`, sign-in, with `auth-schema.sql`, `rls-policies.sql`, `rls-rollback.sql` and `rls-check.sql` (`docs/AUTH.md`) |

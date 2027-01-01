@@ -56,7 +56,16 @@ jobs:
           # two floats that a last-bit difference flips outright. That is a
           # regression gate disagreeing about the V8 build, not about the
           # engine. Re-record the snapshot if this pin is ever changed.
-          node-version: 24
+          #
+          # PINNED EXACTLY SINCE CHG-150. `node-version: 24` takes the newest
+          # 24.x: run 53125347630 got 24.24.0, while VALIDATION.md had been
+          # written on 24.18.0, and report:check failed on three lines no
+          # normalising rule should hide (section-flow's coefficients at full
+          # precision; cgrid's iteration counts, 615 against 614 and 597
+          # against 595). validation/report.mjs reads this line and refuses to
+          # write or check the report on any other Node: change the pin, the
+          # Node that writes the report, and the report together.
+          node-version: 24.18.0
           cache: npm
       # `npm ci` installs exactly the lockfile, so the run is reproducible.
       - run: npm ci

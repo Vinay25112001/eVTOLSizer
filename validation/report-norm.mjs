@@ -13,10 +13,14 @@
    of that CI run on db36323, the run that showed the round-off. The pairs
    marked "two runs" are flow-speed's lines from two runs on this machine
    (the committed report and the reversed-listing probe, CHG-149).
+   Since CHG-150 it also holds the Node pin: verify.yml must name one version
+   exactly, the reader must find it and nothing looser, and report.mjs's
+   refusal must turn away the runner of run 53125347630 (Node 24.24.0 against
+   a report written on 24.18.0) and accept the Node the pin names.
    Run: node validation/report-norm.mjs */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { NORM } from "./lib/report-norm.mjs";
+import { NORM, pinnedNode, nodeRefusal } from "./lib/report-norm.mjs";
 
 let n = 0, failed = 0;
 const check = (name, ok, detail = "") => {
@@ -57,17 +61,48 @@ const pairs = (norm) => ({
   same: SAME.filter(([, a, b]) => norm(a) !== norm(b)).map(([w]) => w),
   differ: DIFFER.filter(([, a, b]) => norm(a) === norm(b)).map(([w]) => w),
 });
+/* The pin (CHG-150): workflow lines and what the reader must make of them. */
+const PINS = [
+  ["the workflow as it was, the newest 24", "          node-version: 24\n", null],
+  ["a range", "          node-version: 24.x\n", null],
+  ["a pin commented out", "          # node-version: 24.18.0\n", null],
+  ["an exact version", "          node-version: 24.18.0\n", "24.18.0"],
+  ["quoted, with a v", "          node-version: 'v24.18.0'\n", "24.18.0"],
+  ["with a comment after it", "          node-version: 24.18.0  # the report's\n", "24.18.0"],
+];
+const PINNED = "          node-version: 24.18.0\n";
+const REFUSE = [
+  ["run 53125347630's runner against the pin", "v24.24.0", PINNED],
+  ["another major", "v22.18.0", PINNED],
+  ["the pinned Node against the old floating line", "v24.18.0", "          node-version: 24\n"],
+];
+const ACCEPT = [["the Node the pin names", "v24.18.0", PINNED]];
+const pinFaults = (read, refuse) => [
+  ...PINS.filter(([, y, want]) => read(y) !== want).map(([w]) => `read: ${w}`),
+  ...REFUSE.filter(([, v, y]) => refuse(v, y) === null).map(([w]) => `let in: ${w}`),
+  ...ACCEPT.filter(([, v, y]) => refuse(v, y) !== null).map(([w]) => `turned away: ${w}`),
+];
 
 console.log("REPORT NORM GATE");
 console.log("=".repeat(78));
 const P = pairs(NORM);
 check(`the ${SAME.length} pairs that differ between honest runs compare equal`, P.same.length === 0, P.same.join("; ") || "run 53090957836's four, a sign, a duration, a commit, two speeds");
 check(`the ${DIFFER.length} pairs that differ in a result still differ`, P.differ.length === 0, P.differ.join("; ") || "a lift, a count, 1e-9, a viscosity, growth, a verdict, a thrust, a mutant's fate, a median, a flight time");
+const PF = pinFaults(pinnedNode, nodeRefusal);
+check(`the Node pin: ${PINS.length} workflow lines read as they must, ${REFUSE.length} Nodes turned away, the pinned one let in`, PF.length === 0,
+  PF.join("; ") || "a bare major, a range and a commented-out line are no pin; 24.24.0, 22.18.0 and a floating pin are refused");
+{
+  const yml = readFileSync(fileURLToPath(new URL("../.github/workflows/verify.yml", import.meta.url)), "utf8");
+  const lines = yml.split(/\r?\n/).filter((l) => /^\s*node-version:/.test(l)).map((l) => l.trim());
+  check("verify.yml names one Node version, exactly", lines.length === 1 && pinnedNode(yml) !== null, `${lines.length} line(s): ${lines.join(" | ")}`);
+}
 
 /* Mutants of lib/report-norm.mjs, each imported from a data: URL. Each one's
    quoted text must be in the module once, or the mutant would be the module
    itself, and each must fail one of the two checks above. */
-const SRC = readFileSync(fileURLToPath(new URL("./lib/report-norm.mjs", import.meta.url)), "utf8");
+/* Read as LF (CHG-150): a CRLF checkout, as Windows' autocrlf gives, would hide
+   every mutant whose text ends in a newline, and its check would fail. */
+const SRC = readFileSync(fileURLToPath(new URL("./lib/report-norm.mjs", import.meta.url)), "utf8").replace(/\r\n/g, "\n");
 const RULE = '  .replace(/-?\\b\\d\\.\\d+e-(?:1\\d|[2-9]\\d|\\d{3})\\b/g, "<round-off>")\n';
 const MUTANTS = [
   ["the round-off rule dropped", RULE, ""],
@@ -77,14 +112,17 @@ const MUTANTS = [
   ["the speed rule dropped", '  .replace(/\\bmedian \\d+\\.\\d{3}; rounds(?: \\d+\\.\\d{2})+/g, "median <timing>; rounds <timing>")\n', ""],
   ["the speed rule widened to every median", "/\\bmedian ratio \\d+\\.\\d{3}\\b/g", "/\\bmedian (?:ratio )?\\d+\\.\\d+\\b/g"],
   ["the old solver's ratio not masked", '  .replace(/\\bmedian ratio \\d+\\.\\d{3}\\b/g, "median ratio <timing>")\n', ""],
+  ["the pin read as a bare major", "(\\d+\\.\\d+\\.\\d+)", "(\\d+(?:\\.\\d+)*)"],
+  ["a commented-out pin read", "/^[ \\t]*node-version:", "/node-version:"],
+  ["the refusal comparing majors only", "if (version !== `v${pin}`)", "if (version.split(\".\")[0] !== `v${pin}`.split(\".\")[0])"],
 ];
 for (const [name, from, to] of MUTANTS) {
   const k = SRC.split(from).length - 1;
   if (k !== 1) { check(`mutant caught: ${name}`, false, `its text is in the module ${k} times`); continue; }
   const mod = await import("data:text/javascript," + encodeURIComponent(SRC.replace(from, to)));
-  const M = pairs(mod.NORM);
-  const caught = M.same.length + M.differ.length > 0;
-  check(`mutant caught: ${name}`, caught, caught ? [...M.same, ...M.differ].join("; ") : "both checks pass with it");
+  const M = pairs(mod.NORM), F = pinFaults(mod.pinnedNode, mod.nodeRefusal);
+  const caught = M.same.length + M.differ.length + F.length > 0;
+  check(`mutant caught: ${name}`, caught, caught ? [...M.same, ...M.differ, ...F].join("; ") : "every check passes with it");
 }
 
 console.log("");

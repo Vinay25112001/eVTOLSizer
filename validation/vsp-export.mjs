@@ -105,7 +105,8 @@ function appSwitch(key, SR0) {
 const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "winglet", "vtail", "vfin", "htail", "rotor", "pusher"]);
 const surfaceName = (b) => b.kind === "wing" ? "MainWing" : b.kind === "vtail" ? "VTail"
   : b.kind === "winglet" ? (b.side > 0 ? "WingletR" : "WingletL")
-  : b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
+  : b.kind === "vfin" ? (b.endplate ? (b.y < 0 ? "EndplateFinL" : "EndplateFinR")
+    : /Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
   : b.kind === "htail" ? (b.allMoving ? "Stabilator" : "HorizontalTail") : null;
 
 /** A wing geom's parameters: XForm/Sym values are the first occurrence,
@@ -166,13 +167,13 @@ function findings(xml, p, SR) {
       sweep: Math.atan(Math.cos(b.cantDeg * D2R) * Math.tan(b.sweepDeg * D2R)) / D2R, sweepLoc: 0, dihedral: 0,
       tc: b.thickRatio, nCtrl: 0,
     } : {
-      X: b.x, Y: 0, Z: b.z,
+      X: b.x, Y: b.y ?? 0, Z: b.z,   // an endplate fin stands on its stabiliser tip (CHG-141)
       Xrot: vertical ? (b.span >= 0 ? 90 : -90) : 0,
       sym: vertical ? 0 : 2,
       span: b.kind === "vtail" ? b.span : vertical ? Math.abs(b.span) : b.span / 2,
       cr: b.rootChord, ct: b.tipChord, sweep: b.sweepDeg ?? 0, sweepLoc: 0,
       dihedral: b.kind === "vtail" ? (b.dihedralDeg ?? 45) : (b.dihedralDeg ?? 0),
-      ...(b.kind === "wing" ? {} : { tc: tailTC }),
+      ...(b.kind === "wing" ? {} : { tc: b.sized ? b.thickRatio : tailTC }),
       nCtrl: b.kind === "wing" ? w.nCtrl
         : (b.kind === "vtail" || name === "VerticalFin") ? RAVEN_CONTROLS.vtail.length : 0,
     };
@@ -256,7 +257,13 @@ function findings(xml, p, SR) {
        about y, has its height streamwise; the side-by-side's cross-bar
        (CHG-072), turned about z only, its width. */
     const dx = Math.abs(e[0] - a[0]) / gap(a, e), wx = Math.abs(Math.sin(z) * Math.cos(y)), hx = Math.abs(Math.sin(y));
-    const want = b.chord && dx < 1e-9 ? [wx > 0.5 ? b.chord : 2 * b.radius, hx > 0.5 ? b.chord : 2 * b.radius] : [2 * b.radius, 2 * b.radius];
+    /* A RAKED faired member (CHG-141: the side-by-side's nose leg, the first
+       one) is drawn by mesh.js with the chord projected onto whichever
+       section axis carries the flight direction, semi-axis
+       R + (chord/2 - R) |x-component|; a member square to the flow is the
+       0-or-1 case of the same rule. */
+    const semiX = (ax) => b.radius + (b.chord / 2 - b.radius) * ax;
+    const want = b.chord ? [2 * semiX(dx < 1e-9 ? (wx > 0.5 ? 1 : 0) : wx), 2 * semiX(dx < 1e-9 ? (hx > 0.5 ? 1 : 0) : hx)] : [2 * b.radius, 2 * b.radius];
     /* A tapered member (CHG-139, a pod's cone) starts at its radiusStart. */
     const k0 = Number(b.radiusStart) > 0 ? Number(b.radiusStart) / b.radius : 1;
     if (!near(m.W, k0 * want[0]) || !near(m.H, k0 * want[1])) out.push(`${b.label}: section ${m.W.toFixed(3)} x ${m.H.toFixed(3)} m against ${want.map((v) => (k0 * v).toFixed(3)).join(" x ")}`);
@@ -372,7 +379,9 @@ const MUTANTS = [
   { name: "the V-tail written unswept (the old Sweep 0)", m: [
     { from: "b.rootChord, b.tipChord, b.span, b.sweepDeg ?? 0, b.dihedralDeg ?? 45, 0,", to: "b.rootChord, b.tipChord, b.span, 0, b.dihedralDeg ?? 45, 0," }] },
   { name: "the tails written at the wing's t/c (the old section)", m: [
-    { from: "const tailSec = (b) => SYM_SEC(tailTC > 0 ? tailTC : b.thickRatio);", to: "const tailSec = (b) => SYM_SEC(Number(p.tc));" }] },
+    { from: "const tailSec = (b) => SYM_SEC(b.sized || !(tailTC > 0) ? b.thickRatio : tailTC);", to: "const tailSec = (b) => SYM_SEC(Number(p.tc));" }] },
+  { name: "the endplate fins written on the centreline (their y dropped, CHG-141)", m: [
+    { from: "tailSec(b), b.y ?? 0));", to: "tailSec(b)));" }] },
   { name: "the ventral fin stood up instead of hung", m: [
     { from: "b.x, b.z, up ? 90 : -90,", to: "b.x, b.z, 90," }] },
   { name: "a wing reference printed for a wingless layout (F-R27)", m: [

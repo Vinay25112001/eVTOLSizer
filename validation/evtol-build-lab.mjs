@@ -97,7 +97,7 @@ const WANT_STEPS = {
   hybrid:       [...WINGED, "booms", "motors", "rotors", "gear", "review"],
   tiltrotor:    [...WINGED, "motors", "rotors", "gear", "review"],
   multicopter:  ["parts", "fuselage", "cabin", "arms", "motors", "rotors", "gear", "review"],
-  sideBySide:   ["parts", "fuselage", "cabin", "arms", "motors", "rotors", "gear", "review"],
+  sideBySide:   ["parts", "fuselage", "cabin", "tail", "arms", "motors", "rotors", "gear", "review"],
 };
 const each = (f) => KEYS.map((k) => [k, f(CASES[k], k)]);
 const failing = (rows) => rows.filter(([, v]) => v !== true && !(v && v.ok)).map(([k, v]) => `${k}: ${v?.why ?? v}`);
@@ -423,13 +423,19 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
       const want = vt.span * Math.cos(g), tol = vt.tipChord * (vt.thickRatio ?? 0.12) * 0.6 + 1e-6;
       if (!near(by[1], want, tol) || !near(by[0], -want, tol)) why.push(`V-tail ±${by[1].toFixed(4)} for ${want.toFixed(4)}`);
     }
-    if (fin) { const [, , bz] = boxAc(item(`tail:${fin.label}`)); if (!near(bz[0], fin.z) || !near(bz[1], fin.z + fin.span)) why.push(`fin ${bz.map((v) => v.toFixed(4))}`); }
+    /* Every fin: the side-by-side's H-tail carries two (CHG-141). */
+    for (const f of b.filter((x) => x.kind === "vfin")) {
+      const [, by, bz] = boxAc(item(`tail:${f.label}`));
+      if (!near(bz[0], f.z) || !near(bz[1], f.z + f.span)) why.push(`${f.label} ${bz.map((v) => v.toFixed(4))}`);
+      if (f.endplate && !(Math.min(Math.abs(by[0]), Math.abs(by[1])) < Math.abs(f.y ?? 0) && Math.max(Math.abs(by[0]), Math.abs(by[1])) > Math.abs(f.y ?? 0)))
+        why.push(`${f.label} not on its endplate station y ${f.y}`);
+    }
     if (st) { const [, by] = boxAc(item(`tail:${st.label}`)); if (!near(by[0], -st.span / 2) || !near(by[1], st.span / 2)) why.push(`stabilator ${by.map((v) => v.toFixed(4))}`); }
     if (!vt && !fin && !st) why.push("no tail surface");
     return why.length === 0 || why.join(", ");
   }, [...withTail, "hybrid+conventional"]);
   check("every tail is at its span: a V-tail's panels reach span·cos γ to each side, a fin stands its height, a stabilator spans its span",
-    withTail.length === 4 && failing(rows).length === 0, failing(rows).join(" | ") || [...withTail, "hybrid+conventional"].join(", "));
+    withTail.length === 5 && failing(rows).length === 0, failing(rows).join(" | ") || [...withTail, "hybrid+conventional"].join(", "));
 }
 {
   const rows = eachB(({ plan, ev }) => {

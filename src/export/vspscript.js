@@ -411,10 +411,11 @@ export function generateVSPScript(p = {}, SR = null, opts = {}) {
     w(`    SetParmVal( fin${i}, "TotalSpan", "WingGeom", ${f(Math.abs(v.span))} );`);
     w(`    SetParmVal( fin${i}, "X_Rel_Location", "XForm", ${f(v.x)} );`);
     w(`    SetParmVal( fin${i}, "Z_Rel_Location", "XForm", ${f(v.z)} );`);
+    if (v.y) w(`    SetParmVal( fin${i}, "Y_Rel_Location", "XForm", ${f(v.y)} );`);   // endplate fins (CHG-141)
     w(`    SetParmVal( fin${i}, "X_Rel_Rotation", "XForm", ${v.span < 0 ? -90 : 90} );`);
     w(`    SetParmVal( fin${i}, "Sweep", "XSec_1", ${f(v.sweepDeg || 0, 3)} );`);
-    emitSymAirfoil(`fin${i}`, q(v.label).toUpperCase());
-    if (i === 0) {
+    emitSymAirfoil(`fin${i}`, q(v.label).toUpperCase(), v.sized ? v.thickRatio : undefined);
+    if (i === 0 && !v.endplate) {
       w(`    string ss_fin = AddSubSurf( fin${i}, SS_CONTROL, 0 );`);
       w(`    SetParmVal( fin${i}, "EtaStart", "SS_Control_1", 0.03430 );`);
       w(`    SetParmVal( fin${i}, "EtaEnd",   "SS_Control_1", 1.00000 );`);
@@ -445,17 +446,24 @@ export function generateVSPScript(p = {}, SR = null, opts = {}) {
     emitSymAirfoil(`wl${i}`, q(b.label).toUpperCase(), b.thickRatio ?? 0.13);
     w("    Update();");
   });
-  if (htail) {
+  if (htail && !htail.allMoving) {
+    /* A fixed stabiliser (the side-by-side's, CHG-141) has no hinge. */
+    w("    // Horizontal stabiliser, fixed, on the tail boom");
+    w(`    string stab = AddGeom( "WING", fus );`);
+    w('    SetGeomName( stab, "HorizontalTail" );');
+  } else if (htail) {
     w("    // Stabilator on its own hinge — all-moving, as RAVEN's Stab-Hinge is");
     w('    string stabHinge = AddGeom( "HINGE", "" );');
     w('    if ( stabHinge.length() > 0 ) { SetGeomName( stabHinge, "Stab-Hinge" ); }');
     w(`    string stab = AddGeom( "WING", stabHinge.length() > 0 ? stabHinge : fus );`);
     w('    SetGeomName( stab, "Stabilator" );');
+  }
+  if (htail) {
     w(`    SetParmVal( stab, "TotalSpan", "WingGeom", ${f(htail.span)} );`);
     w(`    SetParmVal( stab, "X_Rel_Location", "XForm", ${f(htail.x)} );`);
     w(`    SetParmVal( stab, "Z_Rel_Location", "XForm", ${f(htail.z)} );`);
     w(`    SetParmVal( stab, "Sweep", "XSec_1", ${f(htail.sweepDeg || 0, 3)} );`);
-    emitSymAirfoil("stab", "STABILATOR");
+    emitSymAirfoil("stab", htail.allMoving ? "STABILATOR" : "STABILISER", htail.sized ? htail.thickRatio : undefined);
     w("    Update();");
   }
   w("");

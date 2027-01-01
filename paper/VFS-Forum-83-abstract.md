@@ -42,7 +42,7 @@ commercial types.
 Three NASA all-electric concept vehicles are sized from their own published
 parameters, with no per-vehicle tuning, and **ten groups** of each published
 weight statement are scored — rather than the three or four usually reported.
-39 published comparisons result, with a mean absolute error of 10.7%.
+39 published comparisons result, with a mean absolute error of 10.5%.
 
 Those comparisons are not scored against a single self-chosen tolerance. Each
 group is compared against **AFDD's own published error for that group on the
@@ -51,7 +51,7 @@ Table 27-21 and §27-13): 5.3% for the parametric total, 6.1% for the structural
 group, 8.6% for the rotor group, 10.9% for propulsion, 8.7% for flight
 controls. Eleven of the twenty-one groups that have such a reference are at or
 better than the method achieves in its own population, and the mean
-out-of-population degradation is **×1.4**. That number is the useful one: these
+out-of-population degradation is **×1.3**. That number is the useful one: these
 correlations transfer to eVTOLs far better than might be feared — and the place
 they appeared not to is the subject of this paper.
 
@@ -204,7 +204,7 @@ bad convergence. It is what allowed the −46.7% to be attributed to the
 equation rather than to the tool — and, once the reference's own input decks
 were read, to the inputs rather than to the equation, which is where it belonged.
 
-**Machine-readable provenance on every output.** All 478 registered engine
+**Machine-readable provenance on every output.** All 481 registered engine
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
@@ -328,13 +328,17 @@ tool with no offset available should report slopes.
 
 So the tool reports **rankings between configurations**, and reports whether
 each ranking survives the assumed coefficients moving by 50%.
-All five handling metrics examined are robust in that sense, with
-spreads of 119.5–936.9% — these are not marginal differences.
+All five handling metrics examined are robust in that sense. Four have
+spreads of 119.5–630.7% — these are not marginal differences — and
+the pitch damping ranking's spread is unbounded, because the layout it
+ranks last has none (below).
 Two results follow that no absolute value was needed to obtain:
 
-- a **side-by-side layout has almost no rotor-derived pitch damping**
-  (M_q = −0.50 against L_p = −5.80), because two rotors abreast have no
-  fore-aft separation. It falls out of the geometry; nothing was assumed.
+- a **side-by-side layout has no differential-thrust pitch damping**
+  (M_q = 0 against L_p = −5.86) once it is trimmed with its CG on the rotor
+  hubs, because two rotors abreast have no fore-aft separation. It falls out
+  of the geometry; nothing was assumed. The pitch damping a real side-by-side
+  has comes from its rotors' flapping, which this hover model does not carry.
 - the damping and agility rankings are **strongly inverted** across the six
   layouts (Spearman ρ = −0.89), which is the stability-versus-manoeuvrability
   trade stated in the rotorcraft literature, recovered rather than imposed.
@@ -352,7 +356,7 @@ The Call for Papers weighs completion status, so it is stated precisely.
 the seventeen-harness verification suite, all gated in continuous integration; the
 39 published comparisons reported in §2; component-level testing of every
 weight model against all eight NASA concept variants; provenance registration of
-all 478 outputs; the generated validation report with its staleness gate; and the
+all 481 outputs; the generated validation report with its staleness gate; and the
 NASA-STD-7009B assessment; and the analysis layers of §6, including an
 inertia tensor built from the drawn geometry, hover attitude dynamics after
 Malpica et al., and the robustness testing that decides which comparisons may

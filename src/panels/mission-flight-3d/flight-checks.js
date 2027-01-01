@@ -58,6 +58,7 @@ export const DESIGN_LEVEL = Object.freeze([
   /^Rotors fit within the span/i, /^Fuselage pitch moment in NP/i,
   /^Rotor array (footprint|fits the landing pad)/i, /^Tip Mach/i,
   /^Usable pack ≥ 2-min engine-out hover/i, /^Turboshaft /i, /^Actual L\/D > 10/i,
+  /^Tail boom first bending mode/i,
 ]);
 
 export function phaseOfCheck(label) {

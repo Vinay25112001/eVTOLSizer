@@ -8,9 +8,9 @@
 
    which need a wing area, a mean chord and a span. A helicopter has none
    of them, so the side-by-side was given nTail = 0 and drew no tail at
-   all — while NASA's side-by-side concept vehicle plainly has a tail boom,
-   a horizontal stabiliser and a fin, in every one of its four published
-   views. The tool was not making a modelling choice; it had no method.
+   all — while NASA's side-by-side concept vehicle plainly has a tail boom
+   and a tail in every one of its published views. The tool was not making
+   a modelling choice; it had no method.
 
    THE METHOD IS PUBLISHED, AND IT IS NDARC'S. NASA/TP-20220000355,
    "NDARC NASA Design and Analysis of Rotorcraft Theory", Ch. 14
@@ -27,33 +27,37 @@
 
        S = V R A / l          A = pi R^2,  l = |x_tail - x_cg|
 
-   Inverting it on a real aircraft gives V, and V is DIMENSIONLESS — which
-   is what makes it measurable off a published three-view, because the
-   pixel scale cancels exactly.
+   ── V IS NASA'S OWN INPUT FOR THIS AIRCRAFT (CHG-141, N-225) ──────────
+   NASA's NDARC deck for the side-by-side (sidebysideE6.list, "Side-by-
+   Side Helicopter Horizontal Tail" / "Vertical Tail") sizes both surfaces
+   this way, KIND_TailVol = 2, with
 
-   ── V MEASURED ON THE REFERENCE VEHICLE ───────────────────────────────
-   AIAA 2018-3847 Fig. 4, the side-by-side concept vehicle. Plan view, in
-   pixels of the extracted figure:
+       horizontal  TailVol 0.025   AR 3.4   t/c 0.12   CD 0.015
+       vertical    TailVol 0.020   AR 2.4   t/c 0.20   CD 0.020, sweep 10
 
-       rotor radius R      375      (both rotors independently: 375, 375)
-       hub separation      636      -> l/D 0.849, the overlap measured before
-       rotor x station     992      = x_cg, see below
-       stabiliser span     220      chord 63   -> S = 13,860
-       stabiliser centroid 1691     -> tail arm l = 699
+   and places them at loc_tail XoL = 1.20 behind the rotors (XoL 0.00,
+   the CG, in the same deck), in the deck's scaled geometry x/R. Those are
+   the numbers NASA sized and weighed the aircraft with.
 
-       V_ht = S l / (R A) = 13860 * 699 / (375 * pi * 375^2) = 0.0586
+   WHY NOT THE DRAWING ANY MORE. This file used to carry V_h = 0.0586 and
+   V_v = 0.0109, measured in pixels on AIAA 2018-3847 Fig. 4 with the arm
+   1.864 R and the body 2.87 R. The figure is a render of NASA's OpenVSP
+   model of the aircraft (sbs.vsp3: hub separation 0.85 D, the figure's
+   636/750 px), and that model draws its rotors 21.6 ft across, R = 10.8 ft,
+   where the sized SbS-E has R = 14.9 ft (4,900 lb at 3.5 lb/ft^2 on two
+   rotors). Its tail and fuselage are the sized aircraft's: tail 17.78 ft
+   behind the hubs = 1.19 R at 14.9 ft (the deck's 1.20), horizontal
+   projection 13.5 ft^2 against the deck's 14.5 ft^2 at that radius. So
+   every ratio taken against the drawn rotor was off by the drawing: V
+   scales as R^-3, (14.9/10.8)^3 = 2.6, and the same pixels referenced to
+   the sized rotor give V_h ~ 0.022, which is the deck's 0.025 within the
+   pixel reading. The figure was never wrong; the radius it was scaled by
+   was. Kept here as the corroboration, not the source.
 
    x_cg IS NOT ASSUMED. A helicopter in hover must carry its centre of
    gravity essentially under the rotor thrust vector or it cannot trim; on
    a side-by-side both rotors share one x station, so the CG lies at that
-   station. That is a trim requirement, not a guess.
-
-   The vertical fin is measured off the side elevation and is MUCH weaker:
-   it is small and partly merged with the tail boom in the drawing.
-   Exposed fin chord ~56 px, height ~46 px clear of the boom, so
-   S_vt ~ 2,576 and V_vt ~ 0.0109. Carried with that uncertainty stated,
-   and it matters less than it looks: two counter-rotating rotors produce
-   no net torque, so this fin is for cruise yaw stability, not anti-torque.
+   station - and NASA's deck puts the rotors and the CG at the same XoL.
 
    ── SCOPE, DELIBERATELY NARROW ────────────────────────────────────────
    This applies to the side-by-side and to nothing else. NASA's quadrotor
@@ -61,22 +65,17 @@
    Fig. 1) and the concept-vehicle renderings — so a multicopter correctly
    gets none, and giving one to every rotor-borne layout would be inventing
    aircraft rather than modelling them.
-
-   ONE VEHICLE IS ONE VEHICLE. V here is measured from a single published
-   aircraft, and off a rendered figure rather than a parametric model. It
-   is the aircraft this configuration IS, which is the strongest anchor
-   available, but it is not a population and this file does not pretend
-   otherwise.
    ===================================================================== */
 
-/** NDARC 14-1 rotor-referenced tail volumes, measured on AIAA 2018-3847 Fig. 4. */
+/** NDARC 14-1 rotor-referenced tail volumes: NASA's SbS deck inputs. */
 export const ROTORCRAFT_TAIL_VOLUME = {
   sideBySide: {
-    Vh: 0.0586,      // horizontal stabiliser, plan view, well resolved
-    Vv: 0.0109,      // fin, side elevation, partly merged with the boom
+    Vh: 0.025,       // NASA SbS NDARC deck, Tail 1 TailVol
+    Vv: 0.020,       // NASA SbS NDARC deck, Tail 2 TailVol
     src: "NDARC Theory NASA/TP-20220000355 sec. 14-1 (V = S l/RA); "
-       + "V measured on AIAA 2018-3847 Fig. 4",
-    note: "stabiliser span 220 px / chord 63 px, arm 699 px, R 375 px",
+       + "V from NASA's side-by-side NDARC deck sidebysideE6.list (KIND_TailVol = 2)",
+    note: "corroborated by NASA's OpenVSP model at the sized R = 14.9 ft: "
+        + "arm 17.78 ft = 1.19 R, horizontal projection 13.5 ft^2",
   },
 };
 
@@ -100,46 +99,10 @@ export function rotorcraftTailArea(configType, R, armM) {
 }
 
 /**
- * The tail arm this layout can actually offer: from the rotor station (which
- * is the CG, by the hover trim requirement above) to a station near the tail
- * of the body. Measured on the same figure as a fraction of rotor radius, so
- * it scales with the aircraft rather than with an assumed fuselage length:
- * arm 699 px / R 375 px = 1.864 R.
+ * The tail arm, from the rotor station (the CG, by the hover trim
+ * requirement above) to the tail: NASA's deck loc_tail XoL = 1.20, in rotor
+ * radii, so it scales with the rotor - the boom exists to carry the tail
+ * out behind the rotors - and NASA's OpenVSP model has 1.19 R at the sized
+ * radius.
  */
-export const SBS_TAIL_ARM_OVER_R = 1.864;
-
-/* =====================================================================
-   A HELICOPTER'S LENGTH IS SET BY ITS ROTOR, NOT BY A FINENESS RATIO
-   =====================================================================
-   The tail needs an arm, the arm needs a boom, and the boom is why a
-   helicopter is long. This tool gave the side-by-side fusLen = fineness x
-   fusDiam = 7.21 m against a 4.47 m rotor radius — 1.61 R, with the rotors
-   at mid-length, leaving 0.80 R of body behind them. NASA's has 1.87 R of
-   arm alone. There was physically nowhere to put a tail, which is the real
-   reason nTail was 0.
-
-   MEASURED on the same figure (AIAA 2018-3847 Fig. 4 plan view), taking
-   only the fuselage band between the two rotor hubs so the rotor blades and
-   the axis legend cannot contaminate it:
-
-       nose            x = 647 px
-       rotor station   x = 992 px
-       tail tip        x = 1723 px
-       rotor radius    R = 375 px
-
-       body length     1076 px = 2.87 R
-       nose -> rotor    345 px = 0.92 R   (32.1% of body length)
-       rotor -> tail    731 px = 1.95 R
-       stabiliser arm   699 px = 1.865 R
-
-   Expressed in R because that is what physically sets them: the boom must
-   carry the empennage out of the rotor wake and give it a useful moment
-   arm, and both distances scale with the rotor, not with cabin width. At
-   NASA's R = 4.541 m these give a 13.04 m aircraft with an 8.47 m tail arm,
-   which is the aircraft their drawing shows. */
-export const SBS_BODY_LEN_OVER_R  = 2.87;    // nose to tail tip
-
-/** Per-layout body length in rotor radii. Only layouts with a measured
-    reference appear; everything else keeps its fineness-driven length. */
-export const ROTORCRAFT_BODY_LEN_OVER_R = { sideBySide: SBS_BODY_LEN_OVER_R };
-export const SBS_ROTOR_STATION    = 0.321;   // rotor x, as a fraction of body length
+export const SBS_TAIL_ARM_OVER_R = 1.20;

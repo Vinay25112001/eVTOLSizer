@@ -25436,3 +25436,252 @@ no user name in either), report-manifest (16 checks; runner 207, report 162), ha
 - Gates run on this tree, all exit 0 (16): `chart-markers`, `dev-docs`, `flow-speed`, `formula-markers`,
   `formula-register`, `general-arrangement`, `harness-manifest`, `layout-switch`, `report-manifest`,
   `report-norm`, `rotor-polars`, `section-rans`, `spalart-allmaras`, `studio-units`, `vsp-run`, `vspaero`.
+## CHG-141 — The side-by-side is a sized helicopter: its cabin, tail boom and H-tail with twin endplate fins are sized on NASA's own deck and model, drawn as sized, trimmed with the CG on the hubs, and its boom is held clear of the rotor's forcing
+
+**Findings:** one closed, one found and left open.
+
+- N-225 CLOSED here (reserved since CHG-13x for the side-by-side tail): the tail volumes the side-by-side flew,
+  0.0586 / 0.0109, were measured in pixels off AIAA 2018-3847 Fig. 4, whose rotors are drawn at R 10.8 ft (NASA's
+  OpenVSP model), not at the sized R 14.9 ft. Referred to the sized rotor the same pixels give 0.0223, against the
+  0.025 / 0.020 NASA's own NDARC deck sets (sidebysideE6.list, Tail 1 and Tail 2). The deck's values are now the
+  sizing's, its arm 1.20 R (loc_tail XoL).
+- N-236 found here, OPEN (LOW): `src/engine/hoverdynamics.js` forms hover damping from differential thrust only
+  (FORMULA-STAB-165/166). The side-by-side, now trimmed with its CG on the hubs, gets Mq = 0 exactly: neutral in
+  pitch. A real side-by-side's hover pitch damping comes from its rotors' flapping (tip-path-plane lag and the hub
+  moment), which the model does not carry. LOW: the gate states it, every other axis and layout is unchanged, and
+  the value is not used to size anything; the paper now says so.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231, N-234 and N-238 are unchanged and OPEN.
+
+**Decision:** recorded by me under the standing instructions ("real engineer design should be a sized one ...
+figure it out properly with good research"; "decide with the recommended option"):
+
+- The basis is NASA's deck and NASA's OpenVSP model of the same aircraft by the same office, not Fig. 4: the arm
+  from the deck (1.20 R), the hub station and sections from the model (9.0 ft behind a 29.28 ft nose). The user's
+  picture (16.5 x 11.0 x 3.8 m, arm about 1.42 R) sets the arrangement only. At the default the body is 8.25 m long
+  against the picture's 11.0 m; that is the deck's sizing at this payload and is not chased.
+- Twin endplate fins carried as NDARC carries twin fins (one surface, its span the summed height; NDARC
+  Validation, Table 1), standing 70 % above the stabiliser as the picture shows them [LAY].
+- AFDD82 helicopter tail weights with chi = 1: NDARC's two calibrations (XV-15, XH-59A) bracket 1 within the
+  equations' own 23 % band; the tiltrotor form NASA's deck used is printed as the comparator.
+- The battery is the trim: placed so the CG lands on the hubs, inside the cabin and the fairing ([0.167 L_cab,
+  boom root]); outside, it is clamped and the check says so.
+- The boom is held at least 10 % from 1/rev, N/rev and 2N/rev (ADS-27A-SP sec. 5.4.3.4), at its softest:
+  minimum-gauge shell, the tail on its tip.
+
+### BEFORE
+
+- Side-by-side body: the fineness-ratio cylinder every wingless layout used, hubs drawn at mid-length, wetted area
+  Raymer's on fusLen x fusDiam, so the boom was charged as a full-diameter body.
+- Tail: none drawn; its volume from Fig. 4's pixels on the drawn rotor (N-225); its mass and drag not in the sizing.
+- CG: the fixed-wing component stations; the side-by-side's hubs were not where its CG was.
+- No check of the boom's stiffness against the rotor.
+
+### AFTER
+
+- `src/engine/sbsbody.js` (new): `sbsBody(R, L_cab, fD)` lofts NASA's five OpenVSP sections, area-scaled to the
+  fuselage diameter, with a closed nose (an ellipsoidal cap, three rings [LAY]); hub at 0.3074 L_cab; arm
+  max(1.20 R, (0.566 + 0.10 − 0.3074) L_cab); length to the stabiliser trailing edge plus NASA's 0.73 ft overhang
+  scaled; the wetted area is the frusta sum and its centroid the structure's station. `sbsTail` sizes the H-tail
+  (deck V_h 0.025, V_v 0.020; AR 3.4 and 2.4; t/c 0.12 and 0.20; fin sweep 10°), its AFDD82 masses and D/q =
+  0.015 S_h + 0.020 S_v. `sbsBoomMode` forms the boom's first bending mode (Rayleigh, φ = 1 − cos(πx/2l)) and
+  places it against the rotor's harmonics.
+- `src/engine.js`: the loft's wetted area in the drag loop, the post-loop drag and AFDD84's fuselage weight (Sf);
+  the tail's drag in fDq (FORMULA-SIZING-208); its mass to the vtail group; `sbsBody`, `sbsTail`, `sbsBoomMode`
+  and the CG items in the result; a new check, "Tail boom first bending mode clear of rotor harmonics".
+- `src/engine/cg.js`: `sideBySideCG` (cabin, boom and tail stations from the loft, payload and seats at the cabin's
+  middle, the battery solved for the trim) and `cgItemised`.
+- `src/engine/weights.js`: AFDD84's Sf takes the loft's area when given (FORMULA-WEIGHT-259).
+- `src/engine/geometry.js`: the fuselage drawn on the loft's stations; hubs at the sized station and the pylon
+  reaching the body top there (FORMULA-GEOM-220); a fixed stabiliser and two endplate fins on the boom.
+- `src/export/vsp3.js`, `src/export/vspscript.js`: the endplate fins at their y, named EndplateFinL/R, the sized
+  t/c; a fixed stabiliser written as a plain wing, not a stabilator.
+- `src/panels/Aircraft3D.jsx`: the legend says "stabiliser" for a fixed one.
+- `src/lib/provenance.js`: `sbsBody` and `sbsTail` classified sourced (NASA's stations and deck; NDARC's volumes and
+  AFDD82), `sbsBoomMode` derived (a min-gauge shell, so an estimate); 3 more registered outputs.
+
+Measured, the app's default side-by-side and the harness's SbS-E (before = the CHG-140 tree):
+
+| | before | after |
+|---|---|---|
+| default: MTOW, rotor D | 1,783 kg, 8.150 m | 1,829.9 kg, 8.257 m |
+| default: body length, hub, tail station | 8.613, 4.306 m (mid-length), no tail drawn | 8.246, 2.647, 7.602 m |
+| default: wetted area | 33.540 m² (Raymer's body of revolution, 8.613 × 1.65 m) | 28.757 m² |
+| default: drag areas (m²) | fuselage 0.1233, rotor+gear 0.4174, support 0.1600, tail 0, total 0.7007 | fuselage 0.1108, rotor+gear 0.4284, support 0.1642, tail 0.0346, total 0.7379 |
+| default: boom first mode | — | 60.7 Hz; nearest 8/rev 51.7 Hz, 17 % |
+| SbS-E: MTOW | 1,923.7 kg | 1,984.9 kg |
+| SbS-E: boom first mode | — | 37.8 Hz; nearest 8/rev 47.0 Hz, 20 % |
+
+### MOVED NUMBERS
+
+The designs a gate builds from NASA's referents move where the side-by-side does, and nowhere else:
+
+- `validation/golden-master.mjs`: 1 of 277 cases moves, `native-sideBySide-buildup`, 123 fields, MTOW
+  3,048.46 → 3,015.11 kg, empty 1,330.46 → 1,311.81 kg. The other 276 are bit-identical.
+- `validation/nasa-configs.mjs`: SbS-E's MTOW error −13.4 → −10.7 %; the 39 comparisons' mean |error|
+  10.7 → 10.5 %; the mean out-of-population degradation ×1.4 → ×1.3; 11 of 21 groups at or better than AFDD's
+  own in-population error, unchanged.
+- `validation/hover-dynamics.mjs`, the default side-by-side: M_q −0.4994 → 0 (N-236), L_p −5.7982 → −5.8566,
+  Ixx / Iyy / Izz 4,310 / 1,532.7 / 3,539.6 → 4,829.7 / 2,038.6 / 4,303 kg·m². The rankings keep their orders and
+  all stay robust: pitch damping's spread 936.9 % → unbounded (max / min − 1 with the side-by-side at zero), roll
+  damping's 623.4 → 630.7 %, roll control power's 220.8 → 214.2 %.
+- `src/lib/provenance.js`: 478 → 481 registered outputs (`sbsBody`, `sbsTail`, `sbsBoomMode`).
+
+### RE-PINNED
+
+- `src/lib/validation-domain.js`: re-recorded with `validation-domain.mjs --record` (SbS-E's MTOW error
+  −13.4 → −10.7 %; 3 lines). Re-recorded after the lanes, where the gate had failed on it as STALE: the port
+  had skipped this step.
+- `validation/golden-master.snapshot.json`: re-recorded with `golden-master.mjs --record`, the one case above
+  (126 lines in, 123 out); the gate then reads every value bit-identical.
+- `paper/VFS-Forum-83-abstract.md`: the seven claims `paper-claims.mjs` found moved now say what the harnesses
+  produce: the mean error 10.5 %, the degradation ×1.3, 481 registered outputs (twice), and the handling
+  paragraph. Five metrics, all robust. Four have spreads of 119.5–630.7 %, and pitch damping's is unbounded.
+  The side-by-side has no differential-thrust pitch damping (M_q = 0 against L_p = −5.86) once it is trimmed
+  with its CG on the hubs. What a real side-by-side has comes from rotor flapping, which the model does not
+  carry (N-236).
+- `validation/paper-claims.mjs`: a ranking row whose spread is `Infinity` counts (read as `[\d.]+` it was
+  skipped, and the count fell from five to four); the range is over the finite spreads, and an unbounded spread
+  is a claim of its own in words; an exactly zero M_q is claimed in context (`M_q = 0 against`), since a bare
+  "0" is found anywhere. 43 claims (one new). Mutants, both caught: the old row pattern ("All four handling
+  metrics" MISS); the paper's old M_q with the unbounded sentence removed (two MISSes).
+
+### FORMULA / SOURCE
+
+Five `@formula` lines changed, and their register expression cells with them ($S/p141r/regcells141.py):
+
+- FORMULA-GEOM-220 (src/engine/geometry.js, the hub station and pylon height):
+  - OLD `const xHub  = fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop);`
+  - NEW `const xHub  = sbsSt ? Number(sbsSt.rotorStationM) : fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop, sbsHubTop);`
+- FORMULA-SIZING-208 (src/engine.js, the cruise drag sum (the tail's D/q)):
+  - OLD `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i;`
+  - NEW `const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i+(sbsOn ? sbsTailOut.dragAreaM2 : 0);`
+- FORMULA-SIZING-303 (src/engine.js, the converged CG (the side-by-side's body and trim)):
+  - OLD `const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);`
+  - NEW `const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms,__sbs:sbsCGIn},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);`
+- FORMULA-SIZING-316 (src/engine.js, the CG at each scanned wing station (same argument)):
+  - OLD `const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups)`
+  - NEW `const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms,__sbs:sbsCGIn},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups)`
+- FORMULA-WEIGHT-259 (src/engine/weights.js, AFDD84's fuselage wetted area (the loft's)):
+  - OLD `const Sf     = Math.max(1, Swf_m2 * FT2);`
+  - NEW `const Sf     = Math.max(1, (Number.isFinite(g.fusWettedM2) ? g.fusWettedM2 : Swf_m2) * FT2);`
+
+No verdict cell was touched. The register's line cells were rewritten by `node tools/formula-lines.mjs --write`:
+534 register line cells and 251 ledger sites moved, digits only. The new module's expressions carry no register rows, as CHG-139's ringframe.js did not.
+
+Sources (all read for this change):
+- NASA side-by-side NDARC deck, sidebysideE6.list: fuselage 30 x 6 x 5.1 ft, Swet 354 ft² (line 64); Tail 1 and
+  Tail 2; loc_tail XoL 1.20; Vtip 550 ft/s; 4 blades.
+- NASA side-by-side OpenVSP model, sbs.vsp3: fuselage sections and stations, hubs, tail station 26.78 ft.
+- NDARC Theory, NASA/TP-20250010468, sec. 29-3, p. 270 (AFDD82 tail weights); NDARC Validation (NTRS 20110002948)
+  Tables 1 and 2 (twin fins as one surface; calibrations).
+- ADS-27A-SP (US Army 2006) sec. 5.4.3.4, p. 15 (10 % from rotor frequencies); NASA TM-101646 p. 8 (N/rev, 2N/rev);
+  AMCP 706-201 para. 4-10.1.1 p. 4-91 and p. 5-9 (the boom with its supported masses; a cantilever); Blevins,
+  Formulas for Natural Frequency and Mode Shape (cantilever with tip mass), for the gate's arithmetic.
+
+### LIMITS
+
+- N-236: hover pitch damping has no rotor-flapping term (above).
+- The boom mode is the first bending mode of a minimum-gauge shell; torsion, the pylon modes and the coupled
+  airframe are not formed. Real booms measured for comparison: AH-1G first lateral 7.12 Hz, vertical 7.97 Hz
+  (1/rev 5.4 Hz); UH-1B boom cantilevered 12.5 / 13.6 Hz.
+- The harness's SbS-E keeps its own fuselage dimensions (fusLen 8.52 m); NASA's 30 x 6 x 5.1 ft could replace them
+  (follow-up).
+- The default body is 8.25 m against the picture's 11.0 m (above). The nacelles, pylon dihedral and mast (CHG-142),
+  and the twin-wheel tricycle gear and glazing (CHG-143) are not in this change.
+- The rotor discs still overlap by about 1.24 m at NASA's 0.85 D hub separation (unchanged).
+
+### VALIDATION
+
+`validation/sbs-body.mjs` (new; in the chain after rotorcraft-tail; manifest entry):
+- At NASA's rotor (R 14.93 ft from 4,900 lb at 3.5 lb/ft² on two rotors) the body law puts the stabiliser's quarter
+  chord 26.91 ft from the nose against the OpenVSP model's 26.78 ft (0.5 %), the body's end at 29.20 ft against its
+  29.28 ft, and the hubs exactly at its 9.0 ft.
+- The loft at the deck's own fuselage (30 ft; a 6 x 5.1 ft section at the area of that section, corners 0.30 of the
+  smaller side) is 371.4 ft² against the deck's 354 ft² (4.9 %, bound 8 %); without its boom it is 289.9 ft²
+  (−18.1 %), which the bound refuses.
+- AFDD82 by hand at the SbS-E tail: stabiliser 14.58 ft², 25.54 lb; fins 11.67 ft², 16.97 lb; 19.28 kg in all.
+- Twin fins at the XV-15's NDARC numbers (S_v 50.50 ft², AR 4.67): 2 x 7.68 ft = 15.36 ft, its span.
+- Drawn as sized, on SbS-E and the app's side-by-side: hubs at the sized station (0.3074 of the cabin body), the
+  stabiliser's span, chord and quarter-chord station, the fins at ± half the span, their height, 70 % above, the
+  nine sections at the nine sized stations; the drawn skin 27.41 and 28.49 m² against 27.681 and 28.757 m² weighed
+  (−1.0 %, −0.9 %; bound 4 %).
+- Trimmed: CG 2.353 m and 2.647 m, the moment sum by hand the same, on the hubs; the battery at 2.087 m and 2.486 m,
+  inside [1.278, 4.332] and [1.438, 4.875] m.
+- The boom: a uniform 1 mm CFRP tube (0.30 m, 3 m, 50 kg on its tip) at 8.950 Hz against Blevins' 8.882 Hz
+  (0.77 %, bound 2 %); SbS-E 37.8 Hz, 20 % from 8/rev (47.0 Hz); the app's 60.7 Hz, 17 % from 8/rev (51.7 Hz).
+- Ten mutants, each caught by its own check: the arm off the drawing's rotor (1.864 R: stabiliser at 36.82 ft), the
+  boom left out of the skin, AFDD82's exponent misread, each fin given the whole span, the hubs drawn at mid-length,
+  the fins on the centreline, the body drawn from the fixed-wing profile, the trim without the occupants' moment
+  (CG 2.958 m against hubs 2.353 m), the boom's tip mass left off, the N/rev forcing taken at 1/rev.
+
+Changed gates:
+- `validation/sbs-rotor-support.mjs`: the drag total includes the tail; the hubs are read at the sized station.
+- `validation/three-view.mjs`: the legend's stabilator (all-moving) and stabiliser (fixed).
+- `validation/tail-views.mjs`: the sized surfaces' own t/c.
+- `validation/vsp-export.mjs`: endplate fin names and y; a raked faired member's section follows mesh.js's
+  projection rule; a new mutant (the fins written on the centreline) is caught.
+- `validation/evtol-build-lab.mjs`: the side-by-side's tail step; every fin held to its height and station.
+- `validation/flow-elements.mjs`: the hover thrust sum held to the rounding of the printed loading, 0.05/DL (the
+  side-by-side's 170 N/m² alone can be 3e-4 off; the fixed 2e-4 was a coin flip).
+- `validation/hover-dynamics.mjs`: the side-by-side's Mq neutral at most (N-236); the sweep's ratio test, which
+  could not fail on two negatives, is a spread test that can (a CG 0.30 m off the hubs at the middle weight only, Mq 0 / −0.098 / 0, fails it and nothing else; a CG moved smoothly, the trim without the occupants, passes it, as a smooth change should).
+- `validation/rotorcraft-tail.mjs`: on the deck basis, with Fig. 4 referred to the sized rotor (N-225).
+- `validation/tab-render.mjs`: the side-by-side's tail rows measure its sized, drawn tail (`SR.sbsTail`); only its wing
+  rows must read n/a. Its `nTail` stays 0: the Tail tab, the CG and the weights read it, and NDARC's rotorcraft tail
+  is not a tail-volume tail.
+- `validation/vsp-open.mjs`, `validation/vsp-tab.mjs`: the endplate fins and the fixed H-tail under the names vsp3.js
+  gives them (EndplateFinL/R, HorizontalTail); the gates had called every such fin VentralFin and every H-tail Stabilator.
+  `vsp-open` also held every tail surface to `SR.vtTC` (the winged layouts' tail t/c, 0.12); the side-by-side's
+  tail is sized on its own, so its surfaces are now held to the t/c their sizing used, read from `SR.sbsTail`
+  (stabiliser 0.12, fins 0.20, NASA's deck), not from the drawn body. Mutants made on disk (the gate bundles
+  vsp3.js from disk itself), both caught at the fins, 0.12 against 0.20: the exporter ignoring a sized tail's
+  own t/c; the fins drawn at the stabiliser's t/c.
+- `validation/harness-manifest.mjs`: rotorcraft-tail's line says what it now proves.
+- `validation/renders/`: 2 of 27 views, re-recorded with `render-freeze.mjs --record` after looking at them, before
+  against after: `sideBySide-iso`/`-top` show the longer cabin body, the tail boom, the H-tail with its twin endplate
+  fins and the rotor masts at NASA's station (discs overlapping about 13 %). The other 25 views are unchanged.
+- Landed after CHG-149 (the CI fix went first): this change's `package.json` test chain is CHG-149's with
+  `sbs-body.mjs` added after `rotorcraft-tail.mjs`, and `harness-manifest.mjs`/`flow-elements.mjs` carry both
+  changes, merged three-way.
+
+- Gates run on this tree, all exit 0 (211): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`, `layout-switch`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `report-norm`, `result-warnings`,
+  `review-record`, `ring-frame`, `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`,
+  `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-body`,
+  `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`, `skid-gear`, `slender-body`,
+  `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`,
+  `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`,
+  `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtail-sizing`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

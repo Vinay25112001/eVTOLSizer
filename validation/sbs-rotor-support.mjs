@@ -207,7 +207,7 @@ check("the cruise flies NASA's L/De, which already holds the support's drag",
   RE.LDact === CFG.CONFIG_DEFAULTS.sideBySide.LD_target, `L/De ${RE.LDact}`);
 const da = RE.dragAreas;
 check("the support's drag area is reported in the breakdown and the total",
-  rel(da.support, sbsSupportDragArea(D, pE.fusDiam)) < 1e-3 && Math.abs(da.total - (da.fuselage + da.tail + da.nacelles + da.rotorAndGear + da.support)) < 1e-3,
+  rel(da.support, sbsSupportDragArea(D, pE.fusDiam)) < 1e-3 && Math.abs(da.total - (da.fuselage + da.tail + da.nacelles + da.rotorAndGear + da.support + (da.rotorcraftTail ?? 0))) < 1e-3,
   `${(da.support * FT2).toFixed(2)} of ${(da.total * FT2).toFixed(2)} ft2`);
 const eng = read("src/engine.js").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")).split("\n");
 const uses = (id) => eng.map((l, i) => [i + 1, l]).filter(([, l]) => new RegExp(`\\b${id}\\b`).test(l.replace(/\/\/.*$/, ""))).map(([i]) => i);
@@ -240,7 +240,9 @@ const views = [["SbS-E", pE, RE], ["app side-by-side", ...(() => { const n = app
 for (const [name, p, SR] of views) {
   const g = aircraftGeometry(p, SR), b = SR.boomDetail;
   const fus = g.bodies.find((x) => x.kind === "fuselage");
-  const xHub = (fus.x0 + fus.x1) / 2;
+  /* The hubs stand at NASA's station, 0.307 of the cabin body (CHG-141), not
+     at mid-length of a body that ends in a tail boom. */
+  const xHub = SR.sbsBody?.rotorStationM ?? (fus.x0 + fus.x1) / 2;
   const arms = g.bodies.filter((x) => x.kind === "boom" && /^Arm \d+$/.test(x.label));
   const rot = g.bodies.filter((x) => x.kind === "rotor");
   const reach = Math.max(...rot.map((r) => Math.hypot(r.x - xHub, r.y)));
@@ -266,7 +268,7 @@ for (const [name, p, SR] of views) {
 {
   const p = engineInputs({ ...DEFAULT_PARAMS, configType: "sideBySide", nPropHover: 2, propDiam: 3.0 });
   const SR = runSizing(p), b = SR.boomDetail, g = aircraftGeometry(p, SR);
-  const fus = g.bodies.find((x) => x.kind === "fuselage"), xHub = (fus.x0 + fus.x1) / 2;
+  const fus = g.bodies.find((x) => x.kind === "fuselage"), xHub = SR.sbsBody?.rotorStationM ?? (fus.x0 + fus.x1) / 2;
   const reach = Math.max(...g.bodies.filter((x) => x.kind === "rotor").map((r) => Math.hypot(r.x - xHub, r.y)));
   const fD = Number(p.fusDiam) || 1.65;
   check("a rotor too small to clear the fuselage at 0.85 D: the support spans to the hubs one fuselage diameter out, as drawn",
@@ -278,7 +280,7 @@ for (const [name, p, SR] of views) {
      follow the width, or it is weighed to hubs that are not drawn there. */
   const ph = engineInputs({ ...DEFAULT_PARAMS, configType: "sideBySide", nPropHover: 2, propDiam: 3.0, fusHeight: 2.2 });
   const SRh = runSizing(ph), bh = SRh.boomDetail, gh = aircraftGeometry(ph, SRh);
-  const fh = gh.bodies.find((x) => x.kind === "fuselage"), xh = (fh.x0 + fh.x1) / 2;
+  const fh = gh.bodies.find((x) => x.kind === "fuselage"), xh = SRh.sbsBody?.rotorStationM ?? (fh.x0 + fh.x1) / 2;
   const reachH = Math.max(...gh.bodies.filter((x) => x.kind === "rotor").map((r) => Math.hypot(r.x - xh, r.y)));
   check("with a fuselage height set, the support still spans to the hubs drawn one fuselage WIDTH out, as its drag does",
     rel(bh.spanM, 2 * fD) < 1e-12 && rel(reachH, bh.armM) < 0.01 && rel(SRh.dragAreas.support, sbsSupportDragArea(ph.propDiam, fD)) < 1e-3,

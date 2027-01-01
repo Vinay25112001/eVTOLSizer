@@ -274,7 +274,9 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      fineness 2.5 and a multicopter pod lives there. */
   const Swf_m2 = fuselageWettedArea(p.fusLen, p.fusDiam)
     * Math.pow(Math.max(1 - 2 / lamF, 0.05), 2 / 3) * (1 + 1 / (lamF * lamF));  // @formula FORMULA-WEIGHT-258
-  const Sf     = Math.max(1, Swf_m2 * FT2);  // @formula FORMULA-WEIGHT-259
+  /* A lofted body supplies its own wetted area (the side-by-side, CHG-141):
+     the drag model's, so the two modules see one body. */
+  const Sf     = Math.max(1, (Number.isFinite(g.fusWettedM2) ? g.fusWettedM2 : Swf_m2) * FT2);  // @formula FORMULA-WEIGHT-259
   const Lt_ft  = Math.max(1, g.lv * FT);  // @formula FORMULA-WEIGHT-260
   const fus_lb = 0.052
     * Math.pow(Sf, 1.086)  // @formula FORMULA-WEIGHT-261
@@ -362,7 +364,11 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
   /* ── V-tail — same Raymer-derived relation already used downstream ──── */
   /* Likewise the empennage: NDARC 2-7 sets nTail=0 for a multicopter — there is
      no tail at all, not a tail of zero area. */
-  const vtail = (g.hasWing === false) ? 0 : (g.Wvt != null && isFinite(g.Wvt) ? g.Wvt : 0);
+  /* A rotor-borne layout with a sized rotorcraft tail (the side-by-side's
+     H-tail and twin endplate fins, CHG-141, engine/sbsbody.js) carries it here. */
+  const vtail = (g.hasWing === false)
+    ? (Number.isFinite(g.rotorcraftTailKg) ? g.rotorcraftTailKg : 0)
+    : (g.Wvt != null && isFinite(g.Wvt) ? g.Wvt : 0);
 
   /* ── Landing gear [FRAC] ──────────────────────────────────────────── */
   /* Gear was a flat 4% of MTOW. Now sized to the CS-27 drop tests that MOC

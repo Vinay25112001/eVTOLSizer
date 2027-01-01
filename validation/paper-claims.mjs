@@ -147,8 +147,16 @@ const BIND = (() => {
    from the hover-dynamics harness itself, the source the paragraph
    describes, and each must appear in the paper as printed there. */
 const hov = run("hover-dynamics.mjs");
-const rankRows = [...hov.matchAll(/^\s{4}(\w+)\s+(robust|FLIPS)\s+spread\s+([\d.]+)%/gm)];
-const spreads = rankRows.map((m) => +m[3]);
+/* A SPREAD CAN BE UNBOUNDED (CHG-141). The spread is max / min - 1, so a layout
+   whose value is zero gives Infinity: the side-by-side, trimmed with its CG on
+   its hubs, has no differential-thrust pitch damping (N-236). Read as
+   [\d.]+, that row was skipped and the count fell from five to four. Every
+   row counts; the range is over the finite spreads, and an unbounded one is a
+   claim of its own, in words. */
+const rankRows = [...hov.matchAll(/^\s{4}(\w+)\s+(robust|FLIPS)\s+spread\s+([\d.]+|Infinity)%/gm)];
+const spreads = rankRows.map((m) => +m[3]).filter(Number.isFinite);
+const unbounded = rankRows.filter((m) => m[3] === "Infinity")
+  .map((m) => `the ${m[1].replace(/([A-Z])/g, " $1").toLowerCase()} ranking's spread is unbounded`);
 const rhoM = hov.match(/Spearman rho = (-?[\d.]+)/);
 const COUNT_WORD = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const handlingCount = !rankRows.length ? null
@@ -180,10 +188,12 @@ const CLAIMS = [
   ["binding: tiltrotor ratio at 161 km",     BIND.tiltrotor?.r161],
   ["binding: side-by-side ratio at 161 km",  BIND.sideBySide?.r161],
 
-  ["side-by-side pitch damping Mq", sbsD.Mq == null ? null : `−${Math.abs(sbsD.Mq).toFixed(2)}`],
+  /* exactly zero is written as zero, in context: a bare "0" is found anywhere */
+  ["side-by-side pitch damping Mq", sbsD.Mq == null ? null : Math.abs(sbsD.Mq) === 0 ? "M_q = 0 against" : `−${Math.abs(sbsD.Mq).toFixed(2)}`],
   ["side-by-side roll damping Lp",  sbsD.Lp == null ? null : `−${Math.abs(sbsD.Lp).toFixed(2)}`],
   ["handling metrics, all robust",  handlingCount],
   ["handling ranking spreads",      spreads.length ? `spreads of ${Math.min(...spreads).toFixed(1)}–${Math.max(...spreads).toFixed(1)}%` : null],
+  ...unbounded.map((u) => ["handling ranking, unbounded", u]),
   ["damping-agility Spearman rho",  rhoM ? `Spearman ρ = ${+rhoM[1] < 0 ? "−" : ""}${Math.abs(+rhoM[1]).toFixed(2)}` : null],
 
   ["published comparisons",             summary?.[1]],

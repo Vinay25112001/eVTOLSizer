@@ -39,7 +39,7 @@ export function legendOf(bodies) {
   const has = (t) => bodies.some(t), rotor = (b) => b.kind === "rotor";
   const amber = [["cruise propulsor", (b) => b.kind === "pusher"], ["V-tail", (b) => b.kind === "vtail"],
     ["fin", (b) => b.kind === "vfin" && !(b.span < 0)], ["ventral fin", (b) => b.kind === "vfin" && b.span < 0],
-    ["stabilator", (b) => b.kind === "htail"]].filter(([, t]) => has(t)).map(([n]) => n);
+    ["stabilator", (b) => b.kind === "htail" && b.allMoving], ["stabiliser", (b) => b.kind === "htail" && !b.allMoving]].filter(([, t]) => has(t)).map(([n]) => n);
   return [
     has((b) => rotor(b) && !b.stopped) && ["green", "turning rotor"],
     has((b) => rotor(b) && b.stopped) && ["red", "stopped in cruise"],

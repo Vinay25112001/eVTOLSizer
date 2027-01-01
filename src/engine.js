@@ -41,9 +41,7 @@ import { sizeTurboelectric, referredLapse, TURBOELECTRIC_DEFAULTS } from "./engi
 import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, downloadInAircraftFM, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor, resolveTailType } from "./engine/configuration.js";
 import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor } from "./engine/coaxial.js";
 import { acai, ringRotors, failRotor, torqueToThrustRatio } from "./engine/controlauthority.js";
-import { rotorcraftTailArea, ROTORCRAFT_BODY_LEN_OVER_R as SBS_BODY_LEN_OVER_R,
-         SBS_TAIL_ARM_OVER_R } from "./engine/rotorcrafttail.js";
-import { designSolidity, designSolidityRaw, SOLIDITY_MAX, bladeLoading, DESIGN_CT_SIGMA, designCTsigmaFor, bladeCountFor } from "./engine/rotorgroup.js"; import { sbsSupportDragArea, sbsSupportApplies } from "./engine/rotorsupport.js";
+import { designSolidity, designSolidityRaw, SOLIDITY_MAX, bladeLoading, DESIGN_CT_SIGMA, designCTsigmaFor, bladeCountFor } from "./engine/rotorgroup.js"; import { sbsBodyApplies, sbsBody, sbsBoomMode } from "./engine/sbsbody.js"; import { sbsSupportDragArea, sbsSupportApplies } from "./engine/rotorsupport.js";
 /* The certification basis is a DESIGN CONSTRAINT, not an afterthought check.
    See engine/certification.js — and note it is a parameter, because NASA's own
    lift+cruise concept (3,724 kg) sits above the SC-VTOL small-category ceiling. */
@@ -718,22 +716,13 @@ function runSizingCore(p0) {
      real reason this configuration has no tail: an airframe with nowhere to
      put one, not a modelling choice.
 
-     NASA's is 2.87 R long with a 1.87 R tail arm (measured, see
-     engine/rotorcrafttail.js). GROWING OURS TO MATCH WAS TRIED AND BACKED
-     OUT, because the fuselage weight model charges a FULL-DIAMETER body for
-     the whole length and a tail boom is not that — it is a slender tapering
-     tube. Measured consequence of growing it: MTOW -3.5% -> +13.4% against
-     NASA's published 4900 lb, benchmark mean 8.7% -> 11.5%, and SbS-E fell
-     out of every within-AFDD group but flight controls.
-
-     So the blocker is named rather than papered over: this needs the tail
-     boom charged as a boom (engine/booms.js already sizes exactly this kind
-     of tube from shell buckling and minimum gauge) with the fuselage weight
-     driven by CABIN length. Until then, extending the body would trade a
-     missing tail for a 13% mass error, and sizing a tail on the short arm
-     the aircraft does have gives S_h = 5.4 m^2 on a 2-tonne helicopter —
-     NDARC's own formula, correctly reporting that a stub arm needs an absurd
-     surface. Neither is shippable, and neither is invented. */
+     RESOLVED BY CHG-141 (engine/sbsbody.js). Growing the body was once backed
+     out because the fuselage weight charged a full-diameter body for the whole
+     length (MTOW +13.4 % against NASA's 4,900 lb). The side-by-side now flies
+     NASA's own arrangement: one helicopter fuselage, cabin from the payload and
+     boom from the tail's 1.20 R arm (NASA's NDARC deck), lofted from NASA's
+     OpenVSP sections so its wetted area - and AFDD84's - is the shape's, with
+     the H-tail sized from the deck's volumes and weighed by AFDD82. */
   /* COAXIAL ARRANGEMENT. Opt-in and only where the layout supports it: a
      contra-rotating pair needs an even rotor count, and only the rotor-borne
      layouts carry pairs. Coplanar stays the default everywhere, so no existing
@@ -796,6 +785,13 @@ function runSizingCore(p0) {
   let boomOut=null;    // engine/booms.js detail — arm, radius, wall, attachment split
   let nacelleOut=null; // engine/nacelle.js detail — support, cowling, the motor pod as sized (CHG-139)
   let dragAreasOut=null;
+  /* CHG-141: the side-by-side flies a helicopter body - cabin and tail boom as
+     ONE fuselage, the cabin the payload's and the boom the tail's, with its
+     sized H-tail (engine/sbsbody.js). sbsLcab is the payload-driven body the
+     layout always had: it sets the cabin and fairing. */
+  const sbsOn = sbsBodyApplies(cfgOut.key, cfgOut.nRotors, p);
+  const sbsLcab = fusLenEff;
+  let sbsBodyOut = null, sbsTailOut = null, sbsWetOut = null;
   let buildupFallbacks=0, lastFallbackTotal=null, lastIterFellBack=false, lastIterMTOW=null;
   /* Pack-systems mass feeds the NEXT iteration — it depends on pack size, which
      depends on the weight it is part of. Converges with the outer loop. */
@@ -849,6 +845,9 @@ function runSizingCore(p0) {
   const CLaW=2*Math.PI*p.AR/(2+Math.sqrt(p.AR**2+4));  // @formula FORMULA-SIZING-187
   for(let o=0;o<600;o++){
     itersR2=o+1;
+    /* The boom carries the tail to NASA's 1.20 R arm, so the body follows
+       this iteration's rotor (engine/sbsbody.js). */
+    if (sbsOn) { sbsBodyOut = sbsBody(propDiamEff / 2, sbsLcab, fusDiamArea); fusLenEff = sbsBodyOut.L; sbsTailOut = sbsBodyOut.tail; }
     const W=MTOW*g0;  // @formula FORMULA-SIZING-188
     // ── AERODYNAMIC L/D for current MTOW — computed inside loop so Pcr/Pres ──
     // use the physically correct drag, not just the user-input p.LD.
@@ -868,7 +867,10 @@ function runSizingCore(p0) {
     /* Same helper as the weight model -- Raymer above fineness 2.5, geometric
        spheroid below, where Raymer collapses to zero. A pod's drag had been
        computed on that collapsed area. */
-    const Swf_i=fuselageWettedArea(fL_i,fD_i);
+    /* The side-by-side's body is lofted from NASA's sections, so its area is
+       the loft's: the boom is charged as a boom (engine/sbsbody.js). */
+    const Swf_i=sbsOn ? sbsBodyOut.wetted : fuselageWettedArea(fL_i,fD_i);
+    if (sbsOn) sbsWetOut=Swf_i;
     /* THE TAIL THAT WAS SIZED, NOT A FRACTION OF THE WING. The arm is
        formable here: Xac follows from Cr_i/MAC_i just above, and wingLEfrac
        is an input with a default rather than a solved quantity at this point,
@@ -936,14 +938,14 @@ function runSizingCore(p0) {
        winglet's mean chord Reynolds number and t/c, two panels. */
     const wlDrag_i=wlR_ && Cr_i>0 ? wingletDragArea({ ct:Cr_i*p.taper, height:wlH_, tc:wlTc_, rho:rhoCr, V:p.vCruise, mu:muCr, a:aCr }) : null;
     const fDqWinglet_i=wlDrag_i ? wlDrag_i.dragArea : 0; wlDragLoopOut=wlDrag_i;
-    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i;   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it  // @formula FORMULA-SIZING-208
+    const fDqSupport_i = sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? sbsSupportDragArea(propDiamEff, p.fusDiam) : 0; const fDq_i = fDqWing_i+fDqFus_i+fDqTail_i+fDqNac_i+fDqRotor_i+fDqSupport_i+fDqWinglet_i+(sbsOn ? sbsTailOut.dragAreaM2 : 0);   // total D/q, m^2; the side-by-side's faired support (rotorsupport.js) is reported here only: a wingless layout cruises on NASA's L/De, which contains it  // @formula FORMULA-SIZING-208
     /* CD0 needs a reference area. With no wing there is none, and NDARC says
        so outright — "if no reference area is indicated, then the input is only
        drag area D/q". Null is the honest value; fDq_i carries the physics. */
     const CD0_i = hasWing ? fDq_i/Swing_i : null;  // @formula FORMULA-SIZING-209
     dragAreasOut={ wing:(Swing_i>0 && isFinite(Swing_i)) ? +fDqWing_i.toFixed(4) : null, fuselage:+fDqFus_i.toFixed(4),
       tail:+fDqTail_i.toFixed(4), nacelles:+fDqNac_i.toFixed(4),
-      rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), ...(wlDrag_i ? { winglets: +fDqWinglet_i.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
+      rotorAndGear:+fDqRotor_i.toFixed(4), ...(sbsSupportApplies(cfgOut.key, cfgOut.nRotors) ? { support: +fDqSupport_i.toFixed(4) } : {}), ...(wlDrag_i ? { winglets: +fDqWinglet_i.toFixed(4) } : {}), ...(sbsOn ? { rotorcraftTail: +sbsTailOut.dragAreaM2.toFixed(4) } : {}), total:+fDq_i.toFixed(4) };
     /* Cruise CL is DERIVED from the wing the aircraft actually has, not asserted.
        Using p.clDesign here was circular: the wing was sized to make CL equal
        clDesign, so CDi was constant for every design. */
@@ -1313,6 +1315,7 @@ function runSizingCore(p0) {
         Phov, nRotors:p.nPropHover, Pcr, Thov:T_hov, packSystems:packSysPrev,
         WbatPrev,
         rhoHov, hasWing, wingletKg:wlOwn_i+wlBox_i,
+        rotorcraftTailKg: sbsOn ? sbsTailOut.massKg : undefined, fusWettedM2: sbsOn ? sbsWetOut : undefined,
       });
       wlMassOut=wlR_ ? { ownKg:wlOwn_i, wingBoxKg:wlBox_i, chargedKg:cw.wingletKg } : null;
       sizeCondOut=cw.sizingConditions; nzWeightsOut=cw.nzUltimateUsed; PmotInstalledOut=cw.PmotInstalledKW; cruiseRatingKWOut=cw.cruiseRatingKW ?? 0; motorTauOut=cw.motorTorqueNm ?? 0; motorExtrapOut=!!cw.motorModelExtrapolated;
@@ -1764,7 +1767,10 @@ function runSizingCore(p0) {
      Math.pow at a fractional exponent -- so CD0f below went NaN on any winged
      body that blunt. constants.js switches to a spheroid under fineness 2.5
      for exactly that reason and line 627 already called it; this did not. */
-  const Swf=fuselageWettedArea(fL,fD);
+  const Swf=sbsOn ? sbsBodyOut.wetted : fuselageWettedArea(fL,fD);
+  /* The side-by-side's mass stations are its body's: hubs, tail, skin centroid. */
+  const sbsCGIn = sbsOn ? { xHub: sbsBodyOut.xHub, xTail: sbsBodyOut.xTail, xFus: sbsBodyOut.xWetCentroid,
+                            Lcab: sbsLcab, boomRootX: sbsBodyOut.boomRootX, R: propDiamEff / 2 } : undefined;
   /* ⚠ THE SIZED TAIL DOES NOT REACH THE DRAG TOTAL. These two wetted areas
      are fixed fractions of WING area, and CD0h/CD0v below carry a bare form
      factor of 1.05 with no thickness term at all, where the wing beside them
@@ -1848,7 +1854,7 @@ function runSizingCore(p0) {
      Replaces the old block, which put fuselage + motors + "other" (78% of
      empty weight) all at the single station 0.42*fL, and invented a mass split
      that contradicted the engine's own Raymer weight buildup. */
-  const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-303
+  const cg=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms,__sbs:sbsCGIn},{fL,MAC,wingLEfrac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-303
   const xCGempty=cg.xCGempty, xCGtotal=cg.xCGtotal;
   /* THE SKIDS (CHG-138): where the tubes go, how thick they are, and their
      drag, from the final MTOW, body and CG, with the rounded values the
@@ -1936,7 +1942,7 @@ function runSizingCore(p0) {
      moving the wing aft carries the CG aft AND shortens the tail arm. */
   const smAtWingStation=(frac)=>{
     const xACw=fL*frac+Xac;  // @formula FORMULA-SIZING-315
-    const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-316
+    const cg_=componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms,__sbs:sbsCGIn},{fL,MAC,wingLEfrac:frac,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups);  // @formula FORMULA-SIZING-316
     const xCGt=cg_.xCGtotal;
     const lh_=fL*0.88-xACw;  // @formula FORMULA-SIZING-317
     /* dxNPfus WAS MISSING HERE AND IS NOT A SMALL TERM. The neutral point a
@@ -2316,6 +2322,8 @@ function runSizingCore(p0) {
      Joby uses 5-bladed high-solidity props specifically to allow lower tip
      speed (Joby/NASA acoustic design papers). Override with p.nBlades. */
   const Nbld=bladeCountFor(p);   // one home: engine/rotorgroup.js, NASA deck value per layout
+  /* The side-by-side's tail boom against the rotor's forcing (CHG-141). */
+  const sbsBoomOut = sbsOn ? sbsBoomMode(sbsBodyOut, sbsTailOut.massKg, RPM, Nbld) : null;
   /* Design solidity is now a parameter shared with engine/drag.js and
      engine/rotorgroup.js — it was hardcoded 0.10 in two separate places. */
   const solidityDesign=solidityEff;
@@ -2928,12 +2936,20 @@ function runSizingCore(p0) {
     /* Hover trim: the rotor array thrust centroid must sit at the CG, or the
        loaded rotor pair needs extra installed thrust. The old code could not
        detect this because it placed the motors at the CG by construction. */
-    {label:"Hover trim: CG inside rotor array",ok:cg.cgWithinRotorArray,
+    {label:cg.sbsTrim ? "Hover trim: CG under the rotor hubs (battery placed to trim)" : "Hover trim: CG inside rotor array",ok:cg.cgWithinRotorArray,
      advisory:!cg.rotorStationsAreMeasured,
-     val:`xCG ${cg.xCGtotal.toFixed(2)} m in [${cg.xRotFwd.toFixed(2)}, ${cg.xRotAft.toFixed(2)}] m`
+     val:cg.sbsTrim
+          ? `xCG ${cg.xCGtotal.toFixed(2)} m, hubs ${cg.xRotFwd.toFixed(2)} m, battery at ${cg.xBat.toFixed(2)} m`
+            +(cg.sbsTrim.clamped ? ` — trim needs the battery at ${cg.sbsTrim.xBatTrim.toFixed(2)} m, outside the cabin and fairing` : "")
+          : `xCG ${cg.xCGtotal.toFixed(2)} m in [${cg.xRotFwd.toFixed(2)}, ${cg.xRotAft.toFixed(2)}] m`
           +(cg.rotorStationsAreMeasured?"":` — ${cg.rotorStationBasis}`)},
     {label:"Hover thrust split within T/W",ok:TW>=cg.hoverLoadedRotorRatio,
      val:`loaded pair ${(cg.hoverLoadedRotorRatio).toFixed(2)}× even split (fwd ${(cg.hoverFwdThrustShare*100).toFixed(0)}%), T/W ${TW.toFixed(2)}`},
+    /* The side-by-side's tail boom (CHG-141): its first bending mode at
+       least 10 % from 1/rev, N/rev and 2N/rev (engine/sbsbody.js). */
+    ...(sbsBoomOut ? [{label:"Tail boom first bending mode clear of rotor harmonics",ok:sbsBoomOut.ok,
+     val:`${sbsBoomOut.fHz.toFixed(1)} Hz at minimum gauge with the tail on its tip; nearest ${sbsBoomOut.worst.name} ${sbsBoomOut.worst.hz.toFixed(1)} Hz, `
+        +`${(sbsBoomOut.worst.margin*100).toFixed(0)}% away (ADS-27A-SP 5.4.3.4: at least ${(sbsBoomOut.clear*100).toFixed(0)}%)`}] : []),
     {label:"Tip Mach < 0.70",ok:TipMach<0.70,val:`M${TipMach.toFixed(3)}`},
     /* Distance to the weight-growth cliff. Below ~10% the design is in the
        steep part of the curve and small assumption changes move MTOW hugely. */
@@ -3349,7 +3365,9 @@ function runSizingCore(p0) {
        the body shrink to a two-seat pod while still carrying five occupants'
        mass — and MTOW fell 25% with nothing objecting. The floor area a
        payload needs is the missing constraint. See engine/cabin.js. */
-    (() => {
+    /* The side-by-side seats its occupants in the cabin body, not the boom
+       (engine/sbsbody.js), so this check is handed that length. */
+    ((fusLenEff) => {
       const ca = cabinAdequacy({ fusLen: fusLenEff, fusDiam: p.fusDiam,
                                  payload: p.payload,
                                  /* nSeats is the UI-facing certification input
@@ -3383,7 +3401,7 @@ function runSizingCore(p0) {
             + (ca.providedM2 / CABIN_FLOOR_PER_OCCUPANT_M2 * OCCUPANT_MASS_KG).toFixed(0)
             + " kg. Basis is 1.65 m² per occupant from ONE measured two-seat cabin" + scaleNote,
       };
-    })(),
+    })(sbsOn ? sbsLcab : fusLenEff),
     {label:"Hover load factor n_z >= "+NZ_HOVER_MIN+" (continuous motor torque)",
      kind:"advisory", ok:(p.twRatio??0)>=NZ_HOVER_MIN-1e-9,
      val:`n_z = ${(p.twRatio??0).toFixed(2)} g — NASA sweep 1.00–1.77 g, and below `
@@ -4205,6 +4223,14 @@ function runSizingCore(p0) {
     // Configuration echo — UI panels read these off SR rather than params
     nPropHover:p.nPropHover, propDiam:+propDiamEff.toFixed(3),
     fusLen:+fusLenEff.toFixed(3), fusLenInput:p.fusLen, fusLenScaled:scaleFusLen,
+    sbsBody: sbsOn ? { lengthM:+sbsBodyOut.L.toFixed(3), cabinBodyM:+sbsLcab.toFixed(3),
+      rotorStationM:+sbsBodyOut.xHub.toFixed(3), tailStationM:+sbsBodyOut.xTail.toFixed(3),
+      tailArmM:+sbsBodyOut.arm.toFixed(3), cabinLenM:+sbsBodyOut.cabinLen.toFixed(3),
+      boomRootM:+sbsBodyOut.boomRootX.toFixed(3), wettedM2:+sbsBodyOut.wetted.toFixed(3),
+      stations: sbsBodyOut.stations.map(s => ({ x:+s.x.toFixed(4), w:+s.w.toFixed(4), h:+s.h.toFixed(4),
+                                                 dz:+s.dz.toFixed(4), rr:+s.rr.toFixed(4) })) } : null,
+    sbsTail: sbsOn ? sbsTailOut : null,
+    sbsBoomMode: sbsBoomOut,
     /* Rotor-array fit, reported whether or not it bound anything. */
     rotorFitMaxDoverFL:+maxDoverFL.toFixed(4),
     rotorFitDoverFL: Number.isFinite(p.propDiam) && fusLenEff>0

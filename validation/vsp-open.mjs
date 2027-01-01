@@ -120,7 +120,8 @@ const script = (file) => `void main(){
 
 const EXPORTED = new Set(["fuselage", "sponson", "nacelle", "boom", "wing", "vtail", "vfin", "htail", "rotor", "pusher", "winglet"]);
 const nameOf = (b) => b.kind === "fuselage" ? "Fuselage" : b.kind === "wing" ? "MainWing" : b.kind === "vtail" ? "VTail"
-  : b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
+  : b.kind === "vfin" ? (b.endplate ? (b.y < 0 ? "EndplateFinL" : "EndplateFinR")   // as vsp3.js names them (CHG-141)
+    : /Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
   : b.kind === "htail" ? (b.allMoving ? "Stabilator" : "HorizontalTail") : b.kind === "pusher" ? "CruisePusher"
   : b.kind === "winglet" ? (b.side > 0 ? "WingletR" : "WingletL") : b.label;
 const posed = (b, [x, y, z]) => (b.tilting && b.hinge
@@ -232,7 +233,9 @@ function findings(gen, p, SR, tag) {
       const sides = b.kind === "vfin" ? 1 : 2;
       if (g.surfs[1] !== sides * g.surfs[0]) out.push(`${n}: ${g.surfs[1]} surfaces in OpenVSP for ${sides} sides`);
       for (const [k, v] of [["Span", len], ["Root_Chord", b.rootChord], ["Tip_Chord", b.tipChord], ["Sweep", b.sweepDeg || 0], ["Sweep_Location", 0],
-        ["Dihedral", b.kind === "vfin" ? 0 : b.dihedralDeg ?? (b.kind === "vtail" ? 45 : 0)], ["Twist", 0], ["ThickChord", b.kind === "wing" ? SR.selAF?.tc ?? p.tc : SR.vtTC]])
+        ["Dihedral", b.kind === "vfin" ? 0 : b.dihedralDeg ?? (b.kind === "vtail" ? 45 : 0)], ["Twist", 0],
+        /* the side-by-side's tail is sized on its own (CHG-141): its t/c is the sizing's, from NASA's deck */
+        ["ThickChord", b.kind === "wing" ? SR.selAF?.tc ?? p.tc : b.sized === "sbsTail" ? SR.sbsTail?.[b.kind === "htail" ? "stab" : "fin"]?.tc : SR.vtTC]])
         if (!(Math.abs(g.V[k] - v) <= 1e-4 * Math.max(1, Math.abs(v)))) out.push(`${n}: ${k} ${g.V[k]} in OpenVSP against ${v}`);
       for (const [k, got, w, tol] of want) if (Math.abs(got - w) > tol) out.push(`${n}: ${k} at ${got.toFixed(3)} m against ${w.toFixed(3)} m`);
     }

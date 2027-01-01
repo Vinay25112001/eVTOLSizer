@@ -734,6 +734,27 @@ function nacelleStations(D) {
   return out;
 }
 
+/** THE SIDE-BY-SIDE'S BODY (CHG-141): the stations the sizing lofted and
+    measured (engine/sbsbody.js, x from the nose, corner radius in metres),
+    turned into this file's {t, w, h, dz, r}. r is the mesh's corner
+    parameter, corner radius over the smaller side, 0 for an ellipse. */
+function sbsStations(B) {
+  const L = Number(B.lengthM) || 1;
+  return B.stations.map(s => {
+    const q = s.rr / Math.max(1e-9, Math.min(s.w, s.h));
+    return { t: s.x / L, w: s.w, h: s.h, dz: s.dz, r: q >= 0.499 ? 0 : q };
+  });
+}
+
+/** A lofted station list at t, straight between stations as the mesh draws it. */
+function sectionAt(st, t) {
+  let a = st[0], b = st[st.length - 1];
+  for (let i = 0; i < st.length - 1; i++)
+    if (t >= st[i].t && t <= st[i + 1].t) { a = st[i]; b = st[i + 1]; break; }
+  const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
+  return { w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f, dz: a.dz + (b.dz - a.dz) * f };
+}
+
 /**
  * Build the aircraft from the USER'S parameters on NASA's layout.
  * @param p  engine inputs (fusLen, fusDiam, propDiam, nPropHover, tc, vtGamma…)
@@ -758,7 +779,12 @@ export function aircraftGeometry(p = {}, SR = null) {
   const fH      = Number(p.fusHeight) || 0;
   /* Every fuselage query goes through here so no call site can silently
      forget the section and loft a tube next to a pod. */
-  const fusStations = () => fuselageStations(fL, fD, fH, p?.cabinShape);
+  /* The side-by-side's body is the one its sizing lofted and weighed
+     (CHG-141): a cabin, a tail boom and a closed nose, not a fixed-wing
+     profile stretched to the length. */
+  const sbsSt = !hasWing && Array.isArray(SR?.sbsBody?.stations) && SR.sbsBody.stations.length > 1
+    ? SR.sbsBody : null;
+  const fusStations = () => sbsSt ? sbsStations(sbsSt) : fuselageStations(fL, fD, fH, p?.cabinShape);
   /* A pod carries the picture's windows (CHG-139); a RAVEN body does not. */
   const podGlazing = Number(fH) > 0 && Math.abs(Number(fH) - Number(fD)) > 1e-9 && p?.cabinShape !== "ellipsoid";
   const D       = Math.max(0.2, Number(p.propDiam) || 3);
@@ -1540,7 +1566,12 @@ export function aircraftGeometry(p = {}, SR = null) {
        above the cabin" is asked of the body actually lofted. */
     const bodyHalfHeightAt = () => Math.max(...fusStations().map(st => st.h / 2));
     const zBodyTop = Math.max(fH > 0 ? fH : fD, fD) / 2;  // @formula FORMULA-GEOM-219
-    const xHub  = fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop);  // @formula FORMULA-GEOM-220
+    /* The side-by-side's hubs stand where NASA's do (CHG-141): 0.307 of the
+       cabin body behind the nose, not half way along a body that now ends
+       in a tail boom; its support rides the roof of the drawn section there. */
+    const sbsHubTop = sbsSt ? (() => { const s = sectionAt(fusStations(), Number(sbsSt.rotorStationM) / fL);
+      return s.dz + s.h / 2; })() : 0;
+    const xHub  = sbsSt ? Number(sbsSt.rotorStationM) : fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop, sbsHubTop);  // @formula FORMULA-GEOM-220
     const gapZ  = COAX_DISK_GAP_OVER_D * D;   // separation between the two discs  // @formula FORMULA-GEOM-221
     /* THE PYLON. Absent entirely: the arms were expected to reach the cabin
        skin on their own, which worked only while they sat inside the body.
@@ -1686,6 +1717,25 @@ export function aircraftGeometry(p = {}, SR = null) {
         bodies.push({ kind: "boom", label: `Ring ${k + 1}`, ringMember: true,
           x0: xa, x1: xb, y0: ya, y: yb, z: zArm, radius: ringSz.radiusM });
       }
+    }
+    /* ── THE SIDE-BY-SIDE'S TAIL (CHG-141) ─────────────────────────────
+       Sized in engine/sbsbody.js to NASA's tail volumes at NASA's arm and
+       weighed there: a rectangular stabiliser through the boom with its
+       quarter chord at the tail station, and the twin fins of the user's
+       picture, one on each stabiliser tip, 70 % of each above it. Drawn
+       from the sized numbers, so the tail on screen is the tail weighed. */
+    const sT = sbsSt && SR.sbsTail;
+    if (sT?.stab && sT?.fin && Number.isFinite(Number(sbsSt.tailStationM))) {
+      const xT = Number(sbsSt.tailStationM), c = sT.stab.chord, cf = sT.fin.chord;
+      const zT = sectionAt(fusStations(), xT / fL).dz;   // the boom's axis
+      bodies.push({ kind: "htail", label: "Horizontal stabiliser", sized: "sbsTail",
+        x: xT - 0.25 * c, z: zT, span: sT.stab.span, rootChord: c, tipChord: c,
+        sweepDeg: 0, dihedralDeg: 0, thickRatio: sT.stab.tc, allMoving: false });
+      for (const s of [1, -1])
+        bodies.push({ kind: "vfin", label: s > 0 ? "Endplate fin R" : "Endplate fin L", sized: "sbsTail",
+          endplate: true, x: xT - 0.25 * cf, y: s * sT.stab.span / 2, z: zT - sT.fin.below,
+          span: sT.fin.height, rootChord: cf, tipChord: cf, sweepDeg: sT.fin.sweepDeg,
+          thickRatio: sT.fin.tc });
     }
   } else {
     /* ── ROTORS RIDE FORE-AFT BOOMS: TILT FORWARD, LIFT AFT ────────────

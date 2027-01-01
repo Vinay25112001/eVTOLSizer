@@ -284,7 +284,10 @@ for (const [key, powertrain, tailType] of Object.keys(CFG.CONFIGURATIONS).flatMa
          NaN, and then PASS wing checks against them on a quadrotor. A green
          tick for a part that does not exist is the same lie as a red cross for
          one that does; it is just quieter. */
-      const noWing = !cap.hasWing, noTail = Number(cap.nTail ?? 0) <= 0;
+      /* The side-by-side has no tail-volume tail (cap.nTail 0: the Tail tab, the CG and the weights read that),
+         but it carries NDARC's rotorcraft tail, sized on the rotor and drawn (SR.sbsTail, CHG-141): its tail rows
+         measure that tail, and only its wing rows must read n/a. */
+      const noWing = !cap.hasWing, noTail = Number(cap.nTail ?? 0) <= 0 && !SR.sbsTail;
       for (const [m, label, detail] of rows) {
         const absent = /^Wing and tail/.test(label) ? noWing && noTail : /^Wing/.test(label) ? noWing : /^V-tail|the tail$/.test(label) && noTail;
         if (absent && (m !== "–" || !/n\/a/.test(detail)))
@@ -405,7 +408,8 @@ check(unread.length === 0, "the CFD checklist's rows are read on every layout, 1
 check(phantom.length === 0,
   "no check reports a wing or tail dimension on a layout that has neither",
   phantom.length ? phantom.slice(0, 6).join("; ")
-    : "every wing and tail row on the multicopter and side-by-side reads n/a — the panel "
+    : "every wing row on the multicopter and side-by-side, and every tail row on the multicopter, reads n/a (the "
+    + "side-by-side's tail rows measure its sized tail, CHG-141) — the panel "
     + "used to fall back to a 12.67 m span, 9.57 deg sweep and 3.77 m V-tail and pass its wing "
     + "checks against them");
 check(falseCross.length === 0,

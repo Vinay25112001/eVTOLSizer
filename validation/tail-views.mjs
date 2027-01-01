@@ -154,11 +154,15 @@ function findings(V, p, SR) {
       });
     }
     /* 2. section thickness */
-    if (!near(b.thickRatio, SR.vtTC)) out.push(`geometry, ${name(b)}: thickRatio ${b.thickRatio} against the sized vtTC ${SR.vtTC}`);
+    /* The side-by-side's tail is sized on its own (CHG-141): its fins and
+       stabiliser carry the t/c of NASA's deck, not the fixed-wing vtTC. */
+    const tcSized = b.sized === "sbsTail" ? (b.kind === "vfin" ? SR.sbsTail?.fin?.tc : SR.sbsTail?.stab?.tc) : SR.vtTC;
+    const tcName = b.sized ? "t/c" : "vtTC";
+    if (!near(b.thickRatio, tcSized)) out.push(`geometry, ${name(b)}: thickRatio ${b.thickRatio} against the sized ${tcName} ${tcSized}`);
     const root = meshPts.filter((q) => b.kind === "vfin"
       ? Math.abs(q[2] - b.z) < 0.25 * Math.abs(b.span) : Math.abs(q[1] - (b.y ?? 0)) < 1e-12);
     const tc = (Math.max(...root.map((q) => q[2])) - Math.min(...root.map((q) => q[2]))) / b.rootChord;
-    if (!near(tc, SR.vtTC)) out.push(`3-D view, ${name(b)}: root t/c ${tc.toFixed(4)} against the sized ${SR.vtTC}`);
+    if (!near(tc, tcSized)) out.push(`3-D view, ${name(b)}: root t/c ${tc.toFixed(4)} against the sized ${tcSized}`);
   }
 
   /* 3. the three-view's lofted bodies, station by station */

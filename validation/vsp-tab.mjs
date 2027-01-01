@@ -371,8 +371,10 @@ function tabFindings(M, cases = CASES) {
 
     /* cards: the sized surfaces */
     const B = (kind) => c.bodies.find((b) => b.kind === kind), w = B("wing"), vt = B("vtail"), area = (b, f) => (f * b.span * (b.rootChord + b.tipChord)) / 2;
-    const tails = vt ? [["VTail", area(vt, 2)]] : [...c.bodies.filter((b) => b.kind === "vfin").map((b) => [/Vertical fin/.test(b.label) ? "VerticalFin" : "VentralFin", Math.abs(area(b, 1))]),
-      ...c.bodies.filter((b) => b.kind === "htail").map((b) => ["Stabilator", area(b, 1)])];
+    /* the names vsp3.js gives the surfaces: the side-by-side's endplate fins and its fixed H-tail (CHG-141) */
+    const tails = vt ? [["VTail", area(vt, 2)]] : [...c.bodies.filter((b) => b.kind === "vfin").map((b) => [b.endplate ? (b.y < 0 ? "EndplateFinL" : "EndplateFinR")
+        : /Vertical fin/.test(b.label) ? "VerticalFin" : "VentralFin", Math.abs(area(b, 1))]),
+      ...c.bodies.filter((b) => b.kind === "htail").map((b) => [b.allMoving ? "Stabilator" : "HorizontalTail", area(b, 1)])];
     const after = (title, n) => T.slice(T.indexOf(title) + 1, T.indexOf(title) + 1 + n), nums = (s) => [...s.replace(/[A-Za-z]+[²³]/g, "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => +m[0]);
     const [wt, wd] = after("Main wing", 2);
     if (w ? !(wt.startsWith("MainWing") && near(nums(wd)[0], area(w, 1) * k * k, tolA) && near(nums(wd)[1], w.span * k)) : wt !== "none on this layout") out.push(`${at}: wing card "${wt}: ${wd}"`);

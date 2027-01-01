@@ -96,10 +96,17 @@ check(lost.length === 0,
     : "every layout within 2% of MTOW; a dropped mass always understates inertia");
 
 /* 3. passive stability signs */
-const bad = rows.filter(r => !(r.H.dynamics.Lp < 0 && r.H.dynamics.Mq < 0 && r.H.dynamics.Zw < 0));
+/* The side-by-side's pair sits abreast ON the CG station (cg.js trims the
+   battery so the CG is on the hubs, CHG-141), so differential thrust gives
+   it no pitch damping at all: Mq is 0, neutral. Its real pitch damping is
+   the rotors' flapping, which this model does not carry (N-236, opened
+   by CHG-141). Neutral is the most it may be; restoring everywhere else. */
+const bad = rows.filter(r => !(r.H.dynamics.Lp < 0 && r.H.dynamics.Zw < 0
+  && (r.key === "sideBySide" ? r.H.dynamics.Mq <= 0 : r.H.dynamics.Mq < 0)));
 check(bad.length === 0,
-  "heave, roll and pitch damping are all restoring",
-  bad.length ? bad.map(r => r.key).join(", ") : "negative on every axis and every layout");
+  "heave, roll and pitch damping are all restoring (the side-by-side's pitch neutral at most)",
+  bad.length ? bad.map(r => `${r.key} Lp ${r.H.dynamics.Lp} Mq ${r.H.dynamics.Mq} Zw ${r.H.dynamics.Zw}`).join(", ")
+    : `negative on every axis and every layout; side-by-side Mq ${rows.find(r => r.key === "sideBySide")?.H.dynamics.Mq}`);
 
 /* 4. Zw ~ 1/sqrt(DL): a prediction the model makes, checkable internally */
 const sorted = rows.slice().sort((a, b) => a.H.diskLoading_Nm2 - b.H.diskLoading_Nm2);
@@ -247,10 +254,14 @@ console.log(`    (DOT/FAA/TC-23/59, 2024). These outputs stay tagged accordingly
     sweep.map(r => `${r.payload} kg: z ${r.zMin.toFixed(3)} m (D ${r.D.toFixed(2)})`).join("; ")
     + ` — worst step ${(100 * Math.max(...jumps)).toFixed(1)}% of D; the bare inequality moved it 17% of D`);
   const mqs = sweep.map(r => r.Mq);
-  check(mqs.every(m => Number.isFinite(m)) && Math.max(...mqs) / Math.min(...mqs) < 1.15,
+  /* A spread, not a ratio: max/min of two negatives is at most 1, so the
+     ratio test this replaces could not fail on the coin toss it was
+     written for (-0.31 / -0.84 = 0.37 < 1.15). Trimmed, all three are 0. */
+  const mqBig = Math.max(...mqs.map(m => Math.abs(m)));
+  check(mqs.every(m => Number.isFinite(m)) && Math.max(...mqs) - Math.min(...mqs) <= 0.15 * mqBig,
     "so the side-by-side's pitch damping is stable across the sweep",
-    `Mq ${mqs.map(m => m.toFixed(3)).join(" / ")} at payload 410/455/500 — within 15%; the coin `
-    + `toss gave -0.31 or -0.84 for the same aircraft depending on the last bits of a subtraction`);
+    `Mq ${mqs.map(m => m.toFixed(3)).join(" / ")} at payload 410/455/500 — spread within 15% of the largest; the coin `
+    + `toss gave -0.31 or -0.84 for the same aircraft depending on the last bits of a subtraction (a spread of 0.53, caught)`);
 }
 
 console.log(`\n${bar}`);

@@ -104,6 +104,7 @@ export function rotorStationsFor(fL, D, tipClear = ROTOR_FIT.tipClear) {
  * @param groups componentWeights().groups, or null for the fraction model
  */
 export function componentCG(p, geom, groups) {
+  if (p?.__sbs && groups && Object.keys(groups).length) return sideBySideCG(p, geom, groups);
   const { fL, MAC, wingLEfrac, MTOW, Wempty, Wbat } = geom;
   const S = CG_STATIONS;
 
@@ -270,6 +271,73 @@ export function componentCG(p, geom, groups) {
                      : derived ? "derived from rotor diameter"
                      : "fallback fractions (10 %, 80 % of fuselage) — not a measurement",
     rotorStationsAreMeasured: !!derived || p.rotorFwdFrac != null || p.rotorAftFrac != null,
+  };
+}
+
+/* =====================================================================
+   THE SIDE-BY-SIDE'S CG (CHG-141)
+   =====================================================================
+   A helicopter carries its CG under the rotor thrust or it cannot hover
+   in trim, and with both rotors at one x station the CG must sit at that
+   station: NASA's deck puts the CG and both rotors at XoL 0.00. The
+   designer gets it there by placing the battery, the one large mass with
+   no fixed home - NASA's OpenVSP model has it 3.26 ft behind the hubs.
+   So the stations come from the body (engine/sbsbody.js): rotor group,
+   drive, nacelles and pylons at the hubs; landing gear at the hubs too
+   (the deck's loc_gear XoL 0.00); the tail at its quarter chord; the
+   body's structure at its skin's centroid; cabin systems at their usual
+   fractions of the CABIN body; the payload at its usual station. The
+   battery and pack systems are then placed where the CG lands on the hubs,
+   inside the cabin and fairing (16.7 % of the cabin body to the boom
+   root). If trim needs it outside that, it is held at the limit and the
+   check reports the CG offset instead of pretending. */
+function sideBySideCG(p, geom, groups) {
+  const { fL, MAC, wingLEfrac, MTOW, Wempty, Wbat } = geom;
+  const S = CG_STATIONS, B = p.__sbs;
+  const atHub = new Set(["motors", "inverters", "rotors", "booms", "nacelle", "driveSys", "gear"]);
+  const cabin = (k) => B.Lcab * S[k].frac;
+  /* Occupants sit in the full cabin section, NASA's 16.7 % to 41.0 % of the
+     body, which straddles the hubs (30.7 %): its middle is their station. */
+  const xPay = B.Lcab * (p.payStationFrac ?? (0.167 + 0.410) / 2);
+  const stationOf = {
+    fuselage: B.xFus, vtail: B.xTail,
+    flightControls: cabin("flightControls"), electrical: cabin("electrical"), ecs: cabin("ecs"),
+    avionics: cabin("avionics"), furnishings: xPay,   // seats, co-located with the payload
+  };
+  for (const k of atHub) stationOf[k] = B.xHub;
+  let m0 = 0, m0x = 0, mPs = 0;
+  const unplaced = [], fixed = [];
+  for (const [k, w] of Object.entries(groups)) {
+    if (!isFinite(w) || w <= 0) continue;
+    if (k === "packSystems") { mPs += w; continue; }
+    const x = stationOf[k];
+    if (x == null) { unplaced.push({ group: k, mass: +w.toFixed(1) }); continue; }
+    m0 += w; m0x += w * x; fixed.push([k, w, x]);
+  }
+  /* x_CG,total = (Wempty x_CG,empty + Wbat x_bat + W_pay x_pay) / MTOW, with
+     the pack systems riding with the battery inside x_CG,empty, solved for
+     x_CG,total = x_hub. */
+  const a = Wempty / Math.max(1e-9, m0 + mPs);
+  const pay = Number(p.payload) || 0;
+  const xBatTrim = (B.xHub * MTOW - a * m0x - pay * xPay) / Math.max(1e-9, a * mPs + Wbat);
+  const lo = 0.167 * B.Lcab, hi = B.boomRootX;
+  const xBat = Math.min(hi, Math.max(lo, xBatTrim));
+  const clamped = Math.abs(xBat - xBatTrim) > 1e-9;
+  stationOf.packSystems = xBat;
+  const itemised = fixed.map(([k, w, x]) => ({ group: k, mass: +w.toFixed(1), station: +x.toFixed(3), moment: +(w * x).toFixed(1) }));
+  if (mPs > 0) itemised.push({ group: "packSystems", mass: +mPs.toFixed(1), station: +xBat.toFixed(3), moment: +(mPs * xBat).toFixed(1) });
+  const xCGempty = (m0 + mPs) > 0 ? (m0x + mPs * xBat) / (m0 + mPs) : B.xHub;
+  const xCGtotal = (Wempty * xCGempty + Wbat * xBat + pay * xPay) / MTOW;
+  return {
+    xCGempty, xCGtotal, xRotFwd: B.xHub, xRotAft: B.xHub, xRotCentroid: B.xHub,
+    xWing: fL * wingLEfrac + 0.40 * (MAC || 0), xBat, xPay, stationOf, itemised,
+    basis: "component buildup, side-by-side body", unplaced,
+    hoverFwdThrustShare: 0.5, hoverLoadedRotorRatio: 1,
+    /* trimmed when the battery could be placed; a held battery leaves an offset */
+    cgWithinRotorArray: !clamped && Math.abs(xCGtotal - B.xHub) < 1e-6 * Math.max(1, fL),
+    rotorStationBasis: "NASA OpenVSP side-by-side body: hubs at 0.307 of the cabin body, battery placed to trim",
+    rotorStationsAreMeasured: true,
+    sbsTrim: { xBatTrim, clamped, cgOffsetM: xCGtotal - B.xHub, cgOffsetOverR: (xCGtotal - B.xHub) / B.R },
   };
 }
 

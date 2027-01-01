@@ -57,7 +57,8 @@ export function generateVSP3File(p, SR) {
      one whose drag the sizing counted. The geometry body's own thickRatio is
      used only if the engine published no vtTC. */
   const tailTC = Number(SR.vtTC);
-  const tailSec = (b) => SYM_SEC(tailTC > 0 ? tailTC : b.thickRatio);
+  /* A tail sized on its own (CHG-141) carries its own t/c. */
+  const tailSec = (b) => SYM_SEC(b.sized || !(tailTC > 0) ? b.thickRatio : tailTC);
 
 
   // ─── Disk AngelScript — verbatim from joby_s2.vsp3 ───────────────────
@@ -574,14 +575,18 @@ void Scale(double curr_scale )
            file sits on the fin; the ventral fin carries none. */
         const h = Math.abs(b.span), up = b.span >= 0;
         const upper = /Vertical fin/.test(b.label || "");
-        out.push(wingGeom(upper ? 'VerticalFin' : 'VentralFin', 255,215,0,
+        /* An endplate fin (CHG-141) stands on a stabiliser tip: it is written
+           at its own y, under its own name, and carries no RAVEN rudder. */
+        const finName = b.endplate ? (b.y < 0 ? 'EndplateFinL' : 'EndplateFinR')
+                      : upper ? 'VerticalFin' : 'VentralFin';
+        out.push(wingGeom(finName, 255,215,0,
                           b.x, b.z, up ? 90 : -90,
                           b.rootChord, b.tipChord, h, b.sweepDeg ?? 0, 0, 0,
                           17, 0,
                           upper ? RAVEN_CONTROLS.vtail
                             .map(c => ssControl(String(c.name).replace(/\s+/g, '_'),
                                        c.eta0, c.eta1, c.chord)).join('') : '',
-                          tailSec(b)));
+                          tailSec(b), b.y ?? 0));
       }
       else if (b.kind === "winglet") {
         /* A WINGLET (CHG-137), one geom per tip, no planar symmetry: a panel
@@ -683,11 +688,12 @@ void Scale(double curr_scale )
     if (num(SR.MTOW)) lines.push(`MTOW ${f(SR.MTOW, 1)} kg.`);
     const surfName = { wing: "MainWing", vtail: "VTail", htail: "Stabilator" };
     for (const b of GEO.bodies.filter(b => ["wing", "vtail", "vfin", "htail"].includes(b.kind))) {
-      const name = b.kind === "vfin" ? (/Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
+      const name = b.kind === "vfin" ? (b.endplate ? (b.y < 0 ? "EndplateFinL" : "EndplateFinR")
+          : /Vertical fin/.test(b.label || "") ? "VerticalFin" : "VentralFin")
         : b.kind === "htail" && !b.allMoving ? "HorizontalTail" : surfName[b.kind];
       const sec = b.kind === "wing"
         ? (SR.selAF?.name ? `section ${SR.selAF.name}${wingSec?.exact === false ? `. ${wingSec.note.replace(/\.$/, "")}` : ""}` : `symmetric, t/c ${f(b.thickRatio, 3)}`)
-        : `symmetric, t/c ${f(tailTC > 0 ? tailTC : b.thickRatio, 3)}`;
+        : `symmetric, t/c ${f(b.sized || !(tailTC > 0) ? b.thickRatio : tailTC, 3)}`;
       const span = b.kind === "vtail" ? `panel span ${f(b.span, 3)} m, dihedral ${f(b.dihedralDeg ?? 45, 1)} deg`
         : b.kind === "vfin" ? `height ${f(Math.abs(b.span), 3)} m` : `span ${f(b.span, 3)} m`;
       lines.push(`${name}: ${span}, LE sweep ${f(b.sweepDeg ?? 0, 2)} deg, ${sec}${b.allMoving ? ", all-moving" : ""}.`);

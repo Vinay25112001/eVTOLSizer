@@ -210,7 +210,7 @@ function fourUpFindings(V, c) {
   const rotor = (b) => b.kind === "rotor";
   const tails = [["cruise propulsor", has((b) => b.kind === "pusher")], ["V-tail", has((b) => b.kind === "vtail")],
     ["fin", has((b) => b.kind === "vfin" && b.span > 0)], ["ventral fin", has((b) => b.kind === "vfin" && b.span < 0)],
-    ["stabilator", has((b) => b.kind === "htail")]].filter(([, y]) => y).map(([n]) => n);
+    ["stabilator", has((b) => b.kind === "htail" && b.allMoving)], ["stabiliser", has((b) => b.kind === "htail" && !b.allMoving)]].filter(([, y]) => y).map(([n]) => n);
   const want = [["turning rotor", has((b) => rotor(b) && !b.stopped)], ["stopped in cruise", has((b) => rotor(b) && b.stopped)],
     [tails.join(" / "), tails.length > 0], ["wing", has((b) => b.kind === "wing")]].filter(([, y]) => y).map(([n]) => n);
   for (const imp of [false, true]) {

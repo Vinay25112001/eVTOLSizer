@@ -180,10 +180,14 @@ check("hover draws the body with no load; a body the check refuses (the multicop
 /* ── 6. The discs ─────────────────────────────────────────────────── */
 console.log("\n6. THE DISCS: six layouts as the app switches to them");
 const geoRotors = (c) => aircraftGeometry(c.p, c.r).bodies.filter((b) => b.kind === "rotor");
-check("hover: one disc per lifting rotor (no pusher), each at the sizer's hover disc loading; together the sizer's hover thrust to 2e-4 (its loading is printed to 0.1 N/m^2)",
+/* The loading is printed to 0.1 N/m^2, so the discs' sum can be off by
+   0.05/DL and no more: 3e-4 on the side-by-side's 170 N/m^2, 1e-4 on the
+   hybrid's 490. A fixed 2e-4 was a coin flip on the light one. A disc too
+   few is 1/n off (8 % on twelve). */
+check("hover: one disc per lifting rotor (no pusher), each at the sizer's hover disc loading; together the sizer's hover thrust to the rounding of that loading (printed to 0.1 N/m^2: 0.05/DL)",
   CASES.every((c) => c.hv.discs.length === geoRotors(c).length && c.hv.discs.length === c.r.nPropHover
     && c.hv.discs.every((d) => near(d.T, c.r.DL_hover_Nm2 * Math.PI * d.R * d.R, 1e-9) && d.working && d.Vv === 0 && near(d.ratio, Math.SQRT1_2, 1e-15))
-    && Math.abs(c.hv.discs.reduce((s, d) => s + d.T, 0) / c.r.drv.T_hov - 1) < 2e-4),
+    && Math.abs(c.hv.discs.reduce((s, d) => s + d.T, 0) / c.r.drv.T_hov - 1) <= 0.05 / c.r.DL_hover_Nm2 + 1e-9),
   CASES.map((c) => `${c.key} ${c.hv.discs.length}: ${(c.hv.discs.reduce((s, d) => s + d.T, 0) / c.r.drv.T_hov).toFixed(5)}`).join("  "));
 const winged = CASES.filter((c) => ["liftcruise", "hybrid", "hybridPusher", "tiltrotor"].includes(c.key));
 /* 38 rotors: lift + cruise 4 (its pusher is not a rotor body), hybrid 12,

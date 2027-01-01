@@ -258,7 +258,8 @@ for (const [type, { html }] of Object.entries(rendered)) {
   }
 }
 
-check(!existsSync(dir), "the bundle's temporary folder is removed", dir);
+/* The pattern, not the path: the path is this machine's and its suffix is random (CHG-149). */
+check(!existsSync(dir), "the bundle's temporary folder is removed", "node_modules/.gagate-<random>");
 console.log("");
 console.log(fails.length ? `GENERAL ARRANGEMENT GATE FAILED: ${fails.length} check(s)\n  ${fails.join("\n  ")}`
                          : `GENERAL ARRANGEMENT GATE PASSED (${passes} checks)`);

@@ -87,10 +87,10 @@ console.log("1. The request");
 console.log("\n2. The computation is the verified one");
 const t0 = Date.now();
 const R = runSectionRans({ x: OX, z: OZ, alphaDeg: 10, Re: 6e6 });
-const sec = ((Date.now() - t0) / 1000).toFixed(1);
+const runMs = Date.now() - t0;   // wall-clock, printed in ms for the report's normaliser (CHG-149)
 // CHG-125's pins (validation/cgrid.mjs), from the same outline, grid and case
 const C125 = { CL: 1.065497122, CD: 0.01409314974 };
-check("the TMR's NACA 0012 at 10 degrees, Re 6e6, converges", R.ok && R.converged, R.ok ? `${R.iterations} steps, ${sec} s` : R.error);
+check("the TMR's NACA 0012 at 10 degrees, Re 6e6, converges", R.ok && R.converged, R.ok ? `${R.iterations} steps, ${runMs} ms` : R.error);
 check("CL and CD are CHG-125's pins for the same case (to 1e-8)", R.ok && near(R.coefficients.CL, C125.CL, 1e-8) && near(R.coefficients.CD, C125.CD, 1e-8),
   R.ok ? `CL ${R.coefficients.CL.toPrecision(10)}, CD ${R.coefficients.CD.toPrecision(10)}` : "");
 check("the grid is the default one: 225 x 65, 14,336 cells, no repair", R.ok && R.grid.NI === 225 && R.grid.NJ === 65 && R.grid.nCells === 14336 && R.grid.repairs === 0);

@@ -25325,3 +25325,114 @@ its seven mutants), and the four lanes below ran on the fixed tree.
   `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-149 — The validation report reads the same on every machine: the CI check compares results, not the order a file system lists folders in, a random temporary folder or digits at rounding level, and it now prints every line that still differs
+
+**Findings:** two found and closed.
+
+- N-239 found here and CLOSED (MEDIUM): on the CI runner `npm run report:check` failed on db36323 even though
+  `npm test` passed (run 53090957836, step "Validation report is current"). The committed VALIDATION.md was
+  current; the report simply does not read the same on the runner (Linux, Node 24) as on the machine that wrote it
+  (Windows, Node 24). 20 lines differed, and the check printed only the first six:
+  - line 1287, studio-units: a list of files in the order the file system lists a folder. NTFS lists names
+    alphabetically, ext4 does not.
+  - line 2526, general-arrangement: the name of its temporary folder, which is random on every run.
+  - lines 4406 to 4432, section-flow: residuals and closure errors at rounding level, e.g. 7.77e-16 here and
+    1.67e-16 there, 3.99e-12 and 1.47e-12. The iteration counts, the lift and the drag beside them (cl 1.338263,
+    cd 0.008902) agreed to every printed digit.
+  The other 14 differing lines were not shown. Two causes found here differ between any two runs, so they are very
+  likely among them:
+  - four run times printed in seconds: rotor-polars twice ("88 s", "65 s"), spalart-allmaras ("4.4 s") and
+    section-rans ("15.0 s"). NORM masks run times only in ms.
+  - flow-speed's measured speed ratios, "median 1.277; rounds 1.28 1.40 ..." twice and "median ratio 0.988".
+    They are timings, not results.
+- N-240 found here and CLOSED (LOW): the report is public, and it printed this machine's own folders. vsp-run and
+  vspaero printed the OpenVSP install and temporary folders (with the Windows user name), and general-arrangement
+  printed its temporary folder. They now print `<tmp>`, `~` and `node_modules/.gagate-<random>`. Reports committed
+  before this change keep those lines in the history; rewriting it is the holder's decision. CI never compared the
+  two OpenVSP sections, because the report already leaves out a section that skipped for a missing tool.
+- N-243 found here and OPEN (LOW): flow-speed is a speed gate, and its verdicts depend on how loaded the machine
+  is. Its old-solver mutant runs the same code as the reference, so that ratio sits near 1.0 with the load's
+  scatter; once on this machine, with three jobs running, the median reached the 1.1 bound. It passed in both
+  CHG-140 release runs (0.984, killed). Not changed here: the two honest verdicts are still compared.
+
+N-221, N-224, N-229, N-231, N-234 and N-238 are unchanged and OPEN. N-243 is new and OPEN.
+
+**Decision:** the check ignores what differs between two honest runs and nothing else. It already did this for
+durations, the commit hash and the Python name. Round-off is added as one more such rule, instead of printing fewer
+digits in each harness:
+- 165 numbers in 25 harnesses are printed in exponent form at 1e-10 or below. Every one is a residual, an error or
+  the difference between two ways of computing one quantity; none is a result of the design. This was surveyed on
+  db36323's report, harness by harness.
+- Each of those harnesses still checks its own bound, and its PASS or FAIL line is still compared.
+- Every number from 1e-9 up is still compared verbatim. That includes the 65 numbers between 1e-9 and 1e-5, such as
+  the viscosity 1.789000e-5 Pa s and the flow solvers' relative discretisation errors 2.28e-9 and 1.58e-9.
+
+The check also now prints up to 200 differing lines, each with the harness it belongs to. One CI run therefore shows
+everything that is left, instead of six lines at a time.
+
+### BEFORE
+
+- `report.mjs --check` printed the first 6 differing lines, with no harness named.
+- NORM (report.mjs) normalised durations, the commit hash and dirty flag, the stamp, the branch fence and the Python
+  name.
+- studio-units printed its as-printed marker and fps lists in the folder's listing order.
+- general-arrangement printed its temporary folder's full path.
+- vsp-run and vspaero printed full paths under the temporary folder and the user's home.
+- rotor-polars, spalart-allmaras and section-rans printed their run times in seconds.
+
+### AFTER
+
+- `report.mjs --check` prints up to 200 differing lines, each as `line N (harness.mjs):`.
+- NORM lives in `validation/lib/report-norm.mjs`, so a gate can test it. It has the same rules as before plus one:
+  `-?\b\d\.\d+e-(?:1\d|[2-9]\d|\d{3})\b` is read as `<round-off>`.
+- studio-units sorts both folder walks, so its lists read the same on every file system.
+- general-arrangement prints `node_modules/.gagate-<random>`.
+- vsp-run and vspaero print `<tmp>\evtol-vsp-run` and `~\Downloads\...`.
+- rotor-polars, spalart-allmaras and section-rans print their run times in ms, which NORM already masks. Seconds
+  are not masked anywhere. A survey of the report found them only as results elsewhere: flight times, time
+  constants, a 60 s resend wait.
+- NORM reads flow-speed's two measured forms, `median N.NNN; rounds ...` and `median ratio N.NNN`, as `<timing>`.
+  Its PASS or FAIL against the 1.1 bound is still compared, and so is the mutant's killed or LIVED.
+
+- THE PROBE. On this machine the report's harnesses were run in the reverse of their listed order, beside a
+  release run, to find lines that depend on the order, the folder walk or the load. 19 harnesses were run before
+  the probe was stopped to keep to two jobs at a time. Compared through NORM with CHG-140's own report, 15 were
+  the same. Three differed only in their run times in seconds, which edit g turns into ms. In flow-speed, the old
+  solver put back LIVED: under the extra load its median speed ratio reached the 1.1 bound, so "all 9 mutants fail
+  the gate" printed FAIL. That is N-243. The other harnesses were not probed. --check now prints up to 200
+  differing lines, so the next CI run shows any that remain.
+
+### LIMITS
+
+- The round-off rule hides any change in a number printed in exponent form at 1e-10 or below, including a residual
+  that grows from 1e-14 to 1e-11. Growth past the harness's own bound still shows, because that harness's verdict is
+  compared; growth within the bound does not.
+- Round-off in numbers printed in fixed notation with many digits (141 values have 11 or more decimals) is not
+  masked. If the runner prints any of them differently, the check names them, and they are fixed in the harness
+  that prints them.
+- flow-speed is a speed gate. Under load, its old-solver mutant LIVED once here (the probe ran beside a release
+  run), and its mutant check then printed FAIL. That is a real outcome of that run, and it is still compared.
+- Why the two machines' residuals differ at rounding level is not established. Both run Node 24, and V8's Math
+  functions are meant to be the same on every platform.
+
+### VALIDATION
+
+`validation/report-norm.mjs` (new; `npm run test:report-norm`, in the chain after report-manifest; manifest entry):
+- The 9 pairs that differ between honest runs compare equal. These are the four section-flow lines of run
+  53090957836, a round-off value whose sign flips, a duration, a commit hash and two of flow-speed's speed ratios.
+- The 10 pairs that differ in a result still differ: the lift in its seventh digit, an iteration count, a residual
+  at 1e-9, a viscosity in its seventh digit, a round-off value grown to 2.5e-3, a verdict, a thrust, the old
+  solver killed in one run and LIVED in the next, a rotor-data median of 1.53 % against 1.54 %, and a flight time
+  of 24.0 s against 24.1 s.
+- 7 mutants of the normaliser, each caught: the round-off rule dropped, widened to every negative exponent, or
+  blind to the sign; the durations no longer normalised; the speed rule dropped or widened to every median; and
+  the old solver's ratio not masked.
+
+Also run on the changed tree: studio-units (31 checks; the as-printed list now ends "tabs.jsx 6,
+DroneStudio.jsx 2, FlyTab.jsx 1", the order the runner printed), general-arrangement (78 checks), vsp-run and vspaero (both with OpenVSP,
+no user name in either), report-manifest (16 checks; runner 207, report 162), harness-manifest, and chart-markers
+(191 of 191).
+
+- Gates run on this tree, all exit 0 (16): `chart-markers`, `dev-docs`, `flow-speed`, `formula-markers`,
+  `formula-register`, `general-arrangement`, `harness-manifest`, `layout-switch`, `report-manifest`,
+  `report-norm`, `rotor-polars`, `section-rans`, `spalart-allmaras`, `studio-units`, `vsp-run`, `vspaero`.

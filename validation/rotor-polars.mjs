@@ -54,7 +54,8 @@ const check = (label, ok, detail = "") => {
 };
 const D = Math.PI / 180;
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-300);
-const secs = (t0) => `${((Date.now() - t0) / 1000).toFixed(0)} s`;
+/* Wall-clock, in ms: the report masks run times in ms, and in seconds it would mask flight times (CHG-149). */
+const secs = (t0) => `${Date.now() - t0} ms`;
 
 const P = { ...DEFAULT_PARAMS }, PI_ = engineInputs(P, null), SR = runSizing(PI_), Z = sizedRotorOf(SR, PI_);
 const CHORD_R = +Z.chordR.toFixed(4);                     // the tab's starting chord (BEMPanel: sizedChordR)

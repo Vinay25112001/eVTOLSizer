@@ -861,8 +861,9 @@ const AS_PRINTED = {
   "src/classes/aircraft/pilot-training/SourcesPanel.jsx": [1, "a handbook's relation, with its own constants in knots and feet"],
 };
 const found = {}, foundP = {};
+/* Sorted, so the printed lists read the same on every file system (CHG-149). */
 const walk = (d) => {
-  for (const e of readdirSync(d)) {
+  for (const e of readdirSync(d).sort()) {
     const p = join(d, e);
     if (statSync(p).isDirectory()) { walk(p); continue; }
     if (!/\.jsx?$/.test(e)) continue;
@@ -898,7 +899,7 @@ const FPS = {
 };
 const fpsFound = {};
 const walkFps = (d) => {
-  for (const e of readdirSync(d)) {
+  for (const e of readdirSync(d).sort()) {
     const p = join(d, e);
     if (statSync(p).isDirectory()) { walkFps(p); continue; }
     if (!/\.jsx?$/.test(e)) continue;

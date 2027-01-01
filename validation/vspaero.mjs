@@ -24,7 +24,7 @@ import { generateVSPScript } from "../src/export/vspscript.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,6 +61,8 @@ function findExe() {
 
 const exe = findExe();
 const dir = join(tmpdir(), "evtol-vspaero");
+/* Printed without the machine's own part: the report is public (CHG-149). */
+const shown = (p) => p.replace(tmpdir(), "<tmp>").replace(homedir(), "~");
 mkdirSync(dir, { recursive: true });
 
 /* The layout with the largest wing is the one worth solving: it has the most
@@ -93,7 +95,7 @@ if (!exe) {
   process.exit(0);
 }
 
-console.log(`  OpenVSP: ${exe}`);
+console.log(`  OpenVSP: ${shown(exe)}`);
 console.log(`  ${KEY}: Sref ${Sref.toFixed(2)} m2, b ${bref.toFixed(2)} m, AR ${AR.toFixed(3)}`);
 console.log("");
 

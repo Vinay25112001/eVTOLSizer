@@ -280,8 +280,8 @@ function march({ Re, chiInf, NY = 161, NX = 1000, X1 = 2, keepAt = [] }) {
   const XQ = 0.970084071;
   const t0 = Date.now();
   const tur = march({ Re: 5e6, chiInf: 3, X1: 1, keepAt: [XQ] });
-  const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  check("turbulent: the march converges at every station", tur.finite && tur.notConverged === 0, `${tur.notConverged} stations short of 1e-12 (last update ${tur.worstLeft.toExponential(1)} in u, ${tur.worstLeftN.toExponential(1)} nu in nut~), ${secs} s`);
+  const secs = Date.now() - t0;   // wall-clock, printed in ms for the report's normaliser (CHG-149)
+  check("turbulent: the march converges at every station", tur.finite && tur.notConverged === 0, `${tur.notConverged} stations short of 1e-12 (last update ${tur.worstLeft.toExponential(1)} in u, ${tur.worstLeftN.toExponential(1)} nu in nut~), ${secs} ms`);
   // TMR, FlatPlate_validation/cf_incomp_results_sa.dat, finest grid (545×385): FUN3D incompressible 2.729090163e-3,
   // SC/TETRA 2.72937e-3. Their mean is the reference.
   const ref = 0.5 * (2.729090163e-3 + 2.72937e-3), cf97 = tur.cfAt(XQ);

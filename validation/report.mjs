@@ -41,6 +41,7 @@ const STD = "NASA-STD-7009B, Standard for Models and Simulations, w/Change 1, 5 
    harness-manifest.mjs so that report-manifest.mjs can check it against
    package.json without importing this file and running the whole suite. */
 import { HARNESSES } from "./harness-manifest.mjs";
+import { NORM } from "./lib/report-norm.mjs";
 
 /* ── the authored judgements ────────────────────────────────────────────
    7009B scores eleven factors 0-4 across two assessments. The standard is
@@ -464,18 +465,8 @@ for (const r of runs)
    Linux runner. The check PASSES on both -- the line records the name of the
    binary, so comparing it byte for byte asks the runner to have been
    installed the same way as the machine that wrote the report. */
-const NORM = t => t
-  .replace(/^(\s*PASS\s+a Python with lxml is available to validate against the schema\s+—\s+)\S+\s*$/gm,
-           "$1<python>")
-  .replace(/^\s*SKIP\s+change fence —.*$/gm, "  SKIP  change fence <branch-dependent>")
-  .replace(/^\s*(?:PASS|FAIL)\s+on "[^"]*": eVTOL engine, defaults and golden snapshot unchanged since master.*$/gm,
-           "  SKIP  change fence <branch-dependent>")
-  .replace(/^\*\*Generated .*$/m, "**Generated <stamp>**")
-  .replace(/\d+(\.\d+)?\s?ms\b/g, "<t> ms")
-  .replace(/"commit":"[0-9a-f]{7,40}"/g, '"commit":"<sha>"')
-  .replace(/"dirty":(?:true|false)/g, '"dirty":<dirty>')
-  .replace(/commit [0-9a-f]{7,40}(, uncommitted changes)?/g, "commit <sha>")
-  .replace(/\r/g, "");
+/* NORM, the normaliser these notes describe, lives in lib/report-norm.mjs
+   (CHG-149), with one more rule: round-off, numbers at 1e-10 and below. */
 /* `let`, because --check may drop tool-gated sections from it below. The file
    WRITTEN by a normal run is always the full report; only the comparison
    copy is ever reduced. */
@@ -546,10 +537,20 @@ if (process.argv.includes("--check")) {
        non-ASCII show up as escapes rather than looking identical on screen. */
     const a = NORM(committed).split("\n"), b = NORM(body).split("\n");
     const cut = (s) => (s === undefined ? "(no such line)" : JSON.stringify(s.slice(0, 160)));
+    /* EVERY LINE, AND WHOSE IT IS (CHG-149). Six lines were shown, and the
+       runner had 20: the rest could only be guessed at. Each differing line
+       now names the harness whose verbatim output holds it. */
+    const owner = (L, i) => {
+      for (let k = Math.min(i, L.length - 1); k >= 0; k--) {
+        const m = /^<details><summary><code>([^<]+)<\/code>/.exec(L[k]);
+        if (m) return m[1];
+      }
+      return "the report body";
+    };
     let shown = 0;
-    for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) {
+    for (let i = 0; i < Math.max(a.length, b.length) && shown < 200; i++) {
       if (a[i] === b[i]) continue;
-      console.log(`\n      line ${i + 1}:`);
+      console.log(`\n      line ${i + 1} (${owner(b, i)}):`);
       console.log(`        committed: ${cut(a[i])}`);
       console.log(`        this build: ${cut(b[i])}`);
       shown++;

@@ -37,7 +37,7 @@ import { findOpenVSP } from "./lib/openvsp.mjs";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { writeFileSync, mkdirSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 
 const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.24,
@@ -52,6 +52,8 @@ console.log("OPENVSP SCRIPT-RUN GATE");
 console.log("=".repeat(72));
 
 const dir = join(tmpdir(), "evtol-vsp-run");
+/* Printed without the machine's own part: the report is public (CHG-149). */
+const shown = (p) => p.replace(tmpdir(), "<tmp>").replace(homedir(), "~");
 mkdirSync(dir, { recursive: true });
 
 const keys = Object.keys(CFG.CONFIGURATIONS), WINGLETS = {};
@@ -67,7 +69,7 @@ for (const k of keys) {
   writeFileSync(join(dir, `${k}.vspscript`),
     generateVSPScript(p, SR, { outFile: `${k}.vsp3` }));
 }
-console.log(`  ${keys.length} scripts written to ${dir}`);
+console.log(`  ${keys.length} scripts written to ${shown(dir)}`);
 
 const exe = findOpenVSP();
 if (!exe) {
@@ -78,7 +80,7 @@ if (!exe) {
   console.log("  what this run proved.");
   process.exit(0);
 }
-console.log(`  OpenVSP: ${exe}`);
+console.log(`  OpenVSP: ${shown(exe)}`);
 console.log("");
 
 let bad = 0;

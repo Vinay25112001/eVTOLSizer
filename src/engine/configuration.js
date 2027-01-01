@@ -386,6 +386,16 @@ export const CONFIG_CAPABILITIES = {
        "fixed skids" (IEEE Spectrum, "Meet the VoloCity"). Sized in
        engine/skidgear.js; a designer's p.landingGear "wheels" overrides. */
     skids: true,
+    /* Are the hubs joined by a RING? yes (CHG-139): the user's reference
+       picture carries the rotors on a ring of tubes with radial arms to the
+       cabin. Sized in engine/ringframe.js; p.rotorFrame "arms" leaves it off. */
+    ringFrame: true,
+    /* Does each motor hang UNDER its arm? yes (CHG-139): the same picture
+       draws every lift motor as a pod below the hub, a can with a cone under
+       it, the rotor on a short shaft above. The can is RAVEN's motor; the cone
+       is a fairing, weighed as cowling in engine/nacelle.js. p.motorMount
+       "above" keeps RAVEN's stack on top of the arm. */
+    underslungMotors: true,
     /* Does a rotor PHYSICALLY TILT? rotors spin throughout; nothing tilts.
        Feeds AFDD00's f_tilt = 1.1794 blade factor, which NDARC defines
        "for tilting rotors; 1.0 otherwise". This used to be inferred as
@@ -677,8 +687,18 @@ export const CONFIG_REFERENCE = {
    share does not apply. Applying it would demand T/W 2.00, which drives a
    runaway — the model would be describing an aircraft nobody builds. */
 export const CONFIG_DEFAULTS = {
-  /* [SRC] NASA/TM-20210017971 Table 12, Quad-E column. */
-  multicopter:  { nRotors: 4,  DL_lbft2: 3.00, vCruise_ms: 50.4, LD_target: 5.80,
+  /* [SRC] NASA/TM-20210017971 Table 12, Quad-E column — every value here
+     but the rotor count.
+     EIGHT ROTORS, NOT NASA'S FOUR (CHG-139). The user's reference picture of
+     the multicopter (MC-VTOL-3V-05) has "8x Distributed Fixed-Pitch Lift
+     Rotors" on a ring, and on 2026-12-31 the user said of it "see this and
+     follow this". NASA's referents set their own count (validation/
+     nasa-vehicles.js: Quad-E 4), so the benchmark does not move. What the
+     choice costs is a result, not hidden: at Quad-E's disk loading and the
+     renderer's mission, eight rotors on a non-overlapping ring size to
+     3,037 kg against four's 2,518 kg (+21 %), mostly eight long arms (370
+     against 228 kg), motors and the battery that carries them. */
+  multicopter:  { nRotors: 8,  DL_lbft2: 3.00, vCruise_ms: 50.4, LD_target: 5.80,
                   etaHov: 0.700, tipSpeed_ms: 167.64, oeiThrustShare: true,
                   /* [SRC] A MULTICOPTER FUSELAGE IS A POD, NOT A TUBE.
                      Every configuration in this tool used one universal 7.2 m

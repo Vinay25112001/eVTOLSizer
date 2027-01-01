@@ -236,15 +236,25 @@ function findings(xml, p, SR) {
     const i = xml.indexOf(`<Name>${name}</Name>`), j = xml.indexOf("</Geom>\n    <Geom>", i);
     const seg = xml.slice(i, j < 0 ? undefined : j);
     const v = (k) => { const m = seg.match(new RegExp(`<${k} Value="([^"]*)"`)); return m ? +m[1] : NaN; };
+    /* the geom's own text, to the next geom (vsp-geoms.js splits the file the same way) */
+    const k2 = i < 0 ? -1 : xml.slice(i).search(/<Geom>\s*(?=<ParmContainer>|<CustomGeom>)/), own = i < 0 ? "" : xml.slice(i, k2 < 0 ? undefined : i + k2);
+    const all = (k) => [...own.matchAll(new RegExp(`<${k} Value="([^"]*)"`, "g"))].map((x) => +x[1]);
     return i < 0 ? null : { at: [v("X_Location"), v("Y_Location"), v("Z_Location")], ry: v("Y_Rotation"), rz: v("Z_Rotation"), rx: v("X_Rotation"),
-      L: v("Length"), W: v("Ellipse_Width"), H: v("Ellipse_Height"), D: v("Diameter"), sym: v("Sym_Planar_Flag") };
+      L: v("Length"), W: v("Ellipse_Width"), H: v("Ellipse_Height"), D: v("Diameter"), sym: v("Sym_Planar_Flag"),
+      Wend: all("Ellipse_Width").at(-1), Hend: all("Ellipse_Height").at(-1) };
   };
   for (const b of bodies.filter((o) => o.kind === "boom" && !o.stations)) {
     /* A skid cross tube spans the centreline (CHG-138): the file holds its
        half from y = 0, mirrored in XZ, as it holds the wing. */
-    const half = b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
-    const a = half ? [b.x0, 0, b.z0 ?? b.z] : turned(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
-      e = half ? [b.x1, Math.abs(b.y), b.z] : turned(b, [b.x1, b.y, b.z]), m = of(b.label);
+    const half = (b.skidPart || b.ringMember) && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
+    /* A ring tube (CHG-139) is written from its forward end, the smaller x
+       (on a tie the end nearer the centreline), so that its image in y = 0
+       is a tube of the file; the drawn tube runs hub k to hub k + 1. */
+    const back = b.ringMember && !half && (b.x1 < b.x0 - 1e-9 || (Math.abs(b.x1 - b.x0) <= 1e-9 && Math.abs(b.y) < Math.abs(b.y0 ?? b.y)));
+    let a = half ? [b.x0, 0, b.z0 ?? b.z] : turned(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
+      e = half ? [b.x1, Math.abs(b.y), b.z] : turned(b, [b.x1, b.y, b.z]);
+    if (back) [a, e] = [e, a];
+    const m = of(b.label);
     if (!m) { out.push(`${b.label}: not in the file`); continue; }
     if (half && m.sym !== 2) out.push(`${b.label}: a half tube the file does not mirror (Sym_Planar_Flag ${m.sym})`);
     const y = (m.ry * Math.PI) / 180, z = (m.rz * Math.PI) / 180;
@@ -259,7 +269,10 @@ function findings(xml, p, SR) {
        (CHG-072), turned about z only, its width. */
     const dx = Math.abs(e[0] - a[0]) / gap(a, e), wx = Math.abs(Math.sin(z) * Math.cos(y)), hx = Math.abs(Math.sin(y));
     const want = b.chord && dx < 1e-9 ? [wx > 0.5 ? b.chord : 2 * b.radius, hx > 0.5 ? b.chord : 2 * b.radius] : [2 * b.radius, 2 * b.radius];
-    if (!near(m.W, want[0]) || !near(m.H, want[1])) out.push(`${b.label}: section ${m.W.toFixed(3)} x ${m.H.toFixed(3)} m against ${want.map((v) => v.toFixed(3)).join(" x ")}`);
+    /* A tapered member (CHG-139, a pod's cone) starts at its radiusStart. */
+    const k0 = Number(b.radiusStart) > 0 ? Number(b.radiusStart) / b.radius : 1;
+    if (!near(m.W, k0 * want[0]) || !near(m.H, k0 * want[1])) out.push(`${b.label}: section ${m.W.toFixed(3)} x ${m.H.toFixed(3)} m against ${want.map((v) => (k0 * v).toFixed(3)).join(" x ")}`);
+    if (!near(m.Wend, want[0]) || !near(m.Hend, want[1])) out.push(`${b.label}: end section ${m.Wend.toFixed(3)} x ${m.Hend.toFixed(3)} m against ${want.map((v) => v.toFixed(3)).join(" x ")}`);
   }
   for (const b of bodies.filter((o) => o.kind === "rotor" || o.kind === "pusher")) {
     const m = of(b.kind === "pusher" ? "CruisePusher" : b.label), at = turned(b, [b.x, b.y, b.z]);

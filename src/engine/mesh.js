@@ -49,16 +49,27 @@ export function ring(x, y, z, w, h, n, r = 0) {
 }
 
 /** Loft a body (fuselage / sponson / nacelle) into quads between stations. */
-function loftFaces(b, seg, colour) {
+function loftFaces(b, seg, colour, glassColour) {
   const out = [];
+  /* WINDOWS (CHG-139): a face whose centre falls inside one of the body's
+     `glazing` bands takes the glass colour; see geometry.js POD_GLAZING for
+     the convention. Angles are folded into [-90, 270) so a band may cross 0. */
+  const glazing = Array.isArray(b.glazing) && glassColour ? b.glazing : null;
+  const isGlass = (t, aDeg) => glazing && glazing.some(g => {
+    if (t < g.t0 || t > g.t1) return false;
+    const inBand = (lo, hi) => aDeg >= lo && aDeg <= hi;
+    return inBand(g.a0, g.a1) || (g.mirror && inBand(180 - g.a1, 180 - g.a0));
+  });
   const L = b.x1 - b.x0;  // @formula FORMULA-GEOM-342
   const rings = b.stations.map(s =>
     ring(b.x0 + s.t * L, b.y, b.z + (s.dz || 0), s.w / 2, s.h / 2, seg, s.r || 0));
   for (let k = 0; k < rings.length - 1; k++) {
     const A = rings[k], B = rings[k + 1];  // @formula FORMULA-GEOM-343
+    const tMid = (b.stations[k].t + b.stations[k + 1].t) / 2;
     for (let i = 0; i < seg; i++) {
       const j = (i + 1) % seg;  // @formula FORMULA-GEOM-344
-      out.push({ v: [A[i], A[j], B[j], B[i]], colour });
+      const aDeg = ((((i + 0.5) * 360) / seg + 90) % 360) - 90;
+      out.push({ v: [A[i], A[j], B[j], B[i]], colour: isGlass(tMid, aDeg) ? glassColour : colour });
     }
   }
   /* Cap the ends so the body reads as solid from any angle. */
@@ -199,6 +210,7 @@ export const PALETTE = {
   /* Gear is dark and unsaturated: structure the eye reads as underneath the
      aircraft, not another propulsion item competing with the rotors. */
   tyre:      [ 58,  60,  66],
+  glass:     [ 70, 104, 134],   // cabin windows (CHG-139)
   strut:     [118, 124, 134],
   diskPush:  [ 90, 196, 140],
   bladePush: [ 70, 150, 110],
@@ -328,7 +340,11 @@ export function boomFaces(b, colour) {
   const cross = (a2, b2) => [a2[1]*b2[2]-a2[2]*b2[1], a2[2]*b2[0]-a2[0]*b2[2], a2[0]*b2[1]-a2[1]*b2[0]];  // @formula FORMULA-GEOM-380
   const norm = (v) => { const L = Math.hypot(...v) || 1; return v.map(c => c / L); };
   const e1 = norm(cross(u, ref)), e2 = norm(cross(u, e1));
-  const R = b.radius || 0.1;
+  const R1 = b.radius || 0.1;
+  /* A TAPERED MEMBER (CHG-139): `radiusStart` is the radius at the
+     (x0, y0, z0) end, so a motor fairing narrows to its tip; without it the
+     member is the plain tube it always was. */
+  const R0 = Number(b.radiusStart) > 0 ? Number(b.radiusStart) : R1;
   /* A FAIRED MEMBER IS NOT A TUBE. RAVEN models its Main Gear Struts as a
      WING geom — an aerofoil section, chord streamwise — not a rod, and a bare
      cylinder of the same thickness reads as scaffolding next to it. When
@@ -337,7 +353,7 @@ export function boomFaces(b, colour) {
      is orthogonal to the member, so the chord is projected onto whichever of
      them carries the x direction. */
   const chord = Number(b.chord) || 0;
-  const rings = [0, 1].map(t => Array.from({ length: seg }, (_, i) => {
+  const rings = [0, 1].map(t => { const R = t ? R1 : R0; return Array.from({ length: seg }, (_, i) => {
     const a2 = (2 * Math.PI * i) / seg, c = Math.cos(a2), s2 = Math.sin(a2);  // @formula FORMULA-GEOM-381
     let A = R, Bx = R;
     if (chord > 0) {
@@ -349,7 +365,7 @@ export function boomFaces(b, colour) {
     return [x0 + d[0] * t + A * e1[0] * c + Bx * e2[0] * s2,  // @formula FORMULA-GEOM-384
             y0 + d[1] * t + A * e1[1] * c + Bx * e2[1] * s2,
             z0 + d[2] * t + A * e1[2] * c + Bx * e2[2] * s2];
-  }));
+  }); });
   for (let i = 0; i < seg; i++) {
     const j = (i + 1) % seg;  // @formula FORMULA-GEOM-385
     out.push({ v: [rings[0][i], rings[0][j], rings[1][j], rings[1][i]], colour });
@@ -389,7 +405,13 @@ export function buildMesh(geo, palette, opts = {}) {
   const P = palette;
   const faces = [];
   for (const b of geo.bodies || []) {
-    if (b.kind === "fuselage") faces.push(...loftFaces(b, seg, P.body));
+    /* 34 segments for a glazed body: 2 mod 4, so one face is CENTRED on the
+       roof line (90 deg) and the windscreen's 8 deg centre post is drawn; at
+       any multiple of 4 a vertex sits there and both neighbours fall inside
+       the panes. */
+    if (b.kind === "fuselage") faces.push(...(b.glazing
+      ? loftFaces(b, 34, P.body, P.glass || [70, 104, 134])
+      : loftFaces(b, seg, P.body)));
     else if (b.kind === "sponson") faces.push(...loftFaces(b, Math.max(8, seg - 4), P.sponson));
     else if (b.kind === "nacelle") {
       /* A TILTING NACELLE MUST TILT WITH ITS ROTOR. The rotor was drawn

@@ -86,6 +86,84 @@ const FT2_PER_M2 = 10.7639;
  *   `nacelleTechFactor` (default 1.0).
  * @param {object} g { motorMassKg, nMotors, MTOW }
  */
+/* ── THE MOTOR POD'S FAIRING (CHG-139) ────────────────────────────────
+   The user's multicopter picture (MC-VTOL-3V-05) hangs every lift motor in a
+   pod under its arm: a can, then a cone about as long as the can is wide. The
+   can is the motor itself, drawn at RAVEN's measured diameter (geometry.js
+   RAVEN_ROTOR_STACK.motorDiaOverD, 0.121 D; a gate holds the two equal); it is
+   the motor's own case and already in the motor mass. The CONE is a fairing
+   over the motor's end, which is what NDARC calls cowling, so its wetted area
+   is the S_nac the cowling equation above has been waiting for, and it is
+   weighed rather than drawn for free.
+   THE CAN IS A REAL MOTOR OF THE SIZED MASS, in diameter and in length. The
+   motor mass comes from the EMRAX family (engine/motormass.js), so the can's
+   size does too, read from the manufacturer's own pages (emrax.com/e-motors,
+   EMRAX 188, 228, 268 and 348, read 2026-12-31; "Casing diameter", "Axial
+   length", "Dry mass", the combined-cooled figure): 188, 228, 268, 348 mm
+   across, 77, 86, 94, 112 mm long, 7.6, 13.2, 21.9, 43.5 kg. Least-squares
+   power laws over the four: diameter 0.09199 m^0.3508 (worst residual 1.3 %),
+   length 0.04969 m^0.2125 (1.9 %), m in kg, lengths in m; the diameter's
+   exponent near 1/3 is a motor of constant proportions. Past the largest,
+   43.5 kg, EMRAX stacks two equal motors on one shaft ("Two motors can be
+   stacked together to achieve doubled power / torque"; the EMRAX Twin), so the
+   can is two motors of half the mass, end to end; the brackets and rods of
+   the twin are not dimensioned there and are left out. More than two is past
+   anything EMRAX publishes, and the pod says so (beyondPublished).
+   src/Components.jsx holds older EMRAX figures (the 348 at 29.0 kg against
+   43.5 kg on the page) that the motor-mass fit was made from: N-234, its own
+   change. RAVEN's 0.121 D and 0.145 D stay only as the fallback when no motor
+   mass is known (the ewf weight model). They used to be the rule, and at the
+   default's 6.45 m rotor drew a 0.78 m can for a 36 kg motor and weighed
+   9.9 m^2 of cone, and a can 0.9 m long that put the cone's tip
+   below the skids' ground; the EMRAX rule gives about 0.32 by 0.11 m.
+   The cone length (one motor diameter) and its tip (a fifth of the can's
+   radius, so the point is rounded off rather than a needle) are read off the
+   user's picture; no source gives a fairing shape for an electric lift motor.
+   AFDD82's cowling fit is to turboshaft cowls, which carry fire walls and
+   hinged doors a motor fairing does not, so the weight is high rather than
+   low; that is the side to err on, and it is stated here. */
+export const MOTOR_POD = {
+  motorDiaOverD: 0.121,          // RAVEN, = geometry.js RAVEN_ROTOR_STACK.motorDiaOverD (fallback only)
+  motorLenOverD: 0.145,          // RAVEN, = geometry.js's stack offset (fallback only)
+  /* [kg combined cooled, casing diameter m, axial length m], emrax.com, read 2026-12-31 */
+  emrax: [[7.6, 0.188, 0.077], [13.2, 0.228, 0.086], [21.9, 0.268, 0.094], [43.5, 0.348, 0.112]],
+  emraxDiaFit: { a: 0.09199, b: 0.3508 },   // D_m = a m_kg^b over the four (above)
+  emraxLenFit: { a: 0.04969, b: 0.2125 },   // L_m = a m_kg^b over the four (above)
+  emraxMaxKg: 43.5,              // the largest; beyond it the motors stack
+  emraxStackMax: 2,              // the EMRAX Twin; more is past the published range
+  coneLenOverMotorDia: 1.0,      // the user's picture
+  tipRadiusFrac: 0.2,            // the user's picture
+};
+/** How many equal EMRAX motors make one of this mass (kg): one up to the
+    largest, then as many as it takes (two is the EMRAX Twin). */
+export function motorPodStack(motorKgEach) {
+  return motorKgEach > 0 ? Math.max(1, Math.ceil(motorKgEach / MOTOR_POD.emraxMaxKg)) : 1;
+}
+/** The can's diameter, m: an EMRAX motor of this mass (kg each), stacked past
+    the largest, or RAVEN's 0.121 of the rotor diameter D when no motor mass
+    is known. */
+export function motorPodDiaM(motorKgEach, D) {
+  const f = MOTOR_POD.emraxDiaFit;
+  if (motorKgEach > 0) return f.a * Math.pow(motorKgEach / motorPodStack(motorKgEach), f.b);
+  return D > 0 ? MOTOR_POD.motorDiaOverD * D : 0;
+}
+/** The can's length, m: the stacked motors end to end, or RAVEN's 0.145 D
+    when no motor mass is known. */
+export function motorPodLenM(motorKgEach, D) {
+  const f = MOTOR_POD.emraxLenFit, n = motorPodStack(motorKgEach);
+  if (motorKgEach > 0) return n * f.a * Math.pow(motorKgEach / n, f.b);
+  return D > 0 ? MOTOR_POD.motorLenOverD * D : 0;
+}
+/** Wetted area of the n cone fairings, m^2: the lateral area of a frustum
+    from the can's radius down to the tip radius, exactly what mesh.js draws.
+    diaM is the can's diameter (motorPodDiaM). */
+export function motorPodCowlAreaM2(diaM, n) {
+  const r1 = Math.max(0, diaM) / 2, r0 = MOTOR_POD.tipRadiusFrac * r1;
+  const len = MOTOR_POD.coneLenOverMotorDia * 2 * r1;
+  const slant = Math.sqrt((r1 - r0) * (r1 - r0) + len * len);
+  return Math.max(0, n) * Math.PI * (r1 + r0) * slant;
+}
+
 export function nacelleGroup(p = {}, g = {}) {
   const nEng = Math.max(1, Math.round(g.nMotors ?? 0));
   const wEngLb = Math.max(0, (g.motorMassKg ?? 0) * LB);  // @formula FORMULA-PROP-148

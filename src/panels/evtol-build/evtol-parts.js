@@ -94,6 +94,10 @@ function monotone(xs, ys) {
    geometry's own axes. Rings at the stations are the stations exactly;
    rings between them are drawn. Two stations at one t are a step (an end
    face), not a curve. */
+/* How many points round a fuselage ring. 64 lands on every one of mesh.js's
+   16 sides; a glazed body (the multicopter's egg, CHG-139) is drawn there
+   with 34 sides so a face sits on the roof line, and 68 lands on those. */
+export const fuselageAround = (b) => (Array.isArray(b?.glazing) && b.glazing.length ? 68 : 64);
 export function loftRings(b, { around = 64, maxStep = 0.12 } = {}) {
   const L = b.x1 - b.x0, st = b.stations, rings = [];
   const y = b.y ?? 0;
@@ -309,9 +313,10 @@ export function buildEvtol(plan) {
   const bodyMeshes = (b, it) => {
     switch (b.kind) {
       case "fuselage": {
-        const rings = loftRings(b, { around: 64, maxStep: 0.1 });
+        const around = fuselageAround(b);
+        const rings = loftRings(b, { around, maxStep: 0.1 });
         const L = b.x1 - b.x0;
-        const g = ringsGeometry(rings.map((r) => r.pts), W, { uv: (i, k) => [(rings[i].x - b.x0) / L, k / 64] });
+        const g = ringsGeometry(rings.map((r) => r.pts), W, { uv: (i, k) => [(rings[i].x - b.x0) / L, k / around] });
         const map = paintFuselage(plan);
         const mat = map ? new THREE.MeshPhysicalMaterial({ map, roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12, side: THREE.DoubleSide }) : M.white;
         const m = mesh(g, mat, "fuselage"); fuselageMeshes.push(m);
@@ -394,6 +399,12 @@ export function buildEvtol(plan) {
           const R = b.radius;
           return [latheBetween(W(...p0), W(...p1), [[R * 0.98, 0], [R, 0.08], [R, 0.92], [R * 0.98, 1]], M.dark, 40),
                   latheBetween(W(...p1), W(p1[0], p1[1], p1[2] + 0.55 * R), [[R * 0.62, 0], [R * 0.56, 0.4], [R * 0.36, 0.78], [0.001, 1]], M.white, 32)];
+        }
+        /* A pod's cone (CHG-139): radiusStart at the (x0, y0, z0) end, the tip;
+           the motor's own radius where it meets the can. */
+        if (b.podFairing) {
+          const r0 = Number(b.radiusStart) > 0 ? Number(b.radiusStart) : b.radius;
+          return [latheBetween(W(...p0), W(...p1), [[0, 0], [r0, 0], [b.radius, 1]], M.white, 40)];
         }
         if (b.motorPart) return [mesh(ringsGeometry(memberRings(p0, p1, b.radius, 0, 32), W), M.alu, "spacer")];
         if (label === "Pusher shaft") return [mesh(ringsGeometry(memberRings(p0, p1, b.radius, 0, 32), W), M.white, "shaft")];

@@ -794,6 +794,7 @@ function runSizingCore(p0) {
   let rotorOut=null;   // engine/rotorgroup.js detail — which rotor model ran, and its chord
   let fcOut=null;      // engine/flightcontrols.js detail — model and base used
   let boomOut=null;    // engine/booms.js detail — arm, radius, wall, attachment split
+  let nacelleOut=null; // engine/nacelle.js detail — support, cowling, the motor pod as sized (CHG-139)
   let dragAreasOut=null;
   let buildupFallbacks=0, lastFallbackTotal=null, lastIterFellBack=false, lastIterMTOW=null;
   /* Pack-systems mass feeds the NEXT iteration — it depends on pack size, which
@@ -1342,7 +1343,7 @@ function runSizingCore(p0) {
       lastIterFellBack = !cwOK; lastIterMTOW = MTOW;
       Wempty = cwOK ? cw.total : ewf*MTOW;  // @formula FORMULA-SIZING-256
       weightGroups=cw.groups; groupSumsOut=cw.groupSums; gearOut=cw.gearDetail; avOut=cw.avionicsDetail;
-      driveOut=cw.driveDetail; rotorOut=cw.rotorDetail; fcOut=cw.fcDetail; boomOut=cw.boomDetail;
+      driveOut=cw.driveDetail; rotorOut=cw.rotorDetail; fcOut=cw.fcDetail; boomOut=cw.boomDetail; nacelleOut=cw.nacelleDetail??null;
     } else {
       Wempty=ewf*MTOW;  // @formula FORMULA-SIZING-257
       weightGroups=null;
@@ -1857,7 +1858,7 @@ function runSizingCore(p0) {
   const skidsOut = gearOut?.kind === "skids"
     ? skidLayout({ gear: gearOut, MTOW, fL: +fusLenEff.toFixed(3), fD: Number(p.fusDiam) || 1.65,
         xCG: +xCGtotal.toFixed(3),
-        bellyAt: (x) => fuselageUndersideZ(+fusLenEff.toFixed(3), Number(p.fusDiam) || 1.65, Number(p.fusHeight) || 0, x),
+        bellyAt: (x) => fuselageUndersideZ(+fusLenEff.toFixed(3), Number(p.fusDiam) || 1.65, Number(p.fusHeight) || 0, x, p.cabinShape),
         rho: rhoCr, V: p.vCruise, mu: muCr })
     : null;
   if (skidsOut?.applicable && dragAreasOut && Number.isFinite(dragAreasOut.total)) {
@@ -3874,6 +3875,9 @@ function runSizingCore(p0) {
        from statics on three [LAY] geometric assumptions, so the arm and
        radius it actually used must be visible to be challenged. */
     boomDetail:boomOut,
+    /* the nacelle group's split and the motor pod it weighed (CHG-139): the
+       drawn can and cone are read from here, so they are the weighed ones */
+    nacelleDetail:nacelleOut,
     /* RAW component masses, unrounded and unlabelled (null under the ewf model).
        `weightBreak` is the display form: relabelled, rounded and sorted, which
        makes it lossy for analysis. Benchmarks need to re-roll components onto

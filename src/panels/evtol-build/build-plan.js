@@ -114,7 +114,7 @@ export function itemOf(b) {
     case "nacelle": return { key: `nacelle:${stem("nacelle")}`, group: "nacelles", label: `${stem("nacelle")} nacelle` };
     case "boom": {
       if (b.motorPart && / hub$/.test(label)) return { key: `rotor:${stem("hub")}`, group: "rotors", label: rotorName(stem("hub")) };
-      if (b.motorPart) { const s = label.replace(/ (motor|spacer|linkage)$/, ""); return { key: `motor:${s}`, group: "motors", label: motorName(s) }; }
+      if (b.motorPart) { const s = label.replace(/ (motor fairing|motor|spacer|linkage)$/, ""); return { key: `motor:${s}`, group: "motors", label: motorName(s) }; }
       if (b.nacelleMember) { const s = label.replace(/ nacelle.*$/, ""); return { key: `nacelle:${s}`, group: "nacelles", label: `${s} nacelle` }; }
       if (label === "Pusher shaft") return { key: "pusher", group: "pusher", label: "Cruise pusher" };
       /* The multicopter's skid gear (CHG-138): each tube its own gear part. */
@@ -123,6 +123,9 @@ export function itemOf(b) {
       /* A multicopter's arms ride on a deck carried by this pylon. */
       if (label === "Rotor pylon") return { key: "arm:pylon", group: "arms", label: "Rotor pylon" };
       if (/^Arm \d+$/.test(label)) return { key: `arm:${label}`, group: "arms", label };
+      /* The multicopter's ring (CHG-139): each tube hub to hub its own part,
+         fitted with the arms it joins. */
+      if (b.ringMember) return { key: `arm:${label}`, group: "arms", label };
       if (/ pylon$/.test(label)) return { key: `pylon:${label}`, group: "pylons", label };
       if (b.stations) return { key: `boom:${label}`, group: "booms", label };
       return { key: `other:${label}`, group: "other", label };
@@ -268,6 +271,8 @@ export function buildPlan(p, SR) {
   const nacelles = bodies.filter((b) => b.kind === "nacelle");
   const arms = bodies.filter((b) => b.kind === "boom" && /^Arm \d+$/.test(String(b.label)));
   const armPylon = bodies.find((b) => b.kind === "boom" && b.label === "Rotor pylon");
+  const ringT = bodies.filter((b) => b.kind === "boom" && b.ringMember);
+  const pods = bodies.filter((b) => b.kind === "boom" && b.podFairing);
   const linkages = bodies.filter((b) => b.kind === "boom" && / linkage$/.test(String(b.label)));
   const zGround = geo.gear?.zGround ?? Math.min(...bodies.filter((b) => b.kind === "wheel").map((b) => b.z - b.radius));
 
@@ -390,8 +395,8 @@ export function buildPlan(p, SR) {
       case "pylons": return { qty: count("pylons"), text: "Boom pylons, wing to boom" };
       case "arms": return { qty: count("arms"), text: arms[0].chord > 0
         ? `Faired rotor support, ${m(arms[0].chord)} chord by ${m(2 * arms[0].radius)} deep, in two halves${armPylon ? " on the pylon that carries them" : " across the cabin top"}`
-        : `Rotor arms, ${m(2 * arms[0].radius)} across${armPylon ? `: ${arms.length} arms and the pylon that carries them` : ""}` };
-      case "motors": return { qty: count("motors"), text: "Motors, one under each rotor", note: "shape drawn" };
+        : `Rotor arms, ${m(2 * arms[0].radius)} across${armPylon ? `: ${arms.length} arms and the pylon that carries them` : ""}${ringT.length ? `; the ring joining the hubs, ${ringT.length} tubes ${m(2 * ringT[0].radius)} across` : ""}` };
+      case "motors": return { qty: count("motors"), text: pods.length ? "Motors, one hung under each arm in its cone fairing" : "Motors, one under each rotor", note: pods.length ? "sized" : "shape drawn" };
       case "nacelles": return { qty: count("nacelles"), text: "Nacelles", note: "shape drawn" };
       case "rotors": return { qty: count("rotors"), text: `${RotorWord}${tilting.length && tilting.length < rotors.length ? ` (${tilting.length} tilting, ${rotors.length - tilting.length} lift-only)` : ""}: ${sizeText()}` };
       case "pusher": return { qty: 1, text: `Cruise pusher: ${N.Dp} across, ${plural(N.nbp, "blade")}, on its shaft`, note: pusherSet ? null : "size drawn" };
@@ -450,14 +455,20 @@ export function buildPlan(p, SR) {
       arms[0].chord > 0
         ? `Each half of the support runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(arms[0].chord)} chord, ${m(2 * arms[0].radius)} deep.`
         : `Each arm runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(2 * arms[0].radius)} across.`,
+      ...(ringT.length ? [`Join the hubs with the ring: ${plural(ringT.length, "tube")}, hub to hub in the plane of the arms, ${list([...new Set(ringT.map((a) => m(armLen(a))))])} long and ${m(2 * ringT[0].radius)} across. It is the ring the sizing weighed; it adds its own weight and takes no load off the arms.`] : []),
       ...(arms[0].chord > 0 ? ["The support is the one NASA give their side-by-side: a faired cross-bar that makes no lift, aspect ratio 15 and 40 % thick, weighed as a tilt-rotor wing for a 2 g jump take-off and a torsion frequency of 0.8 per rev (Johnson, Silva and Solis, AHS 2018)."] : []),
     ] : [],
     motors: [
       ...(nacelles.length ? [fixedNacelles
         ? `Fit the ${plural(nacelles.length, "nacelle")}: ${nacelles.length - fixedNacelles} turn with their rotor, and ${fixedNacelles} stay fixed while the rotor turns on a linkage (${plural(linkages.length, "linkage")}).`
         : `Fit the ${plural(nacelles.length, "nacelle")}: each turns with its rotor.`] : []),
+      ...(pods.length ? [
+        `Hang ${plural(count("motors"), "motor")} under the arms, one below each rotor hub, the shaft running up through the arm to the hub; then close each in its cone fairing.`,
+        "Each motor is drawn as large as an EMRAX motor of the mass the sizing gave it (EMRAX datasheets); the cone is the fairing the sizing weighs. Their power, torque and mass are not shown (open audit findings F-25 and F-142).",
+      ] : [
       `Mount ${plural(count("motors"), "motor")}, one under each rotor${booms.length && !nacelles.length ? ", at the rotor stations on the booms" : arms.length ? ", at the end of each arm" : ""}.`,
       `The motor shapes are NASA RAVEN's proportions for a ${N.D} rotor: drawn. Their power, torque and mass are not shown (open audit findings F-25 and F-142).`,
+      ]),
     ],
     rotors: [
       `Fit the ${plural(count("rotors"), rotorWord.replace(/s$/, ""))}: ${sizeText(", or ")} each, tip speed ${N.tip}.`,
@@ -518,8 +529,10 @@ export function buildPlan(p, SR) {
              rows: [["Booms", String(count("booms"))], ["From the centreline", list(boomYs)], ["Diameter", m(2 * booms[0].radius)]] } : null,
     pylons: { title: "Boom pylons", scale: "To scale: as the geometry places them.", rows: [["Pylons", String(count("pylons"))]] },
     arms: arms.length ? { title: "Rotor arms", scale: `To scale: as the geometry runs them, from ${armPylon ? "the pylon deck" : "the cabin"} to each rotor hub.`,
-             rows: [["Arms", String(arms.length)], ["Length", list([...new Set(arms.map((a) => m(armLen(a))))])], ...(arms[0].chord > 0 ? [["Chord", m(arms[0].chord)], ["Depth", m(2 * arms[0].radius)]] : [["Diameter", m(2 * arms[0].radius)]]), ...(armPylon ? [["Pylon", "carries the arm deck"]] : [])] } : null,
-    motors: { title: "Motors", scale: "Drawn: NASA RAVEN's motor proportions, scaled to the rotor diameter. Power, torque and mass are not shown (F-25, F-142).",
+             rows: [["Arms", String(arms.length)], ["Length", list([...new Set(arms.map((a) => m(armLen(a))))])], ...(arms[0].chord > 0 ? [["Chord", m(arms[0].chord)], ["Depth", m(2 * arms[0].radius)]] : [["Diameter", m(2 * arms[0].radius)]]), ...(armPylon ? [["Pylon", "carries the arm deck"]] : []), ...(ringT.length ? [["Ring", `${ringT.length} tubes, ${m(2 * ringT[0].radius)} across`]] : [])] } : null,
+    motors: { title: "Motors", scale: pods.length
+                ? "To scale: each can is an EMRAX motor of the sized motor's mass, the cone under it the fairing the sizing weighs. Power, torque and mass are not shown (F-25, F-142)."
+                : "Drawn: NASA RAVEN's motor proportions, scaled to the rotor diameter. Power, torque and mass are not shown (F-25, F-142).",
               rows: [["Motors", String(count("motors"))], ["For a rotor of", N.D]] },
     nacelles: nacelles.length ? { title: "Nacelles", scale: "Drawn: NASA RAVEN SWFT's nacelle profile, scaled to the rotor.",
               rows: [["Nacelles", String(nacelles.length)], ["Turn with the rotor", String(nacelles.length - fixedNacelles)], ["Fixed", String(fixedNacelles)]] } : null,

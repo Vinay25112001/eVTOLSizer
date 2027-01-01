@@ -24764,3 +24764,329 @@ rewritten by `node tools/formula-lines.mjs --write` (611 in FORMULA-REGISTER.md,
   `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-139 — The multicopter follows the user's picture: eight rotors on radial arms joined by a sized ring frame, motor pods weighed as cowling at an EMRAX motor's diameter, and an egg cabin with windows, each drawn as sized
+
+**Findings:** three opened.
+
+- N-232 opened (MEDIUM, App.jsx's layout switch): choosing a layout solves its rotor diameter
+  (`solveRotorDiameter(key, {...q, configType: key, nPropHover: dflt.nRotors}, ...)`) with the PREVIOUS layout's
+  cruise speed, L/D, hover efficiency, tip speed and fuselage, and only then sets the new layout's. The rotor is then
+  sized for an aircraft that is not the one flown, so the design misses its own target disk loading, by an amount that
+  depends on where the designer came from. Measured on the multicopter (target 3.00 lb/ft², NASA's Quad-E): from the
+  app's default layout it flies 3.98 lb/ft²; render3d.mjs's case, which replicates the switch from its own
+  base, flies 2.67. The gates that replay the switch (skid-gear, evtol-build-lab and others) replicate the
+  same order. Left OPEN; fixed next as its own change (solve with the new layout's defaults applied), because it moves
+  every multicopter and side-by-side number those gates pin.
+- N-234 opened (MEDIUM, the motor data): the four EMRAX motors in `src/Components.jsx` (marked 2024 datasheets),
+  from which `engine/motormass.js`'s default motor-mass fit (W = 0.5591 tau^0.6266, FORMULA-PROP-146, capped at
+  546 N m) was made, no longer match the manufacturer's pages (emrax.com/e-motors, read 2026-12-31, datasheets
+  v1.7). Dry mass 8.7 / 13.2 / 20.5 / 29.0 kg in the repo against 7.6 / 13.2 / 21.9 / 43.5 kg (combined cooled) for
+  the 188 / 228 / 268 / 348; the 348's specific power 11.7 kW/kg in the repo against 340 kW / 43.5 kg = 7.8 on the
+  page; peak torque now 100 / 220 / 500 / 1,000 N m and continuous 48 / 130 / 226 / 396 N m. Evaluated at the page's
+  peak torques the fit gives 10.0 / 16.4 / 27.4 / 42.4 kg, so the published motors do not lie on it either way, and
+  which torque the fit should take (peak, continuous, or the hover torque the sizing asks for) is the question. Not
+  changed here: refitting moves every design's motor mass. Its own change; this one uses the pages only for the pod's
+  shape.
+- N-238 opened (MEDIUM, the ring solver's speed): a multicopter heavy enough that its ring needs more than the
+  minimum gauge still takes seconds to tens of seconds to size, after the bit-identical speed-up below, and the
+  Design Space panel, which sizes 300 such designs, takes many minutes on the default multicopter. Measured on the new code: wing-borne-display's design-space loop (its multicopter, 300 samples) takes 1,465 s with three gate lanes sharing the machine, against 3.3 s on CHG-138, before the ring; its heaviest samples take 21 to 38 s each (5,793 kg 20.7 s, 7,698 kg 37.8 s).
+  The wall's fixed point in `ringFrame` converges linearly (13 to 53 frame solves per radius, 25 radii, two torsion
+  bounds, once per sizing iteration, and a heavy design takes 84 to 156 iterations). The remedy is a change of its
+  own, not this one: an accelerated fixed point (Steffensen's, safeguarded by the plain step) reaches the same wall
+  in a few solves but differs in about the ninth digit, so the golden master is re-recorded; and the radius scan can
+  stop, exactly, once the thinnest wall the gauge allows at the next radius already weighs more than the best ring.
+- Found and fixed before this change was committed, not findings of their own: the first build of the motor pods drew
+  the can at RAVEN's 0.121 D and weighed the cone over it, which at the default's 6.45 m rotor was a 0.78 m can for a
+  36 kg motor and 58.6 kg of cowling (+268 kg MTOW through the loop); and its length stayed RAVEN's 0.145 D, a 0.9 m
+  can that put the cone tips 0.08 m below the skids' ground (validation/geometry-export.mjs caught it). The can is now
+  an EMRAX motor of the sized motor's mass in both diameter and length (below).
+  And the ring solver was too slow for a heavy multicopter; made fast without changing a bit (VALIDATION, below).
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224 and N-229 are unchanged and OPEN; N-231 stays OPEN for a change of its own;
+N-225 stays reserved for the side-by-side tail.
+
+**Decision:** the user, 2026-12-31, showing their multicopter picture (MC-VTOL-3V-05) beside the build:
+"see this and follow this". Read as yes to drawing and SIZING the picture's parts: eight rotors (the default was
+four), a ring of tubes joining the hubs, a motor pod under every hub, the egg cabin with its windows and the skids
+(CHG-138). Read with the user's 2026-12-30 rule ("real engineer design should be a sized one"): every new part is
+sized from statics or a published fit, weighed, and drawn from the sized numbers. Recorded by me under the standing
+"decide with the recommended option" instruction:
+
+- The rotor SIZE stays NASA's: the default disk loading 3.00 lb/ft² (Quad-E). The picture's rotors are 2.1 m, which
+  on this aircraft is about 19.6 lb/ft²: 2.1 x the hover power and about 2.6 x the ideal downwash speed. No
+  multicopter in the sources flies that (VoloCity about 2.47 lb/ft², coaxial.js). The question went to the user with
+  both builds drawn, and the user chose the sized rotor ("go with the size the sizing picks", 2026-12-31); the
+  2.1 m build is one setting (`propDiam: 2.1`).
+- Blades stay three (NASA's deck); the picture's two is `nBlades: 2`.
+- The ring is sized but does not lighten the arms: letting a stiffer ring relieve them was measured HEAVIER (389.9
+  against 369.5 kg on the default), because a buckling-sized arm wall goes as the square root of its moment. The arms
+  keep booms.js's cantilever walls; the ring is checked never to ask an arm for more.
+- The NASA referents keep what they were matched with: arms only, no ring (`rotorFrame: "arms"`), and the motor stack
+  above the arm with no pod (`motorMount: "above"`). So do the VoloCity benchmarks (validation/reference-aircraft.js
+  and validation/volocity.mjs): Volocopter's rim is itself the rotor carrier, so a ring on top of booms.js's eighteen
+  cantilever arms counts the structure twice. Left on, it moved the strict case 949 -> 1,001 kg (+5.4 % -> +11.2 %)
+  and the interleaved 781 -> 804 kg. Their numbers do not move.
+
+### BEFORE
+
+- `CONFIG_DEFAULTS.multicopter.nRotors: 4`.
+- Each multicopter rotor on a cantilever arm (booms.js), nothing joining the hubs.
+- Every motor drawn as RAVEN's stack standing on its arm (hub, spacer, motor at 0.121 D); nacelle.js's cowling term
+  ZERO, because no layout supplied a nacelle wetted area.
+- The multicopter's pod drawn as an ellipsoid of revolution stretched to its width and height, in one colour.
+
+### AFTER
+
+- `src/engine/ringframe.js` (new): the arms and the ring solved as one PLANE GRID by the stiffness method (Logan, A
+  First Course in the Finite Element Method, ch. 5): three unknowns per hub (w, dw/dx, dw/dy), Hermite bending and
+  St-Venant torsion per member, arm roots built in at the ring centre as booms.js measures the arm. Load cases,
+  ultimate: hover at booms.js's thrust-borne factor; and each rotor out in turn, the rest re-trimmed by the smallest
+  change restoring lift and both moments (a closed-form least squares), at 1.5 x the 1-g thrust (AC 21.17-4
+  PL.2230(b); SC-VTOL VTOL.2230(a)(2)). The shear stiffness is BOUNDED, not assumed (no G12 for the tube laminate in
+  the repo or a primary source found): solved at GJ -> 0 and at the isotropic bound E/2(1+nu). The ring tube's wall is
+  the worst of bending with torsion ((sigma/350 MPa)^2 + (tau/90 MPa)^2 <= 1), booms.js's shell buckling with its
+  knockdown, and the 1 mm gauge, iterated to a fixed point (the frame is indeterminate); its radius the lightest from
+  booms.js's 40 mm to the arm's own. No published sizing method for a multicopter ring frame was found (searched:
+  arXiv 2607.22768 models each arm as a cantilever; MDPI Aerospace 11:200 says only that more booms weigh more), so it
+  is statics, with no correlation in it.
+- `src/engine/booms.js`: a multicopter with radial arms (one per rotor, three or more) gets the ring when its layout
+  has the `ringFrame` capability or the design asks (`rotorFrame: "ring"`); `rotorFrame: "arms"` turns it off. The
+  ring's mass is added to the boom group; `boomDetail.ring` and `ringMass` carry it.
+- `src/engine/nacelle.js`: `MOTOR_POD`, `motorPodStack(m)`, `motorPodDiaM(m, D)`, `motorPodLenM(m, D)`: the can is an
+  EMRAX motor of the sized motor's mass, across and along, from the manufacturer's pages (emrax.com/e-motors, read
+  2026-12-31; "Casing diameter", "Axial length", "Dry mass", combined cooled: 188/228/268/348 mm, 77/86/94/112 mm,
+  7.6/13.2/21.9/43.5 kg). Least squares: diameter 0.09199 m^0.3508 (worst residual 1.3 %), length 0.04969 m^0.2125
+  (1.9 %). Past the largest, 43.5 kg, two motors of half the mass end to end ("Two motors can be stacked together to
+  achieve doubled power / torque", the EMRAX Twin; its brackets are not dimensioned and are left out); more than two
+  is flagged `beyondPublished`. RAVEN's 0.121 D and 0.145 D only when no motor mass is known (the ewf model). `motorPodCowlAreaM2(d, n)`: the cone, one can-diameter long to a fifth of its radius (the
+  picture), as n frustums. That is the S_nac NDARC's AFDD82 cowling term (0.2315 S^1.3476 lb, sec. 29-6) was waiting
+  for; AFDD82 is fitted to turboshaft cowls with fire walls and doors, so the weight errs high.
+- `src/engine/weights.js`: a layout with `underslungMotors` (the multicopter), motors not `"above"` and not coaxial,
+  weighs the pods' cones as cowling; `nacelleDetail.pod` carries the can's diameter, the motor mass each and the cone
+  area. `src/engine.js` passes `nacelleDetail` out, and hands the cabin shape to the skids' underside.
+- `src/engine/configuration.js`: the multicopter's eight rotors and its `ringFrame` and `underslungMotors`
+  capabilities.
+- `src/engine/geometry.js`: the egg cabin (`POD_SHAPE`, `eggPodStations`): widest at 0.39 of the length (the
+  picture), the nose dropped and the tail raised and narrowed; the declared width and height and the length kept, so
+  the drag and weight inputs do not move; `cabinShape: "ellipsoid"` keeps the old body. The windows (`POD_GLAZING`):
+  a two-pane windscreen either side of an 8° post, two door windows and a roof window each side. The ring drawn hub
+  to hub at the sized tube radius in the arm plane, only when it was weighed. Under each hub the can at the sized
+  diameter and the cone below it, as weighed; hub and spacer keep RAVEN's heights, so the disc clears the cabin as
+  before.
+- `src/engine/mesh.js`: the glazing coloured per face (34 segments on a glazed body, so a face sits on the roof line
+  and the windscreen post is drawn); a boom may taper (`radiusStart`), which draws the cones.
+- `validation/nasa-vehicles.js`, `validation/reference-aircraft.js` (the VoloCity) and `validation/volocity.mjs`:
+  `rotorFrame: "arms"`, `motorMount: "above"`.
+- `src/export/vsp3.js`: the ring is written so that each tube has its image in y = 0. A tube is written from one end,
+  and the image of the tube from hub k to hub k + 1 starts at the image of hub k, which is the far end of the tube
+  drawn there; so each tube is written from its forward end (the smaller x; on a tie the end nearer the centreline),
+  and the two that cross the centreline are written as halves from y = 0 with Sym_Planar_Flag 2, as CHG-138's skid
+  cross tubes are. A tapered member's first station is at its `radiusStart`, so the file's cones are cones. Before
+  this, the app's own OpenVSP checklist failed the multicopter on symmetry ("alone: Ring 1, ..., Ring 8").
+- `src/panels/evtol-build/build-plan.js`, `evtol-parts.js` (the build lab): the ring's tubes are arm parts, fitted in
+  the arms step ("Join the hubs with the ring"). Each pod's cone belongs to its motor: it had been a part of its own,
+  so the lab counted sixteen motors for eight rotors. The cone is drawn as a cone. The motors step and sheet say what
+  the pod is. The egg is drawn with 68 points round it, so every one of mesh.js's 34 sides lands on it
+  (`fuselageAround`).
+- `src/lib/provenance.js`: `nacelleDetail` registered. `src/engine/booms.js`: a note that at eight rotors the boom
+  sits just under the buckling line (below).
+- `validation/ring-frame.mjs` (new; in `npm test` and the harness manifest): below.
+
+### MOVED NUMBERS
+
+| design | rotors | rotor D, m | disk loading, lb/ft² | MTOW, kg | empty, kg | pack, kWh | hover power, kW | D/q total, m² |
+|---|---|---|---|---|---|---|---|---|
+| app multicopter (the configuration switch) | 4 → 8 | 6.766 → 4.855 | 3.46 → 3.98 | 2,429.47 → 2,879.71 (+18.5 %) | 1,122.51 → 1,409.51 | 250.92 → 297.91 | 280.1 → 356.2 | 1.2266 → 1.2496 |
+| NASA Quad-E (`nasa-vehicles.js`), the VoloCity referents | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged |
+| lift+cruise, hybrid, hybrid pusher, tilt-rotor, side-by-side, the default | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged | unchanged |
+
+The app multicopter's groups, kg: booms 167.6 → 271.5, of which the ring 0 → 16.4; nacelles 24.3 → 51.7, of which the
+cowling 0 → 5.09; motors 180.6 → 277.4; gear 46.5 → 50.8; fuselage 193.8 → 218.2 (the egg). The empty-weight fraction
+stays 0.498 and the L/De 5.8, NASA's for a rotor-borne layout. Eight rotors bring eight motors, eight pods and eight
+arms round a ring: the aircraft is heavier, not lighter. Its
+disk loading, 3.98 lb/ft² against the 3.00 target, is N-232's miss (above), not this change's. The Quad-E is sized
+from its own inputs, not through the switch, and keeps n 4, D 7.986 m, MTOW 2,877.15 kg.
+
+The closure gate's multicopters (validation/multicopter-closure.mjs), MTOW by rotor count, CHG-138 → CHG-139:
+4: 2,770 → 2,850; 6: 2,846 → 2,930; 8: 3,357 → 3,490; 10: 2,977 → 3,054; 12: 3,296 → 3,397; 14: 3,727 → 3,864;
+16: 4,506 → 4,728. All close. The envelope's end stays where it was: N=18 6,299 → 7,144 kg (boom 20 → 22 %)
+converges, N=20 11,203 → 11,397 kg does not.
+
+Benchmarks: `validation/nasa-configs.mjs`, `validation/validate.mjs`, `validation/turboelectric.mjs` and
+`validation/volocity.mjs` print byte-identical output on the CHG-138 and CHG-139 trees.
+
+### RE-PINNED
+
+- Re-recorded with each gate's own `--record`, not edited by hand, after looking at what moved:
+  - `validation/golden-master.snapshot.json`: 84 of 277 cases change. 13 are multicopters whose values move: the two
+    build-up cases (config-multicopter-buildup 4,028.83 → 4,115.27 kg; native-multicopter-buildup 4,323.02 →
+    4,493.28 kg), seven sweep cases by +1.8 % to +11.3 % (sweep-143, ten rotors, 6,448.98 → 7,177.21 kg, the
+    largest), and four whose only change is the iteration count (native-multicopter-fraction 22 → 28, three sweep
+    cases one fewer). The other 71 only gain the new fields: `boomDetail` two more (the ring's), and `nacelleDetail`;
+    none of their values moves.
+  - `validation/renders/`: 5 of 27 views. `multicopter-iso`/`-top` show the eight rotors on their arms and ring, a pod
+    under every hub, and the egg cabin with its windows; `multicopter-coaxial-iso`/`-top` keep four coaxial pairs on
+    arms and show the egg; `mission-multicopter-whole` shows the icon on them. Each was looked at, before against
+    after, first.
+  - `src/lib/validation-domain.js` does not change (the VoloCity keeps arms only).
+- `paper/VFS-Forum-83-abstract.md`, each number as its harness now prints it:
+  - the handling spreads 119.5–1138.7 % → 119.5–936.9 %. `validation/hover-dynamics.mjs` sizes its multicopter with
+    the ring and eight rotors: Ixx 15,245.0 → 30,479.6, Iyy 15,904.5 → 31,039.7, Izz 26,820.5 → 58,030.9 kg m²,
+    Lp −6.3782 → −5.2297, Mq −6.1861 → −5.1784. The pitch-damping spread, the largest, falls 1138.7 → 936.9 %
+    (roll 695.8 → 623.4 %, roll agility 271.3 → 356.9 %);
+  - one ranking changes order: the side-by-side's roll damping now exceeds the multicopter's, so Spearman ρ −0.94 →
+    −0.89;
+  - the registered outputs 477 → 478 (twice): `nacelleDetail`.
+
+### FORMULA / SOURCE
+
+No `@formula` line was changed (the edit scripts refuse to touch one). The register's line cells were rewritten by
+`node tools/formula-lines.mjs --write` 572 register line cells and 223 ledger sites moved, digits only; 2,429 rows, as before. The new modules' expressions
+(ringframe.js, the pod functions, the egg stations) carry no register rows yet, as CHG-138's skidgear.js did not.
+
+Sources: Logan, A First Course in the Finite Element Method, ch. 5 (plane grid); NASA NDARC Theory (TP-20250010468)
+sec. 29-6, AFDD82 nacelle and cowling; AC 21.17-4 PL.2230(b) and SC-VTOL VTOL.2230(a)(2) (ultimate = 1.5 x limit);
+EMRAX's pages for the 188, 228, 268 and 348 and the EMRAX Twin (emrax.com/e-motors, read 2026-12-31; datasheets
+v1.7); RAVEN_v01_003 (the motor's 0.121 D fallback and
+the stack heights); arXiv 2607.22768 and MDPI Aerospace 11(3):200 (what the multicopter literature does and does not
+size); the user's picture MC-VTOL-3V-05 (layout, pod and cabin proportions, windows).
+
+### LIMITS
+
+- The ring is sized for strength and buckling under static cases only. Its natural frequencies, which a real rim is
+  very likely designed for, the rotor torque reaction (in-plane), torsional buckling of the tube, joint and fitting
+  mass beyond booms.js's attachment fraction, and transverse shear stress are left out (ringframe.js says so).
+- At the gauge, the ring's reported governing case is the first one met (hover), not the worst; the worst moment and
+  torque are reported separately (`ringMomentMax`, `ringTorqueMax`) and are what the gate rebuilds.
+- The can is the motor's own case: it carries no mass or drag of its own (the motor is in the motor group). Its size
+  follows the sized motor MASS, not its torque, so it inherits N-234. The cone shape is the picture's; no source gives
+  a fairing shape for an electric lift motor.
+- Above the arm the hub and its shaft keep RAVEN's heights (the disc 0.211 D over the arm), so the shaft fairing now
+  also spans the gap the motor left when it moved under the arm: a 1.5 m mast at the default's 6.2 m rotor, 0.5 m at
+  the picture's 2.1 m. Not resized here, because the disc's clearance over the cabin rides on it; the picture's
+  rotors sit lower.
+- The pods' drag is not flown: a rotor-borne layout flies NASA's L/De, as for the skids (CHG-138).
+- The egg's wetted area (about 28.6 m² drawn) is not what the drag model uses: Raymer's streamlined-body fit
+  (about 19.4 m² at fineness 3.2). The drag model sees length and diameter, not shape; the gate prints all three.
+- The cabin is sized for the 455 kg payload, so it is 5.9 m long. With the picture's 2.1 m rotors its nose and tail
+  stand out of the ring, as they do not in the picture.
+- A rim-borne multicopter such as the VoloCity is not modelled as a rim: it is eighteen cantilever arms, with or
+  without the ring, and its benchmarks keep arms only.
+- The skid wheels in the picture's front view are not built: on skid helicopters they are removable ground-handling
+  wheels, and no sourced mass is held for them.
+- Every multicopter number that a gate reaches through the app's layout switch is still off its target disk loading
+  (N-232).
+- The OpenVSP script (`.vspscript`, built on RAVEN's tree) writes neither the ring nor the pods; the `.vsp3` file
+  does.
+- The build lab draws the egg in its paint scheme, without the windows.
+
+### VALIDATION
+
+`validation/ring-frame.mjs` (new): the plane-grid solver against the free cantilever (w = P a³/3EI, M = P a), the
+clamped-guided arm under a rigid ring (M = P a/2, w = P a³/12EI), a ring stiff only in torsion (carries nothing in
+symmetric hover), isolated arms, equilibrium, symmetry and Maxwell-Betti reciprocity; the one-rotor-out trim against a
+hand least squares, and the quad's opposite rotor; the default's ring chord, wall and mass by hand, its worst moment and
+torque, and the arms' worst moment with it, rebuilt from the cases at both torsion bounds, booked in the boom group, armRatio <= 1; the wall rule at a point
+each of its three branches governs; a heavier ring above the gauge rebuilt; the ring drawn hub to hub at the sized tube
+in the arm plane, none on the NASA quad or with `rotorFrame: "arms"`; the EMRAX diameter and length fits refitted from the
+manufacturer's four motors, the stacking rule, the can hung from its arm at the sized length with every cone tip
+above the skids' ground; the can and cone drawn as weighed and the cowling by AFDD82, none with
+`motorMount: "above"`, on the NASA quad or on either VoloCity benchmark; the egg's widest section the declared width and height at 0.39 L, the
+sizing's underside the drawn one at eleven stations, the ellipsoid still available, and windows glass on both sides
+with the windscreen post not; and the .vsp3 read back: every part off the centreline with its image, the centreline
+ring tubes as mirrored halves, all eight written, each cone tapered to its tip. Forty mutants, each caught, four of
+them on the sizing's fast solve path alone (below).
+
+**The ring solver, made fast before the commit without changing a bit.** This change's own gates found it:
+`wing-borne-display` (77 to 172 s on CHG-131 to CHG-138) timed out at 1,800 s in the lanes and passed alone in
+3,401 s, and `multicopter-closure` took 1,073 s. The design-space loop of that gate's multicopter (300 samples: range
+and payload +-40 %, L/D +-25 %, cell energy +-30 %, empty-weight fraction +-20 %, aspect ratio +-30 %, the two
+efficiencies +-15 %) ran in 3.3 s on CHG-138 and had not finished after 600 s here. One heavy sample (5,793 kg)
+took 60.7 s to size against 29 ms for the default, and the profile put all of it in ringframe.js: each sizing calls
+ringFrame once per iteration (84 times), each call sizes 25 tube radii by a fixed point on the wall (13 to 53 steps)
+at two torsion bounds, 137,586 frame solves of about 0.4 ms, spent in array-of-array map/reduce and in rebuilding the
+arms' stiffness, which does not change, for every solve. The exit at the gauge spares only light designs. The fix
+does the same arithmetic in the same order on typed arrays (every sum from zero in the old order, the same pivots
+and eliminations), builds the arms once per torsion bound, and recovers in the sizing only the forces it reads.
+Shown three ways: (1) the 646 ringFrame calls of fourteen sizings (the default multicopter, the heavy sample, 3 to 16
+rotors, six designs of random payload, range and empty-weight fraction; 86 of the calls above the gauge) replayed
+through the code before and after, every output field the same under Object.is; (2) 400 random frames (3 to 18
+stations, with and without a ring, some with no torsional stiffness) through solveFrameMany, solveFrame, oeiTrim and
+ringStations, the same; (3) the golden master, every value bit-identical, and the 68 lane gates that reach the
+multicopter, rerun on the new code: all 68 pass but the two N-31 gates among them (evtol-build-lab and mission-flight-3d, one three.js FAIL each, as before), and every log is the one before the fix but for its timings, the bundled engine's line numbers in stack frames and ring-frame's four new mutants; wing-borne-display 3,401 -> 672 s, multicopter-closure 1,073 -> 567 s, the 68 together 8,791 -> 4,184 s (three lanes sharing the machine). The heavy sample sizes in 13.0 s
+instead of 60.7 s (N-238 is what is left). `ring-frame`'s four solver mutants quote the new text; four new ones
+break only the sizing's fast path (the arms' or the ring's moment read as the shear, the ring's torque left out, the
+arms kept from the no-torsion bound), each caught by the ring's worst moment or torque or by the new check, the
+arms' worst moment rebuilt through the exported solveFrameMany. Two first tries were equivalent mutants and were
+replaced: the rotor-out cases come in mirror pairs, so a ring member's two end moments reach the same worst value
+over the set, and a member's two end torques are exactly opposite.
+
+Changed gates:
+- `validation/evtol-build-lab.mjs`: NASA's quadrotor checks (CHG-066 and CHG-067) draw the switch at four rotors
+  (NASA's text is about four; the default's eight are in the ring sweep). The fuselage is matched at `fuselageAround`.
+  A pod's cone must reach its tip (a cone started 0.3 up its length was caught).
+- `validation/flow-elements.mjs`: 34 rotors become 38 (the multicopter's 8, 4 before).
+- `validation/vsp-export.mjs`: a ring tube is checked from the end the file writes first (the forward one; the
+  centreline tubes as mirrored halves, as the skid cross tubes), and a tapered member's first section at its
+  `radiusStart` and its last at its radius. The last section is read from the geom's own text: the gate's slice ran to
+  the end of the file, which the first section had never noticed. An untapered cone and a ring written from hub k
+  are both caught.
+- `validation/vsp-open.mjs` (the file opened in OpenVSP 3.51.3): the same rule for the ring's written ends and the
+  centreline halves. A ring written from hub k is caught there too.
+- `validation/skid-gear.mjs`: the MTOW-ceiling guard is held on the ten-rotor closure case on CHG-138's frame (arms,
+  motors above). That case still reaches the guard; on the ring with pods the iteration takes another path and the
+  mutant went uncaught. Both frames must close between their neighbours.
+- `validation/boom-construction.mjs`: at eight rotors the multicopter's monolithic boom is strength-sized, just:
+  t_buckle / t_stress 0.98 (1.56 at four in CHG-138's run; the gate's header table keeps its older 1.62, now marked
+  as the four-rotor figure). At the same disk loading the rotors are smaller (6.16 m against 7.87 m on
+  the gate's base). The tube radius goes with the rotor (0.295 to 0.231 m) while the moment per boom rises, and the
+  ratio goes as R^1.5 / sqrt(M): 1.57 x 0.63 = 0.98. It is 0.97 on arms alone, so the ring is not the cause. The two
+  checks now hold the physics rather than the old partition by layout: strength on every wing-borne layout, every
+  rotor-borne one nearer buckling than any of those and past it on the side-by-side, and the sandwich lighter exactly
+  where buckling governs (multicopter monolithic 30 kg, sandwich 34 kg). Swapping the wall-driver labels fails both.
+  The shipped construction stays monolithic everywhere, so no design changes. The note on eight rotors sits below
+  the paragraph it first interrupted, and the closing "open decision" is printed from the rows: it had said the
+  multicopter carries 62% more material than strength needs, which at eight rotors is no longer true (it now reads
+  the side-by-side's 72% and says the multicopter is strength-sized).
+
+The lane table below ran on the tree before the ring solver's speed-up; the 68 gates in (3) above ran after it.
+
+- Gates run on this tree, all exit 0 (208): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `ring-frame`, `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `section-rans`, `skid-gear`, `slender-body`, `spalart-allmaras`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`,
+  `turboprop`, `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`,
+  `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`,
+  `vsp-run`, `vsp-tab`, `vspaero`, `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`,
+  `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

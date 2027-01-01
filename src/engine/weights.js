@@ -9,7 +9,7 @@ import { resolveConfiguration, capabilitiesFor } from "./configuration.js";
 import { propulsionSizingConditions } from "./sizing-conditions.js";
 import { motorTransientRequirement } from "./motor.js";
 import { driveSystem } from "./drivesystem.js";
-import { nacelleGroup } from "./nacelle.js";
+import { nacelleGroup, motorPodCowlAreaM2, motorPodDiaM, motorPodLenM, motorPodStack, MOTOR_POD } from "./nacelle.js";
 import { motorMass } from "./motormass.js";
 import { ROTOR_FLAP_FREQ, rotorGroup, rotorDeckForParams } from "./rotorgroup.js";
 import { flightControls as flightControlsGroup } from "./flightcontrols.js";
@@ -735,7 +735,25 @@ export function componentWeights(p, g, K = WEIGHT_CONSTANTS) {
      bundles its motor, inverter and propeller into one figure that cannot be
      split, so charging it a support term would be guessing at the mass being
      supported. Recorded as an omission rather than estimated. */
-  const nacOut = nacelleGroup(p, { motorMassKg: motors, nMotors: g.nRotors, MTOW: g.MTOW });
+  /* THE POD FAIRINGS ARE COWLING (CHG-139). A layout that hangs its motors
+     under the arms carries a cone fairing under each; engine/nacelle.js gives
+     their wetted area from the rotor diameter, the same shape mesh.js draws,
+     and NDARC's cowling term weighs it. A designer's own nacelleWettedAreaM2
+     wins; coaxial pairs have a rotor under the arm, so no pod there. */
+  const podsOn = capabilitiesFor(p?.configType)?.underslungMotors === true
+    && p.motorMount !== "above" && String(p?.rotorArrangement ?? "coplanar") !== "coaxial";
+  const motorKgEach = motors / Math.max(1, g.nRotors);
+  const podDiaM = podsOn ? motorPodDiaM(motorKgEach, Number(p.propDiam)) : 0;
+  const pNac = podsOn && p.nacelleWettedAreaM2 == null && podDiaM > 0
+    ? { ...p, nacelleWettedAreaM2: motorPodCowlAreaM2(podDiaM, g.nRotors) } : p;
+  const nacOut = nacelleGroup(pNac, { motorMassKg: motors, nMotors: g.nRotors, MTOW: g.MTOW });
+  /* the pod as sized, so geometry.js draws this can and this cone */
+  if (podsOn && podDiaM > 0) {
+    const nStack = motorPodStack(motorKgEach);
+    nacOut.pod = { diaM: podDiaM, lenM: motorPodLenM(motorKgEach, Number(p.propDiam)), nStack,
+      beyondPublished: nStack > MOTOR_POD.emraxStackMax, motorKgEach, n: g.nRotors,
+      coneAreaM2: motorPodCowlAreaM2(podDiaM, g.nRotors) };
+  }
   const nacelle = nacOut.mass;
   /* ── THE SIDE-BY-SIDE'S SUPPORT IS NASA'S FAIRED WING, NOT TWO TUBES ──
      NASA weigh this aircraft's rotor support with NDARC's tiltrotor wing model

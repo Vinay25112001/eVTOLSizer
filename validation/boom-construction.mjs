@@ -10,7 +10,7 @@
      liftcruise    bending stress    t_buckle / t_stress = 0.52
      hybrid        bending stress                          0.32
      hybridPusher  bending stress                          0.50
-     multicopter   shell buckling                          1.62
+     multicopter   shell buckling                          1.62  (four rotors)
      sideBySide    shell buckling                          1.73
 
    On the two ROTOR-BORNE layouts the wall carries 62% and 73% more material
@@ -18,6 +18,17 @@
    Nobody builds that. wingbox.js reached the identical conclusion about the
    wing skin ("Monolithic skin was measured to buckle at 0.34 MPa against a
    350 MPa cap allowable") and made sandwich its default.
+
+   EIGHT ROTORS (CHG-139). The multicopter now flies eight rotors, after the
+   user's picture, and at the same disk loading they are smaller: 6.16 m
+   against 7.87 m on this base. The tube radius goes with the rotor (0.295
+   to 0.231 m) while the moment per boom rises, and t_buckle / t_stress goes
+   as R^1.5 / sqrt(M): 1.57 x 0.63 = 0.98, just under the line (measured
+   0.98; 0.97 on arms alone, so the ring is not the cause). There the wall
+   is strength-sized and the core buys nothing. The checks below hold the
+   physics, not the old partition: strength on every wing-borne layout, the
+   rotor-borne ones nearer buckling than any of those and past it on the
+   side-by-side, and the sandwich lighter exactly where buckling governs.
 
    THE BOOM HAS NOT FOLLOWED, AND THIS GATE EXISTS TO KEEP THAT VISIBLE
    RATHER THAN LET IT BECOME AN UNREVIEWED DEFAULT EITHER WAY. Switching the
@@ -83,15 +94,18 @@ console.log("");
 
 /* ── 1. THE SPLIT IS REAL AND IT FOLLOWS THE CONFIGURATION ──────────── */
 const rb = rows.filter(r => r.rotorBorne), wb = rows.filter(r => !r.rotorBorne);
-check(rb.every(r => r.mono.wallDriver === "shell buckling")
-      && wb.every(r => r.mono.wallDriver === "bending stress"),
-  "a monolithic boom is buckling-sized on rotor-borne layouts and strength-sized on wing-borne",
+const ratio = (r) => r.mono.tBuckle / r.mono.tStress;
+check(wb.every(r => r.mono.wallDriver === "bending stress")
+      && rb.some(r => r.mono.wallDriver === "shell buckling")
+      && Math.min(...rb.map(ratio)) > Math.max(...wb.map(ratio)),
+  "a monolithic boom is strength-sized on every wing-borne layout; every rotor-borne one sits nearer buckling than any of those, and past it on the side-by-side",
   `${rb.map(r => `${r.k} ${(r.mono.tBuckle / r.mono.tStress).toFixed(2)}`).join(", ")} against `
   + `${wb.map(r => `${r.k} ${(r.mono.tBuckle / r.mono.tStress).toFixed(2)}`).join(", ")} — the `
   + `configuration difference falls out of the statics, it is not asserted`);
 
 /* ── 2. THE SANDWICH DOES WHAT A SANDWICH IS FOR ────────────────────── */
-check(rb.every(r => r.sand.mass < r.mono.mass) && wb.every(r => r.sand.mass > r.mono.mass),
+check(rows.every(r => (r.mono.wallDriver === "shell buckling") === (r.sand.mass < r.mono.mass))
+      && rows.some(r => r.sand.mass < r.mono.mass) && rows.some(r => r.sand.mass > r.mono.mass),
   "and the sandwich is lighter exactly where buckling governs, heavier where it does not",
   rows.map(r => `${r.k} ${r.mono.mass.toFixed(0)}->${r.sand.mass.toFixed(0)}`).join(", ")
   + " kg — a core buys nothing on a wall already sized by strength, which is why this is a "
@@ -122,9 +136,13 @@ check(rows.every(r => r.ship.construction === "monolithic"),
 
 console.log("");
 console.log("  THE OPEN DECISION, STATED SO IT CANNOT BE LOST:");
-console.log("    A monolithic boom on the multicopter carries 62% more material than");
-console.log("    strength needs, and on the side-by-side 73%, purely to stop a thin shell");
-console.log("    buckling. That is not how such a structure is built. Switching to");
+/* From the rows (CHG-139): the multicopter carried 62% at four rotors and is
+   strength-sized at eight, so a sentence written once would now be wrong. */
+const over = rows.filter(r => r.mono.wallDriver === "shell buckling");
+console.log(`    A monolithic boom carries ${over.map(r => `${((ratio(r) - 1) * 100).toFixed(0)}% more material than strength needs on the ${r.k}`).join(" and ")},`);
+console.log("    purely to stop a thin shell buckling"
+  + (rows.some(r => r.rotorBorne && r.mono.wallDriver !== "shell buckling") ? " (the multicopter, at eight rotors, is strength-sized)." : "."));
+console.log("    That is not how such a structure is built. Switching to");
 console.log("    sandwich is better physics and worse agreement, because two of the three");
 console.log("    benchmark vehicles are already light in structures and the third's");
 console.log("    published figure is missing this very component. Resolving it needs a");

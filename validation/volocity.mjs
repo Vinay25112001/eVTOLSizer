@@ -76,6 +76,10 @@ const p = {
   sedCell: 300, etaBat: 0.9, socMin: 0.19, ewf: 0.5, weightModel: "buildup",
   fusLen: P.fusLen_m.value, fusDiam: P.fusWidth_m.value,
   configType: "multicopter", nPropHover: N,
+  /* Arms only and bare motors, as in validation/reference-aircraft.js: the
+     multicopter default's ring frame and motor pods (CHG-139) would count
+     the rim twice. */
+  rotorFrame: "arms", motorMount: "above",
 };
 const strict = runSizing({ ...p, rotorInterleave: false });
 const inter  = runSizing({ ...p, rotorInterleave: true });

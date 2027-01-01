@@ -145,6 +145,11 @@ const CLOSURE_BASE = { payload:455, range:161, vCruise:50.4, cruiseAlt:1000, hov
   deltaISA:0, sedCell:300, etaBat:0.9, socMin:0.19, ewf:0.5,
   weightModel:"buildup", fusLen:5.87, fusDiam:1.65, vtCh:0.45, vtCv:0.032,
   vtGamma:45, vtAR:2.5, configType: "multicopter", nPropHover: 10 };
+/* The same ten rotors on the frame CHG-138 flew them on: radial arms only,
+   motors above the arm. That is the case whose secant step went past the
+   MTOW ceiling; on the ring with pods (CHG-139) the iteration takes another
+   path and never reaches the guard, so the guard is held on this one. */
+const CLOSURE_CHG138 = { ...CLOSURE_BASE, rotorFrame: "arms", motorMount: "above" };
 
 /* the drawn fuselage's underside at x, from its own station table */
 function drawnUnderside(fus, x) {
@@ -324,11 +329,13 @@ function findings(E, D0, withNotes = false) {
 
   /* 13. the closure gate's ten-rotor multicopter closes between its neighbours */
   {
-    const at = (d) => E.runSizing({ ...CLOSURE_BASE, propDiam: d });
-    const a = at(5.0), b = at(5.0159), c = at(5.05);
-    must(`the ten-rotor multicopter closes at 5.0159 m (converged ${b.r2Converged}, MTOW ${fmt(b.MTOW)} kg)`, b.r2Converged === true);
-    must(`its MTOW lies between its neighbours' (${fmt(a.MTOW)} < ${fmt(b.MTOW)} < ${fmt(c.MTOW)} kg)`,
-      a.r2Converged && c.r2Converged && a.MTOW < b.MTOW && b.MTOW < c.MTOW);
+    for (const [frame, base] of [["on its ring with pods", CLOSURE_BASE], ["on CHG-138's arms, motors above", CLOSURE_CHG138]]) {
+      const at = (d) => E.runSizing({ ...base, propDiam: d });
+      const a = at(5.0), b = at(5.0159), c = at(5.05);
+      must(`the ten-rotor multicopter ${frame} closes at 5.0159 m (converged ${b.r2Converged}, MTOW ${fmt(b.MTOW)} kg)`, b.r2Converged === true);
+      must(`${frame}: its MTOW lies between its neighbours' (${fmt(a.MTOW)} < ${fmt(b.MTOW)} < ${fmt(c.MTOW)} kg)`,
+        a.r2Converged && c.r2Converged && a.MTOW < b.MTOW && b.MTOW < c.MTOW);
+    }
   }
 
   if (withNotes) {

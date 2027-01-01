@@ -297,6 +297,12 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
   check("each layout's own sentences match its geometry: boom side, tilting rotors, pusher, fuselage source, the side-by-side overlap (0.85 D) and the multicopter rise (0.175 D) they cite",
     failing(rows).length === 0, failing(rows).join(" | ") || "6 layouts");
 }
+/* NASA'S QUADROTOR AT FOUR (CHG-139). The app's multicopter now flies eight
+   rotors on a ring, as the user's picture; NASA's text is about four, so
+   the two checks below draw the same switch at four rotors. The eight are
+   in the ring sweep below. */
+const QUAD_P = { ...CASES.multicopter.p, nPropHover: 4 };
+const QUAD_GEO = aircraftGeometry(QUAD_P, runSizing(engineInputs(QUAD_P)));
 {
   /* CHG-066. The spacing is NASA's own TEXT, not a reading off a figure:
      Johnson, Silva & Solis, "Concept Vehicles for VTOL Air Taxi Operations",
@@ -308,7 +314,7 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
      separate published number (1.35·√2 = 1.909), so the drawn quad is
      checked against it rather than against the constant it was built from. */
   const src = read("src/engine/coaxial.js");
-  const mc = CASES.multicopter.plan.geo.bodies.filter((x) => x.kind === "rotor");
+  const mc = QUAD_GEO.bodies.filter((x) => x.kind === "rotor");
   const sb = CASES.sideBySide.plan.geo.bodies.filter((x) => x.kind === "rotor");
   const R = mc[0].radius, cx = mc.reduce((s, r) => s + r.x, 0) / mc.length, cy = mc.reduce((s, r) => s + r.y, 0) / mc.length;
   const arms = mc.map((r) => Math.hypot(r.x - cx, r.y - cy) / R);
@@ -344,7 +350,7 @@ console.log(`\n1. The plan, on the ${KEYS.length} layouts the app's switch makes
      ahead or astern) when its station count is even, and be mirror-symmetric
      about the axis when it is odd (a Y6, as ArduPilot's). The counts swept
      include 6 and 10, which were already clear and must stay so. */
-  const mc = CASES.multicopter.plan.geo.bodies.filter((x) => x.kind === "rotor");
+  const mc = QUAD_GEO.bodies.filter((x) => x.kind === "rotor");
   const R = mc[0].radius, cx = mc.reduce((s, r) => s + r.x, 0) / mc.length, cy = mc.reduce((s, r) => s + r.y, 0) / mc.length;
   const fwd = mc.filter((r) => r.x < cx), aft = mc.filter((r) => r.x > cx);
   const rows = [
@@ -395,7 +401,7 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
 {
   const rows = eachB(({ plan }) => {
     const fus = plan.fuselage;
-    const mine = E.loftRings(fus, { around: 64, maxStep: 0.1 }).filter((r) => r.station != null);
+    const mine = E.loftRings(fus, { around: E.fuselageAround(fus), maxStep: 0.1 }).filter((r) => r.station != null);
     const pts = buildMesh({ bodies: [fus] }, PALETTE, { seg: 16 }).flatMap((f) => f.v);
     let matched = 0;
     for (const v of pts) {
@@ -484,6 +490,9 @@ const eachB = (f, keys = KEYS) => keys.map((k) => [k, f(BUILT[k], k)]);
       const R = Math.max(...it.bodies.map((b) => b.radius ?? 0));
       const [bx, by] = boxAc(m);
       if (!near(bx[1] - bx[0], 2 * R) || !near(by[1] - by[0], 2 * R)) bad.push(`${it.key}: ${(bx[1] - bx[0]).toFixed(4)} for ${(2 * R).toFixed(4)}`);
+      /* A pod's cone is drawn down to its tip (CHG-139). */
+      const cone = it.bodies.find((b) => b.podFairing);
+      if (cone && !near(boxAc(m)[2][0], Math.min(cone.z0, cone.z), 1e-4)) bad.push(`${it.key}: bottom ${boxAc(m)[2][0].toFixed(4)} for the cone tip ${Math.min(cone.z0, cone.z).toFixed(4)}`);
     }
     return (motors.length === nRotors && bad.length === 0) ? { ok: true, s: `${motors.length}` } : { why: bad.join("; ") || `${motors.length} stacks for ${nRotors} rotors` };
   });

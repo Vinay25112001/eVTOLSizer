@@ -189,9 +189,14 @@ function findings(gen, p, SR, tag) {
     } else if (b.kind === "boom") {
       /* A skid cross tube spans the centreline (CHG-138): OpenVSP holds its
          half from y = 0 and mirrors it, so it has twice the surfaces. */
-      const half = b.skidPart && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
-      const A = half ? [b.x0, 0, b.z0 ?? b.z] : posed(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
+      const half = (b.skidPart || b.ringMember) && Math.abs((b.y0 ?? b.y) + b.y) < 1e-9 && Math.abs(b.y) > 1e-6;
+      /* A ring tube (CHG-139) is written from its forward end, the smaller x
+         (on a tie the end nearer the centreline), so its image in y = 0 is a
+         tube of the file; the ones across the centreline as mirrored halves. */
+      const back = b.ringMember && !half && (b.x1 < b.x0 - 1e-9 || (Math.abs(b.x1 - b.x0) <= 1e-9 && Math.abs(b.y) < Math.abs(b.y0 ?? b.y)));
+      let A = half ? [b.x0, 0, b.z0 ?? b.z] : posed(b, [b.x0, b.y0 ?? b.y, b.z0 ?? b.z]),
         E = half ? [b.x1, Math.abs(b.y), b.z] : posed(b, [b.x1, b.y, b.z]);
+      if (back) [A, E] = [E, A];
       if (half && g.surfs[1] !== 2 * g.surfs[0]) out.push(`${n}: ${g.surfs[1]} surfaces in OpenVSP for a mirrored half tube`);
       /* u = 0 and u = 1 are the middle lines of the two end caps, so the centre
          is halfway between w = 0 and w = 0.5 */

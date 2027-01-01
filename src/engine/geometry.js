@@ -39,6 +39,7 @@
    ===================================================================== */
 import { resolveConfiguration } from "./configuration.js";
 import { wingletFrame } from "./winglet.js";
+import { MOTOR_POD } from "./nacelle.js";
 import { bladeCountFor } from "./rotorgroup.js";
 import { COAX_DISK_GAP_OVER_D, ringRadiusFor, hubSpacingFor, interleavedFor,
          SBS_HUB_SEP_OVER_D, MC_AFT_RISE_OVER_D, ringTurnFor } from "./coaxial.js";
@@ -556,12 +557,64 @@ function podFuselageStations(fL, fW, fH) {
   return out;
 }
 
-function fuselageStations(fL, fD, fH) {
+/* ── THE POD IS AN EGG, AS THE USER DREW IT (CHG-139) ─────────────────
+   The user's multicopter picture (MC-VTOL-3V-05, "see this and follow this",
+   2026-12-31) draws the cabin as an egg, not the ellipsoid above: deepest
+   about 39% back from the nose, the nose a little below the axis, the tail
+   tapering and RISING to a small blunt end. Read off its side and plan
+   views as fractions of the drawn cabin:
+       deepest section            t = 0.39
+       nose tip                   0.10 H below the axis
+       tail end, centre           0.22 H above the axis
+       tail end, height x width   0.21 H x 0.30 W
+   WHAT IS HELD: length, and the widest section's width and height, which are
+   exactly the ellipsoid's, so the bounding box and the maximum cross-section
+   the engine sizes are unchanged (a station sits on the widest section, and
+   neither the nose dip nor the tail rise reaches past it; the cabin gate
+   checks both). The engine weighs and drags this body on Raymer's streamlined
+   fit for its length and equivalent diameter (constants.js), which does not
+   see the shape: the egg's drawn wetted area is the closer of the two to that
+   fit, and validation/ring-frame.mjs prints all three.
+   The forward stations are cosine-spaced so the round nose is drawn round;
+   at u = 0 and v = 0 both halves give the widest section exactly. With
+   tMax 0.5 and the four tail numbers zero, the same formula is the old
+   ellipsoid, which p.cabinShape "ellipsoid" keeps. */
+export const POD_SHAPE = { tMax: 0.39, noseDrop: 0.10, tailRise: 0.22, tailH: 0.21, tailW: 0.30 };
+function eggPodStations(fL, fW, fH, s = POD_SHAPE) {
+  const out = [], nF = 10, nA = 14;
+  for (let k = 0; k <= nF; k++) {
+    const u = Math.cos((Math.PI / 2) * (k / nF));          // 1 at the nose, 0 at the widest
+    const f = Math.max(0.05, Math.sqrt(Math.max(0, 1 - u * u)));
+    out.push({ t: s.tMax * (1 - u), w: fW * f, h: fH * f, dz: -s.noseDrop * fH * u * u, r: 0 });
+  }
+  for (let k = 1; k <= nA; k++) {
+    const v = k / nA;                                      // 0 at the widest, 1 at the tail
+    out.push({ t: s.tMax + (1 - s.tMax) * v,
+               w: fW * Math.sqrt(1 - (1 - s.tailW * s.tailW) * v * v),
+               h: fH * Math.sqrt(1 - (1 - s.tailH * s.tailH) * v * v),
+               dz: s.tailRise * fH * v * v, r: 0 });
+  }
+  return out;
+}
+/* THE WINDOWS, ON THE SAME PICTURE. Each is a band of stations t0..t1 and of
+   section angle a0..a1 in degrees, measured about the body axis from the +y
+   side through the roof (90) to the -y side (180); `mirror` repeats it on the
+   other side. The windscreen is two panes either side of an 8 deg centre
+   post, from the nose tip to 15 deg below the axis as the front view has it; two door windows each side; two roof windows. Colour only: windows
+   are part of the fuselage structure the weight model already carries. */
+export const POD_GLAZING = [
+  { t0: 0.00, t1: 0.27, a0: -15, a1: 86, mirror: true, label: "windscreen" },
+  { t0: 0.31, t1: 0.47, a0: -8, a1: 42, mirror: true, label: "front door window" },
+  { t0: 0.51, t1: 0.66, a0: -8, a1: 42, mirror: true, label: "rear door window" },
+  { t0: 0.36, t1: 0.50, a0: 60, a1: 80, mirror: true, label: "roof window" },
+];
+function fuselageStations(fL, fD, fH, shape = "egg") {
   /* A DECLARED SECTION MEANS A POD. Only the multicopter carries one — see
      CONFIG_DEFAULTS.multicopter.fusHeightRatio — so only the multicopter
      stops being drawn as a lift+cruise body with a tail cone on it. */
   if (Number(fH) > 0 && Math.abs(Number(fH) - Number(fD)) > 1e-9)
-    return podFuselageStations(fL, Number(fD), Number(fH));
+    return shape === "ellipsoid" ? podFuselageStations(fL, Number(fD), Number(fH))
+                                 : eggPodStations(fL, Number(fD), Number(fH));
 
   const P = RAVEN_PROFILES?.swft_fuselage;
   if (!P?.stations?.length) return legacyFuselageStations(fL, fD);
@@ -602,8 +655,8 @@ function fuselageStations(fL, fD, fH) {
 /** The underside of the drawn fuselage at station x (m), on the loft the
     mesh draws (rings at the stations, straight between them). The sizing
     places the skid tubes on it (CHG-138), so the drawn gear is the sized one. */
-export function fuselageUndersideZ(fL, fD, fH, x) {
-  const st = fuselageStations(fL, fD, fH);
+export function fuselageUndersideZ(fL, fD, fH, x, shape) {
+  const st = fuselageStations(fL, fD, fH, shape);
   const t = Math.max(0, Math.min(1, x / fL));
   let a = st[0], b = st[st.length - 1];
   for (let i = 0; i < st.length - 1; i++)
@@ -705,7 +758,9 @@ export function aircraftGeometry(p = {}, SR = null) {
   const fH      = Number(p.fusHeight) || 0;
   /* Every fuselage query goes through here so no call site can silently
      forget the section and loft a tube next to a pod. */
-  const fusStations = () => fuselageStations(fL, fD, fH);
+  const fusStations = () => fuselageStations(fL, fD, fH, p?.cabinShape);
+  /* A pod carries the picture's windows (CHG-139); a RAVEN body does not. */
+  const podGlazing = Number(fH) > 0 && Math.abs(Number(fH) - Number(fD)) > 1e-9 && p?.cabinShape !== "ellipsoid";
   const D       = Math.max(0.2, Number(p.propDiam) || 3);
   const Rrot    = D / 2;  // @formula FORMULA-GEOM-167
   const N       = Math.max(1, p.nPropHover || 4);
@@ -774,6 +829,11 @@ export function aircraftGeometry(p = {}, SR = null) {
      This matters beyond appearance: a fixed nacelle keeps its motor mass off
      the tilt actuator and out of the swept arc, which is the reason the S4
      carries the linkage inboard where the nacelle is deepest. */
+  /* MOTORS UNDER THE ARMS (CHG-139): the user's multicopter picture hangs
+     each motor in a pod below its hub. Coaxial pairs have their lower rotor
+     there, so they keep RAVEN's stack. */
+  const podMotorsOn = cfg.capabilities?.underslungMotors === true && p?.motorMount !== "above"
+    && String(SR.rotorArrangement ?? p?.rotorArrangement ?? "coplanar") !== "coaxial";
   const addRotor = (x, y, z, tilting, stopped, label, attachX = null, attachY = null,
                     attachZ = null, attachR = 0, hingeStation = "inboard",
                     nacelleTilts = true) => {
@@ -984,9 +1044,32 @@ export function aircraftGeometry(p = {}, SR = null) {
       const zFoot = tilting
         ? zMotor - 0.06 * D                              // the nacelle carries it
         : Math.min(zMotor - 0.06 * D, az + (attachR || 0));
+      if (podMotorsOn && !tilting && attachZ != null) {
+        /* THE MOTOR HANGS UNDER THE ARM. Hub and spacer keep RAVEN's heights
+           above the arm, so the disc clears the cabin exactly as before; the
+           spacer becomes the shaft fairing and runs down into the arm. The
+           can is the sizing's pod: an EMRAX motor of the sized motor's mass,
+           as wide and as long as one (engine/nacelle.js motorPodDiaM,
+           motorPodLenM; two end to end past the largest), hung from the arm's
+           underside; the cone under it is the fairing nacelle.js weighs as
+           cowling, at the same diameter. RAVEN's 0.121 D and 0.145 D only
+           without a pod. */
+        const podDia = SR?.nacelleDetail?.pod?.diaM, podLen = SR?.nacelleDetail?.pod?.lenM;
+        const rM = podDia > 0 ? podDia / 2 : Math.max(0.012, (S.motorDiaOverD * D) / 2);
+        const zMotBot = az - (attachR || 0) - (podLen > 0 ? podLen : off.motor * D);
+        const zTip = zMotBot - MOTOR_POD.coneLenOverMotorDia * 2 * rM;
+        seg("hub",    zHub,    zSpacer, S.hubDiaOverD);
+        seg("spacer", zSpacer, az,      S.spacerDiaOverD);
+        bodies.push({ kind: "boom", label: `${label} motor`, motorPart: true,
+          x0: x, x1: x, y0: y, y, z0: zMotBot, z: az, radius: rM });
+        bodies.push({ kind: "boom", label: `${label} motor fairing`, motorPart: true, podFairing: true,
+          x0: x, x1: x, y0: y, y, z0: zTip, z: zMotBot, radius: rM,
+          radiusStart: MOTOR_POD.tipRadiusFrac * rM });
+      } else {
       seg("hub",    zHub,            zSpacer,                   S.hubDiaOverD);
       seg("spacer", zSpacer,         zMotor,                    S.spacerDiaOverD);
       seg("motor",  zMotor,          zFoot,                     S.motorDiaOverD);
+      }
       if (linkageCase) {
         /* The linkage arm: nacelle nose to rotor head, swinging with the head.
            Slimmer than the motor it replaces, because it carries a pitch link
@@ -1007,7 +1090,7 @@ export function aircraftGeometry(p = {}, SR = null) {
      orthographic four-up view keeps working unchanged — it lofts its own body
      of revolution from those two numbers. */
   bodies.push(loft("fuselage", 0, fL, fusStations(), 0, 0,
-    { label: "Fuselage", len: fL, diam: fD }));
+    { label: "Fuselage", len: fL, diam: fD, ...(podGlazing ? { glazing: POD_GLAZING } : {}) }));
 
   const bW    = Number(SR.bWing) || 0;
   const halfB = bW / 2;  // @formula FORMULA-GEOM-174
@@ -1470,6 +1553,7 @@ export function aircraftGeometry(p = {}, SR = null) {
         z0: bodyHalfHeightAt() * 0.55, z: zArm,
         radius: rDeck0 * 0.75 });
     }
+    const hubXY = [];   // arm tips, for the ring (CHG-139)
     for (let k = 0; k < nSt; k++) {
       const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js  // @formula FORMULA-GEOM-223
       const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);  // @formula FORMULA-GEOM-224
@@ -1585,8 +1669,23 @@ export function aircraftGeometry(p = {}, SR = null) {
         ? COAX_DISK_GAP_OVER_D * D * (k % 2 ? 0.5 : -0.5)
         : onStation ? 0
         : MC_AFT_RISE_OVER_D * D * (dxHub > 0 ? 0.5 : -0.5);
+      hubXY.push([x, y]);
       addRotor(x, y, zArm + hubAbove(boomR) + zStagger, false, false,
         `Rotor ${k + 1}`, x, y, zArm, boomR);
+    }
+    /* ── THE RING (CHG-139) ─────────────────────────────────────────────
+       The user's picture joins the hubs with a ring of tubes. The sizing
+       weighed one (engine/ringframe.js, through booms.js) at its own tube
+       radius; it is drawn here at that radius, hub to hub in the arm plane,
+       so the ring on screen is the ring that was weighed. Not drawn unless it
+       was weighed. */
+    const ringSz = SR.boomDetail?.ring;
+    if (ringSz && hubXY.length === ringSz.nStations && hubXY.length >= 3) {
+      for (let k = 0; k < hubXY.length; k++) {
+        const [xa, ya] = hubXY[k], [xb, yb] = hubXY[(k + 1) % hubXY.length];
+        bodies.push({ kind: "boom", label: `Ring ${k + 1}`, ringMember: true,
+          x0: xa, x1: xb, y0: ya, y: yb, z: zArm, radius: ringSz.radiusM });
+      }
     }
   } else {
     /* ── ROTORS RIDE FORE-AFT BOOMS: TILT FORWARD, LIFT AFT ────────────

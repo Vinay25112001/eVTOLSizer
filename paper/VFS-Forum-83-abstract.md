@@ -204,7 +204,7 @@ bad convergence. It is what allowed the −46.7% to be attributed to the
 equation rather than to the tool — and, once the reference's own input decks
 were read, to the inputs rather than to the equation, which is where it belonged.
 
-**Machine-readable provenance on every output.** All 477 registered engine
+**Machine-readable provenance on every output.** All 478 registered engine
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
@@ -329,14 +329,14 @@ tool with no offset available should report slopes.
 So the tool reports **rankings between configurations**, and reports whether
 each ranking survives the assumed coefficients moving by 50%.
 All five handling metrics examined are robust in that sense, with
-spreads of 119.5–1138.7% — these are not marginal differences.
+spreads of 119.5–936.9% — these are not marginal differences.
 Two results follow that no absolute value was needed to obtain:
 
 - a **side-by-side layout has almost no rotor-derived pitch damping**
   (M_q = −0.50 against L_p = −5.80), because two rotors abreast have no
   fore-aft separation. It falls out of the geometry; nothing was assumed.
 - the damping and agility rankings are **strongly inverted** across the six
-  layouts (Spearman ρ = −0.94), which is the stability-versus-manoeuvrability
+  layouts (Spearman ρ = −0.89), which is the stability-versus-manoeuvrability
   trade stated in the rotorcraft literature, recovered rather than imposed.
 
 **A ranking that flips under a plausible perturbation was never a finding; it
@@ -352,7 +352,7 @@ The Call for Papers weighs completion status, so it is stated precisely.
 the seventeen-harness verification suite, all gated in continuous integration; the
 39 published comparisons reported in §2; component-level testing of every
 weight model against all eight NASA concept variants; provenance registration of
-all 477 outputs; the generated validation report with its staleness gate; and the
+all 478 outputs; the generated validation report with its staleness gate; and the
 NASA-STD-7009B assessment; and the analysis layers of §6, including an
 inertia tensor built from the drawn geometry, hover attitude dynamics after
 Malpica et al., and the robustness testing that decides which comparisons may

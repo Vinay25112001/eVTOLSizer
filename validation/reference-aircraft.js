@@ -298,7 +298,14 @@ export const REFERENCE_AIRCRAFT = [
        1.563 m apart - overlapping 32% - and the manufacturer's photographs
        show the nacelles alternating between two heights. Sizing it with the
        strict non-overlap floor models an aircraft Volocopter did not build. */
-    techOverrides: { configType: "multicopter", gearType: "fixed", rotorInterleave: true },
+    /* The rim is modelled as booms.js's eighteen arms, the geometry the
+       interleave ratio was calibrated on. The multicopter default's ring frame
+       and faired motor pods (CHG-139) are left off: Volocopter's rim is itself
+       the rotor carrier, so a ring on top of eighteen cantilever arms would
+       count the structure twice, and the published mass was matched without
+       either. */
+    techOverrides: { configType: "multicopter", gearType: "fixed", rotorInterleave: true,
+      rotorFrame: "arms", motorMount: "above" },
   },
 
   {

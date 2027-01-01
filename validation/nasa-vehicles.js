@@ -187,6 +187,13 @@ export function paramsFor(v) {
     hoverTimeTakeoffS: 30, hoverTimeLandingS: 30,
     /* Geometry straight from Table 12 — this is the point of the exercise. */
     nPropHover: v.nRotors,
+    /* NASA's quadrotor carries each rotor on its own arm and has no ring
+       joining the hubs; the multicopter default does since CHG-139. Nor does
+       it hang its motors in faired pods under the arms (the default does,
+       weighed as cowling since CHG-139): it keeps the motor stack it was
+       matched with. */
+    rotorFrame: "arms",
+    motorMount: "above",
     /* Thrust-weighted solidity, published per vehicle in Table 12. The rotor
        group model needs a blade chord and derives it from solidity
        (sigma = N_blade c / pi R); without it the model correctly refuses to

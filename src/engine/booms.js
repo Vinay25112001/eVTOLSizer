@@ -2,6 +2,7 @@ import { resolveConfiguration } from "./configuration.js";
 import { ringRadiusFor, hubSpacingFor, interleavedFor } from "./coaxial.js";
 import { thrustBorneLimitFactor } from "./loadcases.js";
 import { WINGBOX_MATERIALS } from "./wingbox.js";
+import { ringFrame } from "./ringframe.js";
 
 /* =====================================================================
    LIFT-ROTOR BOOM AND SUPPORT STRUCTURE
@@ -332,7 +333,10 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
      nothing; a rotor-borne boom is buckling-sized, so the core removes the
      62-73% of material that existed only to stop a monolithic shell buckling.
      Both are real constructions and the lighter one is the one that gets
-     built. `boomConstruction` forces either, and the gate compares them. */
+     built. `boomConstruction` forces either, and the gate compares them.
+     (CHG-139: at eight rotors the multicopter's smaller rotors put its boom
+     just under the buckling line, t_buckle / t_stress 0.98, so there the
+     core no longer pays; validation/boom-construction.mjs prints the table.) */
   /* DEFAULT IS MONOLITHIC, AND THAT IS A DELIBERATE HOLD, NOT AN OVERSIGHT.
      The sandwich is the better-motivated construction where buckling governs
      -- nobody builds a tube 62-73% thicker than strength requires to stop a
@@ -393,14 +397,32 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
   if (!sandwich) { perBoom = perBoomMono; }
 
   const tubeMass   = perBoom * nBooms;  // @formula FORMULA-GEOM-138
+  /* ── THE RING (CHG-139) ──────────────────────────────────────────────
+     A multicopter built to the user's reference picture joins its hubs with a
+     ring of tubes. The arms above keep their cantilever walls; the ring is
+     sized by solving arms and ring together as one frame, hover and every
+     one-rotor-out case, at both bounds of the tube's torsional stiffness —
+     see engine/ringframe.js, which also records why letting a stiffer ring
+     relieve the arms comes out heavier. A designer's p.rotorFrame "arms"
+     leaves it off; NASA's quadrotor referents do, because NASA's quadrotor
+     has four arms and no ring. Two stations cannot close a ring. */
+  const ringWanted = p.rotorFrame === "ring" || (p.rotorFrame !== "arms" && cfg.capabilities?.ringFrame === true);
+  const ringOut = ringWanted && nBooms >= 3 && nBooms === cfg.nRotors   // radial arms, one per rotor
+    ? ringFrame({ n: nBooms, a: armM, Tsym: nz * Tboom, W1g: Ttotal, rArm: radiusM,
+        tArm: sandwich ? 2 * faceM : tReq, Marm: M_bend, K, tauA: WINGBOX_MATERIALS.cfrp_ud.tauAllow })
+    : null;
+  const ringMass = ringOut ? ringOut.mass : 0;
   const attachMass = tubeMass * K.attachmentFrac;  // @formula FORMULA-GEOM-139
 
   return {
-    mass: tubeMass + attachMass,
+    mass: tubeMass + attachMass + ringMass, ring: ringOut, ringMass,
     perBoom, nBooms, armM, radiusM, tubeMass, attachMass, armFwd, armAft,
     wallM, wallDriver, faceM, construction, tStress, tBuckle, tMono: tReq,
     perBoomMono, perBoomSandwich: perBoom,
     note: `${nStopped} lift rotors on ${nBooms} booms, arm ${armM.toFixed(2)} m, `
-        + `wall ${(wallM*1000).toFixed(2)} mm set by ${wallDriver}`,
+        + `wall ${(wallM*1000).toFixed(2)} mm set by ${wallDriver}`
+        + (ringOut ? `; ring of ${nBooms} tubes ${ringOut.chordM.toFixed(2)} m, `
+          + `${(2000 * ringOut.radiusM).toFixed(0)} mm across, wall ${(ringOut.wallM * 1000).toFixed(2)} mm set by ${ringOut.driver}, `
+          + `${ringOut.mass.toFixed(1)} kg` : ""),
   };
 }

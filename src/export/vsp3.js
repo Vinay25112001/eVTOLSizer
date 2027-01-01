@@ -622,10 +622,30 @@ void Scale(double curr_scale )
         if (m) out.push(fusGeom(b.label, 90,96,104, ...m.a, m.yRot, m.len, 2,
           [0, 1].map(p => ({p,W:m.W,H:m.H,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
       }
+      else if (b.kind === "boom" && b.ringMember) {
+        /* THE RING (CHG-139). A tube is written from one end, and the image of
+           the tube from hub k to hub k + 1 runs from the image of hub k: the
+           far end of the tube that is there. So each is written from its
+           forward end (the smaller x; on a tie the end nearer the
+           centreline), which is the same end of its image, and a tube that
+           crosses the centreline square to it as the skid cross tube is: its
+           half from y = 0, mirrored. */
+        const A = [b.x0, b.y0 ?? b.y, b.z0 ?? b.z], B = [b.x1, b.y, b.z];
+        const across = Math.abs(A[1] + B[1]) < 1e-9 && Math.abs(A[0] - B[0]) < 1e-9 && Math.abs(A[2] - B[2]) < 1e-9 && Math.abs(B[1]) > 1e-6;
+        const fwdFirst = A[0] < B[0] - 1e-9 || (Math.abs(A[0] - B[0]) <= 1e-9 && Math.abs(A[1]) <= Math.abs(B[1]));
+        const [P, Q] = fwdFirst ? [A, B] : [B, A];
+        const m = across ? straightMember({ ...b, y0: 0, y: Math.abs(b.y) })
+          : straightMember({ ...b, x0: P[0], y0: P[1], z0: P[2], x1: Q[0], y: Q[1], z: Q[2] });
+        if (m) out.push(fusGeom(b.label, 90,96,104, ...m.a, m.yRot, m.len, across ? 2 : 0,
+          [0, 1].map(p => ({p,W:m.W,H:m.H,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
+      }
       else if (b.kind === "boom") {
         const m = straightMember(b);
+        /* A tapered member (CHG-139, a motor pod's cone): `radiusStart` at the
+           (x0, y0, z0) end, which is the file's first station. */
+        const k0 = Number(b.radiusStart) > 0 ? Number(b.radiusStart) / (b.radius || 0.1) : 1;
         if (m) out.push(fusGeom(b.label || 'Arm', 90,96,104, ...m.a, m.yRot, m.len, 0,
-          [0, 1].map(p => ({p,W:m.W,H:m.H,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
+          [0, 1].map(p => ({p,W:p ? m.W : m.W * k0,H:p ? m.H : m.H * k0,n:2,ell:true,refLen:m.len})), 6, 9, m.zRot));
       }
       else if (b.kind === "rotor")
         /* yRot 90 = disk horizontal (lift); 0 = disk vertical (cruise thrust).

@@ -989,6 +989,7 @@ export function solveRotorDiameter(key, baseParams, runSizingFn, opts = {}) {
      least scales with the aircraft being asked for. */
   let mtow = Number(opts.seedMTOW) || Math.max(200, (Number(baseParams.payload) || 400) * 6);  // @formula FORMULA-PROP-124
   let D = rotorDiameterExact(key, mtow, N);
+  const D0 = D;
   let R = null, gap = null, iters = 0, status = "stalled";
   let lastGood = null, retreats = 0;
   const maxRetreat = opts.maxRetreat ?? 12;
@@ -1002,26 +1003,42 @@ export function solveRotorDiameter(key, baseParams, runSizingFn, opts = {}) {
        iterate of a failed weight spiral, which it already reports as
        meaningless, so it is never consumed as a mass here.
 
-       It is not a reason to give up either, and that was measured: the
-       divergence is usually a TRANSIENT the path walks through. sideBySide at
-       payload 1000 diverges only at the fourth iterate and then closes at
-       10.44 m; multicopter at 1800 diverges on the SEED, which the payload
-       heuristic puts at 17.7 m, and closes at 14.5 m once the iteration gets
-       inside the domain. Terminating on the first occurrence threw both away.
+       It is not a reason to give up either: a divergence can be a TRANSIENT
+       the path walks through, or the seed alone can lie outside the domain
+       of a design that closes. When this was written sideBySide at payload
+       1000 diverged at its fourth iterate and then closed, and multicopter at
+       1800 diverged on its seed and then closed. On CHG-140's engine the
+       first converges without a diverged step and the second does not close
+       at all (validation/rotor-diameter-solve.mjs), but a seed too small for
+       its layout (below) is common. Terminating on the first occurrence
+       throws such designs away.
 
        So the point is treated the way a solver treats a function-domain
        error - PETSc's SNESSetFunctionDomainError, where the step is cut
        rather than the solve abandoned. With a good point behind us we retreat
        halfway back to it; with none yet, the seed itself is outside the
-       domain and the diameter is shrunk until it is inside. The 0.9 is a
-       search step for a feasible start, not a sourced constant. Only when the
-       retreats are exhausted is this reported as a design that does not
-       close. */
+       domain, and the search for a feasible start goes out from it on BOTH
+       sides: 0.8, 1/0.8, 0.64, 1/0.64 ... of the seed (CHG-140; F-140 in
+       AUDIT/FINDINGS.md). It shrank only, which assumes a seed too large. A
+       seed can as well be too small: a tiltrotor seeded from a side-by-
+       side's 1,783 kg starts at 2.50 m, its sizing closes only above about
+       2.6 m, and shrinking walked it to 0.71 m and "does not close" for a
+       design that closes at 2.89 m; seeded at 300 to 1,500 kg, all four
+       winged layouts failed so. Which side the domain lies on is not known
+       from a diverged run, so both are tried, nearest first; expanding
+       outward geometrically is how Numerical Recipes' zbrac looks for a
+       bracket (sec. 9.1), and the alternation is this solve's own. The 0.8
+       is a search step for a feasible start, not a sourced constant, and it
+       was measured: over the six layouts seeded at 300 to 15,000 kg,
+       shrinking alone closed 46 of 66, steps of 0.9 closed 61 (twelve
+       retreats reach 1.9 x the seed), 0.8 all 66, on the same rotors
+       (3.8 x). Only when the retreats are exhausted is this reported as a
+       design that does not close. */
     const innerBad = (R && R.r2Diverged === true);
     const m = innerBad ? NaN : Number(R?.MTOW);
     if (innerBad || !isFinite(m) || m <= 0) {
       if (++retreats > maxRetreat) { status = innerBad ? "inner-diverged" : "inner-failed"; break; }
-      D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D * 0.9;  // @formula FORMULA-MISC-065
+      D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D0 * 0.8 ** (retreats % 2 ? (retreats + 1) / 2 : -retreats / 2);  // @formula FORMULA-MISC-065
       continue;
     }
     lastGood = D;

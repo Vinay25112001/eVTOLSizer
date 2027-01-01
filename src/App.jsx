@@ -13,7 +13,7 @@ import {
   Legend, ResponsiveContainer, ReferenceLine, Cell, PieChart, Pie
 } from "recharts";
 import { runSizing } from "./engine";
-import { CONFIGURATIONS, resolveConfiguration, capabilitiesFor, CONFIG_DEFAULTS, rotorDiameterFor, solveRotorDiameter, oeiThrustMarginFor, twRatioFor, oeiPowerFactorFor } from "./engine/configuration.js";
+import { CONFIGURATIONS, resolveConfiguration, capabilitiesFor, CONFIG_DEFAULTS, twRatioFor, oeiPowerFactorFor } from "./engine/configuration.js";
 import { REFERENCE_MISSIONS, referenceMissionFor } from "./engine/mission.js";
 import { evaluateProfile } from "./engine/profile.js";
 import { PROPOSED_N_LIMIT_MANOEUVRE, PROPOSED_N_LIMIT_MANOEUVRE_NEG, SC_VTOL_N_LIMIT_FLOOR, SC_VTOL_N_NEG_FLOOR, N_LIMIT_MANOEUVRE_INPUT_RANGE } from "./engine/loadcases.js";
@@ -55,6 +55,7 @@ import { DesignNotice, continuityNotice } from "./ui/DesignNotice.jsx";
 import { ResultWarnings } from "./ui/ResultWarnings.jsx";
 import { PowertrainContext } from "./ui/Provenance.jsx";
 import { resultWarnings } from "./lib/warnings.js";
+import { switchLayout } from "./lib/layout-switch.js";
 import { generateCPACS } from "./export/cpacs.js";
 import { traceabilityCSV } from "./export/traceability.js";
 import { vtolContext, quadPlaneParameters, px4VtolParameters, vtolHeader } from "./export/autopilot-vtol.js";
@@ -1525,37 +1526,11 @@ export default function App(){
                 const key=e.target.value;
                 const dflt=CONFIG_DEFAULTS[key];
                 setParams(q=>{
-                  const next={...q,configType:key};
-                  delete next.nRotorsStopped;
-                  delete next.winglets;   // the new layout's own wing tips (CHG-137)
+                  /* src/lib/layout-switch.js (CHG-140): the new layout's defaults,
+                     then its rotor solved on that design, as it will be sized. */
+                  const {next,solved}=switchLayout(q,key,runSizing,
+                    {seedMTOW:(SR&&SR.MTOW)||q.payload*8,customAirfoil:customAFData});
                   if(dflt){
-                    next.nPropHover=dflt.nRotors;
-                    /* SOLVE the rotor diameter with MTOW rather than evaluating it
-                       once at whatever mass happens to be on screen. Diameter and
-                       MTOW are mutually dependent: sizing the rotor at a stale mass
-                       left the design flying a disk loading up to 35% off the target
-                       its own configuration defaults specify. */
-                    const solved=solveRotorDiameter(key,{...q,configType:key,nPropHover:dflt.nRotors},runSizing,
-                      {seedMTOW:(SR&&SR.MTOW)||q.payload*8});
-                    const D=solved?.propDiam ?? rotorDiameterFor(key,(SR&&SR.MTOW)||q.payload*8,dflt.nRotors);
-                    if(D&&isFinite(D)) next.propDiam=D;
-                    /* THE SOLVE REPORTS WHETHER IT CLOSED, SO SAY SO. This
-                       returned `converged` from the day it was written, and
-                       every caller read `.propDiam` and dropped the rest - so
-                       a diameter that never settled was written into the
-                       design and went on to drive disk loading, hover power,
-                       battery mass and MTOW with nothing on screen to say it
-                       was provisional.
-
-                       The solve now iterates on an unrounded diameter and
-                       closes on every sampled design, so this is rare rather
-                       than routine. The two outcomes that remain are not the
-                       same and are not shown the same: "stalled" means it ran
-                       its iterations and is still moving, which is a design
-                       the tool cannot pin down; "inner-diverged" means the
-                       SIZING loop underneath never closed, so there is no mass
-                       to size a rotor against and the number is meaningless
-                       rather than imprecise. */
                     if(solved&&solved.converged!==true){
                       setDesignNotice(solved.status==="stalled"
                         ? {tone:"advisory",
@@ -1569,83 +1544,6 @@ export default function App(){
                              `Every number that follows rests on a mass the sizing loop `
                              +`never reached. Reduce payload or range before reading them.`]});
                     }
-                    /* Cruise speed is a property of the LAYOUT, not a global.
-                       NASA fly their rotor-borne concepts at 98 kt and warn that
-                       above ~90 kt "blade stall encompasses most of the rotor";
-                       carrying a winged 130 kt into a multicopter asks the loop
-                       to close a design that cannot fly. */
-                    if(dflt.vCruise_ms&&isFinite(dflt.vCruise_ms)) next.vCruise=dflt.vCruise_ms;
-                    /* Effective L/D is published per layout (NASA Table 12
-                       L/De: quad 5.80, side-by-side 7.20, lift+cruise 8.50).
-                       Carrying a clean-wing 14 into a multicopter made the
-                       "AR vs LD compatible" check fail a design for producing
-                       a perfectly normal rotorcraft L/D. */
-                    if(dflt.LD_target&&isFinite(dflt.LD_target)) next.LD=dflt.LD_target;
-                    /* Hover figure of merit and tip speed are published PER
-                       VEHICLE in Table 12 (FM 0.680-0.740, tip 550-585 ft/s).
-                       FM is not a technology constant — a large slow rotor
-                       hovers at a different efficiency from eight small stiff
-                       ones, and NASA's own three vehicles span that range. */
-                    if(dflt.etaHov&&isFinite(dflt.etaHov)) next.etaHov=dflt.etaHov;
-                    if(dflt.tipSpeed_ms&&isFinite(dflt.tipSpeed_ms)) next.tipSpeed=dflt.tipSpeed_ms;
-                    /* FUSELAGE SHAPE IS A PROPERTY OF THE LAYOUT TOO. Every
-                       configuration used one universal 7.2 x 1.65 m body -
-                       fineness 4.4, a fixed-wing tube - so the multicopter
-                       drew as an aeroplane with spars through it. Yang et al.
-                       (Aerospace 2024 11:200) Table 4 measures eight real UAM
-                       multicopters at fineness 1.38-3.56, mean 2.26; 4.4 is
-                       outside that range entirely. The RATIO transfers, the
-                       absolute length does not, so the width keeps carrying
-                       the cabin and the length follows from it. */
-                    if(dflt.fusFineness&&isFinite(dflt.fusFineness)){
-                      const w=Number(next.fusDiam)||Number(q.fusDiam)||1.65;
-                      next.fusLen=+(dflt.fusFineness*w).toFixed(2);
-                    }
-                    /* A capsule body is taller than it is wide, and the area
-                       terms need sqrt(W*H) rather than the width alone. Absent
-                       on every other layout, which leaves them circular. */
-                    /* Empty-weight fraction per layout, where NASA publishes an
-                       all-electric anchor (Quad-E, SbS-E, L+C-E). Tiltrotor, hybrid
-                       and hybrid-pusher have none and keep the slider's value. */
-                    if(dflt.ewf&&isFinite(dflt.ewf)) next.ewf=dflt.ewf;
-                    if(dflt.fusHeightRatio&&isFinite(dflt.fusHeightRatio)){
-                      const w=Number(next.fusDiam)||Number(q.fusDiam)||1.65;
-                      next.fusHeight=+(dflt.fusHeightRatio*w).toFixed(2);
-                    } else {
-                      next.fusHeight=undefined;
-                    }
-                    /* Wing loading is set PER LAYOUT — estimates for Joby 1524,
-                       Archer 1371. The old universal 1450 was their midpoint,
-                       a number describing neither. */
-                    if(dflt.wingLoadingNm2&&isFinite(dflt.wingLoadingNm2))
-                      next.wingLoadingNm2=dflt.wingLoadingNm2;
-                    /* Installed thrust margin follows the ROTOR COUNT by
-                       arithmetic: hovering on N-1 of N independent rotors needs
-                       T/W >= N/(N-1). Cross-shafted layouts are exempt. This is
-                       the quantitative case for distributed propulsion — 12
-                       rotors need 9% margin, 4 need 33%. */
-                    /* N/(N-1) is a FLOOR, not the design value — a real
-                       aircraft carries margin for gusts, hot-and-high and
-                       control authority on top of bare one-rotor-out hover.
-                       So the installed margin is the GREATER of the design
-                       margin and the OEI floor. For 12 rotors the floor (1.09)
-                       is below the design margin and 1.30 stands; for 4 rotors
-                       the floor (1.33) binds and raises it. */
-                    /* 1.30 THRUST = a 1.482 POWER factor, which sits inside
-                       NASA's published 1.3-1.8 band (corpus S3270) — so this
-                       value IS sourced, once the currencies are converted; the
-                       registry's old "not yet reconciled" note was comparing a
-                       thrust ratio against Table 4's POWER ratios.
-                       Deriving the whole thing per configuration from N/(N-1)
-                       was tried and REFUTED: it took NASA's published weight
-                       statements from 13 of 21 metrics within +/-5% down to 6.
-                       twRatioFor() is kept as a comparator, not a default. */
-                    const oeiTW=oeiThrustMarginFor(key,dflt.nRotors);
-                    next.twRatio=Math.max(1.30,oeiTW??1.30);
-                    /* The diameter is re-derived HERE, from the disk loading
-                       and the current weight, which is what stops it drifting.
-                       Doing the same thing INSIDE the sizing loop diverges the
-                       multicopter — see the note on rotorSizing above. */
                   }
                   return next;
                 });

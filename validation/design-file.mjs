@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { CONFIG_DEFAULTS, resolveConfiguration, solveRotorDiameter } from "../src/engine/configuration.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { fingerprint, sameValue } from "../src/lib/fingerprint.js";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
@@ -86,21 +87,12 @@ check("a record compares the whole fingerprint, not a handful of headline number
    as they are on screen, never anything that went through the record. */
 console.log("\n1b. What is saved, published, shared or sized through the API is the design on screen");
 const SEED_MTOW = runSizing(engineInputs(DEFAULT_PARAMS)).MTOW;
-const onScreen = (key) => {       // App.jsx's layout select, as the other gates restate it
-  const q = DEFAULT_PARAMS, d = CONFIG_DEFAULTS[key], p = { ...q, configType: key };
-  delete p.nRotorsStopped;
-  p.nPropHover = d.nRotors;
-  const D = solveRotorDiameter(key, { ...q, configType: key, nPropHover: d.nRotors }, runSizing, { seedMTOW: SEED_MTOW })?.propDiam;
-  if (D && isFinite(D)) p.propDiam = D;
-  if (d.vCruise_ms) p.vCruise = d.vCruise_ms;
-  if (d.LD_target) p.LD = d.LD_target;
-  if (d.tipSpeed_ms) p.tipSpeed = d.tipSpeed_ms;
-  const w = Number(p.fusDiam) || 1.65;
-  if (d.fusFineness) p.fusLen = +(d.fusFineness * w).toFixed(2);
-  if (d.ewf) p.ewf = d.ewf;
-  p.fusHeight = d.fusHeightRatio ? +(d.fusHeightRatio * w).toFixed(2) : undefined;
-  if (d.wingLoadingNm2) p.wingLoadingNm2 = d.wingLoadingNm2;
-  return p;
+const onScreen = (key) => {       // App.jsx's layout select (src/lib/layout-switch.js)
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return switchLayout(DEFAULT_PARAMS, key, runSizing, { seedMTOW: SEED_MTOW }).next;
 };
 const SCREEN = CONFIGS.map((key) => { const p = onScreen(key), R = runSizing(engineInputs(p)); return { key, p, R, fp: R.r2Diverged === true ? { _diverged: true } : fingerprint(R) }; });
 const differs = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter((k) => !sameValue(a?.[k], b?.[k]).same);
@@ -147,8 +139,11 @@ function screenFindings(M) {
   return out;
 }
 {
-  const app = src("src/App.jsx");
-  check("selecting a layout removes the stopped-rotor count (the state these checks size)", app.split("delete next.nRotorsStopped;").length === 2);
+  /* The layout select calls src/lib/layout-switch.js (CHG-140), which holds
+     the deletion; the App must still go through it and hold no copy. */
+  const app = src("src/App.jsx"), sw = src("src/lib/layout-switch.js");
+  check("selecting a layout removes the stopped-rotor count (the state these checks size)",
+        sw.split("delete next.nRotorsStopped;").length === 2 && app.split("switchLayout(").length === 2 && !app.includes("delete next.nRotorsStopped;"));
   const alt = SCREEN.filter(({ p, fp }) => { const R = runSizing(engineInputs({ ...p, nRotorsStopped: 2 })); return !fp._diverged && !(R.r2Diverged !== true && Math.abs(R.MTOW / fp.MTOW - 1) < 0.01); });
   check("the default's count moves MTOW by over 1 % on at least three layouts (these checks can fail)", alt.length >= 3, alt.map((c) => c.key).join(", "));
   const TMP = mkdtempSync(join(ROOT, "node_modules", ".design-file-"));

@@ -44,6 +44,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { runSizing } from "../src/engine.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 
@@ -94,20 +95,11 @@ async function load(mutate = []) {
 /* ── designs: the configuration switch as App.jsx applies it ─────────── */
 const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
 function appSwitch(key) {
-  const q = DEFAULT_PARAMS, d = CFG.CONFIG_DEFAULTS[key], n = { ...q, configType: key };
-  delete n.nRotorsStopped;
-  n.nPropHover = d.nRotors;
-  const D = CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: d.nRotors }, runSizing, { seedMTOW: SR0.MTOW })?.propDiam;
-  if (D && isFinite(D)) n.propDiam = D;
-  if (d.vCruise_ms) n.vCruise = d.vCruise_ms;
-  if (d.LD_target) n.LD = d.LD_target;
-  if (d.tipSpeed_ms) n.tipSpeed = d.tipSpeed_ms;
-  const w = Number(n.fusDiam) || 1.65;
-  if (d.fusFineness) n.fusLen = +(d.fusFineness * w).toFixed(2);
-  if (d.ewf) n.ewf = d.ewf;
-  n.fusHeight = d.fusHeightRatio ? +(d.fusHeightRatio * w).toFixed(2) : undefined;
-  if (d.wingLoadingNm2) n.wingLoadingNm2 = d.wingLoadingNm2;
-  return n;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return switchLayout(DEFAULT_PARAMS, key, runSizing, { seedMTOW: SR0.MTOW }).next;
 }
 const hp = appSwitch("hybridPusher"), tr = appSwitch("tiltrotor");
 const CASES = [

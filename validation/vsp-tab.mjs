@@ -39,6 +39,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { runSizing } from "../src/engine.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { buildMesh, PALETTE } from "../src/engine/mesh.js";
@@ -111,15 +112,11 @@ const STACK = / (hub|spacer|motor)$/;
 
 /* ── cases ────────────────────────────────────────────────────────────── */
 function appSwitch(key, SR0) {
-  const q = DEFAULT_PARAMS, dflt = CFG.CONFIG_DEFAULTS[key];
-  const next = { ...q, configType: key };
-  delete next.nRotorsStopped;
-  next.nPropHover = dflt.nRotors;
-  const D = CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: dflt.nRotors }, runSizing, { seedMTOW: SR0.MTOW || q.payload * 8 })?.propDiam;
-  if (D && isFinite(D)) next.propDiam = D;
-  if (dflt.vCruise_ms && isFinite(dflt.vCruise_ms)) next.vCruise = dflt.vCruise_ms;
-  if (dflt.wingLoadingNm2 && isFinite(dflt.wingLoadingNm2)) next.wingLoadingNm2 = dflt.wingLoadingNm2;
-  return next;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return switchLayout(DEFAULT_PARAMS, key, runSizing, { seedMTOW: SR0.MTOW || DEFAULT_PARAMS.payload * 8 }).next;
 }
 const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
 const CASES = [

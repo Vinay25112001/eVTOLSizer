@@ -216,9 +216,10 @@ const converged = results.filter((x) => x.r.status === "converged");
 
 /* ── 6. A DIVERGED INNER SOLVE IS NEVER CONSUMED AS A MASS ────────────
    The out-of-domain path must be EXERCISED, or the retreat logic is
-   untested. Two designs in this grid reach it: the seed for multicopter at
-   1800 lies outside the domain, and sideBySide at 1000 walks through a
-   transient divergence. If a future engine change stops producing either,
+   untested. Designs in this grid reach it: multicopter and liftcruise at
+   1800 diverge on their seeds and do not close. (sideBySide at 1000, which
+   once walked through a transient divergence, converges without one on
+   CHG-140's engine.) If a future engine change stops producing any,
    this fails rather than passing silently - widen the grid, do not delete
    the check. */
 {

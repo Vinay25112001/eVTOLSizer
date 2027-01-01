@@ -35,6 +35,7 @@ import { readFileSync } from "node:fs";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { engineInputs } from "../src/lib/designfile.js";
 import { hubSpacingFor } from "../src/engine/coaxial.js";
 import { G0, RHO_MSL } from "../src/engine/constants.js";
@@ -228,13 +229,12 @@ check("the F_T floor's weight is measured: the manual's F_T would make the suppo
 /* ── 6. THE DRAWING ─────────────────────────────────────────────────── */
 console.log("\n6. The drawing");
 function appSwitch(key) {
-  const q = DEFAULT_PARAMS, d = CFG.CONFIG_DEFAULTS[key];
-  const SR0 = runSizing(engineInputs(q));
-  const next = { ...q, configType: key }; delete next.nRotorsStopped; next.nPropHover = d.nRotors;
-  const sol = CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: d.nRotors }, runSizing, { seedMTOW: SR0.MTOW || q.payload * 8 });
-  if (sol?.propDiam) next.propDiam = sol.propDiam;
-  for (const [a, b] of [["vCruise", "vCruise_ms"], ["LD", "LD_target"], ["etaHov", "etaHov"], ["tipSpeed", "tipSpeed_ms"], ["ewf", "ewf"]]) if (isFinite(d[b])) next[a] = d[b];
-  return next;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  const SR0 = runSizing(engineInputs(DEFAULT_PARAMS));
+  return switchLayout(DEFAULT_PARAMS, key, runSizing, { seedMTOW: SR0.MTOW || DEFAULT_PARAMS.payload * 8 }).next;
 }
 const views = [["SbS-E", pE, RE], ["app side-by-side", ...(() => { const n = appSwitch("sideBySide"); return [n, runSizing(engineInputs(n))]; })()]];
 for (const [name, p, SR] of views) {

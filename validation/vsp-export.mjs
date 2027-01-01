@@ -55,6 +55,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { engineInputs } from "../src/lib/designfile.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import * as CFG from "../src/engine/configuration.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { runSizing } from "../src/engine.js";
 import { aircraftGeometry, RAVEN_CONTROLS } from "../src/engine/geometry.js";
 import { ring } from "../src/engine/mesh.js";
@@ -93,24 +94,11 @@ async function loadExporter(mutate = []) {
 
 /* The configuration switch exactly as App.jsx applies it (as in the other gates). */
 function appSwitch(key, SR0) {
-  const q = DEFAULT_PARAMS, dflt = CFG.CONFIG_DEFAULTS[key];
-  const next = { ...q, configType: key };
-  delete next.nRotorsStopped;
-  next.nPropHover = dflt.nRotors;
-  const solved = CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: dflt.nRotors }, runSizing, { seedMTOW: SR0.MTOW || q.payload * 8 });
-  const D = solved?.propDiam ?? CFG.rotorDiameterFor(key, SR0.MTOW || q.payload * 8, dflt.nRotors);
-  if (D && isFinite(D)) next.propDiam = D;
-  if (dflt.vCruise_ms && isFinite(dflt.vCruise_ms)) next.vCruise = dflt.vCruise_ms;
-  if (dflt.LD_target && isFinite(dflt.LD_target)) next.LD = dflt.LD_target;
-  if (dflt.etaHov && isFinite(dflt.etaHov)) next.etaHov = dflt.etaHov;
-  if (dflt.tipSpeed_ms && isFinite(dflt.tipSpeed_ms)) next.tipSpeed = dflt.tipSpeed_ms;
-  const w = Number(next.fusDiam) || Number(q.fusDiam) || 1.65;
-  if (dflt.fusFineness && isFinite(dflt.fusFineness)) next.fusLen = +(dflt.fusFineness * w).toFixed(2);
-  if (dflt.ewf && isFinite(dflt.ewf)) next.ewf = dflt.ewf;
-  next.fusHeight = dflt.fusHeightRatio && isFinite(dflt.fusHeightRatio) ? +(dflt.fusHeightRatio * w).toFixed(2) : undefined;
-  if (dflt.wingLoadingNm2 && isFinite(dflt.wingLoadingNm2)) next.wingLoadingNm2 = dflt.wingLoadingNm2;
-  next.twRatio = Math.max(1.30, CFG.oeiThrustMarginFor(key, dflt.nRotors) ?? 1.30);
-  return next;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return switchLayout(DEFAULT_PARAMS, key, runSizing, { seedMTOW: SR0.MTOW || DEFAULT_PARAMS.payload * 8 }).next;
 }
 
 /* ── reading the file ─────────────────────────────────────────────────── */

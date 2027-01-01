@@ -75,6 +75,7 @@ async function engineWith(mutants = []) {
     `export { atmosphereSet, viscosity } from ${at("src/engine/atmosphere.js")};`,
     `export { aircraftGeometry } from ${at("src/engine/geometry.js")};`,
     `export * as CFG from ${at("src/engine/configuration.js")};`,
+    `export { switchLayout } from ${at("src/lib/layout-switch.js")};`,
     `export { NASA_VEHICLES, NASA_TE_VEHICLES, paramsFor } from ${at("validation/nasa-vehicles.js")};`,
   ].join("\n"));
   const used = new Set();
@@ -117,24 +118,11 @@ const SKID_LABELS = ["Front cross tube", "Front skid leg 1", "Front skid leg 2",
    replays it (App.jsx's configType handler), once, on the engine as it is:
    the mutants then size the same designs. */
 function appSwitch(E, key, SR0) {
-  const q = E.DEFAULT_PARAMS, dflt = E.CFG.CONFIG_DEFAULTS[key];
-  const next = { ...q, configType: key };
-  delete next.nRotorsStopped;
-  next.nPropHover = dflt.nRotors;
-  const solved = E.CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: dflt.nRotors }, E.runSizing, { seedMTOW: SR0.MTOW || q.payload * 8 });
-  const D = solved?.propDiam ?? E.CFG.rotorDiameterFor(key, SR0.MTOW || q.payload * 8, dflt.nRotors);
-  if (D && isFinite(D)) next.propDiam = D;
-  if (dflt.vCruise_ms && isFinite(dflt.vCruise_ms)) next.vCruise = dflt.vCruise_ms;
-  if (dflt.LD_target && isFinite(dflt.LD_target)) next.LD = dflt.LD_target;
-  if (dflt.etaHov && isFinite(dflt.etaHov)) next.etaHov = dflt.etaHov;
-  if (dflt.tipSpeed_ms && isFinite(dflt.tipSpeed_ms)) next.tipSpeed = dflt.tipSpeed_ms;
-  const w = Number(next.fusDiam) || Number(q.fusDiam) || 1.65;
-  if (dflt.fusFineness && isFinite(dflt.fusFineness)) next.fusLen = +(dflt.fusFineness * w).toFixed(2);
-  if (dflt.ewf && isFinite(dflt.ewf)) next.ewf = dflt.ewf;
-  next.fusHeight = dflt.fusHeightRatio && isFinite(dflt.fusHeightRatio) ? +(dflt.fusHeightRatio * w).toFixed(2) : undefined;
-  if (dflt.wingLoadingNm2 && isFinite(dflt.wingLoadingNm2)) next.wingLoadingNm2 = dflt.wingLoadingNm2;
-  next.twRatio = Math.max(1.30, E.CFG.oeiThrustMarginFor(key, dflt.nRotors) ?? 1.30);
-  return next;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return E.switchLayout(E.DEFAULT_PARAMS, key, E.runSizing, { seedMTOW: SR0.MTOW || E.DEFAULT_PARAMS.payload * 8 }).next;
 }
 
 /* the closure gate's base (validation/multicopter-closure.mjs), ten rotors */

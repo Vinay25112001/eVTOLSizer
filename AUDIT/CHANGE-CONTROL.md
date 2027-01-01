@@ -25090,3 +25090,238 @@ The lane table below ran on the tree before the ring solver's speed-up; the 68 g
   `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-140 — Choosing a layout flies that layout's disk loading from wherever the designer came: one switch, solved on the new layout's own design with the reserve; the rotor solve searches both sides of a seed that does not close (F-140); and what only the last layout's defaults set no longer rides along
+
+**Findings:** two closed, one found and closed.
+
+- N-232 CLOSED here (opened in CHG-139, MEDIUM): the layout switch solved the rotor on the previous layout's design
+  and with the bare runSizing. Measured below, every path.
+- F-140 CLOSED here (AUDIT/FINDINGS.md, MEDIUM, VERIFIED): with no feasible point the rotor solve could only shrink
+  the rotor, so a seed too small for its layout failed on a design that closes, and the App wrote the last diameter
+  tried under "does not close". Its figures were taken on an earlier engine: on this one, from seeds of 300 to
+  15,000 kg, the shrinking search closed 46 of the 66 layout-and-seed cases (every winged layout failing from 300 to
+  1,500 kg, where F-140 had the tiltrotor failing up to 2,000 kg), and the side-by-side to tiltrotor switch walked to
+  0.71 m.
+- N-235 found here and CLOSED (LOW): a value the last layout's defaults set stayed on a layout whose defaults do not
+  set it. From the multicopter, the side-by-side and the hybrid kept the egg's 5.87 m fuselage (the side-by-side came
+  out 1,705 kg against 1,783 kg from the default, its rotor 7.97 m against 8.15 m); a hybrid, hybrid-pusher or
+  tiltrotor kept the empty-weight fraction of the NASA layout before it (0.585 from the lift+cruise, 0.498 from the
+  multicopter, 0.49 from the side-by-side); a multicopter or side-by-side kept the wing loading of the winged layout
+  before it (1,450 or 1,524 N/m²). LOW because every such design still closed on its own disk loading and the
+  value stood in its own control on screen; the fault was that nobody chose it.
+
+N-233 is not used: the first pod build's fault was found and fixed inside CHG-139 and carries no number (CHG-139's
+`src/engine/nacelle.js` no longer cites one). N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231,
+N-234 and N-238 are unchanged and OPEN; N-225 stays reserved for the side-by-side tail.
+
+**Decision:** N-232 was left open in CHG-139 to be "fixed next as its own change (solve with the new layout's
+defaults applied)". Recorded by me under the standing instructions ("fix everything"; "decide with the recommended
+option"):
+
+- The switch is one module, `src/lib/layout-switch.js`: `layoutDefaults(q, key)` (App.jsx's code and comments, moved
+  verbatim) and `switchLayout(q, key, runSizing, opts)`. App.jsx's `<select>` and the 23 gates that replayed the
+  switch call it. The copies were how the fault was pinned: each gate carried the App's order with it.
+- The new layout's defaults are applied first, and the rotor is solved on that design through the same
+  `engineInputs` the screen sizes with (the reserve distance included).
+- The rotor solve, with no feasible point yet, searches out from the seed on both sides, nearest first: 0.8, 1/0.8,
+  0.64, 1/0.64 ... Which side the closing range lies on is not known from a diverged run. Numerical Recipes'
+  `zbrac` expands outward geometrically to find a bracket (sec. 9.1); the alternation is the solve's own. The step
+  is not a sourced constant, and was measured (below).
+- A design that does not close keeps the rotor its layout's disk loading gives at the seed mass, not the last
+  diameter the search tried (F-140 counts the sub-metre rotor written under "does not close" as part of the fault,
+  and a search both ways can as well end on a large one). A stalled solve keeps where it stopped, which the App's
+  notice quotes.
+- N-235: a field the last layout's defaults set and the new layout's do not (fuselage length from fineness,
+  empty-weight fraction, wing loading) goes back to the base design's value (`DEFAULT_PARAMS`) when it still holds
+  the last layout's default. A value that no longer does is the designer's and stays.
+- The gates with their own bases and cases (analysis-layers, flying-qualities, hover-dynamics, tail-geometry,
+  wing-modes, wing-modes-cr2144) do not replay the App's switch and are unchanged. `tools/render3d.mjs` and
+  `validation/geometry-export.mjs` build their own cases. They now solve those cases' rotors on the case's own
+  design; before, they set it from the disk loading at a fixed 3,175 kg.
+
+### BEFORE
+
+- App.jsx's layout `<select>` solved `solveRotorDiameter(key, {...q, configType: key, nPropHover: dflt.nRotors},
+  runSizing, ...)` on the previous layout's design, then applied the new layout's defaults.
+- The bare `runSizing`, without `engineInputs` (no reserve distance).
+- `solveRotorDiameter`, with no feasible point: `D = D * 0.9`, the shrinking search (FORMULA-MISC-065).
+- A design that did not close got the last diameter tried.
+- A field only some layouts' defaults set (fusLen, ewf, wingLoadingNm2) stayed from the last layout.
+- 23 gates replayed the switch from a copy; render3d.mjs and geometry-export.mjs set the rotor from 3,175 kg.
+
+### AFTER
+
+- `src/lib/layout-switch.js` (new): `layoutDefaults` then `switchLayout`, which solves the rotor on `next` through
+  `engineInputs` (with the custom airfoil the App passes). App.jsx calls it and no longer imports
+  `solveRotorDiameter`, `rotorDiameterFor` or `oeiThrustMarginFor`; its notices are unchanged.
+- `src/engine/configuration.js`: `D0` kept; the search with no feasible point
+  `D0 * 0.8 ** (retreats % 2 ? (retreats + 1) / 2 : -retreats / 2)`; twelve retreats reach 0.26 to 3.8 times the
+  seed's diameter. The comment's figures, measured when it was written (side-by-side at payload 1000 diverging at
+  its fourth iterate, multicopter at 1800 closing at 14.5 m), are replaced by this engine's: the first converges
+  without a diverged step and the second does not close.
+- The 23 gates call `switchLayout`; render3d.mjs's and geometry-export.mjs's cases solve their rotors.
+- `validation/rotor-diameter-solve.mjs`: its comment on which designs exercise the retreat follows the measure
+  (multicopter and liftcruise at 1800).
+
+Measured, the App's switch (`$S/p140/meas/n232.mjs` on the CHG-139 tree, before and after):
+
+| switch | before: D (m), MTOW (kg), DL (lb/ft²) | after |
+|---|---|---|
+| multicopter from the default (target 3.00) | 4.855, 2,880, 3.98 | 5.788, 3,084, 3.00 |
+| multicopter from the other layouts | 4.90 to 5.01, 3.77 to 3.92 | 5.787 to 5.788, 3.00 |
+| side-by-side from every layout (target 3.50) | 7.23 to 7.36, 4.26 to 4.34 | 8.150, 1,783, 3.50 (N-235 closed) |
+| lift+cruise from the side-by-side (13.10) | 0.841, 7,663, 705.8 | 3.659, 2,690, 13.10 |
+| hybrid from the side-by-side (12.40) | 0.499, 8,902, 776.0 | 2.060, 2,422, 12.40 |
+| hybrid-pusher from the side-by-side (12.00) | 0.718, 9,380, 791.5 | 3.007, 2,496, 12.00 |
+| tiltrotor from the side-by-side (12.40) | 0.706, 6,057, 528.0, "does not close" | 2.887, 12.40 |
+
+The search step, measured over the six layouts seeded at 300, 500, 800, 1,200, 1,500, 2,000, 2,500, 3,000, 5,000,
+8,000 and 15,000 kg (`$S/p140/meas/f140grid.mjs`): shrinking alone 46 of 66 closed; both ways in steps of 0.9, 61
+(the four winged layouts from 300 kg and the tiltrotor from 500 still failed: twelve retreats reach 1.9 times the
+seed); 0.8, 0.7 and Numerical Recipes' 1.6 all 66, on the same rotors (spread 0.09 %). 0.8 is the finest of those.
+
+The multicopter's rotor in CHG-139's question to the user: the "NASA disk loading" build quoted there (D 6.21 m,
+MTOW 3,157 kg) was render3d.mjs's case, which flew 2.67 lb/ft² (N-232). At 3.00 lb/ft² the App's default-path
+multicopter is D 5.788 m, MTOW 3,084 kg; render3d.mjs's case D 5.677 m, MTOW 2,967.6 kg.
+
+### MOVED NUMBERS
+
+Each layout as the App reaches it from its default design (the hybrid, MTOW 2,429.46 kg, which does not move),
+CHG-139 → CHG-140:
+
+| layout | rotors | rotor D, m | disk loading, lb/ft² (target) | MTOW, kg | empty, kg | pack, kWh | hover power, kW |
+|---|---|---|---|---|---|---|---|
+| lift+cruise | 4 | 3.663 → 3.659 | 13.065 → 13.100 (13.1) | 2,689.51 → 2,689.50 | 1,684.65 → 1,684.75 | 151.53 → 151.48 | 569.9 → 570.7 |
+| hybrid | 12 | 2.048 → 2.060 | 12.549 → 12.401 (12.4) | 2,422.28 → 2,421.97 | 1,453.08 → 1,452.57 | 141.21 → 141.32 | 564.1 → 560.7 |
+| hybrid pusher | 6 | 2.868 → 3.007 | 13.214 → 12.000 (12) | 2,500.32 → 2,496.47 | 1,483.85 → 1,477.18 | 154.85 → 156.15 | 574.6 → 546.7 |
+| tilt-rotor | 6 | 2.846 → 2.887 | 12.803 → 12.401 (12.4) | 2,386.69 → 2,378.46 | 1,317.85 → 1,311.99 | 169.17 → 168.68 | 635.4 → 623.2 |
+| multicopter | 8 | 4.855 → 5.788 | 3.983 → 3.001 (3) | 2,879.71 → 3,084.49 | 1,409.51 → 1,553.45 | 297.91 → 318.06 | 356.2 → 331.2 |
+| side-by-side | 2 | 7.355 → 8.150 | 4.301 → 3.500 (3.5) | 1,784.27 → 1,783.02 | 810.01 → 813.54 | 150.04 → 149.45 | 240.2 → 216.5 |
+
+All close. The "before" column replays App.jsx's switch as it stood at CHG-139, line for line
+(`$S/p140/meas/m140.mjs`). The multicopter's larger rotors at its target disk loading take 7 % less hover power but
+weigh more in arms and ring (the boom group 271.5 → 356.4 kg, the ring 16.4 → 19.6 kg), so its MTOW rises 7.1 %; every other layout moves by less than 0.5 %. The designs a gate builds without the switch (NASA's referents, the VoloCity, the
+golden master's cases, the closure gate's multicopters) do not move: `validation/golden-master.mjs` is bit-identical
+and `validation/paper-claims.mjs` reproduces all 42 claims unchanged.
+
+### RE-PINNED
+
+- `validation/renders/`: 14 of 27 views, re-recorded with `render-freeze.mjs --record` after looking at them, before
+  against after: the six layouts' `-iso`/`-top` and `multicopter-coaxial-iso`/`-top`, each drawn at the rotor its
+  layout now solves (the multicopter's and the side-by-side's rotors visibly larger, the tilt-rotor's fuselage at
+  its own fineness). Nothing else is re-recorded: the golden master, `src/lib/validation-domain.js` and the paper do
+  not move.
+
+### FORMULA / SOURCE
+
+One `@formula` line changed, FORMULA-MISC-065 (`src/engine/configuration.js`, the retreat), and its register
+expression cell with it:
+
+- OLD `D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D * 0.9;`
+- NEW `D = lastGood != null ? lastGood + 0.5 * (D - lastGood) : D0 * 0.8 ** (retreats % 2 ? (retreats + 1) / 2 : -retreats / 2);`
+
+No verdict cell was touched. PHASE-2-LEDGER's row for MISC-065 still describes the old rule in its question-1 note
+("else 0.9 D ... or shrink the seed") and holds question 18's WARNING on F-140's measure: both are the holder's to
+revisit. The register's line cells were rewritten by `node tools/formula-lines.mjs --write`: 9 register line cells and 6 ledger sites moved, digits only;
+2,429 rows, as before. The new
+module's expressions carry no register rows, as CHG-139's ringframe.js did not.
+
+Sources: Press, Teukolsky, Vetterling and Flannery, Numerical Recipes, sec. 9.1 (`zbrac`, outward geometric search
+for a bracket); PETSc `SNESSetFunctionDomainError` (a step outside the domain is cut, the solve not abandoned; as
+cited before); NASA's disk loadings as already in `CONFIG_DEFAULTS` (no target changed).
+
+### LIMITS
+
+- N-235's rule cannot tell a designer who typed exactly the last layout's default from one who left it: that value
+  goes back to the base design's.
+- The fields handled are the three that any path handed on (fusLen, ewf, wingLoadingNm2), found by comparing every
+  switched design with the one from the default. A future default set by some layouts only must join them; the gate
+  compares every field, so it would fail.
+- The search reaches 0.26 to 3.8 times the seed's diameter (0.07 to 14.6 times its mass). A design whose closing
+  range lies outside that still reports "does not close", as before. The step was measured on the default design's
+  six layouts only.
+- The base design is `DEFAULT_PARAMS`, the app's hybrid: a value goes back to that design's, not to a value the
+  designer had before the last switch, which that switch had already overwritten.
+- The App's notices and their wording are unchanged.
+- The root renders (`*-iso.png`, made by render3d.mjs) and render-freeze's pins move with render3d.mjs's cases: both
+  regenerated at the port (multicopter-iso.png had still shown CHG-138's four rotors).
+
+### VALIDATION
+
+`validation/layout-switch.mjs` (new; package.json `test:layout-switch`, in the chain after ring-frame; manifest
+entry):
+- Every switch closes and flies its layout's disk loading within 0.5 %. That is 36 paths, from the default and from
+  every layout as the switch leaves it; the worst miss measured is 0.063 %.
+- Nothing only the last layout's defaults set is handed on: every switched design is compared field by field with
+  the one from the default.
+- The same layout gets the same rotor whatever the path, within 0.2 %, twice the solve's own relTol (measured
+  spread 0.09 %; N-235 moved it 2.2 to 3.4 %).
+- A typed ewf or fuselage length stays, a left default does not.
+- Every layout closes from seeds of 300, 1,500 and 15,000 kg on the same rotor. The 300 kg seed is outside the
+  closing range on all four winged layouts (8 to 10 retreats), so the upward search is exercised.
+- A design that does not close keeps its seed's rotor: multicopter at payload 1,800 kg, last tried 9.30 m, written
+  12.509 m.
+- App.jsx's `<select>` calls `switchLayout` and solves nothing itself, and no gate or tool keeps a copy of the old
+  switch.
+- Seven mutants, each caught: the old order, the bare runSizing, the shrinking search, steps of 0.9, no return to the
+  base design, every value returned (the designer's too), and the last diameter tried written.
+
+Changed gates:
+- The 23 replays (aircraft-polar, design-file, detail-design, evtol-build-lab, evtol-cabin-view, evtol-cooling-view,
+  evtol-pack-view, evtol-power-view, flow-elements, gallery, geometry-preview, mission-flight-3d, noise-map,
+  ring-frame, sbs-rotor-support, skid-gear, tail-views, test-flight, three-view, vsp-export, vsp-tab, wb-plan,
+  wing-planform) call `switchLayout`, each with its own seed as before.
+- `validation/design-file.mjs`: its source check that a layout change drops the stopped-rotor count now reads
+  `src/lib/layout-switch.js`, where the deletion moved, and also requires App.jsx to call `switchLayout` once and
+  hold no copy of the deletion. Tried against three mutants (the switch drops the deletion, the App bypasses the
+  switch, the App keeps its own copy): each fails it.
+- `validation/geometry-export.mjs`: its case solves its rotor, as render3d.mjs's.
+- `validation/rotor-diameter-solve.mjs`: the comment only; the 22 closing designs are unchanged.
+
+**Found by the lanes and fixed before the commit.** chart-markers (section 9: every sizing call in `src/` goes
+through `engineInputs` and passes the pasted airfoil under its own name) failed on the switch's one sizing call,
+which chose between `engineInputs(p, opts.customAirfoil)` and `engineInputs(p)` in one expression. The call now
+takes the caller's airfoil, or else the design's own `customAirfoil ?? null`, under its own name. These are the
+values both branches gave before, because `engineInputs(p)` defaults to the same. layout-switch's bare-runSizing
+mutant quotes the new call and is still caught. Both gates then passed (chart-markers 191 of 191, layout-switch with
+its seven mutants), and the four lanes below ran on the fixed tree.
+
+- Gates run on this tree, all exit 0 (209): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `cabin-geometry`, `certification-climb`, `certification-view`, `cgrid`, `chart-axes`,
+  `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`, `control-authority`,
+  `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`, `convergence-history`,
+  `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`, `database-report`, `deploy-env`,
+  `design-file`, `detail-design`, `dev-docs`, `drawing-datums`, `drive-failure`, `drone-airframe`,
+  `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`, `drone-build-guide`,
+  `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`, `drone-esc`,
+  `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`, `drone-flight-estimate`,
+  `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`, `drone-motor`,
+  `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`, `drone-regulatory`,
+  `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`, `economics`,
+  `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`, `evtol-power-view`,
+  `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`, `formula-markers`,
+  `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`, `fuselage-pressure`,
+  `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`, `general-arrangement`,
+  `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`, `harness-manifest`,
+  `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`, `layer-boundaries`, `layout-switch`,
+  `lifting-surface-consistency`, `load-cases`, `load-factor-source`, `loading-diagram`, `materials-ashby`,
+  `mission-path`, `monte-carlo-text`, `multicopter-closure`, `nasa-configs`, `noise-map`, `noise-view`,
+  `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`, `peukert-derate`, `phase2-ledger`,
+  `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`, `reg-applicability`, `release`,
+  `render-freeze`, `report-claims`, `report-closure`, `report-manifest`, `result-warnings`, `review-record`,
+  `ring-frame`, `rls-policies`, `rotor-bem`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`,
+  `rotor-polars`, `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-rotor-support`,
+  `scope-check`, `section-flow`, `section-rans`, `skid-gear`, `slender-body`, `spalart-allmaras`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`,
+  `turboprop`, `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`,
+  `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`,
+  `vsp-run`, `vsp-tab`, `vspaero`, `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`,
+  `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

@@ -73,6 +73,7 @@ async function engineWith(mutants = []) {
     `export { buildMesh, PALETTE } from ${at("src/engine/mesh.js")};`,
     `export { fuselageWettedArea } from ${at("src/engine/constants.js")};`,
     `export * as CFG from ${at("src/engine/configuration.js")};`,
+    `export { switchLayout } from ${at("src/lib/layout-switch.js")};`,
     `export { NASA_VEHICLES, paramsFor } from ${at("validation/nasa-vehicles.js")};`,
     `export { REFERENCE_AIRCRAFT } from ${at("validation/reference-aircraft.js")};`,
     `export { generateVSP3File } from ${at("src/export/vsp3.js")};`,
@@ -127,24 +128,11 @@ const COWL = { a: 0.2315, b: 1.3476 };                                // NDARC 2
 /* THE APP'S CONFIGURATION SWITCH, replayed as validation/skid-gear.mjs
    replays it (App.jsx's configType handler, as it is: N-232). */
 function appSwitch(E, key, SR0) {
-  const q = E.DEFAULT_PARAMS, dflt = E.CFG.CONFIG_DEFAULTS[key];
-  const next = { ...q, configType: key };
-  delete next.nRotorsStopped;
-  next.nPropHover = dflt.nRotors;
-  const solved = E.CFG.solveRotorDiameter(key, { ...q, configType: key, nPropHover: dflt.nRotors }, E.runSizing, { seedMTOW: SR0.MTOW || q.payload * 8 });
-  const D = solved?.propDiam ?? E.CFG.rotorDiameterFor(key, SR0.MTOW || q.payload * 8, dflt.nRotors);
-  if (D && isFinite(D)) next.propDiam = D;
-  if (dflt.vCruise_ms && isFinite(dflt.vCruise_ms)) next.vCruise = dflt.vCruise_ms;
-  if (dflt.LD_target && isFinite(dflt.LD_target)) next.LD = dflt.LD_target;
-  if (dflt.etaHov && isFinite(dflt.etaHov)) next.etaHov = dflt.etaHov;
-  if (dflt.tipSpeed_ms && isFinite(dflt.tipSpeed_ms)) next.tipSpeed = dflt.tipSpeed_ms;
-  const w = Number(next.fusDiam) || Number(q.fusDiam) || 1.65;
-  if (dflt.fusFineness && isFinite(dflt.fusFineness)) next.fusLen = +(dflt.fusFineness * w).toFixed(2);
-  if (dflt.ewf && isFinite(dflt.ewf)) next.ewf = dflt.ewf;
-  next.fusHeight = dflt.fusHeightRatio && isFinite(dflt.fusHeightRatio) ? +(dflt.fusHeightRatio * w).toFixed(2) : undefined;
-  if (dflt.wingLoadingNm2 && isFinite(dflt.wingLoadingNm2)) next.wingLoadingNm2 = dflt.wingLoadingNm2;
-  next.twRatio = Math.max(1.30, E.CFG.oeiThrustMarginFor(key, dflt.nRotors) ?? 1.30);
-  return next;
+  /* THE APP'S SWITCH ITSELF (CHG-140, N-232): App.jsx's layout <select>
+     calls src/lib/layout-switch.js, and so does this replay. The copy that
+     stood here solved the rotor before applying the layout's defaults and
+     without the reserve, as the app did, and so pinned both faults. */
+  return E.switchLayout(E.DEFAULT_PARAMS, key, E.runSizing, { seedMTOW: SR0.MTOW || E.DEFAULT_PARAMS.payload * 8 }).next;
 }
 
 /* hub positions and the one-rotor-out trim, by hand: the smallest thrust

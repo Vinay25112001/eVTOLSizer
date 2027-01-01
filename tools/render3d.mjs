@@ -21,11 +21,6 @@ const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.2
 function appCase(key) {
   const d = CFG.CONFIG_DEFAULTS[key];
   const p = { ...B, configType: key, nPropHover: d.nRotors,
-    /* SOLVED, not evaluated at a placeholder MTOW. The old call used a
-       hardcoded 3175 kg while the aircraft converged elsewhere, leaving the
-       disk loading up to 35% off its target - see configuration.js. */
-    propDiam: (CFG.solveRotorDiameter(key, { ...B, configType: key, nPropHover: d.nRotors },
-      runSizing)?.propDiam) ?? CFG.rotorDiameterFor(key, 3175, d.nRotors),
     vCruise: d.vCruise_ms ?? B.vCruise, LD: d.LD_target ?? B.LD,
     etaHov: d.etaHov ?? B.etaHov, tipSpeed: d.tipSpeed_ms ?? B.tipSpeed,
     twRatio: Math.max(1.30, CFG.oeiThrustMarginFor(key, d.nRotors) ?? 1.30),
@@ -34,7 +29,16 @@ function appCase(key) {
     /* the capsule section, as App.jsx applies it -- without this the
        renderer drew a tube while the app drew a pod */
     ...(d.fusHeightRatio ? { fusHeight: +(d.fusHeightRatio * (B.fusDiam ?? 1.65)).toFixed(2) } : {}) };
-  return { ...p, range: 100 + 0.76 * p.vCruise * 20 * 60 / 1000 };
+  const q = { ...p, range: 100 + 0.76 * p.vCruise * 20 * 60 / 1000 };
+  /* SOLVED ON THE DESIGN DRAWN (CHG-140, N-232): with the layout's own speeds,
+     L/D, hover efficiency and fuselage, and the range it flies. It was solved
+     on the bare base before those were applied, so the rotor belonged to
+     another aircraft: the multicopter drawn flew 2.67 lb/ft^2 against its 3.00. */
+  /* SOLVED, not evaluated at a placeholder MTOW. The old call used a
+     hardcoded 3175 kg while the aircraft converged elsewhere, leaving the
+     disk loading up to 35% off its target - see configuration.js. */
+  q.propDiam = CFG.solveRotorDiameter(key, q, runSizing)?.propDiam ?? CFG.rotorDiameterFor(key, 3175, d.nRotors);
+  return q;
 }
 
 const rot = ([x,y,z], yaw, pitch) => {

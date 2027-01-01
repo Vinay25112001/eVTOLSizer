@@ -338,17 +338,19 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
   const appCase = (key) => {
     const d = CFG.CONFIG_DEFAULTS[key];
     const p = { ...B, configType: key, nPropHover: d.nRotors,
-      /* SOLVED, not evaluated at a placeholder MTOW. The old call used a
-       hardcoded 3175 kg while the aircraft converged elsewhere, leaving the
-       disk loading up to 35% off its target - see configuration.js. */
-    propDiam: (CFG.solveRotorDiameter(key, { ...B, configType: key, nPropHover: d.nRotors },
-      runSizing)?.propDiam) ?? CFG.rotorDiameterFor(key, 3175, d.nRotors),
       vCruise: d.vCruise_ms ?? B.vCruise, LD: d.LD_target ?? B.LD,
       etaHov: d.etaHov ?? B.etaHov, tipSpeed: d.tipSpeed_ms ?? B.tipSpeed,
       twRatio: Math.max(1.30, CFG.oeiThrustMarginFor(key, d.nRotors) ?? 1.30),
       ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}),
     ...(d.fusFineness ? { fusLen: +(d.fusFineness * (B.fusDiam ?? 1.65)).toFixed(2) } : {}) };
-    return { ...p, range: 100 + reserveSpeedFactor(p) * p.vCruise * 20 * 60 / 1000 };
+    const q = { ...p, range: 100 + reserveSpeedFactor(p) * p.vCruise * 20 * 60 / 1000 };
+    /* SOLVED ON THE DESIGN EXPORTED (CHG-140, N-232): with the layout's own
+       speeds, L/D, hover efficiency and fuselage, and the range it flies. It
+       was solved on the bare base before those were applied, so the rotor
+       belonged to another aircraft. Not at a placeholder MTOW either: a
+       hardcoded 3175 kg left the disk loading up to 35% off its target. */
+    q.propDiam = CFG.solveRotorDiameter(key, q, runSizing)?.propDiam ?? CFG.rotorDiameterFor(key, 3175, d.nRotors);
+    return q;
   };
   let bad = [], asym = [], below = [], miscount = [], loose = [];
   for (const key of Object.keys(CFG.CONFIGURATIONS)) {

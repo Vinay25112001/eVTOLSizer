@@ -41,7 +41,7 @@ const STD = "NASA-STD-7009B, Standard for Models and Simulations, w/Change 1, 5 
    harness-manifest.mjs so that report-manifest.mjs can check it against
    package.json without importing this file and running the whole suite. */
 import { HARNESSES } from "./harness-manifest.mjs";
-import { NORM, nodeRefusal } from "./lib/report-norm.mjs";
+import { nodeRefusal, compareReports } from "./lib/report-norm.mjs";
 
 /* THE NODE THAT WROTE IT (CHG-150): the report is written and checked on the
    one Node version verify.yml names, or not at all (lib/report-norm.mjs says
@@ -532,7 +532,24 @@ if (process.argv.includes("--check")) {
     committed = dropSections(committed, gated);
     body = dropSections(body, gated);
   }
-  if (NORM(committed) !== NORM(body)) {
+  /* LINE BY LINE, AND WITHIN THE LAST BITS (CHG-160). compareReports takes
+     NORM to both, then allows between two lines only what sameLine allows: a
+     number printed to a double's last digits, or a long iteration count,
+     carrying another C library's last bit (lib/report-norm.mjs says how much,
+     and why not V8's own pow). Each line let through so is named below. */
+  const cmp = compareReports(committed, body);
+  const { a, b } = cmp;
+  /* EVERY LINE, AND WHOSE IT IS (CHG-149). Six lines were shown, and the
+     runner had 20: the rest could only be guessed at. Each differing line
+     now names the harness whose verbatim output holds it. */
+  const owner = (L, i) => {
+    for (let k = Math.min(i, L.length - 1); k >= 0; k--) {
+      const m = /^<details><summary><code>([^<]+)<\/code>/.exec(L[k]);
+      if (m) return m[1];
+    }
+    return "the report body";
+  };
+  if (cmp.differ.length) {
     console.log("\nFAIL: VALIDATION.md is STALE - the code no longer produces it.");
     console.log("      The committed report describes results this build does not");
     console.log("      reproduce. Run `npm run report` and commit the result.");
@@ -543,30 +560,21 @@ if (process.argv.includes("--check")) {
        that can see the difference is the one that cannot be inspected. The
        lines are printed through JSON.stringify so whitespace, stray CR and
        non-ASCII show up as escapes rather than looking identical on screen. */
-    const a = NORM(committed).split("\n"), b = NORM(body).split("\n");
     const cut = (s) => (s === undefined ? "(no such line)" : JSON.stringify(s.slice(0, 160)));
-    /* EVERY LINE, AND WHOSE IT IS (CHG-149). Six lines were shown, and the
-       runner had 20: the rest could only be guessed at. Each differing line
-       now names the harness whose verbatim output holds it. */
-    const owner = (L, i) => {
-      for (let k = Math.min(i, L.length - 1); k >= 0; k--) {
-        const m = /^<details><summary><code>([^<]+)<\/code>/.exec(L[k]);
-        if (m) return m[1];
-      }
-      return "the report body";
-    };
-    let shown = 0;
-    for (let i = 0; i < Math.max(a.length, b.length) && shown < 200; i++) {
-      if (a[i] === b[i]) continue;
+    for (const i of cmp.differ.slice(0, 200)) {
       console.log(`\n      line ${i + 1} (${owner(b, i)}):`);
       console.log(`        committed: ${cut(a[i])}`);
       console.log(`        this build: ${cut(b[i])}`);
-      shown++;
     }
     if (a.length !== b.length)
       console.log(`\n      line count: committed ${a.length}, this build ${b.length}`);
-    console.log(`\n      ${a.reduce((n, l, i) => n + (l !== b[i] ? 1 : 0), 0)} differing line(s) in total.`);
+    console.log(`\n      ${cmp.differ.length} differing line(s) in total.`);
     process.exit(1);
+  }
+  if (cmp.within.length) {
+    console.log(`\nNOTE: ${cmp.within.length} line(s) agree only within the last bits of another C library`);
+    console.log("      (lib/report-norm.mjs, sameLine): a double's last digits, a long iteration count.");
+    for (const i of cmp.within.slice(0, 50)) console.log(`        line ${i + 1} (${owner(b, i)})`);
   }
   console.log("\nPASS: VALIDATION.md matches what the harnesses produce now");
   process.exit(failed.length ? 1 : 0);

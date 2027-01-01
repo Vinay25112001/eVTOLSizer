@@ -32,11 +32,14 @@
    committed report, ...028 on the runner) and cgrid's iteration counts for two
    UIUC sections (615 against 614, 597 against 595, lift and drag the same to
    every printed digit). The runner had Node 24.24.0, because verify.yml asked
-   for `24` and got the newest; the report was written on Node 24.18.0. Those
-   are two V8 builds. So verify.yml now names one version exactly, and
-   report.mjs refuses to write or check the report on any other: the two sides
-   can no longer differ by the engine that runs them. pinnedNode reads that
-   line; a bare major, a range or a commented-out line is no pin. */
+   for `24` and got the newest; the report was written on Node 24.18.0. So
+   verify.yml now names one version exactly, and report.mjs refuses to write or
+   check the report on any other: the two sides run one V8 build. pinnedNode
+   reads that line; a bare major, a range or a commented-out line is no pin.
+   THE PIN WAS NOT THE CAUSE (CHG-160). 24.24.0 and 24.18.0 carry the same V8,
+   13.6.233.17, and run 53155054619, with the runner on 24.18.0 itself, failed
+   on the same three lines with the same numbers. The pin stays, for the V8
+   build. sameLine below is what those lines needed. */
 export const pinnedNode = (yml) =>
   (/^[ \t]*node-version:[ \t]*["']?v?(\d+\.\d+\.\d+)["']?[ \t]*(?:#.*)?$/m.exec(yml) || [])[1] ?? null;
 export const nodeRefusal = (version, yml) => {
@@ -63,3 +66,66 @@ export const NORM = (t) => t
   .replace(/\bmedian \d+\.\d{3}; rounds(?: \d+\.\d{2})+/g, "median <timing>; rounds <timing>")
   .replace(/\bmedian ratio \d+\.\d{3}\b/g, "median ratio <timing>")
   .replace(/\r/g, "");
+
+/* THE LAST BITS OF ANOTHER C LIBRARY (CHG-160). Node computes Math.pow and
+   `**` with the operating system's C library: V8's --use-std-math-pow is on
+   by default in Node 24 (`node --v8-options`), and V8's math::pow
+   (deps/v8/src/numbers/ieee754.cc) then returns std::pow. So the Windows
+   machine that writes the report and the Linux runner that checks it use
+   two libraries, Microsoft's UCRT and glibc. Both are accurate (glibc's pow
+   is within 0.54 of a unit in the last place, its e_pow.c says) and they still
+   disagree in the last bit now and then. section-flow's and cgrid's solvers
+   run long enough to carry such a bit into what they print: the 16th digit of
+   a coefficient printed at full precision, and where a residual crosses its
+   tolerance, so an iteration count (S1223 615 here, 614 on the runner; NACA
+   4412 597 and 595, lift and drag the same to every printed digit). The
+   measured difference is 1.2e-13 of the coefficient at most, and 2
+   iterations of 597.
+   V8's own pow (--no-use-std-math-pow, fdlibm's) gives the same bits on every
+   system, and was tried first. It is one bit off in about one power in ten
+   (16,000 of 160,000 with an exact answer, UCRT 56), and golden-master.mjs
+   then showed 14 differences from its snapshot: eight
+   designs where the governing constraint flipped, one check lost (29 to 28),
+   five margins moved at their rounding point. Those are exact ties and knife
+   edges, which two accurate libraries decide alike and fdlibm does not. It
+   would also have made the report compute as no browser does, so each
+   machine keeps its own pow.
+   sameLine is what the check allows between two such lines after NORM, and
+   nothing else. The text between the numbers must be the same, and so must
+   their count. A number either side prints to FULL_DIGITS or more
+   significant digits, the last digits of a double, may differ by FULL_REL of
+   itself. A whole number followed by "iteration" or "iterations" may differ
+   by ITER_REL of itself, so a count under 100 still not at all. Every other
+   number is compared verbatim: a rounded figure, a count of anything else, a
+   mean, a verdict. */
+export const FULL_DIGITS = 15, FULL_REL = 1e-9, ITER_REL = 0.01;
+const NUM = /-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi;
+const digits = (s) => s.replace(/^-/, "").replace(/e.*$/i, "").replace(".", "").replace(/^0+/, "").length;
+export const sameLine = (a, b) => {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  const na = a.match(NUM) || [], nb = b.match(NUM) || [];
+  const ta = a.split(NUM), tb = b.split(NUM);
+  if (na.length !== nb.length || ta.some((t, i) => t !== tb[i])) return false;
+  return na.every((x, i) => {
+    const y = nb[i];
+    if (x === y) return true;
+    const X = Number(x), Y = Number(y);
+    if (digits(x) >= FULL_DIGITS || digits(y) >= FULL_DIGITS)
+      return Math.abs(X - Y) <= FULL_REL * Math.max(Math.abs(X), Math.abs(Y));
+    if (/^\d+$/.test(x) && /^\d+$/.test(y) && /^\s+iterations?\b/.test(ta[i + 1]))
+      return Math.abs(X - Y) <= ITER_REL * Math.max(X, Y);
+    return false;
+  });
+};
+/* The two reports, line by line: `differ` fails the check; `within` is what
+   agreed only by sameLine's allowance, and report.mjs names each one. */
+export const compareReports = (committed, produced) => {
+  const a = NORM(committed).split("\n"), b = NORM(produced).split("\n");
+  const differ = [], within = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === b[i]) continue;
+    (sameLine(a[i], b[i]) ? within : differ).push(i);
+  }
+  return { a, b, differ, within };
+};

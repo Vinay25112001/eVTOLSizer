@@ -17,10 +17,18 @@
    exactly, the reader must find it and nothing looser, and report.mjs's
    refusal must turn away the runner of run 53125347630 (Node 24.24.0 against
    a report written on 24.18.0) and accept the Node the pin names.
+   Since CHG-160 it also holds sameLine, what the check allows between two
+   lines beyond NORM: the last digits of a double and a long iteration count,
+   as another C library's pow leaves them. The pairs marked "run 53155054619"
+   are the committed and the runner's lines of that run on e4c6c90, whose
+   runner had the very Node the report was written on. Every pair, old and
+   new, is now compared as report:check compares it: NORM, then sameLine.
+   compareReports is held on a three-line report, and report.mjs is read to
+   see that the check goes through it.
    Run: node validation/report-norm.mjs */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { NORM, pinnedNode, nodeRefusal } from "./lib/report-norm.mjs";
+import { pinnedNode, nodeRefusal } from "./lib/report-norm.mjs";
 
 let n = 0, failed = 0;
 const check = (name, ok, detail = "") => {
@@ -57,10 +65,48 @@ const DIFFER = [
     "          mi_4x2.7_static_0564rd             worst 6.53 %  (median 1.54 %, n=19)"],
   ["a flight time (aircraft-free-flight)", "  — -155.41 m vs -155.41 m over 24.0 s", "  — -155.41 m vs -155.41 m over 24.1 s"],
 ];
-const pairs = (norm) => ({
-  same: SAME.filter(([, a, b]) => norm(a) !== norm(b)).map(([w]) => w),
-  differ: DIFFER.filter(([, a, b]) => norm(a) === norm(b)).map(([w]) => w),
-});
+/* The last bits (CHG-160). */
+const LAST_SAME = [
+  ["run 53155054619: section-flow's coefficients at a double's last digits",
+    "          (a) 0:<round-off>/0.005393691091287003/<round-off> 4:0.4277472734907487/0.007277602707834739/0.006036392347152548; (b) 0:0.695302174865475",
+    "          (a) 0:<round-off>/0.005393691091287028/<round-off> 4:0.42774727349075164/0.007277602707834783/0.0060363923471518505; (b) 0:0.6953021748654749"],
+  ["run 53155054619: cgrid's S1223, 615 iterations and 614",
+    "  PASS  S1223: gridded, the flow at 5 degrees converges   615 iterations, CL 1.8117, CD 0.01943",
+    "  PASS  S1223: gridded, the flow at 5 degrees converges   614 iterations, CL 1.8117, CD 0.01943"],
+  ["run 53155054619: cgrid's NACA 4412, 597 iterations and 595",
+    "  PASS  NACA 4412: gridded (edge closed by 0.26 %), the flow at 5 degrees converges   597 iterations, CL 0.9689, CD 0.01121",
+    "  PASS  NACA 4412: gridded (edge closed by 0.26 %), the flow at 5 degrees converges   595 iterations, CL 0.9689, CD 0.01121"],
+  ["a double exact on one machine, a bit off on the other (constructed)", "  x 0.5", "  x 0.5000000000000001"],
+  ["the same, the other way round (constructed)", "  x 0.5000000000000001", "  x 0.5"],
+  ["a double printed in 15 digits on both, nine bits apart (constructed)", "  (b) 0:0.695302174865475", "  (b) 0:0.695302174865476"],
+];
+const LAST_DIFFER = [
+  ["a full-precision coefficient moved by 3e-9 of itself", "  4:0.4277472734907487", "  4:0.42774727477399055"],
+  ["a full-precision coefficient whose sign flipped", "  0:0.005393691091287003", "  0:-0.005393691091287003"],
+  ["the words beside full-precision numbers", "          (a) 0:0.005393691091287003", "          (c) 0:0.005393691091287003"],
+  ["a number printed to 14 digits, moved in its last", "  ratio 1.2345678901234", "  ratio 1.2345678901235"],
+  ["cgrid's count moved by more than 1 % (615 to 622)", "  converges   615 iterations, CL 1.8117", "  converges   622 iterations, CL 1.8117"],
+  ["the lift beside an allowed count", "  converges   615 iterations, CL 1.8117", "  converges   614 iterations, CL 1.8118"],
+  ["a count of something else", "  615 cells, CL 1.8117", "  614 cells, CL 1.8117"],
+  ["a mean iteration count, which is a result", "  mean 615.2 iterations", "  mean 614.9 iterations"],
+  ["a number added", "  closed in 9", "  closed in 9-12"],
+];
+const pairs = (mod) => {
+  const same = (a, b) => mod.sameLine(mod.NORM(a), mod.NORM(b));
+  return {
+    same: [...SAME, ...LAST_SAME].filter(([, a, b]) => !same(a, b)).map(([w]) => w),
+    differ: [...DIFFER, ...LAST_DIFFER].filter(([, a, b]) => same(a, b)).map(([w]) => w),
+  };
+};
+/* compareReports on three lines and a fourth the build added: the first line
+   differs only in a duration NORM takes out, the second only by an allowed
+   count, the third not at all, the fourth is new. */
+const REPORT_A = "x.mjs — exit 0, 19184 ms\n  converges   615 iterations, CL 1.8117\nend";
+const REPORT_B = "x.mjs — exit 0, 20001 ms\n  converges   614 iterations, CL 1.8117\nend\nnew line";
+const cmpFaults = (mod) => {
+  const r = mod.compareReports(REPORT_A, REPORT_B);
+  return JSON.stringify([r.differ, r.within]) === "[[3],[1]]" ? [] : [`compareReports gave differ ${JSON.stringify(r.differ)}, within ${JSON.stringify(r.within)}`];
+};
 /* The pin (CHG-150): workflow lines and what the reader must make of them. */
 const PINS = [
   ["the workflow as it was, the newest 24", "          node-version: 24\n", null],
@@ -85,9 +131,22 @@ const pinFaults = (read, refuse) => [
 
 console.log("REPORT NORM GATE");
 console.log("=".repeat(78));
-const P = pairs(NORM);
-check(`the ${SAME.length} pairs that differ between honest runs compare equal`, P.same.length === 0, P.same.join("; ") || "run 53090957836's four, a sign, a duration, a commit, two speeds");
-check(`the ${DIFFER.length} pairs that differ in a result still differ`, P.differ.length === 0, P.differ.join("; ") || "a lift, a count, 1e-9, a viscosity, growth, a verdict, a thrust, a mutant's fate, a median, a flight time");
+const LIB = await import("./lib/report-norm.mjs");
+const P = pairs(LIB);
+check(`the ${SAME.length + LAST_SAME.length} pairs that differ between honest runs compare equal`, P.same.length === 0,
+  P.same.join("; ") || "run 53090957836's four, a sign, a duration, a commit, two speeds; run 53155054619's three, and three doubles at their last digits");
+check(`the ${DIFFER.length + LAST_DIFFER.length} pairs that differ in a result still differ`, P.differ.length === 0,
+  P.differ.join("; ") || "a lift, a count, 1e-9, a viscosity, growth, a verdict, a thrust, a mutant's fate, a median, a flight time; a coefficient at 3e-9, a sign, words, 14 digits, 1.1 % of a count, a lift, cells, a mean, a number added");
+{
+  const F = cmpFaults(LIB);
+  check("compareReports: a duration is no difference, an allowed count is named, a new line fails", F.length === 0, F.join("; ") || "differ [3], within [1]");
+}
+{
+  const src = readFileSync(fileURLToPath(new URL("./report.mjs", import.meta.url)), "utf8").replace(/\r\n/g, "\n");
+  const i = src.indexOf("const cmp = compareReports(committed, body);"), j = src.indexOf("if (cmp.differ.length) {"), k = src.indexOf('console.log("\\nPASS: VALIDATION.md matches');
+  const ok = i > 0 && j > i && k > j && !src.includes("NORM(committed) !== NORM(body)") && src.includes("for (const i of cmp.differ.slice(0, 200))");
+  check("report.mjs's check goes through compareReports, and fails on its `differ`", ok, ok ? "compared, failed on, printed from" : `at ${i}, ${j}, ${k}`);
+}
 const PF = pinFaults(pinnedNode, nodeRefusal);
 check(`the Node pin: ${PINS.length} workflow lines read as they must, ${REFUSE.length} Nodes turned away, the pinned one let in`, PF.length === 0,
   PF.join("; ") || "a bare major, a range and a commented-out line are no pin; 24.24.0, 22.18.0 and a floating pin are refused");
@@ -115,12 +174,27 @@ const MUTANTS = [
   ["the pin read as a bare major", "(\\d+\\.\\d+\\.\\d+)", "(\\d+(?:\\.\\d+)*)"],
   ["a commented-out pin read", "/^[ \\t]*node-version:", "/node-version:"],
   ["the refusal comparing majors only", "if (version !== `v${pin}`)", "if (version.split(\".\")[0] !== `v${pin}`.split(\".\")[0])"],
+  ["a double's last digits compared verbatim", "return Math.abs(X - Y) <= FULL_REL * Math.max(Math.abs(X), Math.abs(Y));", "return false;"],
+  ["FULL_REL loosened to 1e-8", "FULL_REL = 1e-9", "FULL_REL = 1e-8"],
+  ["FULL_REL tightened to 1e-14", "FULL_REL = 1e-9", "FULL_REL = 1e-14"],
+  ["FULL_DIGITS lowered to 14", "FULL_DIGITS = 15", "FULL_DIGITS = 14"],
+  ["FULL_DIGITS raised to 16", "FULL_DIGITS = 15", "FULL_DIGITS = 16"],
+  ["only the committed side's digits counted", "digits(x) >= FULL_DIGITS || digits(y) >= FULL_DIGITS", "digits(x) >= FULL_DIGITS"],
+  ["iteration counts compared verbatim", "return Math.abs(X - Y) <= ITER_REL * Math.max(X, Y);", "return false;"],
+  ["ITER_REL loosened to 8 %", "ITER_REL = 0.01", "ITER_REL = 0.08"],
+  ["ITER_REL tightened to 0.3 %", "ITER_REL = 0.01", "ITER_REL = 0.003"],
+  ["any whole number taken for a count", " && /^\\s+iterations?\\b/.test(ta[i + 1])", ""],
+  ["a decimal taken for a count", "/^\\d+$/.test(x) && /^\\d+$/.test(y) && ", ""],
+  ["the words between numbers not compared", "na.length !== nb.length || ta.some((t, i) => t !== tb[i])", "na.length !== nb.length"],
+  ["the count of numbers not compared", "na.length !== nb.length || ta.some((t, i) => t !== tb[i])", "ta.some((t, i) => t !== tb[i])"],
+  ["compareReports letting every changed line through", "(sameLine(a[i], b[i]) ? within : differ).push(i);", "within.push(i);"],
+  ["compareReports without NORM", "const a = NORM(committed).split(\"\\n\"), b = NORM(produced).split(\"\\n\");", "const a = committed.split(\"\\n\"), b = produced.split(\"\\n\");"],
 ];
 for (const [name, from, to] of MUTANTS) {
   const k = SRC.split(from).length - 1;
   if (k !== 1) { check(`mutant caught: ${name}`, false, `its text is in the module ${k} times`); continue; }
   const mod = await import("data:text/javascript," + encodeURIComponent(SRC.replace(from, to)));
-  const M = pairs(mod.NORM), F = pinFaults(mod.pinnedNode, mod.nodeRefusal);
+  const M = pairs(mod), F = [...pinFaults(mod.pinnedNode, mod.nodeRefusal), ...cmpFaults(mod)];
   const caught = M.same.length + M.differ.length + F.length > 0;
   check(`mutant caught: ${name}`, caught, caught ? [...M.same, ...M.differ, ...F].join("; ") : "every check passes with it");
 }

@@ -25743,3 +25743,103 @@ newest matching release in the runner's tool cache or the download manifest.
 - Gates run on this tree, all exit 0 (12): `constants`, `cpacs-export`, `dev-docs`, `harness-manifest`,
   `layer-boundaries`, `load-factor-source`, `phase2-ledger`, `report-closure`, `report-manifest`,
   `report-norm`, `review-record`, `uiuc-set`.
+## CHG-160 — report:check allows between the Windows report and the Linux runner's exactly what two C libraries' Math.pow leaves in them: a double's last digits within 1e-9 of itself, an iteration count within 1 %
+
+**Findings:** one reopened and closed, one new.
+
+- N-246 REOPENED and CLOSED (MEDIUM: it kept staging red from the first report written here for it, db36323 of CHG-139,
+  and the live deploy, which needs the same check, could not have gone out). CHG-150 closed it by pinning Node 24.18.0.
+  It did so on an inference its record marked as not yet shown: that the runner's Node 24.24.0 was a second V8 build.
+  It is not. 24.18.0 and 24.24.0 carry the same V8, 13.6.233.17 (nodejs.org/dist/index.json). Run 53155054619
+  settled it: on e4c6c90, with the runner on exactly the Node of this machine (setup-node acquired
+  node-24.18.0-linux-x64; the log prints "node: v24.18.0"), report:check failed on the same three lines with the same
+  numbers (section-flow 0.005393691091287003 against ...028, S1223 615 iterations against 614, NACA 4412 597 against
+  595). The cause is Math.pow. V8's flag --use-std-math-pow is on by default in Node 24 (`node --v8-options`), and
+  V8's math::pow (deps/v8/src/numbers/ieee754.cc) then returns std::pow: Microsoft's UCRT on this Windows machine,
+  glibc on the runner. Every other Math function is V8's own on every system (Node's build defines no
+  V8_USE_LIBM_TRIG_FUNCTIONS). Both libraries are accurate, glibc's pow within 0.54 of a unit in the last place
+  (its e_pow.c), UCRT's correctly rounded in all but 56 of 160,000 powers with an exact answer tried here. They still
+  disagree in a last bit now and then, and section-flow's and cgrid's solvers run long enough to carry that bit into
+  what they print: the last digits of a coefficient printed at full precision, and the step at which a residual
+  crosses its tolerance.
+- N-249 NEW (LOW, OPEN): a design verdict sits on a tie. The default design's V-tail is sized so that its yaw
+  authority is met exactly, and the check that it is met has no tolerance, so the last bit of a power decides it.
+  With V8's own pow (below), report-claims printed "feasible false, 34/35, failed: V-tail yaw auth." for the default
+  design where the committed report has "feasible true, 35/35", and monte-carlo-text 20 of 24 tiltrotor samples
+  feasible where it has 21. verify.yml already records the same tie in golden-master (`Svt_panel_pitch >=
+  Svt_panel_yaw`, flipped on Node 20). Windows and Linux agree on it today only because both libraries round these
+  powers alike. Left for a change to the engine, which this one does not touch.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231, N-234, N-236, N-238 and N-243 are
+unchanged and OPEN.
+
+**Decision:** recorded by me under the standing instructions ("hey why the github deploys keep on failing do a
+permenet fix by fining the bug and fix that"; "decide with the recommended option"):
+
+- Make the check know the size of a C library's last bit, rather than make the two machines compute alike.
+- V8's own pow (base::ieee754::legacy::pow, fdlibm's, switched on with --no-use-std-math-pow) gives the same bits on
+  every system, and was built first: a module that switched it on in report.mjs and in every harness, with a table
+  that proved it. Its release run failed. golden-master.mjs showed 14 differences from its snapshot: governs_pitch
+  flipped in eight designs, one design lost a check (29 to 28), five margins moved at their rounding point. V8's own
+  pow is one bit off the correctly rounded double in about one power in ten (15,988 of the 160,000). Two accurate
+  libraries decide those ties alike and it does not. It would also have made the report compute as no browser does,
+  so each machine keeps its own pow, as npm test always has. The attempt is kept in the scratch directory
+  (p160r/ownpow-attempt), not in the repository.
+- Let through only what was measured, and by the failure mode. A number printed to 15 or more significant digits,
+  a double's last digits (JavaScript prints the shortest form that reads back as the same double, 15 to 17 digits),
+  may differ by 1e-9 of itself. The measured difference is 1.2e-13 (0.006036392347152548 against
+  0.0060363923471518505), so the bound is four decades above it and three below 1e-6, where golden-master starts
+  to call a result moved. A whole number followed by "iteration" or "iterations" may differ by 1 % of itself. The
+  measured differences are 1 of 615 and 2 of 597. A count under 100 may then not differ at all, which keeps CHG-149's
+  "13 iterations" against "14" a difference. The words between the numbers, the count of numbers and every other
+  number stay verbatim: a rounded figure, a count of anything else, a mean, a verdict.
+- Checked on a far larger disturbance than the runner's. The report the failed attempt wrote, with V8's own pow,
+  compared section by section with e4c6c90's: the rule let through 5 lines (section-flow's coefficients, cgrid's
+  S1223 count and its grid sums, two tailplane stations in drawing-datums at 5.5e-11 of themselves) and still
+  failed on every result that moved: golden-master, the default design's 35/35, the tiltrotor's 21 of 24,
+  section-flow's worst difference (3.86e-4 to 8.88e-4), and the file counts the attempt's new module changed.
+- Show what was let through. On a pass, report:check lists each line that agreed only by the rule, with its
+  harness, so the runner's log says where the two libraries differ.
+- Keep the Node pin, so the two sides run one V8 build. Its comments in verify.yml and lib/report-norm.mjs now say
+  it was not the cause.
+- Linux was not run here: a Linux Node in WSL waits on the user's yes. The staging run on this commit is the test.
+
+### BEFORE
+report:check compared the two reports after NORM, line for line and character for character. It failed on the
+runner in the three staging runs read (53125347630, 53144178114, 53155054619) on section-flow's coefficients and
+cgrid's two iteration counts. The runs before CHG-139's report failed because the committed report was old.
+
+### AFTER
+report:check compares the reports line by line (lib/report-norm.mjs, compareReports). Two lines that differ after
+NORM pass only if sameLine allows them. Run 53155054619's three lines pass, and the check names them.
+
+### MOVED NUMBERS
+None in the sizing. No file under src/ changes, so no result of the app moves and the golden master is not
+re-recorded. VALIDATION.md, regenerated on top of this commit as for every release, changes where the harnesses'
+own text changed: report-norm's section (its 31 checks) and the descriptions harness-manifest.mjs gives.
+
+### FILES
+- `validation/lib/report-norm.mjs`: sameLine, with FULL_DIGITS 15, FULL_REL 1e-9 and ITER_REL 0.01, and
+  compareReports. Its comment gives the finding, the measurements, and why not V8's own pow. The CHG-150 comment
+  says the pin was not the cause.
+- `validation/report.mjs`: the check goes through compareReports. It fails on `differ` as before, printing each line
+  with its harness, and names each line in `within` when it passes.
+- `validation/report-norm.mjs`: every pair, old and new, is compared as the check compares it (NORM, then sameLine).
+  Six new pairs must compare equal: run 53155054619's three and three constructed doubles at their last digits.
+  Nine must still differ: a coefficient moved by 3e-9 of itself, a sign, the words beside a number, a 14-digit
+  number, a count moved by more than 1 %, a lift beside an allowed count, a count of cells, a mean, a number added.
+  compareReports is held on a three-line report, and report.mjs's source is read to see that the check fails on
+  what compareReports finds different. Fifteen new mutants, each caught for its own reason (31 checks).
+- `.github/workflows/verify.yml`: the pin's comment says it was not the cause and what the check allows.
+- `validation/harness-manifest.mjs`: report-norm's line says what it now holds.
+- `docs/CODE-MAP.md`: report:check and sameLine.
+
+Sources: V8 in Node v24.18.0, deps/v8/src/numbers/ieee754.cc (math::pow) and src/base/ieee754.cc and .h (legacy::pow,
+"adapted from fdlibm"; V8_USE_LIBM_TRIG_FUNCTIONS), read at raw.githubusercontent.com/nodejs/node, nothing copied;
+Node's tools/v8_gypfiles/features.gypi and v8.gyp (no libm trig functions defined); nodejs.org/dist/index.json (the V8
+of each Node 24 release); glibc sysdeps/ieee754/dbl-64/e_pow.c ("Worst-case error: 0.54 ULP"); GitHub Actions runs
+53144178114 (job 164568495115) and 53155054619 (job 164602683982), their report:check output read in the browser.
+
+- Gates run on this tree, all exit 0 (14): `citations`, `constants`, `deploy-env`, `dev-docs`, `env-config`,
+  `harness-manifest`, `import-resolution`, `layer-boundaries`, `phase2-ledger`, `report-closure`,
+  `report-manifest`, `report-norm`, `review-record`, `scope-check`.

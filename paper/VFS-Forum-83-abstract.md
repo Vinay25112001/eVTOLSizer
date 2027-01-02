@@ -145,9 +145,9 @@ mission variables, not one:
 
 | configuration | W_P/W_E at 161 km | crossover range | W_P/W_E at 10 km |
 |---|---|---|---|
-| lift+cruise | 0.770 | 118.3 km | 1.521 |
+| lift+cruise | 0.757 | 116.1 km | 1.499 |
 | hybrid (tilt+lift) | 0.787 | 121.7 km | 1.432 |
-| hybrid pusher | 0.716 | 108.4 km | 1.291 |
+| hybrid pusher | 0.666 | 101.2 km | 1.213 |
 | tiltrotor | 0.733 | 110.2 km | 1.075 |
 | side-by-side | 0.328 | none in 2–161 km | 0.754 |
 | multicopter | 0.236 | none in 2–161 km | 0.548 |
@@ -329,7 +329,7 @@ tool with no offset available should report slopes.
 So the tool reports **rankings between configurations**, and reports whether
 each ranking survives the assumed coefficients moving by 50%.
 All five handling metrics examined are robust in that sense. Four have
-spreads of 119.5–630.7% — these are not marginal differences — and
+spreads of 119.5–297.6% — these are not marginal differences — and
 the pitch damping ranking's spread is unbounded, because the layout it
 ranks last has none (below).
 Two results follow that no absolute value was needed to obtain:
@@ -340,7 +340,7 @@ Two results follow that no absolute value was needed to obtain:
   of the geometry; nothing was assumed. The pitch damping a real side-by-side
   has comes from its rotors' flapping, which this hover model does not carry.
 - the damping and agility rankings are **strongly inverted** across the six
-  layouts (Spearman ρ = −0.89), which is the stability-versus-manoeuvrability
+  layouts (Spearman ρ = −0.83), which is the stability-versus-manoeuvrability
   trade stated in the rotorcraft literature, recovered rather than imposed.
 
 **A ranking that flips under a plausible perturbation was never a finding; it

@@ -59,6 +59,12 @@ export const CONFIGURATIONS = {
     label: "Hybrid tilt + lift + pusher — tip rotors tilt, boom rotors stop, "
          + "pusher runs in cruise",
     stoppedFrac: 2 / 3, hubsExposed: true, hasCruiseProp: true, hasBooms: true,
+    /* THE TILTING ROTORS ARE THE TIP PAIR, NOT A FRACTION (CHG-142). The
+       layout is defined as "tip rotors tilt, boom rotors stop", and an
+       aircraft has two tips. 2/3 stopped said that only at six rotors; at
+       ten it gave 7 stopped and 3 tilting, an odd tilting count that no
+       symmetric airframe carries. stoppedFrac stays for the hub count. */
+    nTiltFixed: 2,
     note: "hover on all rotors; in cruise the tip rotors tilt to 0 deg and run "
         + "as tractors ALONGSIDE the pusher, while the boom rotors stop. "
         + "Cruise thrust is SHARED between the tilting rotors and the pusher, "
@@ -145,7 +151,9 @@ export function resolveConfiguration(p, nRotors) {
   /* Explicit overrides win — the reference aircraft carry published values. */
   let nStopped = p.nRotorsStopped != null
     ? Math.max(0, Math.min(N, p.nRotorsStopped))
-    : (p.rotorsStopInCruise === false ? 0 : Math.round(c.stoppedFrac * N));
+    : (p.rotorsStopInCruise === false ? 0
+       : c.nTiltFixed != null ? Math.max(0, N - c.nTiltFixed)
+       : Math.round(c.stoppedFrac * N));
 
   /* ── THE AFT BOOM STATION HAS NO HINGE, SO IT CANNOT TILT ─────────────
      RAVEN's tree is explicit: Props 1-4 hang off a hinge, Prop5 and Prop6 do
@@ -264,7 +272,7 @@ export function resolveConfiguration(p, nRotors) {
         return coaxHere ? Math.max(1, Math.round(base / 2)) : base;  // @formula FORMULA-MISC-058
       }
       const nTilt = Math.max(0, N - nStopped);  // @formula FORMULA-MISC-059
-      const nTip  = (nTilt >= 2 && (nStopped + nTilt - 2) <= 4) ? 2 : 0;  // @formula FORMULA-MISC-060
+      const nTip  = (nTilt >= 2 && ((nStopped + nTilt - 2) <= 4 || nTilt === 2)) ? 2 : 0;  // @formula FORMULA-MISC-060
       const onBooms = nStopped + Math.max(0, nTilt - nTip);  // @formula FORMULA-MISC-061
       return onBooms > 0 ? Math.max(2, 2 * Math.ceil(onBooms / 4)) : 0;  // @formula FORMULA-MISC-062
     })(),
@@ -751,7 +759,17 @@ export const CONFIG_DEFAULTS = {
                   ewf: 0.490,
                   etaHov: 0.680, tipSpeed_ms: 167.64, oeiThrustShare: false,
                   src: "NASA Table 12 SbS-E: 2 rotors, disk loading 3.50 lb/ft², 98 kt cruise" },
-  /* ── ANCHORED TO A FLYING AIRCRAFT, NOT A PAPER ONE ───────────────────
+  /* ── EIGHT LIFT ROTORS ON FOUR BOOMS: NASA'S ARRANGEMENT (CHG-142) ────
+     [SRC] NASA's NDARC deck for the L+C-E ("Lift+Cruise Battery Electric",
+     2018-Apr, lift-cruiseE6.list): nRotor = 9, rotors 1-8 the lift rotors
+     (config 'main+stop'), named Outer/Inner x Left/Right x Forward/Rear, so
+     four booms with a rotor at each end; rotor 9 the pusher. The design
+     sheet LC-VTOL-3V-01 draws the same eight on four booms. Every other
+     figure here (disk loading, cruise speed, empty fraction, L/De, FM) was
+     already NASA's L+C-E, so the count now agrees with the rest of the
+     entry. BETA's ALIA-250 (four lift props) stays the flying reference in
+     CONFIG_REFERENCE; the earlier reasoning for four follows.
+     ── ANCHORED TO A FLYING AIRCRAFT, NOT A PAPER ONE (superseded) ──────
      This was NASA's L+C-E concept (8 lift rotors). BETA Technologies' ALIA-250
      is a real lift+cruise that has flown, and its layout is exactly what this
      configuration models — lift props that stop, plus a separate pusher.
@@ -767,15 +785,14 @@ export const CONFIG_DEFAULTS = {
      = 11.8 m inside a 15.24 m span, so the two published figures are at least
      mutually consistent. NASA's 8-rotor L+C-E remains the benchmark vehicle in
      validation/nasa-configs.mjs, which passes its own rotor count explicitly. */
-  liftcruise:   { nRotors: 4,
+  liftcruise:   { nRotors: 8,
                   /* [SRC] Table 12 L+C-E: (7000-2200)/8210 = 0.585 ex-battery. 17% above the
                      old universal 0.50 — a wing, tail and cruise propulsor are structure. */
                   ewf: 0.585,  DL_lbft2: 13.1, vCruise_ms: 57.6, LD_target: 8.50,
                   etaHov: 0.740, tipSpeed_ms: 178.31, wingLoadingNm2: 1450, oeiThrustShare: true,
-                  src: "BETA ALIA-250: 4 VTOL props + 1 pusher [SRC]; disk loading and "
-                     + "cruise speed [LAY], carried from NASA Table 12 L+C-E (13.1 lb/ft², "
-                     + "112 kt) because BETA's rotor diameter is unpublished and its "
-                     + "VTOL-variant cruise speed is unconfirmed" },
+                  src: "NASA L+C-E: 8 lift rotors on 4 booms + 1 pusher (NDARC deck "
+                     + "lift-cruiseE6, 2018) [SRC], 13.1 lb/ft², 112 kt, Table 12; "
+                     + "BETA ALIA-250 (4 lift props) is the flying reference" },
   /* [SRC] Joby S4, both figures published and held at high confidence in
      validation/reference-aircraft.js: 6 rotors of 2.9 m at 2,404 kg MTOW
      gives 12.4 lb/ft². */
@@ -792,11 +809,15 @@ export const CONFIG_DEFAULTS = {
                      + "loading [LAY], borrowed from the tiltrotor class — Archer's rotor "
                      + "diameter is unpublished" },
   /* [LAY] no published aircraft of this exact layout. Sits between the
-     lift+cruise and tiltrotor classes and is labelled as an assumption. */
-  hybridPusher: { nRotors: 6,  DL_lbft2: 12.0, vCruise_ms: 67.0, LD_target: 8.50,
+     lift+cruise and tiltrotor classes and is labelled as an assumption.
+     Ten rotors (CHG-142): the design sheet HTLP-VTOL-3V-03 draws two tilting
+     rotors at the tips and eight lift rotors on four booms, the lift group
+     being NASA's L+C-E arrangement above. */
+  hybridPusher: { nRotors: 10, DL_lbft2: 12.0, vCruise_ms: 67.0, LD_target: 8.50,
                   etaHov: 0.740, tipSpeed_ms: 167.64, wingLoadingNm2: 1450, oeiThrustShare: true,
                   src: "[LAY] no published example of tilt+lift+pusher; between the "
-                     + "lift+cruise (13.1) and tiltrotor (12.4) classes" },
+                     + "lift+cruise (13.1) and tiltrotor (12.4) classes; 2 tip + 8 "
+                     + "lift rotors on 4 booms as drawn (HTLP-VTOL-3V-03)" },
 };
 
 /* ── HOVER DOWNLOAD, PER LAYOUT ───────────────────────────────────────

@@ -125,6 +125,9 @@ export const RAVEN_CONTROLS = {
 
 export const NASA_LAYOUT = {
   boomYoverHalfSpan:     0.431,   // RAVEN 0.4305, SWFT 0.4309
+  /* [SRC] NASA L+C-E NDARC deck: inner lift rotor BL 8.45 ft, R 5 ft, fuselage
+     width 5.77 ft -> (8.45 - 5 - 2.885) / 5 = 0.113 (CHG-142). */
+  innerDiscClearOverR:   0.113,
   tipRotorYoverHalfSpan: 1.040,   // RAVEN 1.0392, SWFT 1.0422 — outboard of the tip
   hingeZoverD:           0.000,   // both: the pivot is on the wing plane
   boomZoverD:           -0.060,   // RAVEN sponson, below the wing
@@ -795,6 +798,7 @@ export function aircraftGeometry(p = {}, SR = null) {
   let overlapped = false;          // a rotor row cannot fit its span
   let boomCountMismatch = null;    // drawn booms vs the sized boomCount
   let boomStretched = false;       // engine stations too close to clear
+  let innerBoomsClearCabin = false; // inner pair moved out to NASA's cabin margin
   let tailArmShort = null;         // tail arm the loop wanted vs what the body allows
   let vtRef = null;                // the V-tail, for tail-mounted rotors
   let addWingControls = null;      // deferred: needs the booms to exist
@@ -1770,6 +1774,13 @@ export function aircraftGeometry(p = {}, SR = null) {
        intersecting it.
        So the tip pair is used only for the small-count case both aircraft
        agree on, and beyond that every rotor goes on a boom. */
+    /* WHEN ONLY THE PAIR TILTS, IT IS THE TIP PAIR (CHG-142). A layout whose
+       tilting rotors are exactly two has no other station for them: every boom
+       rotor is a lift rotor that stops, and booms carry a fixed fore/aft pair.
+       RAVEN is that at six rotors; the tilt+lift+pusher sheet (HTLP-VTOL-3V-03)
+       is that at ten, its two tilting rotors at the tips and eight lift rotors
+       on four booms. Without this the ten-rotor case put the tilting pair on a
+       third pair of booms, an aircraft nobody drew. */
     /* A NO-BOOM LAYOUT HAS NO WINGTIP PAIR EITHER. The tip stations belong to
        the sponson architecture (RAVEN); Joby, which carries no booms, puts its
        rear pair on the V-TAIL instead. Deciding nTip before knowing that gave
@@ -1777,7 +1788,7 @@ export function aircraftGeometry(p = {}, SR = null) {
        overlapped the wing row by 1.4 m. */
     const boomsSized0 = cfg.boomCount ?? 2;
     const noBooms = boomsSized0 === 0 || cfg.hasBooms === false;
-    const nTip  = (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;  // @formula FORMULA-GEOM-233
+    const nTip  = (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 || nTilting === 2)) ? 2 : 0;  // @formula FORMULA-GEOM-233
     const tiltOnBooms = Math.max(0, nTilting - nTip);  // @formula FORMULA-GEOM-234
     const onBooms = nStopped + tiltOnBooms;  // @formula FORMULA-GEOM-235
 
@@ -1833,8 +1844,28 @@ export function aircraftGeometry(p = {}, SR = null) {
       if (nBooms > 1 && room < D) overlapped = true;
       const yOuter = Math.min(halfB,
         Math.max(L.boomYoverHalfSpan * halfB, (nBooms - 1) * pitchY / 2));
-      const ys = Array.from({ length: nBooms }, (_, i) =>
+      let ys = Array.from({ length: nBooms }, (_, i) =>
         nBooms === 1 ? 0 : -yOuter + (2 * yOuter * i) / (nBooms - 1));
+      /* ── THE INNER BOOMS CLEAR THE CABIN (CHG-142) ──────────────────
+         Evenly spaced, four booms put the inner pair a third of the way out,
+         and at eight lift rotors their discs swept 0.6 m across the cabin.
+         [SRC] NASA's L+C-E deck (lift-cruiseE6.list, loc_rotor): the inner
+         lift rotors sit at BL 8.45 ft with R = 5 ft beside a 5.77 ft wide
+         fuselage, so the disc edge clears the side by 0.565 ft = 0.113 R; the
+         outer pair is at 18.75 ft. Where the span has room for that and a
+         pitch of at least one diameter, the rows start there and step out by
+         the pitch above; where it has not (twelve rotors on a 12 m wing) the
+         even row stays, as before. */
+      if (nBooms >= 4) {
+        const nP = nBooms / 2, R = D / 2;
+        const yIn = fD / 2 + L.innerDiscClearOverR * R + R;
+        const pIn = Math.min(CLEAR * D, (halfB - yIn) / (nP - 1));
+        if (yIn > ys[nP] && pIn >= D) {
+          const half = Array.from({ length: nP }, (_, k) => yIn + k * pIn);
+          ys = [...half.map((y) => -y).reverse(), ...half];
+          innerBoomsClearCabin = true;
+        }
+      }
       /* Longitudinal stations must clear too; the engine's own pair does on any
          sane fuselage, but if it does not the boom is lengthened rather than
          the rotors overlapped, and the flag is raised. */
@@ -2850,7 +2881,7 @@ export function aircraftGeometry(p = {}, SR = null) {
     rotorsOverlap: overlapped,
     collisions,
     wingletClearance,
-    boomCountMismatch, boomStretched, tailArmShort, splitRounded,
+    boomCountMismatch, boomStretched, innerBoomsClearCabin, tailArmShort, splitRounded,
     counts: { rotors: nRot, tilting: cfg.nTilting ?? 0, stopped: cfg.nStopped ?? 0,
               sponsons: bodies.filter(b => b.kind === "sponson").length,
               nacelles: bodies.filter(b => b.kind === "nacelle").length },

@@ -44,8 +44,11 @@ if (api) {
   check("size() returns the app's result for the same inputs", same);
   /* the line above runs resolveInputs on both sides, so it cannot see what
      resolveInputs does; this one states the layout's own count itself */
-  const counts = api.LAYOUTS.map((k) => [k, api.size({ configType: k }).inputs, api.CONFIGURATIONS[k].stoppedFrac])
-    .map(([k, inp, frac]) => [k, resolveConfiguration(inp, inp.nPropHover).nStopped, Math.round(frac * inp.nPropHover)]);
+  /* the layout's own rule: N less its fixed tilting pair where it has one (the
+     pusher hybrid's tip rotors, CHG-142), else its stopped fraction of N */
+  const counts = api.LAYOUTS.map((k) => [k, api.size({ configType: k }).inputs, api.CONFIGURATIONS[k]])
+    .map(([k, inp, c]) => [k, resolveConfiguration(inp, inp.nPropHover).nStopped,
+      c.nTiltFixed != null ? Math.max(0, inp.nPropHover - c.nTiltFixed) : Math.round(c.stoppedFrac * inp.nPropHover)]);
   check("size() on a named layout stops the layout's own number of rotors", counts.every(([, a, b]) => a === b), counts.map((c) => c.join(" ")).join(", "));
   check("size() keeps a stated number", resolveConfiguration(api.size({ configType: "tiltrotor", nRotorsStopped: 2 }).inputs, 6).nStopped === 2);
   const r = api.size({ configType: "hybridPusher" });

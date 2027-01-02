@@ -956,10 +956,24 @@ function levelFindings(M) {
     if (p.some((y, i) => p.some((z, j) => j > i && Math.abs(y - z) < 12 - 1e-6))) out.push(`levels ${v}: labels closer than 12 px`);
     if (p.some((y) => y < -1e-6 || y > 100 + 1e-6)) out.push(`levels ${v}: a label off the plot`);
   }
-  const d = DESIGNS.find((q) => q.key === "liftcruise"), c = render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key).charts.find((q) => q.site === `${"src/tabs/StabilityTab.jsx"}#2`);
-  const lv = c.refs.filter((r) => /^(NP|OEW|MTOW)$/.test(r.label?.value)), [lo, hi] = c.y[0].domain;
-  const want = M.labelShifts(lv.map((r) => r.y), lo, hi, 127);
-  if (lv.length !== 3 || lv.some((r, i) => Math.abs((r.label.dy ?? 0) - want[i]) > 1e-9)) out.push("the stability tab's level names are not moved as their lines lie");
+  /* On every design whose level lines lie close enough for their names to be moved.
+     This was the lift+cruise alone, until its eight rotors (CHG-142) moved its CG
+     lines apart and left nothing to move; whichever designs it is, one must exist,
+     or the tab's shifting goes untested. */
+  const lc = DESIGNS.find((q) => q.key === "liftcruise"), p4 = { ...lc.p, nPropHover: 4 };
+  p4.propDiam = solveRotorDiameter("liftcruise", p4, M0.runSizing, { seedMTOW: lc.SR.MTOW })?.propDiam ?? p4.propDiam;
+  const four = { key: "liftcruise at four rotors", p: p4, SR: M0.runSizing(engineInputs(p4)), wing: true };
+  let moved = 0;
+  for (const d of [...DESIGNS, four]) {
+    const c = render(React.createElement(M.StabilityTab, ctxFor(M, d.p, d.SR, false)), d.key).charts.find((q) => q.site === `${"src/tabs/StabilityTab.jsx"}#2`);
+    if (!c) continue;
+    const lv = c.refs.filter((r) => /^(NP|OEW|MTOW)$/.test(r.label?.value)), [lo, hi] = c.y[0].domain;
+    const want = M.labelShifts(lv.map((r) => r.y), lo, hi, 127);
+    if (want.some((w) => w !== 0)) moved++;
+    /* a wingless design has no neutral point: its two CG lines */
+    if (lv.length !== (d.wing ? 3 : 2) || lv.some((r, i) => Math.abs((r.label.dy ?? 0) - want[i]) > 1e-9)) out.push(`${d.key}: the stability tab's level names are not moved as their lines lie (${lv.map((r) => r.label.value).join(" ")})`);
+  }
+  if (!moved) out.push("no design's level names lie close enough to be moved: the tab's shifting goes untested");
   return out;
 }
 function weightChartFindings(M) {

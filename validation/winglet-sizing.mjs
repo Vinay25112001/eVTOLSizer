@@ -343,7 +343,7 @@ const MUTANTS = [
   { name: "default winglets beside a tip rotor", file: "src/engine/winglet.js",
     from: "return cap?.winglets === true && tipRotorPair(cfg) === 0;", to: "return cap?.winglets === true;" },
   { name: "the tip-rotor rule drifted from geometry.js", file: "src/engine/winglet.js",
-    from: "return (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;", to: "return (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 2) ? 2 : 0;" },
+    from: "return (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 || nTilting === 2)) ? 2 : 0;", to: "return (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 2 || nTilting === 2)) ? 2 : 0;" },
   { name: "the blueprint sheet without the winglets", file: "src/engine/blueprint-sheet.js",
     from: "const wlt = bodies.find((b) => b.kind === \"winglet\");", to: "const wlt = null;" },
   { name: "the .vsp3 file without the winglets", file: "src/export/vsp3.js",

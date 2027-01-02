@@ -212,6 +212,27 @@ for (const key of ["liftcruise", "hybrid", "hybridPusher", "tiltrotor"]) {
               `${atNasa ? "  <- NASA's proportion" : ""}   (dihedral ${R.vtGamma_opt} deg, sized and drawn` +
               `${R.fusLenGrownForRotors ? `; body grown from ${B.fusLen} m to carry the rotor array` : ""})`);
 }
+/* LIKE FOR LIKE, MADE (CHG-142). The four-rotor lift+cruise grew its body to carry its rotors, to NASA's own
+   proportion, and was the direct comparison; on eight smaller rotors it sits at 0.53 and no default layout reaches
+   NASA's 0.740-0.749. So the direct case is the lift+cruise with its body set to NASA's mean proportion, the rotor
+   re-solved with it each time (span moves with MTOW, so a few passes). */
+{
+  const key = "liftcruise", d = CFG.CONFIG_DEFAULTS[key], target = (NASA_PROPORTION.lo + NASA_PROPORTION.hi) / 2;
+  const at = { ...B, configType: key, nPropHover: d.nRotors, vCruise: d.vCruise_ms ?? B.vCruise, LD: d.LD_target ?? B.LD,
+    etaHov: d.etaHov ?? B.etaHov, tipSpeed: d.tipSpeed_ms ?? B.tipSpeed, ...(d.wingLoadingNm2 ? { wingLoadingNm2: d.wingLoadingNm2 } : {}) };
+  let fusLen = B.fusLen, R = null;
+  for (let i = 0; i < 6; i++) {
+    const q = { ...at, fusLen };
+    R = runSizing({ ...q, propDiam: CFG.solveRotorDiameter(key, q, runSizing)?.propDiam ?? CFG.rotorDiameterFor(key, 3175, d.nRotors) });
+    if (Math.abs(fusLen - target * R.bWing) < 1e-3) break;
+    fusLen = +(target * R.bWing).toFixed(4);
+  }
+  const frac = (R.Svt_total || 0) / (R.Swing || 1), prop = (R.fusLen || 0) / (R.bWing || 1);
+  const atNasa = prop >= NASA_PROPORTION.lo - NASA_PROPORTION.tol && prop <= NASA_PROPORTION.hi + NASA_PROPORTION.tol;
+  rows["liftcruise, body at NASA's proportion"] = { frac, prop, atNasa };
+  console.log(`   ${"liftcruise, body at NASA's proportion"} ${(100 * frac).toFixed(1)}%   fuselage/span ${prop.toFixed(3)}` +
+              `${atNasa ? "  <- NASA's proportion" : ""}   (body ${R.fusLen} m, set; dihedral ${R.vtGamma_opt} deg)`);
+}
 const direct = Object.entries(rows).filter(([, r]) => r.atNasa);
 const own = Object.entries(rows).filter(([, r]) => !r.atNasa);
 check(direct.length >= 1,

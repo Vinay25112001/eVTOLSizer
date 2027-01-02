@@ -25843,3 +25843,227 @@ of each Node 24 release); glibc sysdeps/ieee754/dbl-64/e_pow.c ("Worst-case erro
 - Gates run on this tree, all exit 0 (14): `citations`, `constants`, `deploy-env`, `dev-docs`, `env-config`,
   `harness-manifest`, `import-resolution`, `layer-boundaries`, `phase2-ledger`, `report-closure`,
   `report-manifest`, `report-norm`, `review-record`, `scope-check`.
+## CHG-142 — The lift+cruise carries NASA's eight lift rotors on four booms, the tilt+lift+pusher its two tip rotors and eight lift rotors, and the inner booms stand at NASA's margin from the cabin
+
+**Findings:** one found and left open.
+
+- N-237 found here, OPEN (LOW): on the app's default (the tilt+lift hybrid, twelve rotors of 2.37 m on its wing),
+  the inner lift discs sweep 0.759 m over the fuselage in plan: their inner edge is 0.066 m from the centreline
+  against the side at 0.825 m, the front pair over the nose and cabin (x 0.86 m, tilting), the rear pair over the
+  tail cone (x 6.89 m, stopped). The geometry's collision checks pass (the discs stand above the body); NASA's
+  lift+cruise deck keeps its lift discs 0.113 R outside the fuselage side. The span has no room for that margin at
+  a pitch of one diameter, so this change leaves the default's even row as it was (measured identical before and
+  after: $S/p142/probe/cabin.mjs on w12 and w13). LOW: nothing is sized from it; the repair (fewer or larger rotors,
+  more span, or accepting the overlap) is the user's call.
+  At its solved diameter (2.06 m, through the layout switch) the same layout has the room and takes the margin
+  (MOVED NUMBERS); the overlap is the opened design's, at the slider's 2.37 m.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231, N-234, N-236, N-238 and N-243 are unchanged and OPEN.
+
+**Decision:** recorded by me under the standing instructions ("i need perfect designs with measured values";
+"decide with the recommended option"):
+
+- Eight lift rotors on four booms for the lift+cruise, because NASA's own NDARC deck for the L+C-E
+  ("Lift+Cruise Battery Electric", 2018-Apr, lift-cruiseE6.list) carries them: nRotor = 9, rotors 1-8 the lift
+  rotors (config 'main+stop'), named Outer/Inner x Left/Right x Forward/Rear, rotor 9 the pusher. Every other figure
+  of the layout's entry (13.1 lb/ft², 112 kt, the empty fraction, L/De, FM) was already that vehicle's, so the count
+  now agrees with the rest of it; the design sheet LC-VTOL-3V-01 draws the same eight. BETA's ALIA-250 (four lift
+  props) stays the flying reference in CONFIG_REFERENCE.
+- Ten rotors for the tilt+lift+pusher, as its design sheet HTLP-VTOL-3V-03 draws them: two tilting rotors at the
+  tips and eight lift rotors on four booms, the lift group being the L+C-E's. Its tilting count is the tip pair
+  (`nTiltFixed: 2`), not a third of the rotors: 2/3 stopped said "the tips tilt" only at six, and at ten it gave
+  three tilting rotors, an odd count no symmetric airframe carries.
+- The inner booms stand where NASA's deck puts them: the inner disc's edge 0.113 R outside the fuselage side
+  (loc_rotor: inner lift rotors at BL 8.45 ft, R 5 ft, beside a 5.77 ft wide fuselage), wherever the span has room
+  for that at a pitch of at least one diameter; where it has not, the even row stays (N-237).
+- No rotor-size rule changes: each layout's diameter is still solved at its own disk loading (CHG-140's switch).
+
+### BEFORE
+
+- The lift+cruise: four lift rotors (BETA's count) flown at NASA's L+C-E disk loading and speed; its four booms
+  evenly spaced, so at eight rotors the inner discs would have swept 0.6 m across the cabin.
+- The tilt+lift+pusher: six rotors, stopped count round(2/3 N) = 4, tilting 2. At ten rotors: 7 stopped, 3 tilting.
+- The tip-pair rule, in three copies (geometry FORMULA-GEOM-233, configuration FORMULA-MISC-060, winglet.js
+  tipRotorPair): a tip pair only while nStopped + nTilting − 2 ≤ 4, so a ten-rotor layout tilting two put its
+  tilting pair on a third pair of booms, an aircraft nobody drew.
+
+### AFTER
+
+- `src/engine/configuration.js`: CONFIG_DEFAULTS.liftcruise nRotors 4 → 8, its source the L+C-E deck;
+  CONFIG_DEFAULTS.hybridPusher nRotors 6 → 10, its source the sheet; CONFIGURATIONS.hybridPusher.nTiltFixed = 2, and
+  the stopped count is N − nTiltFixed for a layout that has it (round(stoppedFrac N) otherwise, as before;
+  stoppedFrac stays for the hub count); the tip-pair rule (FORMULA-MISC-060) also holds when exactly two rotors tilt.
+- `src/engine/geometry.js`: NASA_LAYOUT.innerDiscClearOverR = 0.113; on four booms or more the inner pair starts at
+  fD/2 + 0.113 R + R and the rows step out by min(1.158 D, the room left), taken only when that step is at least D;
+  `innerBoomsClearCabin` in the result says which; the tip-pair rule (FORMULA-GEOM-233) with the lone pair.
+- `src/engine/winglet.js`: tipRotorPair on the same rule, so the drawing, the boom count and the winglet agree.
+
+### MOVED NUMBERS
+
+Measured on the ported tree against CHG-150 ($S/req0101/tools/app142.mjs, lc142.mjs, rh142.mjs, pair142.mjs;
+the golden master's own diff):
+
+- `validation/golden-master.mjs`: 14 of 277 cases move; the other 263 are bit-identical.
+  - The four native cases, from the rotor counts. The golden master pins D = 3.0 m, so eight rotors of 3.0 m
+    double the disc area and the hub and stopped-blade drag referenced to it (NDARC's form, engine/drag.js):
+    `native-liftcruise-buildup` 3,894.99 → 4,842.62 kg, D/q 1.127 → 1.553 m² (hubs 0.113 → 0.226, stopped blades
+    0.102 → 0.204), booms 2 → 4; `native-liftcruise-fraction` 2,546.25 → 2,799.21 kg;
+    `native-hybridPusher-buildup` 3,317.5 → 3,719.17 kg; `native-hybridPusher-fraction` 2,471.7 → 2,776.38 kg.
+    Hover power checks the cause: 1,282.28 → 1,256.98 kW, the 0.98 that W^1.5/√A gives for +24 % mass on twice
+    the disc area.
+  - Ten tilt+lift sweeps of 8 to 12 rotors tilting two: the pair now stands at the tips (FORMULA-MISC-060 /
+    GEOM-233), where the winglets give way to it (winglet.js tipRotorPair). `sweep-46`: e 1.044 → 0.85, L/D 12.24
+    → 10.93, MTOW 2,171.91 → 2,454.2 kg. The seven that close move +0.1 to +13 % (sweeps 46, 51, 63, 67, 72, 127,
+    178); the three that do not (68, 165, 167) move only their iteration count. The tilt+lift sweeps at 4 and 6
+    rotors already had their tip pair and do not move (sweeps 20, 83, 159, 182, 216).
+- The app, each layout as the layout switch sizes it from the defaults (diameter solved at its disk loading):
+  - the lift+cruise: 4 × 3.659 m → 8 × 2.634 m, MTOW 2,690 → 2,787 kg, empty 1,685 → 1,764 kg, battery 549.8 →
+    567.8 kg, L/D 12.38 → 12.43, D/q 0.734 → 0.756 m²;
+  - the tilt+lift+pusher: 6 × 3.007 m → 10 × 2.455 m, MTOW 2,496 → 2,774 kg, empty 1,477 → 1,676 kg, battery
+    564.3 → 642.1 kg, L/D 11.64 → 11.27, D/q 0.600 → 0.697 m²;
+  - the tilt+lift: every number identical (2,421.97 kg); only its drawing moves, below.
+- The tilt+lift drawn at its solved diameter (2.060 m through the layout switch, 2.142 m in tools/render3d.mjs)
+  has the room the opened default lacks, so its rows take NASA's margin: the inner rotors y 1.193 → 1.972 m, the
+  inner disc edge 0.662 m over the fuselage side → 0.116 m (0.113 R) outside it, the rows at 1.037 D (tip gap
+  0.077 m) where the even row had 1.158 D. NASA's deck itself steps 1.03 D (BL 8.45 → 18.75 ft at D = 10 ft).
+  As the app opens it (D 2.37 m from the slider) it keeps the even row: N-237.
+- The closest disc pair in plan (pair142.mjs): the lift+cruise 0.416 m (0.158 D), the tilt+lift+pusher 0.388 m
+  (0.158 D) between lift rotors; its tip rotors clear the outer lift rotors.
+- `validation/nasa-configs.mjs`: output identical. `src/lib/validation-domain.js`: recorded, no change.
+
+### RE-PINNED
+
+- `validation/golden-master.snapshot.json`: re-recorded with `golden-master.mjs --record`, the 14 cases above.
+- `validation/renders/`: 6 of 27 views, re-recorded with `render-freeze.mjs --record` after looking at them,
+  before against after: `liftcruise-iso`/`-top` eight lift rotors on four booms, the inner discs outside the
+  fuselage; `hybridPusher-iso`/`-top` the two tilting rotors at the tips and eight lift rotors on four booms;
+  `hybrid-iso`/`-top` the render tool's tilt+lift at its solved 2.142 m with the inner rotors out to the margin
+  and the rows at about 1.04 D. The other 21 views are unchanged.
+- `paper/VFS-Forum-83-abstract.md`: paper-claims failed on 8 of its 43 claims, all moved by the new rotor counts of
+  lift+cruise (8 lift rotors) and the hybrid pusher (10). Four lines now quote what the harnesses print:
+  - the binding table, lift+cruise: W_P/W_E at 161 km 0.770 -> 0.757, crossover 118.3 -> 116.1 km, at 10 km 1.521 -> 1.499;
+  - the binding table, hybrid pusher: 0.716 -> 0.666, 108.4 -> 101.2 km, 1.291 -> 1.213;
+  - the handling spreads: 119.5-630.7 % -> 119.5-297.6 %;
+  - the damping-agility rank correlation: Spearman rho -0.89 -> -0.83.
+  The sentences around them still hold: energy still binds on every configuration at the reference mission, and
+  W_P/W_E still runs from 0.236 to 0.787 (the multicopter and tilt+lift, unchanged). Every handling ranking is
+  still robust, and the inversion is still strong. paper-claims then passed all 43 claims; citations and
+  reg-applicability, which also read paper/, passed again.
+
+### FORMULA / SOURCE
+
+Two `@formula` lines changed, and their register expression cells with them ($S/p142/edit142f.py):
+
+- FORMULA-MISC-060 (src/engine/configuration.js, the tip pair the boom count assumes):
+  - OLD `const nTip  = (nTilt >= 2 && (nStopped + nTilt - 2) <= 4) ? 2 : 0;`
+  - NEW `const nTip  = (nTilt >= 2 && ((nStopped + nTilt - 2) <= 4 || nTilt === 2)) ? 2 : 0;`
+- FORMULA-GEOM-233 (src/engine/geometry.js, the tip pair drawn):
+  - OLD `const nTip  = (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;`
+  - NEW `const nTip  = (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 || nTilting === 2)) ? 2 : 0;`
+
+No verdict cell was touched. The register's line cells were rewritten by `node tools/formula-lines.mjs --write`
+(201 line cells in FORMULA-REGISTER.md, 19 sites in PHASE-2-LEDGER.md). The inner-boom lines carry no `@formula` marker: a marker needs a register row, and a new row is the
+register holder's to add.
+
+Sources (all read for this change):
+- NASA L+C-E NDARC deck, lift-cruiseE6.list (2018-Apr): nRotor 9; rotors 1-8 'main+stop', Outer/Inner x
+  Left/Right x Forward/Rear; loc_rotor inner BL 8.45 ft, outer 18.75 ft; R 5 ft; fuselage width 5.77 ft.
+- The user's design sheets LC-VTOL-3V-01 (eight lift rotors on four booms) and HTLP-VTOL-3V-03 (two tilting tip
+  rotors, eight lift rotors on four booms), for the arrangement.
+- NASA's L+C-E disk loading and speed (13.1 lb/ft², 112 kt, Table 12), unchanged.
+
+### LIMITS
+
+- N-237: the default hybrid's inner discs over the fuselage in plan (above).
+- Only the inner booms' lateral station follows the deck. The rotors' fore/aft stations and the boom lengths are
+  the tool's rule as before; the deck's own longitudinal stations are not adopted.
+- tail-geometry's like-for-like case is now made rather than found: no default layout reaches NASA's
+  fuselage/span of 0.740-0.749 (the eight-rotor lift+cruise sits at 0.53, its body no longer grown to carry four
+  large rotors), so the comparison runs on the lift+cruise with its body set to NASA's mean proportion.
+
+### VALIDATION
+
+`validation/boom-stations.mjs` (new; in the chain after layout-switch; its own `test:boom-stations`; manifest entry):
+- the lift+cruise, as the layout switch gives it, flies and draws 8 lift rotors, all stopped in cruise, two to a
+  boom on 4 booms;
+- the tilt+lift+pusher flies 10 rotors, its 2 tilting ones at the tips and 8 lift rotors on 4 booms;
+- on both the inner disc edge is exactly 0.113 R outside the fuselage side and no lift disc is over the cabin;
+- the app's default (12 rotors on a wing with no room for that margin) keeps its even row, unmoved;
+- the tilt+lift+pusher tilts exactly its tip pair at 6, 8, 10 and 12 rotors;
+- the three copies of the tip-pair rule agree.
+Its twelve mutants are each caught: the lift+cruise back to four; the tilt+lift+pusher back to six; no fixed
+tilting pair; the stopped count ignoring the fixed pair; each of the three tip rules without the lone pair; the
+inner booms left on the even row; the margin applied with no room; a margin not the deck's (0.05); the margin
+added to a diameter; the outer booms stepped by the room instead of the pitch.
+
+Gates revised because their subject moved:
+- `api.mjs`: the stopped count by the layout's own rule (N − nTiltFixed where it has one).
+- `gallery.mjs`: the tilt+lift+pusher stops N − 2 (4 only at six).
+- `chart-markers.mjs`: the tab-level check runs on whichever design needs its level names moved, with the
+  four-rotor lift+cruise among the designs (eight rotors moved the lift+cruise's lines apart); each design is held
+  to its own line count (three winged, two wingless) and the message names them. Its mutant is caught.
+- `controllable-oei-sizing.mjs`: check 2 asks for the multicopter at four rotors (NASA's Quad-E count), since no
+  layout's default has four now. A hand mutant reporting a quad controllable fails check 2, and only it
+  ($S/p142/mut/oei-mutant.log; the engine file restored byte for byte).
+- `vtail-sizing.mjs`: two four-rotor lift+cruise cases (the input 30 degrees kept; twice the tail volume), where a rotor
+  still stands over the vee, so the clearance mutants keep a subject; both caught there ("the overlap's edge from
+  the scan alone, no bisection"; "the rotor left in the V-tail"). Check 5 holds the least chord to the band spanned
+  by the 3-decimal rounding box of the sized areas: at the eight-rotor lift+cruise's steep vee (67.98 degrees) the
+  printed rounding alone moves the force-balance chord from 0.34570 to 0.34638 m (band 0.34567-0.34710).
+- `winglet-sizing.mjs`: its drift mutant reads the new rule; the lone-pair mutant lives in boom-stations.
+- `tail-geometry.mjs`: a fifth row, the lift+cruise with its body at 0.7445 x span, iterated with the rotor solve:
+  26.2 % at fuselage/span 0.745 against NASA's built 35.8-39.4 %, above the 22 % floor a sizing defect would breach.
+- `flow-elements.mjs`: 46 rotor bodies (the lift+cruise 8, the tilt+lift+pusher 10).
+
+The gate lanes below ran on e4c6c90 with this change applied. CHG-160 then landed beneath it, and the
+release runs (npm test and report.mjs) ran on this commit, on top of CHG-160.
+
+- Gates run on this tree, all exit 0 (212): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `boom-stations`, `cabin-geometry`, `certification-climb`, `certification-view`,
+  `cgrid`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`,
+  `control-authority`, `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`,
+  `convergence-history`, `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`,
+  `database-report`, `deploy-env`, `design-file`, `detail-design`, `dev-docs`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-markers`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `layer-boundaries`, `layout-switch`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`,
+  `loading-diagram`, `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`,
+  `nasa-configs`, `noise-map`, `noise-view`, `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`,
+  `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `report-norm`, `result-warnings`, `review-record`, `ring-frame`, `rls-policies`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-body`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`,
+  `skid-gear`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`, `studio-render`,
+  `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`, `tail-views`,
+  `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`, `transport-aero`,
+  `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`, `units`,
+  `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`, `vertical-cg`,
+  `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`, `vtail-sizing`,
+  `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+
+### CORRECTION TO CHG-160'S RECORD
+
+CHG-160's MOVED section lists where VALIDATION.md changes: report-norm's section and the descriptions
+harness-manifest.mjs gives. It misses one more place. dev-docs' counts went from 96 to 97 repository paths and
+from 5 to 6 npm run commands, because CHG-160 added a path and a command to docs/CODE-MAP.md. This was found by
+diffing CHG-160's regenerated report (7a1664d) against CHG-150's (e4c6c90), ignoring durations. The only other
+differences are flow-speed's timing medians, api.mjs's commit id and the date line. No sizing result moved, as
+that record says.

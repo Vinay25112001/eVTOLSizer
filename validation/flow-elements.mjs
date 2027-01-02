@@ -190,12 +190,12 @@ check("hover: one disc per lifting rotor (no pusher), each at the sizer's hover 
     && Math.abs(c.hv.discs.reduce((s, d) => s + d.T, 0) / c.r.drv.T_hov - 1) <= 0.05 / c.r.DL_hover_Nm2 + 1e-9),
   CASES.map((c) => `${c.key} ${c.hv.discs.length}: ${(c.hv.discs.reduce((s, d) => s + d.T, 0) / c.r.drv.T_hov).toFixed(5)}`).join("  "));
 const winged = CASES.filter((c) => ["liftcruise", "hybrid", "hybridPusher", "tiltrotor"].includes(c.key));
-/* 38 rotors: lift + cruise 4 (its pusher is not a rotor body), hybrid 12,
-   hybrid with pusher 6, tilt-rotor 6,
+/* 46 rotors: lift + cruise 8 on four booms since CHG-142 (4 before; its pusher is not a rotor body), hybrid 12,
+   hybrid with pusher 10 since CHG-142 (6 before), tilt-rotor 6,
    side-by-side 2, and the multicopter's 8 on its ring since CHG-139 (4 before). */
 const geoAll = CASES.flatMap((c) => aircraftGeometry(c.p, c.r).bodies.filter((b) => b.kind === "rotor"));
 check("the geometry stops every rotor that does not tilt and no rotor that does, so the tilting rotors and the pushers are the cruise units",
-  geoAll.length === 38 && geoAll.every((b) => !(b.tilting && b.stopped)) && CASES.filter((c) => ["hybrid", "hybridPusher", "liftcruise"].includes(c.key))
+  geoAll.length === 46 && geoAll.every((b) => !(b.tilting && b.stopped)) && CASES.filter((c) => ["hybrid", "hybridPusher", "liftcruise"].includes(c.key))
     .every((c) => aircraftGeometry(c.p, c.r).bodies.filter((b) => b.kind === "rotor").every((b) => b.tilting !== b.stopped)), `${geoAll.length} rotors`);
 check("cruise: the working discs are the sizer's cruise units (lift + cruise 1, hybrid 6, hybrid with pusher 3, tiltrotor 6), sharing its cruise thrust T/W W",
   winged.length === 4 && winged.every((c) => {

@@ -120,7 +120,8 @@ const CASES = Object.keys(CFG.CONFIGURATIONS).map((key) => {
 const sized = (c) => (c.SR ??= runSizing(engineInputs(c.params)));
 const geoOf = (c) => (c.geo ??= aircraftGeometry(c.params, sized(c)));
 /* what the LAYOUT stops, not what the drawing's flag says: none of a tiltrotor's, all of a lift + cruise's */
-const stopsOf = (c) => ({ liftcruise: c.params.nPropHover, hybrid: c.params.nPropHover / 2, hybridPusher: 4, tiltrotor: 0, multicopter: 0, sideBySide: 0 })[c.key];
+/* the tilt+lift+pusher tilts its tip pair and stops the rest (CHG-142): N - 2, which was 4 only at six rotors */
+const stopsOf = (c) => ({ liftcruise: c.params.nPropHover, hybrid: c.params.nPropHover / 2, hybridPusher: c.params.nPropHover - 2, tiltrotor: 0, multicopter: 0, sideBySide: 0 })[c.key];
 const GOOD = CASES.filter((c) => !sized(c).r2Diverged && sized(c).r2Converged !== false);
 const PUBLISHED = CASES.map((c, i) => ({ id: `row-${i}`, name: `The ${c.key}`, author: `Person ${i}`, config: "Lift+Cruise", mtow: 2000 + i, range_km: 60 + 40 * i,
   bwing: 9 + i, n_prop: 99, drotor: 9.99, payload: 300 + i, sm: 12.5, etot: 150.5, tags: JSON.stringify(["Community", "99-rotor"]), color: "#22c55e",

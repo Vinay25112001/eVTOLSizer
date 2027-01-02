@@ -218,7 +218,7 @@ export function tipRotorPair(cfg) {
   if (!cfg) return 0;
   const noBooms = (cfg.boomCount ?? 2) === 0 || cfg.hasBooms === false;
   const nTilting = cfg.nTilting ?? 0, nStopped = cfg.nStopped ?? 0;
-  return (!noBooms && nTilting >= 2 && (nStopped + nTilting - 2) <= 4) ? 2 : 0;
+  return (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 || nTilting === 2)) ? 2 : 0;
 }
 
 /** Does this design carry winglets? params.winglets (true/false) where the

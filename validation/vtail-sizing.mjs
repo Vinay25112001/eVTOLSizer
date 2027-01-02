@@ -152,11 +152,22 @@ function findings(E) {
   const lc = cases.find((c) => c.name === "liftcruise");
   if (lc) for (const [name, over] of [["liftcruise, input 30 deg kept", { autoVtGamma: false, vtGamma: 30 }],
                                        ["liftcruise, Ch 0.045", { vtCh: 0.045 }],
-                                       /* twice the tail volume: the aft discs lie over the panel high up, so the
-                                          rotor clearance of check 8 binds */
+                                       /* twice the tail volume: on four rotors the aft discs lay over the panel
+                                          high up; on eight (CHG-142) they clear it */
                                        ["liftcruise, twice the tail volume", { vtCh: 0.9, vtCv: 0.064 }]]) {
     const p = { ...lc.p, ...over };
     cases.push({ name, p, SR: E.runSizing(E.engineInputs(p, null)) });
+  }
+  /* THE FOUR-ROTOR LIFT+CRUISE, its count before CHG-142: its larger aft discs lie over the vee's panel, so the rotor
+     clearance of check 8 binds (with eight rotors no aft disc reaches the panel below three times the tail volume). */
+  if (lc) {
+    const p4 = { ...lc.p, nPropHover: 4 };
+    p4.propDiam = E.solveRotorDiameter("liftcruise", p4, E.runSizing)?.propDiam ?? p4.propDiam;
+    for (const [name, over] of [["liftcruise at four rotors, input 30 deg kept", { autoVtGamma: false, vtGamma: 30 }],
+                                 ["liftcruise at four rotors, twice the tail volume", { vtCh: 0.9, vtCv: 0.064 }]]) {
+      const p = { ...p4, ...over };
+      cases.push({ name, p, SR: E.runSizing(E.engineInputs(p, null)) });
+    }
   }
   let interior = 0, binds = 0;
   const dragRatio = [];
@@ -178,14 +189,23 @@ function findings(E) {
     const yawArea = conv ? SR.Sv_eff : SR.Svt_total * Math.sin(G);
     const dYaw = (CYB * BETA * SR.Swing) / (yawArea * CLt) / RAD;
     near(`${name}: yaw trim, deg`, SR.delta_yaw_rv_deg, dYaw, 0.01, 0.011);
-    /* 5: the least chord by the force balance of 3 */
+    /* 5: the least chord by the force balance of 3. G and the vee area are rebuilt from Sv_req, Sh_req and Svt_total
+       as reported (3 dp): on a small steep vee that rounding alone moves the chord by up to 7e-4 (liftcruise, Ch 0.045,
+       68 deg, CHG-142), so the chord is held to the band the reported areas allow, plus 1e-4 (it is reported to 4 dp). */
     const lim = E.ELEVATOR_DEFLECTION_MAX_DEG;
-    const at = (cf) => Math.abs(-(SR.selAF.CM * SR.Swing * SR.MAC) / (ETA * SR.lv * pitchArea * SR.CLaH * E.tauEffectiveness(cf)) / RAD);
     const lo = E.RUDDERVATOR_CHORD_FRAC_MIN, hi = E.RUDDERVATOR_CHORD_FRAC_MAX;
-    const want = at(hi) > lim ? null : at(lo) <= lim ? lo : (() => { let a = lo, b = hi; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (at(m) <= lim) b = m; else a = m; } return b; })();
+    const chordAt = (area) => {
+      const at = (cf) => Math.abs(-(SR.selAF.CM * SR.Swing * SR.MAC) / (ETA * SR.lv * area * SR.CLaH * E.tauEffectiveness(cf)) / RAD);
+      return at(hi) > lim ? null : at(lo) <= lim ? lo : (() => { let a = lo, b = hi; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (at(m) <= lim) b = m; else a = m; } return b; })();
+    };
+    const want = chordAt(pitchArea), h = 5e-4;
+    const box = conv ? [pitchArea] : (p.autoVtGamma === false ? [G] : [Math.atan(Math.sqrt((SR.Sv_req - h) / (SR.Sh_req + h))), Math.atan(Math.sqrt((SR.Sv_req + h) / (SR.Sh_req - h)))])
+      .flatMap((g) => [SR.Svt_total - h, SR.Svt_total + h].map((s) => s * Math.cos(g)));
+    const band = [want, ...box.map(chordAt)].filter((w) => w != null);
     if (want != null && want > lo) interior++;
     if ((want == null) !== (SR.rvChordRequired == null)) out.push(`${name}: least chord ${SR.rvChordRequired}, the force balance says ${want}`);
-    else if (want != null) near(`${name}: least ruddervator chord`, SR.rvChordRequired, want, 0, 0.0006);
+    else if (want != null && !(SR.rvChordRequired >= Math.min(...band) - 1e-4 && SR.rvChordRequired <= Math.max(...band) + 1e-4))
+      out.push(`${name}: least ruddervator chord: ${(+SR.rvChordRequired).toFixed(4)}, want ${want.toFixed(4)} (${Math.min(...band).toFixed(4)} to ${Math.max(...band).toFixed(4)} on the areas as reported)`);
     /* 6 */
     const g = E.aircraftGeometry(E.engineInputs(p, null), SR);
     const vt = (g.bodies ?? []).find((b) => b.kind === "vtail");

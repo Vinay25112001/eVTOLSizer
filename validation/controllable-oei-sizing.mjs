@@ -99,9 +99,13 @@ check(inconsistent.length === 0,
     : "the solver's target and engine/controlauthority.js's independent verdict on the "
       + "sized aircraft agree on every attainable layout");
 
-/* ── 2. four rotors are reported unattainable, not sized heavier ────── */
-const quads = rows.filter(r => r.N === 4);
-check(quads.length > 0 && quads.every(r => !r.attainable),
+/* ── 2. four rotors are reported unattainable, not sized heavier ──────
+   No layout's default has four rotors since the multicopter took eight
+   (CHG-139) and the lift+cruise eight (CHG-142), so the quad is asked for
+   as well: the multicopter at four rotors, NASA's Quad-E count. */
+const quadS = CFG.solveControllableTW("multicopter", mk("multicopter", { nPropHover: 4 }), runSizing, { target: "any" });
+const quads = [...rows.filter(r => r.N === 4), { k: "multicopter at four rotors", N: 4, attainable: !!quadS?.attainable }];
+check(quadS != null && quads.every(r => !r.attainable),
   "a four-rotor layout is reported unattainable rather than sized towards an asymptote",
   "three surviving rotors cannot span the four-axis allocation while balancing reaction "
   + "torque, so yaw is lost at any margin. Sizing heavier would spend weight and buy "

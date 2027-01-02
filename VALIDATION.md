@@ -1,6 +1,6 @@
 # Validation Report — eVTOL Conceptual Sizing Tool
 
-**Generated 2027-01-02 08:20 UTC from commit `3d819a1`.**
+**Generated 2027-01-02 14:04 UTC from commit `48fbf90`.**
 
 This document is produced by `validation/report.mjs`, which runs every
 harness and captures what each one printed. It is not written by hand. If
@@ -69,7 +69,7 @@ any further work on the code.**
 
 ## 3. Verification
 
-165 harnesses, all gated in `npm test` and run in CI on every push.
+166 harnesses, all gated in `npm test` and run in CI on every push.
 
 | harness | what it proves | result |
 |---|---|---|
@@ -150,7 +150,8 @@ any further work on the code.**
 | `trefftz.mjs` | Induced drag in the Trefftz plane for a lifting system that is not flat (src/engine/vlm/trefftz.js, J. A. Blackwell Jr., NASA SP-405, 1976, pp. 49-70; CHG-127). Held here: each element's centre, half-width and slope, and a segment of no width refused; C. D. Cone Jr.'s exact semicircle (k = 1.5) and circle (k = 2) by conformal mapping (NASA TR R-139) to 3e-4, and the arc bowed down equal to the arc bowed up; the elliptic wing's e tending to 1, its lift to pi/4 of the unit loading and its centre of pressure to 4/(3 pi) of the semispan, and the least-drag loading of the flat wing the ellipse; Blackwell's biplane within 0.3 % of his 1.6307 and its limit within 0.15 % of Durand's 1.6260; J. L. Lundry's wing with a vertical fence (NASA CR-1218, fig. 5) at 15 points within 0.008 in k; Munk's minimum (no change that keeps the lift lowers the drag), a positive drag for any loading, e independent of the aspect ratio and the drag as 1/AR, the order of the elements immaterial; the root bending moment equal to r x F; Cone's end plates in his order. Fails when any of these fails. | pass |
 | `nonplanar.mjs` | The vortex lattice for a wing that is not flat (src/engine/vlm/nonplanar.js: the lattice of NASA TN D-6142 with J. E. Lamar's bent planforms, NASA TN D-8090, 1976, p. 8; the induced drag, lift and root bending moment by trefftz.js; CHG-128). Held here: every panel point in its surface's plane, the bound leg and control point at the quarter and three-quarter chord, the incidence linear across the rows, a surface without rows, chord or span refused with its reason; the flat wing equal to lattice.js (row circulations, lift-curve slope, far-field span efficiency and CDi = CLa^2 / (pi AR e)) and a uniform incidence equal to that angle of attack; moving the wing and winglet, or cutting the wing in two, changing nothing; the tangency condition met on every panel of a canted, swept, toed winglet by an independent Gauss-Legendre quadrature of the Biot-Savart law; no loading below the Trefftz optimum (Munk) and the angle for a lift coefficient giving that lift; NASA TP-1020 fig. 35 (H. H. Heyson, G. D. Riebe, C. L. Fulton, 1977): the gain in span efficiency and root bending moment from their winglet at aspect ratios 4 and 12 within bands of the plot's reading, rising with toe, falling with aspect ratio. Fails when any of these fails. | pass |
 | `winglet-sizing.mjs` | The winglets are SIZED, not only drawn (src/engine/winglet.js; CHG-137): the lift+cruise and hybrid layouts carry Whitcomb's upper winglet by default, the designer's Wing tips switch either way, never on a wingless layout. Held here: NASA TM-81892's Bonanza flight test (e ratio within 3 %, the zero-lift drag rise its e and crossover imply within 20 %, the crossover lift coefficient within 15 %, and the shortcut e x r_e shown to fail); the sizing lattice against a fine one; TP-1020's ordering with height; the Oswald identity on the design's own AR and taper, the profile-drag forms in the loop and the post-loop CD0, the drag pie adding up, the own mass and the wing box with and without the bending increment in the wing group, the root moment carrying it; the referents flying as built; the bodies, their place, their mass in the inertia, the .vsp3 geoms and the rotor-to-winglet clearance; a target-L/D design says its drag saving is not flown; the blueprint sheet names them; no default winglet beside a tip rotor, by geometry.js's own rule; the app's toggle and mission builder read the sized result. Twenty-five mutants, each caught. | pass |
-| `skid-gear.mjs` | The multicopter's skids are SIZED, not only drawn (src/engine/skidgear.js; CHG-138): a wingless layout stands on tubular skids, the multicopter by default and the side-by-side on request, never a winged layout, and the NASA referents keep the wheels they were matched with. Held here, worked again by hand with the constants written out: the mass by NDARC Theory 2025 sec. 29-5's skid equation plus crashworthiness 0.14, booked in the gear group; the deflection by the CS 27.725 energy balance with a cantilever leg and the reserve drop of CS 27.727; the 7075-T73 cross tube fully plastic at the gear limit load, solved by bisection; NASA TN D-1363 fig. 8(a)'s stations scaled by W^(1/3) about the CG; each tube's top on the drawn fuselage's underside and nothing of the airframe on the ground at the reserve deflection; the eight drawn members equal to the sized ones; the drag by hand in dragAreas.gear and the total, reported and not flown; TN D-1363's own tubular skids rebuilt within 20 % of the 3.5 ft^2 measured; and the closure gate's ten-rotor multicopter closing between its neighbours after a secant step past the MTOW ceiling was refused. Twenty-three mutants. | pass |
+| `rotor-cruise.mjs` | The multicopter's cruise is PREDICTED from its own rotors and drag, not calibrated (src/engine/rotorcruise.js; CHG-144): the NDARC 2025 sec. 12-5 energy method with every coefficient from NASA's quadrotor input deck; F_P by quadrature against its small-mu series, its large-mu limit and its closed form at mu = 0; the induced factor, the four drag terms, the trim, the inflow and the wake rule each by hand; NASA's 6- and 1-passenger electric quadrotors on NASA's own inputs within 4 % (5.67 against 5.8, 5.37 against 5.24); the app multicopter's L/De recomputed from the sizing's outputs, its cruise power the model's over the powertrain, its skids flown at the drawn gear, and a response to tip speed; the coaxial multicopter, the side-by-side, a fixed p.rotorborneLoD and NASA's benchmark keep NASA's L/De. Twenty-six mutants. | pass |
+| `skid-gear.mjs` | The multicopter's skids are SIZED, not only drawn (src/engine/skidgear.js; CHG-138): a wingless layout stands on tubular skids, the multicopter by default and the side-by-side on request, never a winged layout, and the NASA referents keep the wheels they were matched with. Held here, worked again by hand with the constants written out: the mass by NDARC Theory 2025 sec. 29-5's skid equation plus crashworthiness 0.14, booked in the gear group; the deflection by the CS 27.725 energy balance with a cantilever leg and the reserve drop of CS 27.727; the 7075-T73 cross tube fully plastic at the gear limit load, solved by bisection; NASA TN D-1363 fig. 8(a)'s stations scaled by W^(1/3) about the CG; each tube's top on the drawn fuselage's underside and nothing of the airframe on the ground at the reserve deflection; the eight drawn members equal to the sized ones; the drag by hand in dragAreas.gear and the total, and flown in the multicopter's predicted cruise (CHG-144); TN D-1363's own tubular skids rebuilt within 20 % of the 3.5 ft^2 measured; and the closure gate's ten-rotor multicopter closing between its neighbours after a secant step past the MTOW ceiling was refused. Twenty-three mutants. | pass |
 | `shoulder-roots.mjs` | The multicopter's arms root on the cabin's four shoulders, as the user's sheet MC-VTOL-3V-05 draws them (src/engine/geometry.js multicopterRoots, booms.js, ringframe.js; CHG-143): V pairs to four nodes at 0.20 of the cabin length fore and aft and 0.75 of the half-width out, a vertical strut from the arm plane into the section at each, no deck and no pylon; each arm drawn from its nearest node at the length weighed, the tube sized on the longest arm and weighed over the arms and struts, the ring frame solved with each arm clamped at its node; the arms-only frame keeps its deck; at 4, 6, 8 and 12 rotors; fifteen mutants caught | pass |
 | `ring-frame.mjs` | The multicopter's ring frame, motor pods and egg cabin are SIZED, not only drawn (src/engine/ringframe.js, booms.js, nacelle.js, weights.js, geometry.js, mesh.js; CHG-139), after the user's picture MC-VTOL-3V-05: eight rotors on radial arms joined by a ring of tubes, a motor pod under every hub, an egg cabin with windows. Held here, worked again by hand with the constants written out: the plane-grid solver (Logan ch. 5) against the free cantilever, the clamped-guided arm under a rigid ring, a ring stiff only in torsion, isolated arms, equilibrium, symmetry and Maxwell-Betti reciprocity; the one-rotor-out trim against a hand least squares (a quad loses its opposite rotor too); the default's ring chord 2 a sin(pi/N), its wall the worst of bending with torsion, shell buckling and the 1 mm gauge at its worst moment and torque rebuilt from hover at the ultimate factor and every rotor out in turn at 1.5 x the 1-g thrust at both torsion bounds, its mass booked in the boom group, and no arm asked for more than its cantilever moment, the arms' worst moment with the ring rebuilt the same way (the sizing's fast solve path against the general solver); the wall rule at a point each of its three branches governs; the ring drawn hub to hub at the sized tube in the arm plane, and none on the NASA quad, on the VoloCity benchmarks (its rim is the rotor carrier) or with rotorFrame arms; the can an EMRAX motor of the sized motor's mass across and along (power laws refitted from the four EMRAX motors on the manufacturer's pages, two stacked past the largest as the EMRAX Twin), hung from the arm with the cone's tip above the skids' ground, the cone one can-diameter long, its frustum area weighed by AFDD82's cowling equation and drawn as weighed, none with motorMount above; the egg's widest section the declared width and height at the picture's station, the sizing's underside the drawn one, and windows glass on both sides with the windscreen post not; and the .vsp3 read back: every ring tube with its image in y = 0, the centreline ones as mirrored halves, each cone tapered to its tip. Forty mutants, four of them on the sizing's fast solve path alone. | pass |
 | `layout-switch.mjs` | Choosing a layout gives the aircraft its own disk loading, from wherever the designer came (src/lib/layout-switch.js, called by App.jsx's layout <select> and by every gate that replays it; CHG-140: N-232, F-140 and N-235). The rotor had been solved before the new layout's speeds, L/D, hover efficiency, fuselage and empty-weight fraction were applied, and without the reserve: the multicopter flew 3.77-3.98 lb/ft^2 against 3.00, the side-by-side 4.26-4.34 against 3.50, and from the side-by-side the lift+cruise, hybrid and hybrid-pusher flew 706-791 lb/ft^2. Under it, a solve seeded below its closing range only ever shrank the rotor (F-140), so the tiltrotor from the side-by-side did not close at all; and a value only the last layout's defaults set stayed on the next (N-235: the side-by-side from the multicopter kept the egg's 5.87 m fuselage, 1,705 against 1,783 kg). Holds: all 36 switches close within 0.5 % of their layout's disk loading; nothing only the last layout's defaults set is handed on, so every path gives the same rotor, and a value the designer changed stays; every layout closes from seeds of 300, 1,500 and 15,000 kg on the same rotor; a design that does not close keeps its seed's rotor; App.jsx solves no rotor itself and no gate keeps a copy of the old switch. Seven mutants, each caught. | pass |
@@ -310,8 +311,8 @@ and are the right place to attribute a group error to a model.
 
 ```
 Scored metrics : 10
-Mean abs error : 25.4%   (ewf-fraction model)
-Mean abs error : 10.3%   (component buildup)
+Mean abs error : 24.3%   (ewf-fraction model)
+Mean abs error : 13.8%   (component buildup)
 Worst          : MTOW -49%
 ```
 
@@ -331,15 +332,15 @@ output is emitted without one.
 | derived | 246 | 51% |
 | sourced | 130 | 27% |
 | unverified | 84 | 17% |
-| validated | 15 | 3% |
+| validated | 16 | 3% |
 | calibrated | 5 | 1% |
 | assumed | 1 | 0% |
 
 **`validated` means one thing only: the value has been numerically compared
-to a published figure and the error is recorded.** 15 of 481 outputs
+to a published figure and the error is recorded.** 16 of 482 outputs
 (3%) meet that bar:
 
-`DL_lbft2`, `Etot`, `LDact`, `MTOW`, `PackkWh`, `Phov`, `Wbat`, `Wempty`, `bWing`, `ewfImplied`, `fuelBurnKg`, `fuelMassKg`, `kNDARC`, `weightGroupsRaw`, `weightModel`
+`DL_lbft2`, `Etot`, `LDact`, `MTOW`, `PackkWh`, `Phov`, `Wbat`, `Wempty`, `bWing`, `ewfImplied`, `fuelBurnKg`, `fuelMassKg`, `kNDARC`, `rotorCruise`, `weightGroupsRaw`, `weightModel`
 
 The remaining outputs are derived from validated quantities, sourced from
 literature, calibrated, or assumed — the table above says which. A reader
@@ -556,13 +557,13 @@ Required by [M&S 49].
 
 Everything below is captured from the run that produced this document.
 
-<details><summary><code>layer-boundaries.mjs</code> — exit 0, 21201 ms</summary>
+<details><summary><code>layer-boundaries.mjs</code> — exit 0, 20324 ms</summary>
 
 ```
 LAYER BOUNDARIES GATE
 ==============================================================================
   PASS  the scan finds a multi-line import, an export-from, a dynamic import, a query import and a package, and not an import named in a comment or a string
-  PASS  every source file under src/ was read: 452 files, 1390 imports between them
+  PASS  every source file under src/ was read: 453 files, 1392 imports between them
   PASS  the engine (src/engine.js, src/engine/**) imports no view, no vehicle class, no three.js and no Node built-in
   PASS  only src/api.js imports Node built-ins: the site runs in a browser
   PASS  nothing in src/ imports a file outside src/
@@ -576,7 +577,7 @@ LAYER BOUNDARIES GATE PASSED (9 checks)
 
 </details>
 
-<details><summary><code>dev-docs.mjs</code> — exit 0, 79 ms</summary>
+<details><summary><code>dev-docs.mjs</code> — exit 0, 86 ms</summary>
 
 ```
 DEVELOPER PAGES GATE
@@ -601,11 +602,11 @@ DEVELOPER PAGES GATE PASSED (11 checks)
 
 </details>
 
-<details><summary><code>scope-check.mjs</code> — exit 0, 3807 ms</summary>
+<details><summary><code>scope-check.mjs</code> — exit 0, 4593 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
-SCOPE CHECK — 452 file(s) parsed
+SCOPE CHECK — 453 file(s) parsed
 ══════════════════════════════════════════════════════════════════════════
 PASS — every referenced identifier is imported, declared or a runtime global,
        and no component calls a hook below an early return.
@@ -613,13 +614,13 @@ PASS — every referenced identifier is imported, declared or a runtime global,
 
 </details>
 
-<details><summary><code>env-config.mjs</code> — exit 0, 2302 ms</summary>
+<details><summary><code>env-config.mjs</code> — exit 0, 1630 ms</summary>
 
 ```
 SETTINGS AND STAGES GATE
 ==============================================================================
   PASS  no file in src/ but src/config/env.js reads import.meta.env
-          452 files scanned
+          453 files scanned
   PASS  every setting env.js reads is documented in .env.example, and nothing else is
           2 read, 2 documented
   PASS  env.js loads under plain Node with no build environment, as development with nothing configured
@@ -647,7 +648,7 @@ SETTINGS AND STAGES GATE PASSED: 12 of 12
 
 </details>
 
-<details><summary><code>ai-proxy.mjs</code> — exit 0, 2264 ms</summary>
+<details><summary><code>ai-proxy.mjs</code> — exit 0, 2965 ms</summary>
 
 ```
 AI PROXY GATE
@@ -695,7 +696,7 @@ AI PROXY GATE
   PASS  describeModelError reads the function's reply (models it can reach, or none) and makes no request
           "This build asks for a model the server's API key cannot reach — most l..."
   PASS  no file in src/ names Groq's API host, and no source, workflow, gate or settings file has a VITE_GROQ setting
-          679 files scanned
+          681 files scanned
   PASS  the site's 4 AI calls all go through aiFetch with a listed model, at most 2,000 tokens and at most 12 messages
           Components.jsx 1800; panels/AIAssistantPanel.jsx 250; panels/AIAssistantPanel.jsx 800; panels/RegTrackerPanel.jsx 2000
   PASS  docs/AI-PROXY.md gives the secret, deploy and revoke steps
@@ -706,7 +707,7 @@ AI PROXY GATE
 
 </details>
 
-<details><summary><code>auth-function.mjs</code> — exit 0, 6712 ms</summary>
+<details><summary><code>auth-function.mjs</code> — exit 0, 6974 ms</summary>
 
 ```
 SIGN-IN SERVER GATE (CHG-134)
@@ -754,7 +755,7 @@ A-C. the function
   PASS  a changed count, key or form, or the old base64, is refused (false, not an error)
           9 of 9 refused
   PASS  a huge stored count is refused without being run
-          1 ms
+          0 ms
   PASS  index.ts answers 503 when any one of its seven secrets is missing, and runs with all of them
           7 of 7 refused when absent; 200 with all
   PASS  without AUTH_TEST_MODE even @example.test gets its code by mail, sent with the private key
@@ -780,7 +781,7 @@ D. the browser side
 
 E. the site's source
   PASS  no file in src/ mails a code, makes or checks one, handles a password hash, or keeps the guest owner token, the old auth mode or an SSO code
-          452 files, 7 patterns, none found
+          453 files, 7 patterns, none found
   PASS  every file that calls the database sends restHeaders() (the user's token), and none sends the public key as the user
           5 files call /rest/v1/
   PASS  the page reads evtol_users only by the profile column list, never select=*
@@ -854,7 +855,7 @@ SIGN-IN SERVER GATE PASSED
 
 </details>
 
-<details><summary><code>rls-policies.mjs</code> — exit 0, 960 ms</summary>
+<details><summary><code>rls-policies.mjs</code> — exit 0, 966 ms</summary>
 
 ```
 DATABASE RULES GATE (CHG-134)
@@ -988,7 +989,7 @@ DATABASE RULES GATE PASSED
 
 </details>
 
-<details><summary><code>tab-registry.mjs</code> — exit 0, 188 ms</summary>
+<details><summary><code>tab-registry.mjs</code> — exit 0, 158 ms</summary>
 
 ```
 TAB REGISTRY GATE
@@ -1006,7 +1007,7 @@ TAB REGISTRY GATE PASSED
 
 </details>
 
-<details><summary><code>weather-effects.mjs</code> — exit 0, 26367 ms</summary>
+<details><summary><code>weather-effects.mjs</code> — exit 0, 35156 ms</summary>
 
 ```
 PASS  enough converged designs to test
@@ -1017,8 +1018,8 @@ PASS  the identity check can fail: the old hover-power copy fails it on every la
       24/24 caught; old copy hybrid -10.82 %, hybridPusher -4.38 %, tiltrotor -21.21 %, sideBySide -1.72 %; it coincides on the layouts with neither term
 PASS  the tab's hover-power density exponent equals the engine's own, measured from two engine runs
       12 designs: engine exponent -0.500 after removing the weight and download change; the tab uses the same
-PASS  cruise power on a hot day equals drag x speed recomputed from wing area, CD0, aspect ratio and Oswald factor; wingless cruise does not move
-      24 winged within 0.2 %, 12 wingless unchanged (NASA L/De has no density term)
+PASS  cruise power on a hot day equals drag x speed recomputed from wing area, CD0, aspect ratio and Oswald factor; the multicopter's predicted cruise equals its rotor model flown in today's air; wingless cruise on NASA's L/De does not move
+      24 winged within 0.2 %, 6 multicopter on its rotor model within 0.1 % (and moved), 6 wingless on NASA's L/De unchanged (no density term)
 PASS  hot and humid air raise hover power, cold air lowers it
       liftcruise/battery/sl-isa: +20 K 3.41 %, 100 % RH 0.32 %, -20 K -3.53 %
 PASS  saturation vapour pressure is within 0.4 % of the steam tables at 0, 20, 30 and 40 C
@@ -1040,15 +1041,15 @@ WEATHER EFFECTS GATE PASSED
 
 </details>
 
-<details><summary><code>convergence-history.mjs</code> — exit 0, 74027 ms</summary>
+<details><summary><code>convergence-history.mjs</code> — exit 0, 24135 ms</summary>
 
 ```
 CONVERGENCE HISTORY GATE
 ====================================================================================
   PASS  7 designs: five close, two stop at the mass ceiling
-          default: 37 passes; default, fixed-point solver: 43 passes; fraction weights (the secant at work): 25 passes; multicopter: 50 passes; tiltrotor, loose tolerance: 9 passes; does not close, 4 passes: 4 passes; does not close, 31 passes: 17 passes
+          default: 37 passes; default, fixed-point solver: 43 passes; fraction weights (the secant at work): 25 passes; multicopter: 22 passes; tiltrotor, loose tolerance: 9 passes; does not close, 4 passes: 4 passes; does not close, 31 passes: 17 passes
   PASS  the secant takes steps on at least one of them
-          3, 0, 5, 3, 6, 0, 2
+          3, 0, 5, 8, 6, 0, 2
   PASS  default: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
   PASS  default, fixed-point solver: row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
   PASS  fraction weights (the secant at work): row 0 is Round 1's mass and row k is pass k, to the tolerance as applied
@@ -1113,7 +1114,7 @@ CONVERGENCE HISTORY GATE PASSED
 
 </details>
 
-<details><summary><code>convergence-sweeps.mjs</code> — exit 0, 2451 ms</summary>
+<details><summary><code>convergence-sweeps.mjs</code> — exit 0, 2438 ms</summary>
 
 ```
 PASS  the engine no longer exports its retired simplified sweeps
@@ -1134,7 +1135,7 @@ CONVERGENCE SWEEPS GATE PASSED
 
 </details>
 
-<details><summary><code>unit-system.mjs</code> — exit 0, 415 ms</summary>
+<details><summary><code>unit-system.mjs</code> — exit 0, 475 ms</summary>
 
 ```
 ==============================================================================
@@ -1163,7 +1164,7 @@ UNIT SYSTEM GATE PASSED (6 checks, 31 conversion constants verified)
 
 </details>
 
-<details><summary><code>units.mjs</code> — exit 0, 151 ms</summary>
+<details><summary><code>units.mjs</code> — exit 0, 169 ms</summary>
 
 ```
 UNITS GATE
@@ -1247,7 +1248,7 @@ UNITS GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>studio-units.mjs</code> — exit 0, 15687 ms</summary>
+<details><summary><code>studio-units.mjs</code> — exit 0, 18380 ms</summary>
 
 ```
 STUDIO UNITS GATE
@@ -1299,7 +1300,7 @@ STUDIO UNITS GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>constants.mjs</code> — exit 0, 342 ms</summary>
+<details><summary><code>constants.mjs</code> — exit 0, 373 ms</summary>
 
 ```
 PHYSICAL CONSTANTS GATE
@@ -1341,7 +1342,7 @@ PHYSICAL CONSTANTS GATE
 
 -- every source file in src/ --
   PASS  the scan actually read the tree
-          678 source files — a passing result from an empty walk is not a result
+          680 source files — a passing result from an empty walk is not a result
   PASS  no source file writes a physical constant with a value of its own
           7 named exceptions, each with a reason: src/classes/trainer/weights.js 32.2; src/lib/units.js 9.807; src/engine/constants.js 9.81; src/engine/constants.js 287.052874; src/engine/constants.js 287.053; src/engine/constants.js 287.058; src/data/tyres.js 32.2
 
@@ -1367,58 +1368,58 @@ CONSTANTS GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>identities.mjs</code> — exit 0, 3131 ms</summary>
+<details><summary><code>identities.mjs</code> — exit 0, 3182 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
 IDENTITY & UNITS CHECK — 43 relations over 119 design points
 ════════════════════════════════════════════════════════════════════════════
- ok   direct drive charges no gearbox     62 pts
- ok   drive system = NDARC AFDD00         62 pts
- ok   gearbox + rotor shaft = drive system  62 pts
+ ok   direct drive charges no gearbox     58 pts
+ ok   drive system = NDARC AFDD00         58 pts
+ ok   gearbox + rotor shaft = drive system  58 pts
  ok   wing lift equation                  50 pts
- ok   cruise CL within ceiling            62 pts
- ok   span from aspect ratio              62 pts
+ ok   cruise CL within ceiling            58 pts
+ ok   span from aspect ratio              58 pts
  ok   root chord (trapezoid)              50 pts
  ok   tip chord = λ·Cr                    50 pts
  ok   mean aerodynamic chord              50 pts
  ok   wing loading                        50 pts
- ok   cruise Mach                         62 pts
+ ok   cruise Mach                         58 pts
  ok   wing Reynolds number                50 pts
  ok   induced drag coefficient            50 pts
- ok   span efficiency with the winglets   62 pts
+ ok   span efficiency with the winglets   58 pts
  ok   total drag = CD0 + CDi              50 pts
  ok   L/D from coefficients               50 pts
- ok   disk loading (hover)                62 pts
- ok   reported download is the applied download  62 pts
- ok   disk loading (installed)            62 pts
- ok   momentum-theory hover power         62 pts
- ok   twin-rotor overlap factor           62 pts
- ok   rotor RPM from tip speed            62 pts
- ok   blade passage frequency             62 pts
- ok   motor shaft torque                  62 pts
- ok   stall speed                         62 pts
+ ok   disk loading (hover)                58 pts
+ ok   reported download is the applied download  58 pts
+ ok   disk loading (installed)            58 pts
+ ok   momentum-theory hover power         58 pts
+ ok   twin-rotor overlap factor           58 pts
+ ok   rotor RPM from tip speed            58 pts
+ ok   blade passage frequency             58 pts
+ ok   motor shaft torque                  58 pts
+ ok   stall speed                         58 pts
  ok   neutral point (with slope ratio + fuselage)  50 pts
- ok   tail/wing lift-slope ratio          62 pts
+ ok   tail/wing lift-slope ratio          58 pts
  ok   static margin definition            50 pts
         worst 8.178e-4 of 1.118e-3 allowed (73% of the derived rounding bound), on tiltrotor MAC 1.226 SM -0.6199
  ok   wing AC from wing station           50 pts
- ok   auto-positioned wing hits target SM  62 pts
- ok   weight closure                      62 pts
- ok   takeoff energy                      62 pts
- ok   cruise energy                       62 pts
- ok   total mission energy                62 pts
- ok   pack energy from battery mass       62 pts
- ok   residual SoC equals the socMin floor when energy governs  62 pts
- ok   usable pack energy                  62 pts
- ok   hover T/W equals installed T/W      62 pts
- ok   OEI thrust available                62 pts
- ok   NDARC drag-area parameter k         62 pts
- ok   DL unit conversion (hover)          62 pts
- ok   DL unit conversion (installed)      62 pts
- ok   reported mass-balance gap is zero   62 pts
+ ok   auto-positioned wing hits target SM  58 pts
+ ok   weight closure                      58 pts
+ ok   takeoff energy                      58 pts
+ ok   cruise energy                       58 pts
+ ok   total mission energy                58 pts
+ ok   pack energy from battery mass       58 pts
+ ok   residual SoC equals the socMin floor when energy governs  58 pts
+ ok   usable pack energy                  58 pts
+ ok   hover T/W equals installed T/W      58 pts
+ ok   OEI thrust available                58 pts
+ ok   NDARC drag-area parameter k         58 pts
+ ok   DL unit conversion (hover)          58 pts
+ ok   DL unit conversion (installed)      58 pts
+ ok   reported mass-balance gap is zero   58 pts
 ════════════════════════════════════════════════════════════════════════════
- ok   diverged: gap = unmet residual      57 pts   (designs that do not close, checked rather than skipped)
+ ok   diverged: gap = unmet residual      61 pts   (designs that do not close, checked rather than skipped)
         worst 0.0500 kg of 0.06 kg allowed (83% of the rounding bound), on MTOW 10610 kg
 ════════════════════════════════════════════════════════════════════════════
 PASS — all 44 relations hold to 0.2%.
@@ -1426,7 +1427,7 @@ PASS — all 44 relations hold to 0.2%.
 
 </details>
 
-<details><summary><code>golden-master.mjs</code> — exit 0, 81750 ms</summary>
+<details><summary><code>golden-master.mjs</code> — exit 0, 7385 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -1438,7 +1439,7 @@ PASS — no output moved by more than 1e-6 relative.
 
 </details>
 
-<details><summary><code>components.mjs</code> — exit 0, 102 ms</summary>
+<details><summary><code>components.mjs</code> — exit 0, 210 ms</summary>
 
 ```
 ==============================================================================
@@ -1653,7 +1654,7 @@ COMPONENT GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>database-report.mjs</code> — exit 0, 79 ms</summary>
+<details><summary><code>database-report.mjs</code> — exit 0, 154 ms</summary>
 
 ```
 ======================================================================================
@@ -1759,7 +1760,7 @@ NASA CONCEPT VEHICLES — the only full weight statements in the field
 
 </details>
 
-<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 78382 ms</summary>
+<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 98502 ms</summary>
 
 ```
 SAMPLED UNCERTAINTY
@@ -1808,7 +1809,7 @@ SAMPLED UNCERTAINTY PASSED
 
 </details>
 
-<details><summary><code>analysis-layers.mjs</code> — exit 0, 5470 ms</summary>
+<details><summary><code>analysis-layers.mjs</code> — exit 0, 7236 ms</summary>
 
 ```
 ANALYSIS-LAYER GATE
@@ -1825,7 +1826,7 @@ ANALYSIS-LAYER GATE
   PASS  no perturbation leaves a bounded quantity outside its physical range   22 inputs perturbed
   PASS  user requirements are excluded from the error bar   excluded 7
   PASS  the band is asymmetric, as a clamped sizing loop must be   -210 / +343 kg
-  PASS  all six configurations close on one mission   liftcruise 2883, hybrid 2624, hybridPusher 2994, tiltrotor 2923, multicopter 2935, sideBySide 1858
+  PASS  all six configurations close on one mission   liftcruise 2883, hybrid 2624, hybridPusher 2994, tiltrotor 2923, multicopter 3250, sideBySide 1858
   PASS  an interconnected layout is not scored on Table 4's un-shafted columns   sideBySide kind=indeterminate
   PASS  mixed control reports as indeterminate, not as a shortfall   hybrid kind=indeterminate ok=true
   PASS  a pure rpm, independent-rotor layout still reports the real shortfall   liftcruise ok=false
@@ -1846,7 +1847,7 @@ ANALYSIS-LAYER GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-models.mjs</code> — exit 0, 1958 ms</summary>
+<details><summary><code>vsp-models.mjs</code> — exit 0, 2792 ms</summary>
 
 ```
 NASA OpenVSP MODEL REPLICATION GATE
@@ -1888,11 +1889,12 @@ VSP GATE PASSED
 
 </details>
 
-<details><summary><code>geometry-export.mjs</code> — exit 0, 66574 ms</summary>
+<details><summary><code>geometry-export.mjs</code> — exit 0, 93507 ms</summary>
 
 ```
 GEOMETRY & EXPORT GATE
   PASS  no rotor overlaps another, across every layout and rotor count   tightest 1.050 x (disc sum) on multicopter n=8
+  PASS  every case closes but N-244's four: no other geometry here is drawn from a diverged weight spiral   16 of 20 cases closed; N-244's 4 still open: tiltrotor n=4, tiltrotor n=6, liftcruise n=4, sideBySide n=2
   PASS  every body is structurally connected back to the fuselage   no floating parts in any layout, in HELICOPTER mode and in AIRPLANE mode — the installation stays attached through the conversion, not just as authored
   PASS  no part passes through another, in any layout   clean across every configuration
   PASS  the drawn boom count matches the one the boom mass was sized on   agreed on every layout
@@ -1930,7 +1932,7 @@ GEOMETRY & EXPORT GATE
     hybrid         0.384 fL   -13.6 points of fL from the assumption
     hybridPusher   0.397 fL   -12.3 points of fL from the assumption
     tiltrotor      0.381 fL   -13.9 points of fL from the assumption
-    multicopter    0.361 fL   -15.9 points of fL from the assumption
+    multicopter    0.364 fL   -15.6 points of fL from the assumption
     sideBySide     0.264 fL   -25.6 points of fL from the assumption
   The placement that satisfies the moment balance puts the gear FORWARD of where
   the CG model carries it, by 0.256 fL at worst (sideBySide). One of the two is wrong.
@@ -1945,7 +1947,7 @@ GEOMETRY & EXPORT GATE PASSED
 
 </details>
 
-<details><summary><code>fuselage-outline.mjs</code> — exit 0, 233 ms</summary>
+<details><summary><code>fuselage-outline.mjs</code> — exit 0, 235 ms</summary>
 
 ```
 FUSELAGE OUTLINE GATE
@@ -2146,7 +2148,7 @@ FUSELAGE OUTLINE GATE PASSED (104 checks)
 
 </details>
 
-<details><summary><code>control-surface-stations.mjs</code> — exit 0, 150 ms</summary>
+<details><summary><code>control-surface-stations.mjs</code> — exit 0, 153 ms</summary>
 
 ```
 ==============================================================================
@@ -2285,7 +2287,7 @@ CONTROL-SURFACE STATIONS GATE PASSED (60 checks)
 
 </details>
 
-<details><summary><code>vtail-sizing.mjs</code> — exit 0, 125034 ms</summary>
+<details><summary><code>vtail-sizing.mjs</code> — exit 0, 142145 ms</summary>
 
 ```
 V-tail sizing (NACA TR-823, CHG-135): the engine as it is
@@ -2317,7 +2319,7 @@ V-tail sizing: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>drawing-datums.mjs</code> — exit 0, 7669 ms</summary>
+<details><summary><code>drawing-datums.mjs</code> — exit 0, 7775 ms</summary>
 
 ```
 DRAWING DATUMS GATE
@@ -2408,7 +2410,7 @@ DRAWING DATUMS GATE PASSED
 
 </details>
 
-<details><summary><code>general-arrangement.mjs</code> — exit 0, 2419 ms</summary>
+<details><summary><code>general-arrangement.mjs</code> — exit 0, 2197 ms</summary>
 
 ```
 GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
@@ -2534,7 +2536,7 @@ GENERAL ARRANGEMENT GATE PASSED (78 checks)
 
 </details>
 
-<details><summary><code>nasa-configs.mjs</code> — exit 0, 252 ms</summary>
+<details><summary><code>nasa-configs.mjs</code> — exit 0, 261 ms</summary>
 
 ```
 ======================================================================================
@@ -2628,7 +2630,7 @@ PASS: 39 published comparisons, mean 10.5%, worst -28.5%
 
 </details>
 
-<details><summary><code>validate.mjs</code> — exit 0, 731 ms</summary>
+<details><summary><code>validate.mjs</code> — exit 0, 2720 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════════
@@ -2679,10 +2681,11 @@ Only high/medium-confidence published figures are scored.
 ── Volocopter VoloCity   [Coplanar multicopter, 18 fixed-pitch rotors on a ring, no wing]
    using the source's own stated technology assumptions
    metric        published  |  ewf-fraction        err  |   buildup        err
-   MTOW              900 kg |    584.96 kg      -35%  |   924.05 kg     +2.7%
-   buildup predicts EWF = 0.6221   (published MTOW needs 0.6166)
-   implied EWF to hit published MTOW: 0.6166   [baseline assumes 0.5]
-   L/D input 14 vs engine-computed 5.8   ·  Etot 21.312 kWh  ·  Phov 44.61 kW
+   MTOW              900 kg |    684.06 kg      -24%  |  1240.06 kg    +37.8%
+   buildup predicts EWF = 0.5574   (published MTOW needs 0.5455)
+   implied EWF to hit published MTOW: 0.5455   [baseline assumes 0.5]
+   L/D input 14 vs engine-computed 4.34   ·  Etot 33.091 kWh  ·  Phov 56.42 kW
+   feasibility FAILS: Cruise duty < 80% of continuous rating | Hover download
 
 ── BETA ALIA-250
    SKIPPED: mission incomplete (payload / range / cruise not confirmed)
@@ -2707,15 +2710,15 @@ ACCURACY BY CONFIGURATION — component buildup
   hybrid          Archer Midnight, Vertical Aerospace      4   22.3%
   hybridPusher    (no commercial aircraft published)         0     --
   tiltrotor       Joby S4                                  3   1.2%
-  multicopter     Volocopter VoloCity                      1   2.7%
+  multicopter     Volocopter VoloCity                      1   37.8%
   sideBySide      (no commercial aircraft published)         0     --
 
   4 of 6 configurations have ANY commercial aircraft to score against.
-  best tiltrotor at 1.2%, worst hybrid at 22.3% — a factor of 19.2. A pooled mean describes neither.
+  best tiltrotor at 1.2%, worst multicopter at 37.8% — a factor of 32.4. A pooled mean describes neither.
 ACCURACY BY METRIC CLASS — component buildup
 
   Geometry (span)      3 metric(s)   MAE 6.0%
-  Mass (MTOW, EWF)     5 metric(s)   MAE 4.1%
+  Mass (MTOW, EWF)     5 metric(s)   MAE 11.2%
   Energy (pack)        2 metric(s)   MAE 32.1%
 
   NOTE: span from a full run confounds the wing model with the mass
@@ -2730,8 +2733,8 @@ EXCLUDED as mission-convention artefacts (NOT model error, NOT in the gate):
    Re-run with EVTOL_STRICT=1 to score them anyway and see the unadjusted number.
 
 Scored metrics : 10
-Mean abs error : 25.4%   (ewf-fraction model)
-Mean abs error : 10.3%   (component buildup)
+Mean abs error : 24.3%   (ewf-fraction model)
+Mean abs error : 13.8%   (component buildup)
 Worst          : MTOW -49%
 ══════════════════════════════════════════════════════════════════════════════
 
@@ -2740,7 +2743,7 @@ PASS: within the 40% gate
 
 </details>
 
-<details><summary><code>tab-visibility.mjs</code> — exit 0, 1182 ms</summary>
+<details><summary><code>tab-visibility.mjs</code> — exit 0, 1709 ms</summary>
 
 ```
 TAB VISIBILITY GATE
@@ -2766,7 +2769,7 @@ TAB VISIBILITY GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-run.mjs</code> — exit 0, 82469 ms</summary>
+<details><summary><code>vsp-run.mjs</code> — exit 0, 82568 ms</summary>
 
 ```
 OPENVSP SCRIPT-RUN GATE
@@ -2786,7 +2789,7 @@ OPENVSP SCRIPT-RUN GATE PASSED — every configuration builds in OpenVSP
 
 </details>
 
-<details><summary><code>vspaero.mjs</code> — exit 0, 17760 ms</summary>
+<details><summary><code>vspaero.mjs</code> — exit 0, 18246 ms</summary>
 
 ```
 VSPAERO GATE — vortex-lattice polar on the exported model
@@ -2825,7 +2828,7 @@ VSPAERO GATE PASSED
 
 </details>
 
-<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 76 ms</summary>
+<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 77 ms</summary>
 
 ```
 ROTORCRAFT TAIL GATE
@@ -2847,7 +2850,7 @@ ROTORCRAFT TAIL GATE PASSED
 
 </details>
 
-<details><summary><code>sbs-body.mjs</code> — exit 0, 5997 ms</summary>
+<details><summary><code>sbs-body.mjs</code> — exit 0, 6334 ms</summary>
 
 ```
 SIDE-BY-SIDE BODY AND TAIL GATE
@@ -2913,7 +2916,7 @@ SIDE-BY-SIDE BODY AND TAIL GATE PASSED
 
 </details>
 
-<details><summary><code>drive-failure.mjs</code> — exit 0, 75 ms</summary>
+<details><summary><code>drive-failure.mjs</code> — exit 0, 82 ms</summary>
 
 ```
 DRIVE-SYSTEM FAILURE GATE
@@ -2941,7 +2944,7 @@ DRIVE-SYSTEM FAILURE GATE PASSED
 
 </details>
 
-<details><summary><code>autorotation.mjs</code> — exit 0, 2285 ms</summary>
+<details><summary><code>autorotation.mjs</code> — exit 0, 2739 ms</summary>
 
 ```
 AUTOROTATION GATE
@@ -2963,7 +2966,7 @@ AUTOROTATION GATE
     hybrid        12    2.14   7.21   unknown  low — large-helicopter end of the band
     hybridPusher  10    2.55   8.76   unknown  low — large-helicopter end of the band
     tiltrotor      6    3.03   4.36   unknown  BELOW every helicopter in the published population
-    multicopter    8    5.97  26.21   NO       within the helicopter population
+    multicopter    8    6.46  26.91   NO       within the helicopter population
     sideBySide     2    8.42  20.28   yes      within the helicopter population
 
   WHAT THAT SAYS:
@@ -2984,7 +2987,7 @@ AUTOROTATION GATE PASSED
 
 </details>
 
-<details><summary><code>whirl-flutter.mjs</code> — exit 0, 2424 ms</summary>
+<details><summary><code>whirl-flutter.mjs</code> — exit 0, 2802 ms</summary>
 
 ```
 WHIRL-FLUTTER GATE
@@ -3030,7 +3033,7 @@ WHIRL-FLUTTER GATE PASSED
 
 </details>
 
-<details><summary><code>load-cases.mjs</code> — exit 0, 2037 ms</summary>
+<details><summary><code>load-cases.mjs</code> — exit 0, 2122 ms</summary>
 
 ```
 STRUCTURAL LOAD CASE GATE
@@ -3067,7 +3070,7 @@ STRUCTURAL LOAD CASE GATE PASSED
 
 </details>
 
-<details><summary><code>certification-view.mjs</code> — exit 0, 9255 ms</summary>
+<details><summary><code>certification-view.mjs</code> — exit 0, 9046 ms</summary>
 
 ```
 CERTIFICATION VIEW GATE
@@ -3130,15 +3133,15 @@ CERTIFICATION VIEW GATE
   PASS  mutant caught: every climb gradient met
           lift+cruise: MOC VTOL.2120 Climb gradient: "met at the design point", not "not met at the design point"
   PASS  mutant caught: a wingless gradient called not met
-          multicopter: MOC VTOL.2120 Climb gradient: "not met at the design point", not "not evaluated"
+          multicopter: MOC VTOL.2120 Climb gradient does not say "rotor-borne": Enhanced, (a): at least 2.5 % at 305 m above the take-off surface, in cruise configuration, after a 
   PASS  mutant caught: verdicts from a document that does not apply
-          turbo-electric: PL.2200(b): "not evaluated", not "document does not apply"
+          multicopter: VTOL.2005(b) Certification category: "design not converged", not "document does not apply"
   PASS  mutant caught: verdicts on a design that did not converge
-          900 kg of payload: 194.302(l)(1), 20 min: "not met" 15.2 min at cruise power, not "design not converged" 15.2
+          multicopter: 194.302(l)(1), 20 min: "not met" 15.2 min at cruise power, not "design not converged" 15.2
   PASS  mutant caught: a diverged design taken as closed
           diverged: closed: true
   PASS  mutant caught: gust loads of a wingless aircraft said to be covered
-          multicopter: MOC VTOL.2215(f) Gust loads: "by construction", not "not evaluated"
+          side by side: MOC VTOL.2215(f) Gust loads: "by construction", not "not evaluated"
   PASS  mutant caught: a floor shown as a requirement met
           default: MOC VTOL.2200(f) Positive limit manoeuvring load factor: "met", not "by construction"
   PASS  mutant caught: the ultimate factor 1.4
@@ -3146,7 +3149,7 @@ CERTIFICATION VIEW GATE
   PASS  mutant caught: a static margin printed without a wing
           multicopter: VTOL.2145 Flying qualities does not say "no wing, no static margin": Suitable stability and control feel in all axes, and no divergent stability characterist
   PASS  mutant caught: own checks all met
-          Category Basic, five seats: own check "V-tail yaw auth.": "met", not "not met"
+          multicopter: own check "Battery Frac < 55%": "met", not "not met"
   PASS  mutant caught: advisories shown as requirements
           default: own check "Residual SoC at mission end": "met", not "met (advisory)"
   PASS  mutant caught: the tab's own words, not the report's
@@ -3176,7 +3179,7 @@ CERTIFICATION VIEW GATE
   PASS  mutant caught: the reserve note without the rules' speed
           default: the reserve note lacks "FAA 194.302, at normal cruising speed": = 15.2 min at cruise power · FAA 194.302: VFR 20 if the AFM shows a vertical landing possible alo
   PASS  mutant caught: the reserve note with a number on a run that did not close
-          900 kg of payload: the reserve note gives "= 15.2 min at cruise power · FAA 194.302", the engine 15.2 min at cruise power on a run that did not close
+          multicopter: the reserve note gives "= 15.2 min at cruise power · FAA 194.302", the engine 15.2 min at cruise power on a run that did not close
   PASS  mutant caught: 4 EPNdB a halving
           789 kg: 85.664,83.664,88.664, not 86.006,84.006,89.006
   PASS  mutant caught: no floor below 788 kg
@@ -3194,19 +3197,19 @@ CERTIFICATION VIEW GATE
   PASS  mutant caught: tracker: scope shown as met
           default: tracker row 3: VTOL.2005 | Maximum certificated take-off mass | ≤ 5700 kg | 2429.46 | met at the design point, not VTOL.2005 | Maximum certificated take-off mass
   PASS  mutant caught: tracker: a wingless gradient shown
-          multicopter: tracker row 2: VTOL.2120 | Climb gradient | ≥ 2.5 % | 0 | not met at the design point, not VTOL.2120 | Climb gradient | — | not evaluated
+          side by side: tracker row 2: VTOL.2120 | Climb gradient | ≥ 2.5 % | 0 | not met at the design point, not VTOL.2120 | Climb gradient | — | not evaluated
   PASS  mutant caught: tracker: verdicts on a design that did not converge
           did not converge: tracker row 0: VTOL.2200 | Positive limit load factor | ≥ 2 g | 3.5 | by construction, not VTOL.2200 | Positive limit load factor | 3.5 | design not con
   PASS  mutant caught: tracker: rows of a document that does not apply
-          twelve seats: 4 rows on the tracker of a design outside the document
+          multicopter: 4 rows on the tracker of a design outside the document
   PASS  mutant caught: tracker: the rows folded away
           default: 0 rows on the tracker
   PASS  mutant caught: the tab: the operating rules not drawn
           default: 29 rows drawn
   PASS  mutant caught: the tab: no notice of a run that did not converge
-          900 kg of payload: the non-convergence notice
+          multicopter: the non-convergence notice
   PASS  mutant caught: the tab: a design outside the document told it is inside
-          turbo-electric: the appendix A scope sentence
+          multicopter: the SC-VTOL-02 scope sentence
 
 ====================================================================================
 93 passed, 0 failed
@@ -3215,7 +3218,7 @@ CERTIFICATION VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>reg-applicability.mjs</code> — exit 0, 3896 ms</summary>
+<details><summary><code>reg-applicability.mjs</code> — exit 0, 5356 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -3262,7 +3265,7 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
 
 2b. THE DECLARATION IS INERT — it gates, it does not size
   PASS  declaring a VNO changes no sized result, byte for byte
-        runSizing with and without VNO 250 KCAS → identical (109290 chars)
+        runSizing with and without VNO 250 KCAS → identical (109309 chars)
   PASS  the engine derives no VNO of its own
         src/engine.js assigns no VNO — it is read from the parameters or absent
 
@@ -3274,7 +3277,7 @@ REGULATORY APPLICABILITY GATE — does the document govern this aircraft?
   PASS  EASA SC-VTOL / Climb gradient responds to the design
         10 distinct value(s) across 13 designs, e.g. 22.206, 40.186, 27.382, 28.006
   PASS  Applicability / Maximum certificated take-off mass responds to the design
-        11 distinct value(s) across 13 designs, e.g. 2085.53, 2190.11, 1856.35, 2053.74
+        11 distinct value(s) across 13 designs, e.g. 2085.53, 2190.11, 10472.3, 2053.74
 
 4. THE DIVE-SPEED ROW IS GONE AND ITS MEASUREMENTS ARE RECORDED
   PASS  no rule evaluates VD_margin
@@ -3380,7 +3383,7 @@ REGULATORY APPLICABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>certification-climb.mjs</code> — exit 0, 72 ms</summary>
+<details><summary><code>certification-climb.mjs</code> — exit 0, 89 ms</summary>
 
 ```
 
@@ -3439,7 +3442,7 @@ PASS: 42 checks passed, 0 failed
 
 </details>
 
-<details><summary><code>round1-seed.mjs</code> — exit 0, 6784 ms</summary>
+<details><summary><code>round1-seed.mjs</code> — exit 0, 3276 ms</summary>
 
 ```
 
@@ -3511,7 +3514,7 @@ PASS: 49 checks passed, 0 failed
 
 </details>
 
-<details><summary><code>blade-twist.mjs</code> — exit 0, 2412 ms</summary>
+<details><summary><code>blade-twist.mjs</code> — exit 0, 2670 ms</summary>
 
 ```
 BLADE TWIST GATE
@@ -3553,7 +3556,7 @@ BLADE TWIST GATE PASSED
 
 </details>
 
-<details><summary><code>control-authority.mjs</code> — exit 0, 2384 ms</summary>
+<details><summary><code>control-authority.mjs</code> — exit 0, 2895 ms</summary>
 
 ```
 FAILURE-MODE CONTROLLABILITY GATE
@@ -3574,7 +3577,7 @@ FAILURE-MODE CONTROLLABILITY GATE
     hybrid       12    1024.5      236.5 (yaw)      12 of 12
     hybridPusher 10    1362.4      181.7 (yaw)      10 of 10
     tiltrotor     6    1439.6    -4833.3 (thrust)   0 of 6
-    multicopter   8    1851.0    -1943.5 (thrust)   0 of 8
+    multicopter   8    2332.0    -2348.1 (thrust)   0 of 8
     sideBySide    2   — fewer than 4 rotors: the 4-axis allocation cannot be spanned at all, so no failure is survivable by this test
 
   WHAT THAT SAYS:
@@ -3593,7 +3596,7 @@ FAILURE-MODE CONTROLLABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 1802 ms</summary>
+<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 1781 ms</summary>
 
 ```
 WING-BORNE MODES vs NASA CR-2144 GATE
@@ -3661,7 +3664,7 @@ WING-BORNE MODES vs CR-2144 GATE PASSED
 
 </details>
 
-<details><summary><code>hover-dynamics.mjs</code> — exit 0, 1699 ms</summary>
+<details><summary><code>hover-dynamics.mjs</code> — exit 0, 1992 ms</summary>
 
 ```
 HOVER DYNAMICS GATE
@@ -3673,7 +3676,7 @@ properties of any rigid body and any rotor, which is what CAN be checked
    hybrid        I  16455.5/    5386/ 16068.9  Lp -1.7395  Mq -1.1653  Zw -0.6041  DL  645.6 N/m2
    hybridPusher  I  19005.3/  6575.2/ 18115.1  Lp -1.6942  Mq -0.8713  Zw -0.6106  DL    632 N/m2
    tiltrotor     I  16336.7/  6379.8/ 14926.7  Lp   -1.53  Mq -0.7729  Zw -0.5833  DL  692.6 N/m2
-   multicopter   I  24957.6/ 25728.6/ 47688.1  Lp -5.4348  Mq -5.3211  Zw -1.2804  DL  143.7 N/m2
+   multicopter   I  33693.5/ 34840.5/ 64641.7  Lp -5.5369  Mq  -5.397  Zw -1.2805  DL  143.7 N/m2
    sideBySide    I   4829.7/  2038.6/    4303  Lp -5.8566  Mq       0  Zw -1.1823  DL  168.6 N/m2
 
   PASS  hover dynamics resolve on essentially every layout   6 of 6
@@ -3689,7 +3692,7 @@ properties of any rigid body and any rotor, which is what CAN be checked
     pitchDamping       robust  spread Infinity%   multicopter > hybrid > liftcruise > hybridPusher > tiltrotor > sideBySide
     heaveDamping       robust  spread  119.5%   multicopter > sideBySide > liftcruise > hybridPusher > hybrid > tiltrotor
     rollControlPower   robust  spread  159.3%   sideBySide > multicopter > hybrid > tiltrotor > hybridPusher > liftcruise
-    rollAgility        robust  spread  204.7%   tiltrotor > liftcruise > hybrid > hybridPusher > sideBySide > multicopter
+    rollAgility        robust  spread  229.6%   tiltrotor > liftcruise > hybrid > hybridPusher > sideBySide > multicopter
   PASS  configuration rankings are produced for the metrics a designer chooses on   5 metrics
   PASS  every reported ranking survives the assumed coefficients moving by 50%   no ordering flips - these differences are not artefacts of a guess
   PASS  damping and agility rank strongly OPPOSITE across the layouts   Spearman rho = -0.83 — "the more stable they are, the harder they are to maneuver" (Malpica/Suh/Silva), recovered rather than imposed
@@ -3709,7 +3712,7 @@ HOVER DYNAMICS GATE PASSED
 
 </details>
 
-<details><summary><code>render-freeze.mjs</code> — exit 0, 7146 ms</summary>
+<details><summary><code>render-freeze.mjs</code> — exit 0, 6559 ms</summary>
 
 ```
 RENDER FREEZE GATE
@@ -3747,7 +3750,7 @@ PASS: all 27 views render exactly as committed
 
 </details>
 
-<details><summary><code>design-file.mjs</code> — exit 0, 164281 ms</summary>
+<details><summary><code>design-file.mjs</code> — exit 0, 172122 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -3760,11 +3763,11 @@ DESIGN FILE — reproducible saved designs
   PASS  config hybrid: identical after save → JSON → open  — 456 outputs compared, status identical
   PASS  config hybridPusher: identical after save → JSON → open  — 456 outputs compared, status identical
   PASS  config tiltrotor: identical after save → JSON → open  — 456 outputs compared, status identical
-  PASS  config multicopter: identical after save → JSON → open  — 350 outputs compared, status identical
-  PASS  config sideBySide: identical after save → JSON → open  — 355 outputs compared, status identical
+  PASS  config multicopter: identical after save → JSON → open  — 351 outputs compared, status identical
+  PASS  config sideBySide: identical after save → JSON → open  — 359 outputs compared, status identical
   PASS  reserve by distance: identical after save → JSON → open  — 456 outputs compared, status identical
   PASS  manoeuvre load factor set: identical after save → JSON → open  — 456 outputs compared, status identical
-  PASS  a record compares the whole fingerprint, not a handful of headline numbers  — smallest comparison 350 outputs
+  PASS  a record compares the whole fingerprint, not a handful of headline numbers  — smallest comparison 351 outputs
   PASS  stored MTOW is the engine's MTOW for the stored inputs (reserve transform included)  — 2295.87 vs 2295.87
   PASS  …and the transform matters (running the raw state gives a different aircraft)  — raw 2085.53 vs transformed 2295.87
 
@@ -3773,7 +3776,7 @@ DESIGN FILE — reproducible saved designs
   PASS  the default's count moves MTOW by over 1 % on at least three layouts (these checks can fail)  — hybridPusher, tiltrotor, multicopter
   PASS  six layouts: stored outputs, file, gallery, account, older save and shared session are the design on screen  — 6 layouts, 6 forms
   PASS  mutant caught: the default's count filled back in (the old record)  — tiltrotor: stored outputs: 199 outputs differ (MTOW, Wempty)
-  PASS  mutant caught: the same, on reopening  — multicopter: reopened from the older save: 120 outputs differ (MTOW, Wempty)
+  PASS  mutant caught: the same, on reopening  — multicopter: reopened from the older save: 135 outputs differ (MTOW, Wempty)
   PASS  mutant caught: a count the user set thrown away  — a count the user set is lost
   PASS  mutant caught: a set without a layout loses the default's count  — a set without a layout does not take the default's layout and count together
   PASS  mutant caught: a session that writes only what arrives (the old receiver)  — tiltrotor: shared in a session: 205 outputs differ (MTOW, Wempty)
@@ -3847,7 +3850,7 @@ DESIGN FILE: 70 passed, 0 failed
 
 </details>
 
-<details><summary><code>validation-domain.mjs</code> — exit 0, 1239 ms</summary>
+<details><summary><code>validation-domain.mjs</code> — exit 0, 2473 ms</summary>
 
 ```
 VALIDATION DOMAIN GATE
@@ -3859,7 +3862,7 @@ VALIDATION DOMAIN GATE
    liftcruise    NASA UAM Lift+Cruise (electric)  (MTOW 4301 kg, 544 kg, 139 km; MTOW error -2.7%)
    tiltrotor     Joby S4  (MTOW 2404 kg, 453 kg, 161 km; MTOW error -1.5%)
    hybrid        Archer Midnight  (MTOW 3175 kg, 454 kg, 100 km; MTOW error -9%)
-   multicopter   Volocopter VoloCity  (MTOW 900 kg, 200 kg, 35 km; MTOW error 2.7%)
+   multicopter   Volocopter VoloCity  (MTOW 900 kg, 200 kg, 35 km; MTOW error 37.8%)
    liftcruise    NASA lift+cruise, turboelectric (Silva 2018)  (MTOW 2727 kg, 544.3 kg, 138.9 km; MTOW error -11.1%)
    Payload        200 - 544.3 kg
    Mission range  35 - 161 km
@@ -3871,7 +3874,7 @@ PASS  the app's domain file matches the harnesses
 
 </details>
 
-<details><summary><code>result-warnings.mjs</code> — exit 0, 6248 ms</summary>
+<details><summary><code>result-warnings.mjs</code> — exit 0, 3306 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -3887,7 +3890,7 @@ RESULT WARNINGS — NASA-STD-7009B [M&S 26], [M&S 32]-[M&S 34]
   PASS  default hybrid: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (inside)  — no excursions
   PASS  default hybridPusher: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (no validated case for this layout)  — validation:configType
   PASS  default tiltrotor: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (inside)  — no excursions
-  PASS  default multicopter: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (inside)  — no excursions
+  PASS  default multicopter: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (OUTSIDE on MTOW 8816 vs 900-4301)  — validation:MTOW
   PASS  default sideBySide: verified-domain placard says inside; validated-domain placard agrees with a direct check of the recorded box (inside)  — no excursions
   PASS  a payload above the validated envelope is placarded with its extent  — 65.3% above 544.3 kg
   PASS  …and the consequence says the error there is unknown
@@ -3916,13 +3919,13 @@ RESULT WARNINGS — NASA-STD-7009B [M&S 26], [M&S 32]-[M&S 34]
   PASS  hybrid: 1 measured take-off-mass shortfall(s) over 5% listed  — listed 1
   PASS  hybridPusher: 0 measured take-off-mass shortfall(s) over 5% listed  — listed 0
   PASS  tiltrotor: 0 measured take-off-mass shortfall(s) over 5% listed  — listed 0
-  PASS  multicopter: 0 measured take-off-mass shortfall(s) over 5% listed  — listed 0
+  PASS  multicopter: 1 measured take-off-mass shortfall(s) over 5% listed  — listed 1
   PASS  sideBySide: 1 measured take-off-mass shortfall(s) over 5% listed  — listed 1
 
 6. [M&S 33]/[M&S 34] every output has an uncertainty statement
   PASS  every registered output gets a statement and a method
   PASS  outputs never compared with an aircraft say no estimate is available
-  PASS  take-off mass states a measured error over the validated aircraft  — Measured against 7 published aircraft: mean absolute take-off-mass error 6.0%; 1 of them tilt+lift hybrid: -9.0%.
+  PASS  take-off mass states a measured error over the validated aircraft  — Measured against 7 published aircraft: mean absolute take-off-mass error 11.0%; 1 of them tilt+lift hybrid: -9.0%.
   PASS  a turboelectric design is judged only against turboelectric aircraft  — Measured against 1 published turboelectric aircraft: mean absolute take-off-mass error 11.1%; 1 of them lift+cruise: -11.1%.
   PASS  …and says so when no aircraft of the layout exists
 
@@ -3939,7 +3942,7 @@ RESULT WARNINGS: 41 passed, 0 failed
 
 </details>
 
-<details><summary><code>report-closure.mjs</code> — exit 0, 5634 ms</summary>
+<details><summary><code>report-closure.mjs</code> — exit 0, 5592 ms</summary>
 
 ```
 ==============================================================================
@@ -3993,7 +3996,7 @@ REPORT CLOSURE GATE PASSED (24 checks, 3206 equation steps over 22 designs)
 
 </details>
 
-<details><summary><code>wing-station.mjs</code> — exit 0, 2780 ms</summary>
+<details><summary><code>wing-station.mjs</code> — exit 0, 2528 ms</summary>
 
 ```
 WING STATION GATE — one wing, one station, in every view
@@ -4082,7 +4085,7 @@ WING STATION GATE PASSED (41 checks, 4 classes)
 
 </details>
 
-<details><summary><code>geometry-preview.mjs</code> — exit 0, 3866 ms</summary>
+<details><summary><code>geometry-preview.mjs</code> — exit 0, 3889 ms</summary>
 
 ```
 GEOMETRY PREVIEW GATE — the preview draws the sized aircraft, to scale
@@ -4177,7 +4180,7 @@ GEOMETRY PREVIEW GATE PASSED
 
 </details>
 
-<details><summary><code>wb-plan.mjs</code> — exit 0, 5171 ms</summary>
+<details><summary><code>wb-plan.mjs</code> — exit 0, 5034 ms</summary>
 
 ```
 W&B PLAN GATE — the CG envelope is drawn on the sized aircraft
@@ -4250,11 +4253,11 @@ W&B PLAN GATE — the CG envelope is drawn on the sized aircraft
   PASS  multicopter: a CG reference line is drawn for each station that exists, and none at the nose for one that does not
           1 lines, 1 stations (wingless: no limits, AC or NP)
   PASS  multicopter: the drawn fuselage's half-width at every drawn station is the lofted body's
-          worst 3.01 mm (bound 16.43 mm, 0.1 px rounding at 36.7 px/m)
+          worst 1.57 mm (bound 17.67 mm, 0.1 px rounding at 34.1 px/m)
   PASS  multicopter: every rotor drawn is one of the engine's, at its station and radius, and every one is drawn
-          8 drawn, 8 in aircraftGeometry(); worst 0.74 mm
+          8 drawn, 8 in aircraftGeometry(); worst 0.79 mm
   PASS  multicopter: the battery is drawn, and the loading table balances it, at the engine's battery station
-          drawn 2.2347 m, station 2.2340 m (0.38 L); OEW + battery row 2.395 m
+          drawn 2.2351 m, station 2.2340 m (0.38 L); OEW + battery row 2.395 m
   PASS  sideBySide: the wing, its MAC quarter-chord, its labels and its span are drawn exactly when the layout has one, and no attribute is NaN (N-222)
           no wing: 0 wing polygons, 0 MAC line, 0 labels, 0 span parts; 0 NaN attributes
   PASS  sideBySide: the header over the plan reads as text, dots for separators (N-223)
@@ -4304,7 +4307,7 @@ W&B PLAN GATE — the CG envelope is drawn on the sized aircraft
   PASS  mutant fails: the header's separators saved twice
           header default: "fL=8.613m · b=12.51m · Cr=1.917m Â· uniform scale"
   PASS  fraction model, multicopter: a CG, with no wing or tail mass in it
-          xCGempty 3.746 against 3.7464 from the split; xCGtotal 3.552; xCG 3.55 m in [0.86, 6.89] m — fallback frac | loaded pair 1.11× even split (fwd 55%), T/W 
+          xCGempty 3.746 against 3.7464 from the split; xCGtotal 5.415; xCG 5.41 m in [0.86, 6.89] m — fallback frac | loaded pair 1.51× even split (fwd 24%), T/W 
   PASS  fraction model, sideBySide: a CG, with no wing or tail mass in it
           xCGempty 3.746 against 3.7464 from the split; xCGtotal 3.56; xCG 3.56 m in [0.86, 6.89] m — fallback frac | loaded pair 1.10× even split (fwd 55%), T/W 
   PASS  fraction model, winged (hybrid): the wing and the tail keep their 18 % and 4 %
@@ -4316,7 +4319,7 @@ W&B PLAN GATE PASSED
 
 </details>
 
-<details><summary><code>aircraft-polar.mjs</code> — exit 0, 44003 ms</summary>
+<details><summary><code>aircraft-polar.mjs</code> — exit 0, 44848 ms</summary>
 
 ```
 AIRCRAFT POLAR GATE — the Wing & Aero polar and the report's Figure 4 against the engine
@@ -4405,7 +4408,7 @@ AIRCRAFT POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>custom-polar.mjs</code> — exit 0, 3432 ms</summary>
+<details><summary><code>custom-polar.mjs</code> — exit 0, 3607 ms</summary>
 
 ```
 
@@ -4465,7 +4468,7 @@ PASTED SECTION POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>section-flow.mjs</code> — exit 0, 317296 ms</summary>
+<details><summary><code>section-flow.mjs</code> — exit 0, 317459 ms</summary>
 
 ```
 
@@ -4751,7 +4754,7 @@ SECTION POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>uiuc-set.mjs</code> — exit 0, 4699 ms</summary>
+<details><summary><code>uiuc-set.mjs</code> — exit 0, 3983 ms</summary>
 
 ```
 1. THE FILES — the zip's, unchanged
@@ -4812,7 +4815,7 @@ UIUC SET GATE PASSED
 
 </details>
 
-<details><summary><code>flow-lbm.mjs</code> — exit 0, 174545 ms</summary>
+<details><summary><code>flow-lbm.mjs</code> — exit 0, 156397 ms</summary>
 
 ```
 
@@ -5052,7 +5055,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>flow-calm.mjs</code> — exit 0, 151594 ms</summary>
+<details><summary><code>flow-calm.mjs</code> — exit 0, 142961 ms</summary>
 
 ```
 
@@ -5115,7 +5118,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>flow-speed.mjs</code> — exit 0, 263696 ms</summary>
+<details><summary><code>flow-speed.mjs</code> — exit 0, 253197 ms</summary>
 
 ```
 1. THE COPY
@@ -5140,12 +5143,12 @@ FLOW PICTURE GATE PASSED
 
 3. FASTER
   PASS  on the fast lattice the solver takes at least 1.1 times CHG-120's steps a second (the median of 9 rounds in turn)
-          median 1.815; rounds 2.09 1.71 1.74 1.94 1.20 1.68 1.93 1.81 2.00
+          median 1.735; rounds 1.82 1.86 2.03 1.95 1.37 1.40 1.58 1.74 1.43
   PASS  on the fine lattice the solver takes at least 1.1 times CHG-120's steps a second (the median of 5 rounds in turn)
-          median 1.594; rounds 1.59 1.42 1.33 1.74 1.72
+          median 1.577; rounds 2.11 1.27 1.94 1.21 1.58
 
 -- mutants: each defect put back must fail --
-  killed  the solver put back as CHG-120 left it: median ratio 1.024
+  killed  the solver put back as CHG-120 left it: median ratio 0.972
   killed  a pull from the wrong neighbour: the page's start on the fast lattice, 1,000 steps: 8.09e-2
   killed  1/9 cut to ten places: the page's start on the fast lattice, 1,000 steps: 2.00e-8
   killed  a departure from the wrong population: the page's start on the fast lattice, 1,000 steps: Infinity
@@ -5163,7 +5166,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-bem.mjs</code> — exit 0, 2108 ms</summary>
+<details><summary><code>rotor-bem.mjs</code> — exit 0, 2926 ms</summary>
 
 ```
 
@@ -5274,7 +5277,7 @@ ROTOR BEM GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-polars.mjs</code> — exit 0, 142218 ms</summary>
+<details><summary><code>rotor-polars.mjs</code> — exit 0, 149216 ms</summary>
 
 ```
 
@@ -5316,7 +5319,7 @@ ROTOR BEM GATE PASSED
           the section gave fewer than 5 usable angles in a row at r/R 0.000
 
 4. THE DEFAULT DESIGN — computed NACA 0012 polars at the six stations
-  PASS  the six polars computed (76630 ms); the set is usable
+  PASS  the six polars computed (81322 ms); the set is usable
   PASS  usable angles narrow toward the tip as the Mach number rises: -2..12 at the inner three stations, then -2..7, -2..6, -2..4
           -2..12 -2..12 -2..12 -2..7 -2..6 -2..4
   PASS  the run is trimmed to the required thrust, inside the computed angles at every annulus, and passes its own checks
@@ -5333,7 +5336,7 @@ ROTOR BEM GATE PASSED
   PASS  a set that is not usable is refused with its reason
 
 5. AGAINST THE TUNNEL — NACA TN-626 with computed NACA 0015 polars
-  PASS  six NACA 0015 polars at the report's Reynolds numbers, 1.7 thousand to 266 thousand (61183 ms): usable
+  PASS  six NACA 0015 polars at the report's Reynolds numbers, 1.7 thousand to 266 thousand (63766 ms): usable
   PASS  all 20 tunnel points solve, with every annulus inside the computed angles
           unsolved 0, annuli outside 0
   PASS  torque at the measured thrust: -16.6 to +6.0 % of measured; the tab prints -17 to +6 %
@@ -5370,7 +5373,7 @@ ROTOR POLARS GATE PASSED
 
 </details>
 
-<details><summary><code>wing-lattice.mjs</code> — exit 0, 5968 ms</summary>
+<details><summary><code>wing-lattice.mjs</code> — exit 0, 4006 ms</summary>
 
 ```
 
@@ -5447,7 +5450,7 @@ WING LATTICE GATE PASSED
 
 </details>
 
-<details><summary><code>slender-body.mjs</code> — exit 0, 5702 ms</summary>
+<details><summary><code>slender-body.mjs</code> — exit 0, 3855 ms</summary>
 
 ```
 1. MUNK'S TABLE I (NACA R-184, p. 20): length in diameters, k1, k2, k2 - k1, k'
@@ -5499,7 +5502,7 @@ SLENDER BODY GATE PASSED
 
 </details>
 
-<details><summary><code>flow-elements.mjs</code> — exit 0, 4547 ms</summary>
+<details><summary><code>flow-elements.mjs</code> — exit 0, 4513 ms</summary>
 
 ```
 1. THE VORTEX CYLINDER (CR-3082 s. 4.1): the axial speed on its axis
@@ -5542,7 +5545,7 @@ SLENDER BODY GATE PASSED
 
 6. THE DISCS: six layouts as the app switches to them
   PASS  hover: one disc per lifting rotor (no pusher), each at the sizer's hover disc loading; together the sizer's hover thrust to the rounding of that loading (printed to 0.1 N/m^2: 0.05/DL)
-          liftcruise 8: 1.00005  hybrid 12: 0.99993  hybridPusher 10: 0.99999  tiltrotor 6: 0.99997  multicopter 8: 0.99986  sideBySide 2: 1.00022
+          liftcruise 8: 1.00005  hybrid 12: 0.99993  hybridPusher 10: 0.99999  tiltrotor 6: 0.99997  multicopter 8: 1.00000  sideBySide 2: 1.00022
   PASS  the geometry stops every rotor that does not tilt and no rotor that does, so the tilting rotors and the pushers are the cruise units
           46 rotors
   PASS  cruise: the working discs are the sizer's cruise units (lift + cruise 1, hybrid 6, hybrid with pusher 3, tiltrotor 6), sharing its cruise thrust T/W W
@@ -5587,7 +5590,7 @@ FLOW ELEMENTS GATE PASSED
 
 </details>
 
-<details><summary><code>wind-tunnel-guide.mjs</code> — exit 0, 5874 ms</summary>
+<details><summary><code>wind-tunnel-guide.mjs</code> — exit 0, 5984 ms</summary>
 
 ```
   PASS  the steps: eight, each one part by one data attribute, a title and a short text, the last the ? button
@@ -5643,7 +5646,7 @@ WIND TUNNEL GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>wind-tunnel-forces.mjs</code> — exit 0, 125032 ms</summary>
+<details><summary><code>wind-tunnel-forces.mjs</code> — exit 0, 115829 ms</summary>
 
 ```
   PASS  the solver's pressure: the polar otherwise the same, summed round the surface it gives the row's cl and cm to 1e-9, stagnation Cp 1, one value per node, none where there is no solution
@@ -5682,7 +5685,7 @@ WIND TUNNEL GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>ussa76.mjs</code> — exit 0, 1569 ms</summary>
+<details><summary><code>ussa76.mjs</code> — exit 0, 1664 ms</summary>
 
 ```
   PASS  the constants are the document's (Table 2B, pp. 3-4)   g0 9.80665, R* 8.31432e3, M0 28.9644, P0 101325, T0 288.15, r0 6356.766 km, beta 1.458e-6, gamma 1.40
@@ -5739,7 +5742,7 @@ USSA76 GATE PASSED
 
 </details>
 
-<details><summary><code>spalart-allmaras.mjs</code> — exit 0, 5763 ms</summary>
+<details><summary><code>spalart-allmaras.mjs</code> — exit 0, 5921 ms</summary>
 
 ```
 THE SPALART–ALLMARAS MODEL (ICCFD7-1902)
@@ -5777,7 +5780,7 @@ THE SPALART–ALLMARAS MODEL (ICCFD7-1902)
 
 4. The flat plate: NASA TMR case 2DZP, boundary-layer equations marched along the plate
   PASS  laminar (nut~ = 0): the march's cf is Blasius's 0.664/√Re_x to 0.2 %, Re_x 5×10⁴ to 5×10⁶   Re_x 5e+4: 0.002973 vs 0.002970; Re_x 5e+5: 0.000940 vs 0.000939; Re_x 5e+6: 0.000297 vs 0.000297
-  PASS  turbulent: the march converges at every station   0 stations short of 1e-12 (last update 0.0e+0 in u, 0.0e+0 nu in nut~), 4237 ms
+  PASS  turbulent: the march converges at every station   0 stations short of 1e-12 (last update 0.0e+0 in u, 0.0e+0 nu in nut~), 4362 ms
   PASS  cf at x = 0.97008 is the TMR's incompressible SA result to 1 %   0.0027172 vs 0.0027292 (-0.44 %)
   PASS  the peak eddy viscosity there is the TMR's 208.3 nu to 0.75 %   208.99 nu
   PASS  outside the layer nu_t is the TMR's free-stream 0.2105 nu to 0.5 %   0.21044 nu
@@ -5791,7 +5794,7 @@ SPALART-ALLMARAS GATE PASSED
 
 </details>
 
-<details><summary><code>rans2d.mjs</code> — exit 0, 83714 ms</summary>
+<details><summary><code>rans2d.mjs</code> — exit 0, 87198 ms</summary>
 
 ```
 THE 2-D RANS SOLVER (NASA TM-102199 with Spalart-Allmaras, against TMR)
@@ -5855,7 +5858,7 @@ RANS 2-D GATE PASSED
 
 </details>
 
-<details><summary><code>cgrid.mjs</code> — exit 0, 102301 ms</summary>
+<details><summary><code>cgrid.mjs</code> — exit 0, 100519 ms</summary>
 
 ```
 
@@ -5909,7 +5912,7 @@ C-GRID GATE PASSED
 
 </details>
 
-<details><summary><code>section-rans.mjs</code> — exit 0, 50447 ms</summary>
+<details><summary><code>section-rans.mjs</code> — exit 0, 47157 ms</summary>
 
 ```
 1. The request
@@ -5917,7 +5920,7 @@ C-GRID GATE PASSED
   PASS  the limits themselves are inside
 
 2. The computation is the verified one
-  PASS  the TMR's NACA 0012 at 10 degrees, Re 6e6, converges   594 steps, 13173 ms
+  PASS  the TMR's NACA 0012 at 10 degrees, Re 6e6, converges   594 steps, 13108 ms
   PASS  CL and CD are CHG-125's pins for the same case (to 1e-8)   CL 1.065497122, CD 0.01409314974
   PASS  the grid is the default one: 225 x 65, 14,336 cells, no repair
 
@@ -5967,7 +5970,7 @@ SECTION RANS GATE PASSED
 
 </details>
 
-<details><summary><code>trefftz.mjs</code> — exit 0, 1734 ms</summary>
+<details><summary><code>trefftz.mjs</code> — exit 0, 1891 ms</summary>
 
 ```
 
@@ -6014,7 +6017,7 @@ TREFFTZ GATE: 24 passed, 0 failed
 
 </details>
 
-<details><summary><code>nonplanar.mjs</code> — exit 0, 907 ms</summary>
+<details><summary><code>nonplanar.mjs</code> — exit 0, 1021 ms</summary>
 
 ```
 
@@ -6055,7 +6058,7 @@ NONPLANAR LATTICE GATE: 20 passed, 0 failed
 
 </details>
 
-<details><summary><code>winglet-sizing.mjs</code> — exit 0, 281491 ms</summary>
+<details><summary><code>winglet-sizing.mjs</code> — exit 0, 204870 ms</summary>
 
 ```
 Winglets in the sizing (NASA TM-81892, TN D-8260, TP-1020; CHG-137): the engine as it is
@@ -6097,71 +6100,128 @@ Winglets in the sizing: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>skid-gear.mjs</code> — exit 0, 18810 ms</summary>
+<details><summary><code>rotor-cruise.mjs</code> — exit 0, 28646 ms</summary>
+
+```
+The multicopter's cruise, predicted from its own rotors and drag (NDARC energy method, NASA's quadrotor deck; CHG-144): the engine as it is
+  PASS  every check
+        NASA's quadrotor, the rotor-on-rotor factors: front 0.021,0.021, rear 0.650,0.650; the in-line pair's gap in the wake 0.571 R at 2.677 R along the stream, the theory's f_w sigma 0.745 before NASA's level; with the rear rotors level with the front: rear 1.069, L/De 5.340 against 5.654
+        NASA 6-passenger quadrotor (Silva 2018 Table 3): L/De 5.654 against 5.8 (-2.5 %); induced 126.1, profile 113.2, parasite 105.4 hp; mu 0.300, CT/s 0.091, kappa 1.752
+        NASA 1-passenger quadrotor (Johnson 2018 Table 9): L/De 5.350 against 5.24 (2.1 %); induced 25.6, profile 14.9, parasite 9.8 hp; mu 0.262, CT/s 0.100, kappa 1.527
+        app multicopter: 8 rotors D 6.002 m, MTOW 3314.2 kg, L/De 5.2646 (rotor 8.2705); cruise 311.15 kW = induced 94.58 + profile 103.48 + parasite 113.09; D/q 1.5892 m^2 of which skids 0.5313; mu 0.2999, CT/s 0.0837, advancing tip Mach 0.6478, tilt 3.949 deg; tip speed 150: L/De 5.01
+        reported, not checked: NASA's Quad-E sized here with the prediction: L/De 6.1174 against NASA's 5.8, on the app's D/q 0.9244 m^2 against NASA's 1.1984 (hub CD .0040 against the deck's .0045 with arms, no pylons)
+
+Mutants: each must be caught
+  PASS  caught: F_P as the classical 1 + 4.65 mu^2   (F_P's small-mu series at mu 0.005: 4.650000000001597 against 4.5)
+  PASS  caught: F_P dropped   (F_P's small-mu series at mu 0.005: 0 against 4.5)
+  PASS  caught: no rotor on rotor   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 0 against 0.9526411023568605)
+  PASS  caught: the front rotor's upstream share dropped   (... and the front rotor (2 - f_w(3)) sigma: 0 against 0.02508688793267924)
+  PASS  caught: the rear rotor takes it all at any stagger   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 0.9777279902895397 against 0.952641102356)
+  PASS  caught: no wake development: every pair shared as abeam   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 0.48886399514476986 against 0.95264110235)
+  PASS  caught: the wake developing upstream   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 0.025086887932679238 against 0.9526411023)
+  PASS  caught: the stagger along the body, not the stream   (the gap in the wake: the rise, the nose-down pitch over the stagger, and the front wake's drop along the total)
+  PASS  caught: the drawn heights ignored   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 1.69998023317173 against 0.95264110235686)
+  PASS  caught: the gap without the trim pitch   (the gap in the wake: the rise, the nose-down pitch over the stagger, and the front wake's drop along the total)
+  PASS  caught: the gap without the wake's drop   (the gap in the wake: the rise, the nose-down pitch over the stagger, and the front wake's drop along the total)
+  PASS  caught: the wake blind laterally   (an abeam pair shares it, sigma each: 0.48886399514476986 against 0.334150431346897)
+  PASS  caught: the upwash credited   (no credit for the upwash beside a wake (a rotor 2.7 R aside: -0.15118680653555852, its front -0.00398135925803)
+  PASS  caught: Prandtl's level, not NASA's   (a pair 3 R apart: the rear rotor takes f_w(3) sigma at NASA's level: 1.0920102298693688 against 0.952641102356)
+  PASS  caught: a uniform loading for the elliptic one   (sigma against Prandtl's biplane formula, gap 0.05 span: 0.4373689546527816 against 0.7798387096774193)
+  PASS  caught: the wake's downwash with the wrong sign beside it   (the far wake's downwash above its centre, z 0.1: 1 - z / sqrt(1 + z^2): 1.0995037190209989 against 0.900496280)
+  PASS  caught: the factors short of their fixed point   (the deck's gap in the wake, recomputed from NASA's inputs (0.56911 R): 0.569105581316306 against 0.5707)
+  PASS  caught: the cruise hubs level   (the rotors it flies are the rotors drawn, heights included (8 flown, 8 drawn, worst 1.09e+0 m))
+  PASS  caught: no edgewise growth of kappa   (kappa at CT/s 0.12, mu 0.15 (deck: 1.045, kh1 1.55, kh2 -5, edge 1.75 at .3, Xe 3.2, min 1.05): 1.129 against )
+  PASS  caught: kappa without its thrust variation   (kappa at CT/s 0.08, mu 0 (deck: 1.045, kh1 1.55, kh2 -5, edge 1.75 at .3, Xe 3.2, min 1.05): 1.05 against 1.08)
+  PASS  caught: kappa unclamped   (kappa at CT/s 0.03, mu 0 (deck: 1.045, kh1 1.55, kh2 -5, edge 1.75 at .3, Xe 3.2, min 1.05): 1.012 against 1.0)
+  PASS  caught: no stall drag   (cd_stall at CT/s .12, V .3007 (table .11 -> .105, ds1 .4, ds2 20, X 2, 3): 0 against 0.000060936739095930915)
+  PASS  caught: no compressibility drag   (cd_comp at M_at .85 (dm1 .01, dm2 1, Xm 2.7): 0 against 0.0011023522780638784)
+  PASS  caught: no separation drag   (cd_basic with separation at CT/s .12 (d0 .0085, d2 .04 about .08, dsep 2 above .10, df2 .015 mu^3): 0.008969 a)
+  PASS  caught: no edgewise profile drag   (cd_basic with separation at CT/s .12 (d0 .0085, d2 .04 about .08, dsep 2 above .10, df2 .015 mu^3): 0.00858 ag)
+  PASS  caught: the parasite drag halved   (the deck's gap in the wake, recomputed from NASA's inputs (0.49880 R): 0.49879900984382536 against 0.5707)
+  PASS  caught: the disk untilted   (the deck's gap in the wake, recomputed from NASA's inputs (0.42660 R): 0.42660178730521564 against 0.5707)
+  PASS  caught: the thrust without the drag   (the deck's gap in the wake, recomputed from NASA's inputs (0.57056 R): 0.5705550905798342 against 0.5707)
+  PASS  caught: muz dropped   (muz = V sin(alpha) / Vtip: 0 against 0.016247222830034123)
+  PASS  caught: the advancing tip without muz   (advancing tip Mach (Vtip / a) sqrt((1 + mu)^2 + muz^2): 0.6542056970144868 against 0.6542567639706128)
+  PASS  caught: the inflow against the tilt   (the ideal inflow satisfies momentum: v = T / (2 rho A sqrt((V cos a)^2 + (V sin a + v)^2)): 4.541951375345029 )
+  PASS  caught: the loop sizes on NASA's L/De   (its cruise power is the model's rotor power over the powertrain (288.58 kW against 323.18))
+  PASS  caught: the result reports NASA's L/De   (its L/D is the model's (5.8, reported to 2 decimals, against 5.2646))
+  PASS  caught: the skids not flown   (the D/q flown is the D/q reported (0.9161 against 1.4155 m^2))
+  PASS  caught: the skids flown at the ring centre   (the skids flown are the skids drawn (0.5764 against 0.5339 m^2))
+  PASS  caught: the coaxial multicopter predicted   (the coaxial multicopter keeps NASA's L/De (4.15, rotorCruise true))
+  PASS  caught: a fixed L/De overridden   (a fixed p.rotorborneLoD wins (5.26))
+  PASS  caught: the skids said not flown   (its skids are flown (skids.dragFlown))
+  PASS  caught: the cruise hubs unturned   (the rotors it flies are the rotors drawn, heights included (8 flown, 8 drawn, worst 6.39e+0 m))
+
+Rotor cruise: all checks pass, all mutants caught
+```
+
+</details>
+
+<details><summary><code>skid-gear.mjs</code> — exit 0, 189595 ms</summary>
 
 ```
 The multicopter's skids, sized (NDARC 29-5, CS 27.725/.727, TN D-1363; CHG-138): the engine as it is
   PASS  every check
-        skids: D 90.4415 mm, t 4.5221 mm, mass 50.5293 kg (tubes alone 36.9190 kg), D/q 0.5036 m^2 of 1.4369 m^2, ReD 288127 (past 2.5e5: drag crisis not modelled, cd held at 1.2, conservative)
+        skids: D 95.0685 mm, t 4.7534 mm, mass 54.4799 kg (tubes alone 41.3172 kg), D/q 0.5312 m^2 of 1.5883 m^2, ReD 302868 (past 2.5e5: drag crisis not modelled, cd held at 1.2, conservative)
         TN D-1363 rebuild: 0.3517 m^2 against 0.325 m^2 measured (8.2 %; the TN's accuracy is +/-0.25 ft^2 = +/-7 %)
-        app multicopter: MTOW 2860.5300 kg on skids (gear 50.5293 kg), 2925.6300 kg on wheels (gear 73.9042 kg), -2.2 %
+        app multicopter: MTOW 3313.6000 kg on skids (gear 54.4799 kg), 2971.1900 kg on wheels (gear 74.6071 kg), 11.5 %
         side-by-side on skids when asked: MTOW 1816.8000 kg against 1829.9100 kg on wheels
-        gear mass centroid at 0.3719 fL (cg.js books the gear at 0.52 fL, a layout value): not asserted
+        gear mass centroid at 0.3747 fL (cg.js books the gear at 0.52 fL, a layout value): not asserted
         what-if, NASA Quad-E on skids: MTOW 2820.5100 kg against 2877.1500 kg as matched (-2.0 %), gear 50.1661 kg
 
 Mutants: each must be caught
-  PASS  caught: the weight exponent off the AFDD equation   (skid mass, NDARC 29-5 x 1.14 (kg): 71.2391, want 51.0500)
-  PASS  caught: no crashworthiness   (skid mass, NDARC 29-5 x 1.14 (kg): 44.1831, want 50.3688)
+  PASS  caught: the weight exponent off the AFDD equation   (skid mass, NDARC 29-5 x 1.14 (kg): 77.2963, want 55.0792)
+  PASS  caught: no crashworthiness   (skid mass, NDARC 29-5 x 1.14 (kg): 47.6318, want 54.3002)
   PASS  caught: the skid leg as an oleo (eta 0.85)   (skid deflection at the limit drop (m): 0.0902, want 0.1714)
-  PASS  caught: 7075-T6 yield instead of T73   (cross-tube diameter, plastic moment = limit moment (m): 0.0837, want 0.0904)
-  PASS  caught: half the weight per tube end   (cross-tube diameter, plastic moment = limit moment (m): 0.1145, want 0.0904)
-  PASS  caught: the moment arm to the centreline   (cross-tube diameter, plastic moment = limit moment (m): 0.1006, want 0.0904)
-  PASS  caught: NASA's spacing off   (front cross tube station (m): 1.1282, want 1.3242)
-  PASS  caught: the skid's tail too long   (skid aft end (m): 4.0901, want 3.5901)
-  PASS  caught: the tubes at -fD/2, not on the drawn underside   (front tube's top on the drawn fuselage's underside (m): -0.8250, want -0.9828)
-  PASS  caught: the ground at the limit deflection   (the ground is the reserve deflection below the lower tube (m): -1.2447, want -1.3304)
-  PASS  caught: the tubes drawn thicker than sized   (Front cross tube: drawn radius = sized D/2: 0.0543, want 0.0452)
-  PASS  caught: the legs drawn to the ground, through the skid   (Front leg 1 foot on the skid: -1.3304, want -1.2852)
-  PASS  caught: the geometry draws wheels, not the sized skids   (the airframe (lowest -1.1807 m) stays clear of the ground at the reserve drop (needs >= -1.0732 m))
-  PASS  caught: no leg drag   (skid drag area by hand (m^2): 0.3831, want 0.5036)
-  PASS  caught: the radius for the diameter in the drag   (skid drag area by hand (m^2): 0.2544, want 0.5036)
-  PASS  caught: the skid drag left out of dragAreas   (dragAreas.gear = the skids (m^2): undefined, want 0.5036)
-  PASS  caught: the skid drag claimed as flown   (the skid drag is reported, not flown (skids.dragFlown false))
+  PASS  caught: 7075-T6 yield instead of T73   (cross-tube diameter, plastic moment = limit moment (m): 0.0876, want 0.0947)
+  PASS  caught: half the weight per tube end   (cross-tube diameter, plastic moment = limit moment (m): 0.1219, want 0.0963)
+  PASS  caught: the moment arm to the centreline   (cross-tube diameter, plastic moment = limit moment (m): 0.1064, want 0.0956)
+  PASS  caught: NASA's spacing off   (front cross tube station (m): 1.0658, want 1.2716)
+  PASS  caught: the skid's tail too long   (skid aft end (m): 4.1767, want 3.6516)
+  PASS  caught: the tubes at -fD/2, not on the drawn underside   (front tube's top on the drawn fuselage's underside (m): -0.8250, want -0.9765)
+  PASS  caught: the ground at the limit deflection   (the ground is the reserve deflection below the lower tube (m): -1.2432, want -1.3289)
+  PASS  caught: the tubes drawn thicker than sized   (Front cross tube: drawn radius = sized D/2: 0.0570, want 0.0475)
+  PASS  caught: the legs drawn to the ground, through the skid   (Front leg 1 foot on the skid: -1.3288, want -1.2812)
+  PASS  caught: the geometry draws wheels, not the sized skids   (the airframe (lowest -1.2080 m) stays clear of the ground at the reserve drop (needs >= -1.0716 m))
+  PASS  caught: no leg drag   (skid drag area by hand (m^2): 0.3992, want 0.5252)
+  PASS  caught: the radius for the diameter in the drag   (skid drag area by hand (m^2): 0.2622, want 0.5189)
+  PASS  caught: the skid drag left out of dragAreas   (dragAreas.gear = the skids (m^2): undefined, want 0.5312)
+  PASS  caught: the skid drag claimed as flown   (the skid drag is flown (skids.dragFlown true))
   PASS  caught: the weights book wheels under the skids   (the multicopter stands on skids (gearKind))
   PASS  caught: a winged layout may stand on skids   (a winged layout never gets skids, even when asked)
   PASS  caught: every wingless layout on skids by default   (the side-by-side keeps its wheels by default)
   PASS  caught: the tyre check quotes the fraction model   (the tyre check says the skids carry no tyre)
   PASS  caught: the NASA referents fly the layout's skids   (NASA Quad-E keeps its wheels)
-  PASS  caught: a secant step may leave past the MTOW ceiling   (the ten-rotor multicopter on CHG-138's arms, motors above closes at 5.0159 m (converged false, MTOW 2584.8200 )
+  PASS  caught: a secant step may leave past the MTOW ceiling   (the ten-rotor multicopter on CHG-138's arms, motors above, on NASA's L/De closes at 5.0159 m (converged false,)
 
 The multicopter's skids: all checks pass, all mutants caught
 ```
 
 </details>
 
-<details><summary><code>shoulder-roots.mjs</code> — exit 0, 47810 ms</summary>
+<details><summary><code>shoulder-roots.mjs</code> — exit 0, 81829 ms</summary>
 
 ```
 The multicopter's arms root on the cabin's four shoulders (sheet MC-VTOL-3V-05; CHG-143): the engine as it is
   PASS  every check
-        default: 8 rotors D 5.577 m, MTOW 2861.6 kg, ring 7.651 m, longest arm 6.759 m (was the ring radius), tubes 184.6 kg over 53.930 m, struts 0.438/0.438/0.372/0.372 m
-        4 rotors: ring 5.324 m, longest arm 4.135 m, MTOW 2250.8 kg
-        6 rotors: ring 5.856 m, longest arm 5.386 m, MTOW 2467.1 kg
-        12 rotors: ring 7.316 m, longest arm 6.565 m, MTOW 3198.7 kg
+        default: 8 rotors D 6.002 m, MTOW 3314.2 kg, ring 8.234 m, longest arm 7.337 m (was the ring radius), tubes 233.2 kg over 58.573 m, struts 0.438/0.438/0.372/0.372 m
+        4 rotors: ring 5.729 m, longest arm 4.538 m, MTOW 3543.9 kg
+        6 rotors: ring 6.302 m, longest arm 5.822 m, MTOW 2903.7 kg
+        12 rotors: ring 7.873 m, longest arm 7.116 m, MTOW 4052.3 kg
 
 Mutants: each must be caught
   PASS  caught: the nodes not at the sheet's station   (root rule 0.25 / 0.75, the sheet's is 0.2 / 0.75)
   PASS  caught: the nodes not at the sheet's lateral place   (root rule 0.2 / 0.6, the sheet's is 0.2 / 0.75)
   PASS  caught: every arm to the first node   (default multicopter: node 1 carries 8 arms, the sheet's V carries 2)
-  PASS  caught: the struts not weighed   (default multicopter: arm tubes 176.085 kg, the sized tube over the drawn arms and struts is 181.567 kg)
+  PASS  caught: the struts not weighed   (default multicopter: arm tubes 222.937 kg, the sized tube over the drawn arms and struts is 229.312 kg)
   PASS  caught: the sizing's arm plane not the drawing's   (default multicopter: the sizing's arm plane 0.871 m, the drawing's 1.045 m)
   PASS  caught: the strut's foot above the skin   (default multicopter: 0 root struts drawn for 4 nodes)
-  PASS  caught: the root moment on the hub radius   (default multicopter: the arm's cantilever moment 83279.4 N m, Tsym x the longest arm is 73668.4)
-  PASS  caught: the tubes weighed as N arms of the longest   (default multicopter: arm tubes 185.342 kg, the sized tube over the drawn arms and struts is 184.854 kg)
+  PASS  caught: the root moment on the hub radius   (default multicopter: the arm's cantilever moment 103925.5 N m, Tsym x the longest arm is 92729.0)
+  PASS  caught: the tubes weighed as N arms of the longest   (default multicopter: arm tubes 233.986 kg, the sized tube over the drawn arms and struts is 233.492 kg)
   PASS  caught: the sizing's hubs not turned as drawn   (default multicopter: node 1 carries 3 arms, the sheet's V carries 2)
-  PASS  caught: the ring solved unturned   (default multicopter: ring station 1 at (0.000, -7.651), the drawn hub at (2.928, -7.069))
-  PASS  caught: the ring frame ignores the roots   (default multicopter: a lone 1000 N on hub 1 gives its arm 7651.31 N m at the root, P L node to hub is 6759.03)
-  PASS  caught: the arms drawn from the deck   (default multicopter: arm 1 starts at (3.140, -0.541), not at its nearest node (4.115, -0.541))
+  PASS  caught: the ring solved unturned   (default multicopter: ring station 1 at (0.000, -8.234), the drawn hub at (3.151, -7.607))
+  PASS  caught: the ring frame ignores the roots   (default multicopter: a lone 1000 N on hub 1 gives its arm 8233.95 N m at the root, P L node to hub is 7337.12)
+  PASS  caught: the arms drawn from the deck   (default multicopter: arm 1 starts at (3.155, -0.541), not at its nearest node (4.115, -0.541))
   PASS  caught: the struts not drawn   (default multicopter: 0 root struts drawn for 4 nodes)
   PASS  caught: the pylon kept with the shoulder roots   (default multicopter: a rotor pylon is drawn over the roof)
   PASS  caught: shoulder roots on the arms-only frame   (rotorFrame "arms": shoulder roots sized on a frame with no ring)
@@ -6171,14 +6231,14 @@ Shoulder roots: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>ring-frame.mjs</code> — exit 0, 34483 ms</summary>
+<details><summary><code>ring-frame.mjs</code> — exit 0, 119310 ms</summary>
 
 ```
 The multicopter's ring frame, motor pods and egg cabin (Logan ch. 5; EMRAX; AFDD82; CHG-139): the engine as it is
   PASS  every check
         heavier ring (57 kN per rotor ultimate, a 5 m, arm r 0.12 m): 80.0000 mm tube, wall 5.4906 mm (bending with torsion), 67.5945 kg
-        ring: 8 x 5.8523 m, 80.0000 mm tube, wall 1.0000 mm (minimum gauge), 18.8267 kg; worst 500.7366 N m / 91.4167 N m torque (hover at the ultimate thrust-borne factor); arm ratio 0.9980
-        pods: 8 x 316.3796 x 105.0120 mm can (1 motor) for a 33.8275 kg motor; cones 1.6257 m^2, cowling 4.9693 kg (RAVEN's 0.121 D x 0.145 D would draw 674.4056 x 808.1720 mm); lowest cone tip 1.7450 m above the ground
+        ring: 8 x 6.2992 m, 80.0000 mm tube, wall 1.0000 mm (minimum gauge), 20.2643 kg; worst 481.6432 N m / 87.0461 N m torque (hover at the ultimate thrust-borne factor); arm ratio 0.9985
+        pods: 8 x 323.6641 x 106.4700 mm can (1 motor) for a 36.0953 kg motor; cones 1.7014 m^2, cowling 5.2837 kg (RAVEN's 0.121 D x 0.145 D would draw 725.9032 x 869.8840 mm); lowest cone tip 1.7187 m above the ground
         EMRAX fits: diameter worst 1.3368 %, length worst 1.8516 %; the can is the motor's own case, no mass or drag of its own
         cabin 5.8790 x 1.6500 x 2.0900 m: wetted area drawn egg 28.5917 m^2, old ellipsoid 27.7971 m^2, Raymer's fit at fineness 3.1658 19.3793 m^2 (the drag model's; not asserted)
 
@@ -6187,40 +6247,40 @@ Mutants: each must be caught
   PASS  caught: the twist coupling's sign   (ring stiff only in torsion, symmetric hover: root moment / (P a): 0.5000, want 1.0000)
   PASS  caught: the slope across a member taken along it   (threw: Cannot read properties of null (reading 'wHub'))
   PASS  caught: the dead rotor left in the trim   (rotor 1 out: the trim matches the hand least squares)
-  PASS  caught: the rotor-out case at limit, not ultimate   (the ring's worst moment, rebuilt (N m): 333.8244, want 500.7366)
-  PASS  caught: the torsion bound left out   (the ring's worst moment, rebuilt (N m): 356.0472, want 500.7366)
-  PASS  caught: the sizing's arm moment read as its shear   (the arms' worst moment with the ring, rebuilt (N m): 10537.3361, want 70905.3471)
-  PASS  caught: the sizing's ring moment read as its shear   (the ring's worst moment, rebuilt (N m): 158.8633, want 500.7366)
-  PASS  caught: the sizing's ring torque left out   (the ring's worst torque, rebuilt (N m): 0.0000, want 91.4167)
-  PASS  caught: the sizing's arms kept from the no-torsion bound   (the ring's worst moment, rebuilt (N m): 356.0472, want 500.7366)
-  PASS  caught: the ring chord as the half chord   (ring chord = 2 a sin(pi/N) (m): 2.9261, want 5.8523)
+  PASS  caught: the rotor-out case at limit, not ultimate   (the ring's worst moment, rebuilt (N m): 321.0955, want 481.6432)
+  PASS  caught: the torsion bound left out   (the ring's worst moment, rebuilt (N m): 342.5652, want 481.6432)
+  PASS  caught: the sizing's arm moment read as its shear   (the arms' worst moment with the ring, rebuilt (N m): 12200.3435, want 89228.7531)
+  PASS  caught: the sizing's ring moment read as its shear   (the ring's worst moment, rebuilt (N m): 141.9314, want 481.6432)
+  PASS  caught: the sizing's ring torque left out   (the ring's worst torque, rebuilt (N m): 0.0000, want 87.0461)
+  PASS  caught: the sizing's arms kept from the no-torsion bound   (the ring's worst moment, rebuilt (N m): 342.5652, want 481.6432)
+  PASS  caught: the ring chord as the half chord   (ring chord = 2 a sin(pi/N) (m): 3.1496, want 6.2992)
   PASS  caught: no shell buckling on the ring   (ring wall at M 50000 N m, Q 0 N m, r 0.2 m (m): 1.1368e-3, want 1.3957e-3)
-  PASS  caught: the ring weighed without its mass   (boom group = arms + attachments + ring (kg): 246.4303, want 265.2570)
+  PASS  caught: the ring weighed without its mass   (boom group = arms + attachments + ring (kg): 311.3981, want 331.6624)
   PASS  caught: the ring capability ignored   (the default multicopter has no sized ring (boomDetail.ring))
   PASS  caught: the NASA referents fly the layout's ring   (the NASA Quad-E keeps arms only (no ring))
   PASS  caught: the NASA referents hang pods under their arms   (the NASA Quad-E keeps its matched motor stack (no pod, no cowling))
   PASS  caught: the reference VoloCity takes the default's ring and pods   (the reference VoloCity (validate.mjs) keeps arms only and bare motors)
   PASS  caught: volocity.mjs takes the default's ring and pods   (validation/volocity.mjs sizes it the same way (read as text: it runs on import))
   PASS  caught: the ring drawn at the arm's radius   (Ring 1: drawn radius = the sized tube (m): 0.0800, want 0.0400)
-  PASS  caught: the ring drawn skipping a hub   (Ring 1: drawn length = the sized chord (m): 10.8136, want 5.8523)
+  PASS  caught: the ring drawn skipping a hub   (Ring 1: drawn length = the sized chord (m): 11.6393, want 6.2992)
   PASS  caught: the ring drawn though not weighed   (rotorFrame "arms": no ring drawn)
-  PASS  caught: the can at RAVEN's 0.121 D again   (pod: can diameter = an EMRAX of that mass (m): 0.6744, want 0.3182)
+  PASS  caught: the can at RAVEN's 0.121 D again   (pod: can diameter = an EMRAX of that mass (m): 0.7259, want 0.3261)
   PASS  caught: no stacking past the largest EMRAX   (60 kg: 2 motor(s) (1))
   PASS  caught: the EMRAX diameter exponent off   (EMRAX diameter fit, b: 0.4000, want 0.3508)
   PASS  caught: the EMRAX length exponent off   (EMRAX length fit, b: 0.3000, want 0.2125)
   PASS  caught: the old catalogue mass for the EMRAX 348   (MOTOR_POD's EMRAX table = the manufacturer's pages)
-  PASS  caught: the can's length at RAVEN's 0.145 D again   (pod: can length = an EMRAX of that mass (m): 0.8082, want 0.1050)
-  PASS  caught: the can drawn at RAVEN's length   (Rotor 1 motor: drawn below the arm = the sized length (m): 0.8082, want 0.1050)
-  PASS  caught: the cone weighed as a cylinder   (pod: cone area = N frustums (m^2): 2.5192, want 1.6280)
-  PASS  caught: the cowling left out with pods on   (pod: cowling = AFDD82 0.2315 S^1.3476 lb (kg): 0.0000, want 4.9575)
+  PASS  caught: the can's length at RAVEN's 0.145 D again   (pod: can length = an EMRAX of that mass (m): 0.8699, want 0.1065)
+  PASS  caught: the can drawn at RAVEN's length   (Rotor 1 motor: drawn below the arm = the sized length (m): 0.8699, want 0.1065)
+  PASS  caught: the cone weighed as a cylinder   (pod: cone area = N frustums (m^2): 2.6370, want 1.7041)
+  PASS  caught: the cowling left out with pods on   (pod: cowling = AFDD82 0.2315 S^1.3476 lb (kg): 0.0000, want 5.2698)
   PASS  caught: pods under motors mounted above   (the NASA Quad-E keeps its matched motor stack (no pod, no cowling))
-  PASS  caught: the cone drawn half as long   (Rotor 1 motor fairing: drawn length = one can diameter (m): 0.1582, want 0.3164)
-  PASS  caught: the can drawn at RAVEN's ratio   (Rotor 1 motor fairing: drawn radius = the sized can (m): 0.3372, want 0.1582)
+  PASS  caught: the cone drawn half as long   (Rotor 1 motor fairing: drawn length = one can diameter (m): 0.1618, want 0.3237)
+  PASS  caught: the can drawn at RAVEN's ratio   (Rotor 1 motor fairing: drawn radius = the sized can (m): 0.3630, want 0.1618)
   PASS  caught: the egg's sections pinched (0.9 of the declared)   (egg: widest = the declared width (m): 1.6462, want 1.6500)
   PASS  caught: the sizing's underside on the ellipsoid   (egg: the sizing's underside = the drawn one at 0 fL (m): -0.0522, want -0.2612)
   PASS  caught: the windows on one side only   (windows on both sides alike (108 / 0))
   PASS  caught: the windscreen post glazed over   (the windscreen's centre post is not glass)
-  PASS  caught: the cone written untapered in the .vsp3   (Rotor 1 motor fairing: the file's cone runs 0.0633 m at the tip to 0.3164 m (0.3164, 0.3164))
+  PASS  caught: the cone written untapered in the .vsp3   (Rotor 1 motor fairing: the file's cone runs 0.0647 m at the tip to 0.3237 m (0.3237, 0.3237))
   PASS  caught: the ring written from hub k, whatever its image   (the file: every part off the centreline has its image (alone: Ring 1, Ring 3, Ring 4, Ring 5, Ring 7, Ring 8))
   PASS  caught: a centreline ring tube written as an unmirrored half   (the file: the 2 ring tubes across the centreline are halves from y = 0, mirrored)
 
@@ -6229,7 +6289,7 @@ The multicopter's ring frame: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>layout-switch.mjs</code> — exit 0, 376682 ms</summary>
+<details><summary><code>layout-switch.mjs</code> — exit 0, 445346 ms</summary>
 
 ```
 LAYOUT SWITCH GATE
@@ -6240,23 +6300,23 @@ LAYOUT SWITCH GATE
     hybrid        target 12.40   2.06/12.40  2.06/12.40  2.06/12.40  2.06/12.40  2.06/12.40  2.06/12.40
     hybridPusher  target 12.00   2.46/12.00  2.46/12.00  2.46/12.00  2.46/12.00  2.46/12.00  2.46/12.00
     tiltrotor     target 12.40   2.89/12.40  2.89/12.40  2.89/12.40  2.89/12.40  2.89/12.40  2.89/12.40
-    multicopter   target  3.00   5.57/3.00  5.57/3.00  5.57/3.00  5.57/3.00  5.57/3.00  5.57/3.00
+    multicopter   target  3.00   6.00/3.00  6.00/3.00  6.00/3.00  6.00/3.00  6.00/3.00  6.00/3.00
     sideBySide    target  3.50   8.26/3.50  8.26/3.50  8.26/3.50  8.26/3.50  8.26/3.50  8.26/3.50
 
   PASS  every switch closes and flies its layout's disk loading (36 paths)
-          worst |DL / target - 1| = 0.055 %, within 0.5 %
+          worst |DL / target - 1| = 0.043 %, within 0.5 %
   PASS  no switch hands on a value only the last layout's defaults set
           fuselage length, empty-weight fraction and wing loading return to the base design's where the new layout sets none
   PASS  the same layout gets the same rotor from wherever the switch started (36 paths, within 0.2 %)
-          liftcruise 2.633-2.634 m, hybrid 2.060-2.060 m, hybridPusher 2.455-2.455 m, tiltrotor 2.887-2.887 m, multicopter 5.574-5.574 m, sideBySide 8.257-8.257 m (before CHG-140 the multicopter took 4.86-5.01 m by the path and the side-by-side 7.23-7.36 m)
+          liftcruise 2.633-2.634 m, hybrid 2.060-2.060 m, hybridPusher 2.455-2.455 m, tiltrotor 2.887-2.887 m, multicopter 5.999-6.000 m, sideBySide 8.257-8.257 m (before CHG-140 the multicopter took 4.86-5.01 m by the path and the side-by-side 7.23-7.36 m)
   PASS  a value the designer changed stays; one only the last layout's defaults set returns to the base design's
           lift+cruise -> hybrid: a typed ewf 0.61 gives 0.61, NASA's 0.585 left in place gives 0.5; multicopter -> side-by-side: a typed 6.4 m fuselage gives 6.4 m, the egg's 5.87 m left in place gives 8.6 m
   PASS  every layout closes from seeds of 300, 1,500, 15,000 kg, on the same rotor
-          liftcruise 2.633-2.634 m, hybrid 2.060-2.060 m, hybridPusher 2.455-2.455 m, tiltrotor 2.887-2.888 m, multicopter 5.574-5.577 m, sideBySide 8.256-8.257 m
+          liftcruise 2.633-2.634 m, hybrid 2.060-2.060 m, hybridPusher 2.455-2.455 m, tiltrotor 2.887-2.888 m, multicopter 6.000-6.002 m, sideBySide 8.256-8.257 m
   PASS  the low seed is outside the domain on the winged layouts, so the search upward is exercised
-          retreats from 300 kg: liftcruise 8, hybrid 8, hybridPusher 8, tiltrotor 10
+          retreats from 300 kg: liftcruise 8, hybrid 8, hybridPusher 8, tiltrotor 10, multicopter 10
   PASS  a design that does not close keeps its seed's rotor, not the last one the search tried
-          multicopter at payload 1800 kg: inner-diverged after 13 retreats, last tried 10.6331 m; written 12.509 m, the seed's 12.509 m
+          multicopter at payload 1800 kg: inner-diverged after 13 retreats, last tried 10.4471 m; written 12.509 m, the seed's 12.509 m
   PASS  App.jsx's layout <select> calls src/lib/layout-switch.js and solves no rotor itself
           switchLayout(q,key,runSizing,{seedMTOW, customAirfoil})
   PASS  no gate replays the switch from a copy of the old one
@@ -6266,22 +6326,22 @@ LAYOUT SWITCH GATE
   PASS  mutant caught: the rotor solved without the reserve (the bare runSizing)
           36 path(s) fail, e.g. default->liftcruise converged D 2.570 m, 13.75 lb/ft^2 against 13.1
   PASS  mutant caught: the feasible-start search shrinking only (the old retreat)
-          8 seed(s) fail, e.g. liftcruise from 300 kg inner-diverged at 0.244 m
+          10 seed(s) fail, e.g. liftcruise from 300 kg inner-diverged at 0.244 m
   PASS  mutant caught: the search both ways in steps of 0.9
-          4 seed(s) fail, e.g. liftcruise from 300 kg inner-diverged at 1.6258 m
+          5 seed(s) fail, e.g. liftcruise from 300 kg inner-diverged at 1.6258 m
   PASS  mutant caught: the last layout's defaults handed on (no return to the base design)
           lift+cruise -> hybrid: a typed ewf 0.61 gives 0.61, NASA's 0.585 left in place gives 0.585; multicopter -> side-by-side: a typed 6.4 m fuselage gives 6.4 m, the egg's 5.87 m left in place gives 5.87 m
   PASS  mutant caught: every such value returned, the designer's too
           lift+cruise -> hybrid: a typed ewf 0.61 gives 0.5, NASA's 0.585 left in place gives 0.5; multicopter -> side-by-side: a typed 6.4 m fuselage gives 8.6 m, the egg's 5.87 m left in place gives 8.6 m
   PASS  mutant caught: a design that does not close given the last diameter tried
-          multicopter at payload 1800 kg: inner-diverged after 13 retreats, last tried 10.6331 m; written 10.6331 m, the seed's 12.509 m
+          multicopter at payload 1800 kg: inner-diverged after 13 retreats, last tried 10.4471 m; written 10.4471 m, the seed's 12.509 m
 
 LAYOUT SWITCH GATE PASSED
 ```
 
 </details>
 
-<details><summary><code>boom-stations.mjs</code> — exit 0, 365732 ms</summary>
+<details><summary><code>boom-stations.mjs</code> — exit 0, 347296 ms</summary>
 
 ```
 Eight lift rotors on four booms (NASA L+C-E NDARC deck; CHG-142): the engine as it is
@@ -6309,7 +6369,7 @@ Boom stations: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>wing-winglet.mjs</code> — exit 0, 39250 ms</summary>
+<details><summary><code>wing-winglet.mjs</code> — exit 0, 29548 ms</summary>
 
 ```
 
@@ -6359,7 +6419,7 @@ WINGLET GATE: 27 passed, 0 failed
 
 </details>
 
-<details><summary><code>wing-planform.mjs</code> — exit 0, 6094 ms</summary>
+<details><summary><code>wing-planform.mjs</code> — exit 0, 6393 ms</summary>
 
 ```
 WING PLANFORM LABELS GATE — the Wing & Aero planform's sweep labels against the lines they annotate
@@ -6398,7 +6458,7 @@ WING PLANFORM LABELS GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-export.mjs</code> — exit 0, 33786 ms</summary>
+<details><summary><code>vsp-export.mjs</code> — exit 0, 32894 ms</summary>
 
 ```
   PASS  the ventral case really carries a ventral fin
@@ -6498,7 +6558,7 @@ OPENVSP EXPORT GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-open.mjs</code> — exit 0, 28515 ms</summary>
+<details><summary><code>vsp-open.mjs</code> — exit 0, 29876 ms</summary>
 
 ```
 OPENVSP OPEN GATE
@@ -6523,7 +6583,7 @@ OPENVSP OPEN GATE
 
 MUTANTS, each must be caught
   PASS  mutant caught: the plan angle given to Y_Rotation (the old arms)
-          Arm 1: end 2 is 8122 mm from the part's
+          Arm 1: end 2 is 8524 mm from the part's
   PASS  mutant caught: no end caps (the old open tubes)
           Fuselage: an open end (caps 0,0)
   PASS  mutant caught: an angle of 0 set at every section (the old skin)
@@ -6550,7 +6610,7 @@ OPENVSP OPEN GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-tab.mjs</code> — exit 0, 39310 ms</summary>
+<details><summary><code>vsp-tab.mjs</code> — exit 0, 40784 ms</summary>
 
 ```
 
@@ -6629,7 +6689,7 @@ OPENVSP TAB GATE PASSED
 
 </details>
 
-<details><summary><code>tail-views.mjs</code> — exit 0, 4899 ms</summary>
+<details><summary><code>tail-views.mjs</code> — exit 0, 4798 ms</summary>
 
 ```
   PASS  the cases carry a V-tail, a fin and a stabilator
@@ -6679,7 +6739,7 @@ TAIL VIEWS GATE PASSED
 
 </details>
 
-<details><summary><code>three-view.mjs</code> — exit 0, 10366 ms</summary>
+<details><summary><code>three-view.mjs</code> — exit 0, 10048 ms</summary>
 
 ```
   PASS  the designs carry every kind of body
@@ -6800,7 +6860,7 @@ THREE-VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>noise-map.mjs</code> — exit 0, 34676 ms</summary>
+<details><summary><code>noise-map.mjs</code> — exit 0, 30654 ms</summary>
 
 ```
 NOISE MAP GATE — the Noise tab's contour map against the geometry and the noise model
@@ -6816,7 +6876,7 @@ NOISE MAP GATE — the Noise tab's contour map against the geometry and the nois
   PASS  tiltrotor
           6 rotors at their stations; rings 65:24.5m 55:96.1m; not reached: 75 dBA (7 m from the source), 70 dBA (17 m from the source),
   PASS  multicopter
-          8 rotors at their stations; rings 65:19.4m 55:84.9m; not reached: 75 dBA (6 m from the source), 70 dBA (16 m from the source),
+          8 rotors at their stations; rings 65:22.0m 55:89.0m; not reached: 75 dBA (7 m from the source), 70 dBA (16 m from the source),
   PASS  sideBySide
           2 rotors at their stations; rings 65:13.0m 55:70.5m; not reached: 75 dBA (6 m from the source), 70 dBA (13 m from the source),
   PASS  loud (side-by-side, 2.37 m rotors)
@@ -6841,7 +6901,7 @@ NOISE MAP GATE PASSED
 
 </details>
 
-<details><summary><code>noise-view.mjs</code> — exit 0, 85478 ms</summary>
+<details><summary><code>noise-view.mjs</code> — exit 0, 58689 ms</summary>
 
 ```
 NOISE VIEW GATE
@@ -6855,7 +6915,7 @@ NOISE VIEW GATE
   PASS  tiltrotor: the distance law, the contours, the harmonics and the parts are the engine's
           91.58 dBA at 1 m, 1.687 dB/km
   PASS  multicopter: the distance law, the contours, the harmonics and the parts are the engine's
-          93.35 dBA at 1 m, 1.687 dB/km
+          105.25 dBA at 1 m, 1.687 dB/km
   PASS  side by side: the distance law, the contours, the harmonics and the parts are the engine's
           94.42 dBA at 1 m, 1.749 dB/km
   PASS  five blades, 190 m/s: the distance law, the contours, the harmonics and the parts are the engine's
@@ -6896,7 +6956,7 @@ NOISE VIEW GATE
   PASS  a hot day, imperial: the report
   PASS  the provenance record and the reference aircraft say the same
   PASS  one more blade raises the engine's level where its own sensitivity says it falls: not shown
-          -2.75 / +3.1, -3.26 / +6.7, -2.75 / +3.2, -2.75 / +2.5, -2.75 / +3.5, -2.47 / +1.3
+          -2.75 / +3.1, -3.26 / +6.7, -2.75 / +3.2, -2.75 / +2.5, -2.75 / +4.3, -2.47 / +1.3
 ------------------------------------------------------------------------------------
   PASS  mutant caught: a fixed 1.8 dB/km (the old curves)
           at 500 m: 39.601, the engine 39.7
@@ -6958,7 +7018,7 @@ NOISE VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-out-view.mjs</code> — exit 0, 152247 ms</summary>
+<details><summary><code>rotor-out-view.mjs</code> — exit 0, 82186 ms</summary>
 
 ```
 ROTOR OUT VIEW GATE
@@ -7077,7 +7137,7 @@ ROTOR OUT VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>report-claims.mjs</code> — exit 0, 62395 ms</summary>
+<details><summary><code>report-claims.mjs</code> — exit 0, 76321 ms</summary>
 
 ```
 ====================================================================================
@@ -7102,7 +7162,7 @@ REPORT CLAIMS — the abstract, section 10, section 12 and the references agains
   PASS  tiltrotor as the app sets it: feasible is the AND over the scored checks, and the counts count them
           feasible true, 34/34, failed: none
   PASS  multicopter as the app sets it: feasible is the AND over the scored checks, and the counts count them
-          feasible true, 24/24, failed: none
+          feasible false, 23/24, failed: Cruise duty < 80% of continuous rating
   PASS  sideBySide as the app sets it: feasible is the AND over the scored checks, and the counts count them
           feasible true, 25/25, failed: none
   PASS  the cases hold a check that is scored met
@@ -7198,7 +7258,7 @@ REPORT CLAIMS GATE PASSED
 
 </details>
 
-<details><summary><code>cost-model.mjs</code> — exit 0, 21664 ms</summary>
+<details><summary><code>cost-model.mjs</code> — exit 0, 27264 ms</summary>
 
 ```
 COST MODEL GATE — one direct operating cost, on the tab and in the report (CHG-037)
@@ -7232,7 +7292,7 @@ COST MODEL GATE — one direct operating cost, on the tab and in the report (CHG
   PASS  the mission and the total range differ, so the distance basis is tested
           default: mission 100 km, total 161.1 km
   PASS  cases fall on both sides of the helicopter benchmark, so the sign is tested
-          -1 15 -39 25 -2 -1 -6 -3 -10 16
+          -1 15 -39 25 -2 -1 -6 -3 -28 16
   PASS  a case has more than one seat, so revenue's seat count is tested
           5 5 5 5 5 5 5 5 5 5
 ------------------------------------------------------------------------------------
@@ -7270,7 +7330,7 @@ COST MODEL GATE PASSED
 
 </details>
 
-<details><summary><code>competitor-claims.mjs</code> — exit 0, 4411 ms</summary>
+<details><summary><code>competitor-claims.mjs</code> — exit 0, 4347 ms</summary>
 
 ```
 ========================================================================
@@ -7314,7 +7374,7 @@ COMPETITOR CLAIMS GATE PASSED
 
 </details>
 
-<details><summary><code>monte-carlo-text.mjs</code> — exit 0, 9074 ms</summary>
+<details><summary><code>monte-carlo-text.mjs</code> — exit 0, 50338 ms</summary>
 
 ```
 ========================================================================
@@ -7324,7 +7384,7 @@ MONTE CARLO TEXT GATE
   PASS  the sets give several inputs outside, one, and none
           the default design against the tab's ranges: L/D 8.5 (range 11 to 17), mission range 100 km (range 150 to 230) and rotor count 12 (range 4 to 8)
   PASS  the results include feasible and infeasible designs
-          the default design: 14 of 24 feasible; the tiltrotor as the app sets it: 21 of 24 feasible; the multicopter as the app sets it: 22 of 24 feasible
+          the default design: 14 of 24 feasible; the tiltrotor as the app sets it: 21 of 24 feasible; the multicopter as the app sets it: 2 of 24 feasible
 
 ── MUTANTS (each must fail for its own reason) ─────────────────────────
   PASS  mutant caught: a note written in again
@@ -7362,7 +7422,7 @@ MONTE CARLO TEXT GATE PASSED
 
 </details>
 
-<details><summary><code>chart-axes.mjs</code> — exit 0, 58050 ms</summary>
+<details><summary><code>chart-axes.mjs</code> — exit 0, 69468 ms</summary>
 
 ```
 CHART AXES GATE — the V-n envelope and the Monte Carlo charts, read back from the render
@@ -7370,7 +7430,7 @@ CHART AXES GATE — the V-n envelope and the Monte Carlo charts, read back from 
   Monte Carlo, spread: 60 samples, MTOW 2113.15-2953.87 kg, static margin 12.12-17.08 %
   Monte Carlo, all heavier than nominal: 40 samples, MTOW 2696.30-2844.87 kg, static margin 14.41-14.46 %
   Monte Carlo, static margin across the band (synthetic SM 18-32 %): 60 samples, MTOW 2113.15-2953.87 kg, static margin 18.00-32.00 %
-  Monte Carlo, multicopter (no wing): 30 samples, MTOW 1493.70-1886.35 kg, static margin none %
+  Monte Carlo, multicopter (no wing): 30 samples, MTOW 1652.24-2145.11 kg, static margin none %
   Monte Carlo, every sample outside 500-6000 kg: 0 samples, MTOW none kg, static margin none %
   PASS  V-n, default, SI
           every marker at its value, labels clear; ticks round in the display unit
@@ -7490,12 +7550,12 @@ CHART AXES GATE PASSED
 
 </details>
 
-<details><summary><code>chart-markers.mjs</code> — exit 0, 398780 ms</summary>
+<details><summary><code>chart-markers.mjs</code> — exit 0, 425878 ms</summary>
 
 ```
 CHART MARKERS GATE
 ====================================================================================
-  multicopter: MTOW 2675 kg, MTOW/Phov 8.214 kg/kW, download 0, coaxial × overlap 1.000, no wing
+  multicopter: MTOW 3241 kg, MTOW/Phov 7.805 kg/kW, download 0, coaxial × overlap 1.000, no wing
   sideBySide: MTOW 1816 kg, MTOW/Phov 7.470 kg/kW, download 0, coaxial × overlap 1.017, no wing
   liftcruise: MTOW 2786 kg, MTOW/Phov 4.599 kg/kW, download 0, coaxial × overlap 1.000
   tiltrotor: MTOW 2550 kg, MTOW/Phov 3.617 kg/kW, download 0.1469, coaxial × overlap 1.000
@@ -7519,7 +7579,7 @@ CHART MARKERS GATE
   PASS  243 legends show the colours drawn
 
 4. numeric ticks are the value at their position, in the unit the axis names
-  PASS  4081 ticks of the eVTOL charts read in SI and imperial
+  PASS  4113 ticks of the eVTOL charts read in SI and imperial
   PASS  enough ticks were read for this to mean something
 
 5. the constraint diagram is the sized design's
@@ -7545,7 +7605,7 @@ CHART MARKERS GATE
 
 11. the text of every chart
   PASS  the estimator reads 16 texts whose place is known
-  PASS  13023 texts read, some on every chart
+  PASS  13084 texts read, some on every chart
   PASS  at 420 px: inside the chart, clear of the other texts
   PASS  ticks at even steps, no number twice, no name on its own line
   PASS  the same 839 charts at 340 px
@@ -7577,7 +7637,7 @@ Source mutants (each must be caught):
   PASS  mutant no Oswald efficiency from the result
           liftcruise: cruise curve at 17.438 kg/kW (W/S 1813), 5.1 % from the design's own polar in level flight
   PASS  mutant the installed disk loading
-          multicopter: states 7.2 and 7.2 kg/kW, the design hovers at 8.21 kg/kW
+          multicopter: states 6.85 and 6.85 kg/kW, the design hovers at 7.81 kg/kW
   PASS  mutant wing loading on a category axis
           src/tabs/ConstraintDiagramTab.jsx#1 (liftcruise): ReferenceLine "this design 1450" at 1450 is not drawn (it is not on the axis)
   PASS  mutant residuals in kilograms under pounds
@@ -7607,9 +7667,9 @@ Source mutants (each must be caught):
   PASS  mutant the wing limit's label in SI
           liftcruise, imperial: "wing limit 1402", its value is 29.27 lbf/ft²
   PASS  mutant power loading in kg/kW under the imperial label
-          multicopter, imperial: the loop's hover power loading 13.50 lb/hp is not stated
+          multicopter, imperial: the loop's hover power loading 12.83 lb/hp is not stated
   PASS  mutant no power loading stated for a layout with no wing
-          multicopter: states NaN and 8.21 kg/kW, the design hovers at 8.21 kg/kW
+          multicopter: states NaN and 7.81 kg/kW, the design hovers at 7.81 kg/kW
   PASS  mutant a wing loading for a layout with no wing
           multicopter: wing loading card reads "1371 N/m²"
   PASS  mutant display-units: the wing loading factor left at 1
@@ -7633,13 +7693,13 @@ Source mutants (each must be caught):
   PASS  mutant a margin chart for a layout with no wing
           multicopter: a static margin chart for a layout with no margin
   PASS  mutant mass in kg under the imperial label
-          src/tabs/StabilityTab.jsx#2 (multicopter, imperial): x axis tick "1278.4" stands at 2818.4 lb
+          src/tabs/StabilityTab.jsx#2 (multicopter, imperial): x axis tick "1452.3" stands at 3201.8 lb
   PASS  mutant distances in equal slots on the noise chart
           src/tabs/NoiseTab.jsx#1 (multicopter, imperial): x axis tick "2" stands at 3.2808 ft
   PASS  mutant the level lines dropped off the noise chart
           src/tabs/NoiseTab.jsx#1 (40 dB quieter): ReferenceLine "55 dBA contour" at 55 is not drawn where its value is (-15.4 px)
   PASS  mutant the pack line dropped off the energy chart
-          src/tabs/MissionTab.jsx#2 (multicopter): ReferenceLine "Pack: 276.671 kWh" at 276.671 is not drawn where its value is (26.4 px)
+          src/tabs/MissionTab.jsx#2 (multicopter): ReferenceLine "Pack: 393.963 kWh" at 393.963 is not drawn where its value is (16.4 px)
   PASS  mutant payload on a category axis
           src/tabs/PerformanceTab.jsx#2 (multicopter, imperial): x axis tick "1" stands at 0.0000 lb
   PASS  mutant the payload-range mark at the required range
@@ -7649,7 +7709,7 @@ Source mutants (each must be caught):
   PASS  mutant the T/W mark rounded
           the T/W sweep marks 1.2, the design is at 1.23
   PASS  mutant the sensitivity panel sizes the raw sliders
-          multicopter: "ewf" sweep's base is 2079 kg, the app sizes 2675
+          multicopter: "ewf" sweep's base is 2275 kg, the app sizes 3241
   PASS  mutant the sensitivity panel leaves out the pasted airfoil
           src/panels/SensitivityAnalysis.jsx: engineInputs({...params,[k]:base*(1+d)},null): does not pass the pasted airfoil
   PASS  mutant energy in kilograms in the sensitivity tooltip
@@ -7657,11 +7717,11 @@ Source mutants (each must be caught):
   PASS  mutant the sensitivity base in SI
           imperial: payload sweep's base reads 455, the payload is 1003 lb
   PASS  mutant design space MTOW ticks in kg under "lb"
-          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): y axis tick "2000" stands at 4409.2 lb
+          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): y axis tick "2200" stands at 4850.2 lb
   PASS  mutant design space wing area ticks in m² under "ft²"
           src/panels/DesignSpacePanel.jsx#1 (liftcruise, imperial, bWing against Swing): y axis tick "15" stands at 161.46 ft²
   PASS  mutant design space axes left to Recharts
-          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): x axis tick "45" stands at 24.298 nm
+          src/panels/DesignSpacePanel.jsx#1 (multicopter, imperial, range against MTOW): x axis tick "40" stands at 21.598 nm
   PASS  mutant design space table in kg under "lb"
           design space table (imperial): row 98.9, 780, 2951.3, 1736, 169.94, 12.9, 16.77, 45.18 is none of the points in nm, lb, ft
   PASS  mutant the stall line dropped off the angle of attack chart
@@ -7773,7 +7833,7 @@ Source mutants (each must be caught):
   PASS  mutant text rows: labels not kept apart
           src/tabs/MissionTab.jsx#1 (multicopter): "Climb" and "Cruise" overprint by 9 px
   PASS  mutant text rows: a label over the top tick
-          src/tabs/MissionTab.jsx#1 (multicopter): "600" and "Climb" overprint by 2 px
+          src/tabs/MissionTab.jsx#1 (multicopter): "800" and "Climb" overprint by 2 px
   PASS  mutant text rows: every label on the lowest row
           src/tabs/VnDiagramTab.jsx#1 (liftcruise): "VA" and "VC" overprint by 9 px
   PASS  mutant text rows: no room above the plot
@@ -7781,11 +7841,11 @@ Source mutants (each must be caught):
   PASS  mutant text battery: the axis title outside
           src/tabs/BatteryTab.jsx#1 (multicopter): "SoC (%)" leaves the chart by 10 px
   PASS  mutant text convergence: the x titles over the ticks
-          src/tabs/ConvergenceTab.jsx#1 (multicopter): "13" and "Iteration" overprint by 2 px
+          src/tabs/ConvergenceTab.jsx#1 (multicopter): "17" and "Iteration" overprint by 2 px
   PASS  mutant text cost: the replacement line's name right of the plot
           src/tabs/CostTab.jsx#1 (multicopter): "80% SoH (replace)" leaves the chart by 81 px
   PASS  mutant text mission: the pack line's name above it
-          src/tabs/MissionTab.jsx#2 (multicopter): "Pack: 276.671 kWh" and "Desc" overprint by 5 px
+          src/tabs/MissionTab.jsx#2 (multicopter): "Pack: 393.963 kWh" and "Desc" overprint by 7 px
   PASS  mutant text performance: V-n marks judged at a plot wider than the chart
           src/tabs/PerformanceTab.jsx#1 (hybrid, imperial): "Va 130.2kts" and "Vd 162.8kts" overprint by 1 px
   PASS  mutant text propulsion: the axis title outside
@@ -7823,7 +7883,7 @@ Source mutants (each must be caught):
   PASS  mutant text cost: break-even right of the plot
           src/tabs/CostTab.jsx#3 (multicopter): "Break-even" leaves the chart by 39 px
   PASS  mutant text mission: rows judged at a plot wider than the chart
-          src/tabs/MissionTab.jsx#3 (multicopter): "Desc" and "Res" overprint by 4 px
+          src/tabs/MissionTab.jsx#3 (multicopter): "Desc" and "Res" overprint by 6 px
   PASS  mutant text performance: the design range over the reference range
           src/tabs/PerformanceTab.jsx#2 (hybrid): "Design range 161.1 km" and "Joby target 161 km" overprint by 9 px
   PASS  mutant text stability: the margin band's names right of the chart
@@ -7863,9 +7923,9 @@ Source mutants (each must be caught):
   PASS  mutant text convergence: the T/W sweep's axis title outside
           src/tabs/ConvergenceTab.jsx#4 (multicopter): "MTOW (kg)" leaves the chart by 10 px
   PASS  mutant text battery: time ticks at uneven steps
-          src/tabs/BatteryTab.jsx#1 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3216
+          src/tabs/BatteryTab.jsx#1 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3217
   PASS  mutant text mission: energy left ticks at uneven steps
-          src/tabs/MissionTab.jsx#3 (multicopter): the left axis has uneven ticks: 0 75 150 298.8
+          src/tabs/MissionTab.jsx#3 (multicopter): the left axis has uneven ticks: 0 150 425.5
   PASS  mutant text performance: load factor ticks at uneven steps
           src/tabs/PerformanceTab.jsx#1 (multicopter): the left axis has uneven ticks: -2.5 -0.5 1.5 4.5
   PASS  mutant text battery: charge ticks at uneven steps
@@ -7875,9 +7935,9 @@ Source mutants (each must be caught):
   PASS  mutant text performance: range ticks at uneven steps
           src/tabs/PerformanceTab.jsx#2 (multicopter): the left axis has uneven ticks: 0 65 130 250
   PASS  mutant text convergence: the converged mass's name on its line
-          src/tabs/ConvergenceTab.jsx#1 (multicopter): "Converged: 2675 kg" is struck through by its own line
+          src/tabs/ConvergenceTab.jsx#1 (multicopter): "Converged: 3241 kg" is struck through by its own line
   PASS  mutant text mission: time ticks at uneven steps
-          src/tabs/MissionTab.jsx#4 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3216
+          src/tabs/MissionTab.jsx#4 (multicopter): the bottom axis has uneven ticks: 0 850 1700 3217
   PASS  mutant text performance: the limit's name on its line
           src/tabs/PerformanceTab.jsx#1 (multicopter): "n=2" is struck through by its own line
 
@@ -7887,7 +7947,7 @@ CHART MARKERS: 191 passed, 0 failed
 
 </details>
 
-<details><summary><code>gallery.mjs</code> — exit 0, 52010 ms</summary>
+<details><summary><code>gallery.mjs</code> — exit 0, 57994 ms</summary>
 
 ```
   6 of 6 layouts converge as the app switches to them: liftcruise, hybrid, hybridPusher, tiltrotor, multicopter, sideBySide
@@ -7967,7 +8027,7 @@ DESIGN GALLERY GATE PASSED
 
 </details>
 
-<details><summary><code>wing-borne-display.mjs</code> — exit 0, 943471 ms</summary>
+<details><summary><code>wing-borne-display.mjs</code> — exit 0, 453375 ms</summary>
 
 ```
   multicopter: no wing
@@ -8045,7 +8105,7 @@ MUTANTS — each must be caught
   PASS  mutant caught: report KPI: the old value
           report: multicopter report: KPI "0.0%", not "—"
   PASS  mutant caught: report abstract: the old sentence
-          report: multicopter report: abstract says ", reserve included, of ¦224.10 kWh¦, actual lift-to-drag ratio of ¦5.80¦, and a static margin of ¦—¦with the sized tail. The hover po"
+          report: multicopter report: abstract says ", reserve included, of ¦319.11 kWh¦, actual lift-to-drag ratio of ¦4.92¦, and a static margin of ¦—¦with the sized tail. The hover po"
   PASS  mutant caught: report benchmark: the old target
           report: multicopter report: benchmark row "—" "5–25 %" "n/a, no wing"
   PASS  mutant caught: report benchmark: the old literals
@@ -8087,9 +8147,9 @@ MUTANTS — each must be caught
   PASS  mutant caught: history: the stored text shown with its unit
           history, gallery, design space: history: new multicopter entry shown as "— % Energy"
   PASS  mutant caught: gallery: the stored 0 believed
-          history, gallery, design space: gallery card, multicopter: "0%, 14%", not "—"
+          history, gallery, design space: gallery card, multicopter: "14%, 0%", not "—"
   PASS  mutant caught: gallery card: a unit on the dash
-          history, gallery, design space: gallery card, multicopter: "—%, 14%", not "—"
+          history, gallery, design space: gallery card, multicopter: "14%, —%", not "—"
   PASS  mutant caught: gallery detail: a unit on the dash
           history, gallery, design space: gallery detail, multicopter: "— %", not "—"
   PASS  mutant caught: design space: null * 100 collected
@@ -8116,7 +8176,7 @@ WING-BORNE DISPLAY GATE PASSED
 
 </details>
 
-<details><summary><code>provenance-report.mjs</code> — exit 0, 7294 ms</summary>
+<details><summary><code>provenance-report.mjs</code> — exit 0, 1905 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
@@ -8130,18 +8190,18 @@ INPUTS — 89 registered
   derived      16   18%  ███████
   unverified   27   30%  ████████████
 
-OUTPUTS — 481 registered
-  validated    15    3%  █
+OUTPUTS — 482 registered
+  validated    16    3%  █
   calibrated    5    1%  
   sourced     130   27%  ███████████
   derived     246   51%  ████████████████████
   unverified   84   17%  ███████
 
 ══════════════════════════════════════════════════════════════════════════
-Engine emits 481 distinct keys over 16 runs (481 on the reference run); 481 are registered.
+Engine emits 482 distinct keys over 16 runs (482 on the reference run); 482 are registered.
 Every emitted output is classified.
 
-Bottom line: 15 of 481 engine outputs (3%) have been
+Bottom line: 16 of 482 engine outputs (3%) have been
 compared numerically against published aircraft data.
 
 ══════════════════════════════════════════════════════════════════════════
@@ -8150,7 +8210,7 @@ PROVENANCE GATE PASSED - every output any layout emits is classified.
 
 </details>
 
-<details><summary><code>api.mjs</code> — exit 0, 3528 ms</summary>
+<details><summary><code>api.mjs</code> — exit 0, 4351 ms</summary>
 
 ```
 ENGINE API GATE
@@ -8162,11 +8222,11 @@ ENGINE API GATE
   PASS  size() returns warnings and the domain with the numbers
   PASS  sizeMany() sizes each case
   PASS  a design that does not close reports converged: false
-  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"3d819a18eec8","dirty":false,"builtAt":null,"mode":"node-api"}
+  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"48fbf903946a","dirty":false,"builtAt":null,"mode":"node-api"}
   PASS  reopen() reproduces a record
   PASS  engineVersion() reports the package and format versions
   PASS  docs/API.md documents every export  — 19 exports
-  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit 3d819a18eec8; API 1; design format 1)
+  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit 48fbf903946a; API 1; design format 1)
   PASS  a clean design exits 0
   PASS  a design that does not close exits 1
   PASS  unreadable input exits 2
@@ -8180,7 +8240,7 @@ ENGINE API GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>turboelectric.mjs</code> — exit 0, 1611 ms</summary>
+<details><summary><code>turboelectric.mjs</code> — exit 0, 4335 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -8227,7 +8287,7 @@ TURBOELECTRIC POWERTRAIN
 
   PASS  the pack and mission energy are not VAL on a turboelectric design
   PASS  the fuel outputs are not VAL on a battery design (they are zero)
-  PASS  the take-off-mass card quotes the measured error for its own powertrain  — -11.1% on the one published turboelectric aircraft | ±6.0% mean error over 7 published aircraft
+  PASS  the take-off-mass card quotes the measured error for its own powertrain  — -11.1% on the one published turboelectric aircraft | ±11.0% mean error over 7 published aircraft
   PASS  the card no longer types its own accuracy figure
   PASS  every chip reads the powertrain of the design on screen
   PASS  the Cost tab says it does not price fuel
@@ -8239,7 +8299,7 @@ TURBOELECTRIC GATE PASSED (24 checks)
 
 </details>
 
-<details><summary><code>cpacs-export.mjs</code> — exit 0, 1281 ms</summary>
+<details><summary><code>cpacs-export.mjs</code> — exit 0, 4022 ms</summary>
 
 ```
 CPACS AND TRACEABILITY EXPORT GATE
@@ -8253,12 +8313,12 @@ CPACS AND TRACEABILITY EXPORT GATE
   PASS  multicopter: valid CPACS 3.5.1
   PASS  sideBySide: valid CPACS 3.5.1
   PASS  …and the validator rejects a document missing a required mass
-  PASS  liftcruise: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3557.25, OEM 3102.25 + payload 455
-  PASS  hybrid: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2429.46, OEM 1974.47 + payload 455
-  PASS  hybridPusher: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2901.55, OEM 2446.55 + payload 455
-  PASS  tiltrotor: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2048.38, OEM 1593.38 + payload 455
-  PASS  multicopter: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3065.34, OEM 2610.34 + payload 455
-  PASS  sideBySide: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2426.78, OEM 1971.78 + payload 455
+  PASS  liftcruise: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2787.05, OEM 2332.05 + payload 455
+  PASS  hybrid: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2421.97, OEM 1966.97 + payload 455
+  PASS  hybridPusher: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2773.57, OEM 2318.57 + payload 455
+  PASS  tiltrotor: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 2378.5, OEM 1923.5 + payload 455
+  PASS  multicopter: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 3314.24, OEM 2859.24 + payload 455
+  PASS  sideBySide: take-off mass, OEM + payload, and group sums all agree with the engine  — MTOM 1829.91, OEM 1374.91 + payload 455
   PASS  names are XML-escaped
   PASS  the header names the engine and the input hash
   PASS  a non-converged design is refused, not exported
@@ -8275,7 +8335,7 @@ EXPORT GATE PASSED (25 checks)
 
 </details>
 
-<details><summary><code>release.mjs</code> — exit 0, 145 ms</summary>
+<details><summary><code>release.mjs</code> — exit 0, 153 ms</summary>
 
 ```
 RELEASE GATE
@@ -8301,7 +8361,7 @@ RELEASE GATE PASSED (0.2.0-dev, in preparation)
 
 </details>
 
-<details><summary><code>aircraft-classes.mjs</code> — exit 0, 539 ms</summary>
+<details><summary><code>aircraft-classes.mjs</code> — exit 0, 561 ms</summary>
 
 ```
 AIRCRAFT-CLASS GATE
@@ -8340,7 +8400,7 @@ AIRCRAFT-CLASS GATE PASSED (27 checks)
 
 </details>
 
-<details><summary><code>trainer.mjs</code> — exit 0, 129 ms</summary>
+<details><summary><code>trainer.mjs</code> — exit 0, 140 ms</summary>
 
 ```
 TRAINER GATE
@@ -8410,7 +8470,7 @@ TRAINER GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>trainer-domain.mjs</code> — exit 0, 454 ms</summary>
+<details><summary><code>trainer-domain.mjs</code> — exit 0, 517 ms</summary>
 
 ```
 
@@ -8448,7 +8508,7 @@ TRAINER DOMAIN GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>gear-drag.mjs</code> — exit 0, 535 ms</summary>
+<details><summary><code>gear-drag.mjs</code> — exit 0, 591 ms</summary>
 
 ```
 
@@ -8552,7 +8612,7 @@ AIRCRAFT DOMAIN GATE PASSED (35 checks)
 
 </details>
 
-<details><summary><code>transport.mjs</code> — exit 0, 978 ms</summary>
+<details><summary><code>transport.mjs</code> — exit 0, 1092 ms</summary>
 
 ```
 TRANSPORT GATE
@@ -8636,7 +8696,7 @@ TRANSPORT GATE PASSED (60 checks)
 
 </details>
 
-<details><summary><code>transport-mission.mjs</code> — exit 0, 328 ms</summary>
+<details><summary><code>transport-mission.mjs</code> — exit 0, 341 ms</summary>
 
 ```
 TRANSPORT MISSION AND LAYOUT GATE
@@ -8731,7 +8791,7 @@ TRANSPORT MISSION GATE PASSED (70 checks)
 
 </details>
 
-<details><summary><code>transport-aero.mjs</code> — exit 0, 1829 ms</summary>
+<details><summary><code>transport-aero.mjs</code> — exit 0, 1770 ms</summary>
 
 ```
 TRANSPORT DRAG BUILD-UP GATE
@@ -8788,7 +8848,7 @@ TRANSPORT DRAG GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>bizjet.mjs</code> — exit 0, 392 ms</summary>
+<details><summary><code>bizjet.mjs</code> — exit 0, 412 ms</summary>
 
 ```
 BUSINESS-JET GATE
@@ -8822,7 +8882,7 @@ BUSINESS-JET GATE PASSED (15 checks)
 
 </details>
 
-<details><summary><code>aircraft-engine.mjs</code> — exit 0, 1239 ms</summary>
+<details><summary><code>aircraft-engine.mjs</code> — exit 0, 1305 ms</summary>
 
 ```
 AIRCRAFT ENGINE GATE
@@ -9052,7 +9112,7 @@ AIRCRAFT ENGINE GATE PASSED (185 checks)
 
 </details>
 
-<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2185 ms</summary>
+<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2751 ms</summary>
 
 ```
 AIRCRAFT BUILD & FLY GATE
@@ -9122,13 +9182,13 @@ AIRCRAFT BUILD & FLY GATE PASSED (49 checks)
 
 </details>
 
-<details><summary><code>evtol-pack-view.mjs</code> — exit 0, 3741 ms</summary>
+<details><summary><code>evtol-pack-view.mjs</code> — exit 0, 4844 ms</summary>
 
 ```
 eVTOL pack view — the sized battery pack, module by module
 
 0. Cases
-  PASS  the view draws exactly the six layouts the Build tab builds, and every case is a converged pack it draws  — default 222S37P · 8,214 cells · 799 V · 147.9 kWh; liftcruise 222S40P · 8,880 cells · 799 V · 159.8 kWh; hybrid 222S36P · 7,992 cells · 799 V · 143.9 kWh; hybridPusher 222S45P · 9,990 cells · 799 V · 179.8 kWh; tiltrotor 222S43P · 9,546 cells · 799 V · 171.8 kWh; multicopter 222S74P · 16,428 cells · 799 V · 295.7 kWh; sideBySide 222S39P · 8,658 cells · 799 V · 155.8 kWh; turboelectric 222S6P · 1,332 cells · 799 V · 24.0 kWh
+  PASS  the view draws exactly the six layouts the Build tab builds, and every case is a converged pack it draws  — default 222S37P · 8,214 cells · 799 V · 147.9 kWh; liftcruise 222S40P · 8,880 cells · 799 V · 159.8 kWh; hybrid 222S36P · 7,992 cells · 799 V · 143.9 kWh; hybridPusher 222S45P · 9,990 cells · 799 V · 179.8 kWh; tiltrotor 222S43P · 9,546 cells · 799 V · 171.8 kWh; multicopter 222S95P · 21,090 cells · 799 V · 379.6 kWh; sideBySide 222S39P · 8,658 cells · 799 V · 155.8 kWh; turboelectric 222S6P · 1,332 cells · 799 V · 24.0 kWh
 
 1. The pack the sizer counted
   PASS  the modules are whole 16S modules and at most one shorter one, last, adding up to Nseries  — default 14 modules: 13 × 16S + 1 × 14S (uneven)
@@ -9143,7 +9203,7 @@ eVTOL pack view — the sized battery pack, module by module
   PASS  IMP: every row's figure is recomputed here and matches, and no row is missing or untraced  — 40 rows on the default
   PASS  IMP: the rows marked F-13 are exactly those that follow Npar or the hover current  — 25 of 40 on the default
   PASS  every row says where it comes from: sized, datasheet, derived or drawn, with its how
-  PASS  the turboelectric pack has no hover or cruise rows and no current markers; the battery-electric ones have both
+  PASS  the turboelectric pack has no hover or cruise rows and no current markers; the battery-electric ones have both, each at its own phase's current  — liftcruise 740 A/198 A, hybrid 702 A/198 A, hybridPusher 737 A/253 A, tiltrotor 780 A/284 A, multicopter 445 A/461 A, sideBySide 278 A/186 A
 
 3. The drawing
   PASS  modules never overlap, stay inside the tray, and none stands over a gap  — default: 14 modules, 2 layers
@@ -9175,7 +9235,7 @@ eVTOL pack view — the sized battery pack, module by module
 
 </details>
 
-<details><summary><code>evtol-cooling-view.mjs</code> — exit 0, 6469 ms</summary>
+<details><summary><code>evtol-cooling-view.mjs</code> — exit 0, 6570 ms</summary>
 
 ```
 eVTOL pack cooling — six ways to cool the sized pack, through the whole mission
@@ -9232,7 +9292,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>evtol-power-view.mjs</code> — exit 0, 4704 ms</summary>
+<details><summary><code>evtol-power-view.mjs</code> — exit 0, 4599 ms</summary>
 
 ```
 1. The rule and its table
@@ -9280,7 +9340,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>evtol-cabin-view.mjs</code> — exit 0, 9941 ms</summary>
+<details><summary><code>evtol-cabin-view.mjs</code> — exit 0, 7633 ms</summary>
 
 ```
   PASS  every case draws a cabin (the default, the app's layouts, the coaxial multicopter, four occupants and one)
@@ -9293,7 +9353,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
   PASS  each opening runs from the highest floor to the lowest roof rail over its span (sampled every 2 cm here), and its width is the span less the beams
   PASS  the exit ellipse is 19 by 26 inches, and the plan's test agrees with a 25-times-finer one on known openings  — upright /  / on its side
   PASS  every opening's gauge as a 25-times-finer test finds it, and the row says whether every opening admits it
-  PASS  each part's closest approach to an upward door's swing is a real point of it, at least as close as a 1°, 25 × 21 brute force finds (to 2 mm), and a door slides aft exactly when a part comes within the clearance  — 124 close approaches, 44 closer than the brute force; default 4, liftcruise 2, hybrid 4, hybridPusher 2, tiltrotor 2, multicopter 4, sideBySide 2, coaxial 4, four 4, one 2 sliding
+  PASS  each part's closest approach to an upward door's swing is a real point of it, at least as close as a 1°, 25 × 21 brute force finds (to 2 mm), and a door slides aft exactly when a part comes within the clearance  — 130 close approaches, 44 closer than the brute force; default 4, liftcruise 2, hybrid 4, hybridPusher 2, tiltrotor 2, multicopter 4, sideBySide 2, coaxial 4, four 4, one 2 sliding
   PASS  the obstacles: the wing at its root mid-chord, a rotor at its hub and a point 1 m above it
   PASS  the crush depth under each seat: floor underside down to the skin under the whole footprint, or to the pack's top where the seat is over the pack (within 3 mm of a finer survey)  — default 0.00 / 0.00 / 0.00 / 0.02 / 0.02 m; multicopter 0.01 / 0.00 / 0.00 / 0.02 / 0.02 m
   PASS  outsideBy is the distance it defines, at every point of a 13 × 13 grid reaching 0.3 m beyond the skin on every side (below the keel, beside the sides, past the corners) at 7 stations of every case
@@ -9327,7 +9387,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>detail-design.mjs</code> — exit 0, 7891 ms</summary>
+<details><summary><code>detail-design.mjs</code> — exit 0, 7182 ms</summary>
 
 ```
   PASS  every case draws (the default and the app's 6 layouts)
@@ -9372,7 +9432,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>aircraft-turbofan.mjs</code> — exit 0, 2912 ms</summary>
+<details><summary><code>aircraft-turbofan.mjs</code> — exit 0, 2831 ms</summary>
 
 ```
 AIRCRAFT TURBOFAN GATE
@@ -9437,7 +9497,7 @@ AIRCRAFT TURBOFAN GATE
 
 </details>
 
-<details><summary><code>aircraft-turboprop.mjs</code> — exit 0, 2590 ms</summary>
+<details><summary><code>aircraft-turboprop.mjs</code> — exit 0, 2626 ms</summary>
 
 ```
 AIRCRAFT TURBOPROP GATE
@@ -9490,7 +9550,7 @@ AIRCRAFT TURBOPROP GATE
 
 </details>
 
-<details><summary><code>aircraft-piston.mjs</code> — exit 0, 2103 ms</summary>
+<details><summary><code>aircraft-piston.mjs</code> — exit 0, 2138 ms</summary>
 
 ```
 AIRCRAFT PISTON GATE
@@ -9543,7 +9603,7 @@ AIRCRAFT PISTON GATE
 
 </details>
 
-<details><summary><code>sbs-rotor-support.mjs</code> — exit 0, 901 ms</summary>
+<details><summary><code>sbs-rotor-support.mjs</code> — exit 0, 1083 ms</summary>
 
 ```
 ==============================================================================
@@ -9576,7 +9636,7 @@ SIDE-BY-SIDE ROTOR SUPPORT — NASA's faired wing (NDARC tiltrotor wing model)
   PASS  no download is added: k stays 0, and the check says why (inside NASA's aircraft figure of merit)  — k 0, hover efficiency 0.68
   PASS  the cruise flies NASA's L/De, which already holds the support's drag  — L/De 7.2
   PASS  the support's drag area is reported in the breakdown and the total  — 2.14 of 9.31 ft2
-  PASS  and flown nowhere: the support's area enters only the total, and the total only the wing CD0 (null without a wing) and the report  — fDqSupport_i on lines 941, 948; fDq_i on lines 941, 945, 948
+  PASS  and flown nowhere: the support's area enters only the total, and the total only the wing CD0 (null without a wing), the report and the multicopter's predicted cruise, which the side-by-side never flies  — fDqSupport_i on lines 975, 982; fDq_i on lines 975, 979, 982, 1096 (line 1096 the multicopter's cruise; that branch multicopter-only: true; the side-by-side flies rotorCruise: false)
   PASS  no other layout changes: no support, no chord, no support drag  — Quad-E booms 254.2 kg, L+C-E booms 81.9 kg
   PASS  the F_T floor's weight is measured: the manual's F_T would make the support heavier, not lighter  — 59.0 kg floored, 68.9 kg at F_T 1.6384 (x1.169)
 
@@ -9601,7 +9661,7 @@ SIDE-BY-SIDE ROTOR SUPPORT GATE PASSED
 
 </details>
 
-<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 4305 ms</summary>
+<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 4348 ms</summary>
 
 ```
 AIRCRAFT FREE-FLIGHT GATE
@@ -9739,7 +9799,7 @@ AIRCRAFT FREE-FLIGHT GATE PASSED (101 checks)
 
 </details>
 
-<details><summary><code>pilot-training.mjs</code> — exit 0, 2891 ms</summary>
+<details><summary><code>pilot-training.mjs</code> — exit 0, 2798 ms</summary>
 
 ```
 PILOT TRAINING GATE
@@ -9872,7 +9932,7 @@ PILOT TRAINING GATE PASSED (108 checks)
 
 </details>
 
-<details><summary><code>turboprop.mjs</code> — exit 0, 137 ms</summary>
+<details><summary><code>turboprop.mjs</code> — exit 0, 153 ms</summary>
 
 ```
 TURBOPROP GATE
@@ -9957,7 +10017,7 @@ TURBOPROP GATE PASSED (59 checks)
 
 </details>
 
-<details><summary><code>formula-register.mjs</code> — exit 0, 197 ms</summary>
+<details><summary><code>formula-register.mjs</code> — exit 0, 215 ms</summary>
 
 ```
 ==============================================================================
@@ -9986,7 +10046,7 @@ FORMULA REGISTER GATE PASSED (15 checks, 2429 formulas verified against source)
 
 </details>
 
-<details><summary><code>formula-markers.mjs</code> — exit 0, 2856 ms</summary>
+<details><summary><code>formula-markers.mjs</code> — exit 0, 3230 ms</summary>
 
 ```
 FORMULA MARKERS GATE
@@ -10015,7 +10075,7 @@ FORMULA MARKERS GATE
 
 </details>
 
-<details><summary><code>phase2-ledger.mjs</code> — exit 0, 114 ms</summary>
+<details><summary><code>phase2-ledger.mjs</code> — exit 0, 118 ms</summary>
 
 ```
 ==============================================================================
@@ -10067,7 +10127,7 @@ PHASE 2 LEDGER GATE PASSED (25 checks, 1288 relations, 7685 of 25760 determinati
 
 </details>
 
-<details><summary><code>report-manifest.mjs</code> — exit 0, 73 ms</summary>
+<details><summary><code>report-manifest.mjs</code> — exit 0, 83 ms</summary>
 
 ```
 ==============================================================================
@@ -10075,13 +10135,13 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
 ==============================================================================
 
 -- 1. both manifests parse, and parse into something --
-  PASS  the npm test script parses into harness invocations  — 211 invocations, 210 distinct
-  PASS  the shared harness manifest is a well-formed list of [file, proves]  — 165 entries, 165 distinct
+  PASS  the npm test script parses into harness invocations  — 212 invocations, 211 distinct
+  PASS  the shared harness manifest is a well-formed list of [file, proves]  — 166 entries, 166 distinct
   PASS  neither manifest lists the same harness twice  — runner repeats 1 (golden-master runs twice, by design), report repeats 0
   PASS  the shared manifest exports HARNESSES and nothing else  — exports: HARNESSES
   PASS  the shared manifest declares nothing besides the list, so the whole-file skip in constants.mjs cannot hide a constant  — 0 other declaration(s), 0 import(s) — it must execute nothing when imported
-  PASS  every harness the runner names exists on disk  — all 210 present
-  PASS  every harness the report names exists on disk  — all 165 present
+  PASS  every harness the runner names exists on disk  — all 211 present
+  PASS  every harness the report names exists on disk  — all 166 present
 
 -- 2. a harness that holds an AUDIT/ artefact to the code must be reported --
   PASS  formula-register.mjs is described in the report  — holds AUDIT/FORMULA-REGISTER.md to the source it was extracted from
@@ -10092,7 +10152,7 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
   PASS  report-manifest.mjs is run by npm test  — in the test script
 
 -- 3. every reported harness is actually gated in npm test --
-  PASS  no harness is described in the report but left out of the test script  — all 165 reported harnesses run in npm test
+  PASS  no harness is described in the report but left out of the test script  — all 166 reported harnesses run in npm test
 
 -- 4. the runner-only population is pinned, so a NEW omission fails --
   PASS  the number of harnesses that run but are not described has not grown  — 45 runner-only, pinned at 45
@@ -10114,13 +10174,13 @@ REPORT MANIFEST GATE — the runner's harness list against the report's
 
   on disk but in neither manifest (9): calibrate.mjs, drone-build-fly.mjs, drone-live-flight.mjs, evtol-build-lab.mjs, mission-flight-3d.mjs, report.mjs, sensitivity.mjs, test-flight.mjs, ui-audit.mjs
 
-REPORT MANIFEST GATE PASSED (16 checks, runner 210, report 165, runner-only 45)
+REPORT MANIFEST GATE PASSED (16 checks, runner 211, report 166, runner-only 45)
 ==============================================================================
 ```
 
 </details>
 
-<details><summary><code>report-norm.mjs</code> — exit 0, 100 ms</summary>
+<details><summary><code>report-norm.mjs</code> — exit 0, 112 ms</summary>
 
 ```
 REPORT NORM GATE
@@ -10162,7 +10222,7 @@ REPORT NORM GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>paper-claims.mjs</code> — exit 0, 107550 ms</summary>
+<details><summary><code>paper-claims.mjs</code> — exit 0, 31548 ms</summary>
 
 ```
 PAPER CLAIM GATE
@@ -10170,7 +10230,7 @@ PAPER CLAIM GATE
 Checking 2 document(s): README.md, VFS-Forum-83-abstract.md
 
   ok   binding: lift+cruise ratio at 161 km 0.757
-  ok   binding: multicopter ratio at 161 km 0.236
+  ok   binding: multicopter ratio at 161 km 0.218
   ok   binding: hybrid ratio at 161 km  0.787
   ok   binding: lift+cruise crossover   116.1 km
   ok   binding: hybrid crossover        121.7 km
@@ -10178,9 +10238,9 @@ Checking 2 document(s): README.md, VFS-Forum-83-abstract.md
   ok   binding: tiltrotor crossover     110.2 km
   ok   binding: lift+cruise ratio at 10 km 1.499
   ok   binding: tiltrotor ratio at 10 km 1.075
-  ok   binding: multicopter ratio at 10 km 0.548
+  ok   binding: multicopter ratio at 10 km 0.464
   ok   binding: side-by-side ratio at 10 km 0.754
-  ok   binding: multicopter at 5-min reserve 1.058
+  ok   binding: multicopter at 5-min reserve 0.874
   ok   binding: side-by-side at 5-min reserve 1.431
   ok   binding: hybrid ratio at 10 km   1.432
   ok   binding: hybrid pusher ratio at 161 km 0.666
@@ -10209,8 +10269,8 @@ Checking 2 document(s): README.md, VFS-Forum-83-abstract.md
   ok   best rotor model in sweep (the cost of guessing) 23.6%
   ok   groups at or better than AFDD in population 11
   ok   mean out-of-population degradation ×1.3
-  ok   registered outputs               481
-  ok   validated outputs                15
+  ok   registered outputs               482
+  ok   validated outputs                16
   ok   golden master cases              277
 
 PASS: all 43 numeric claims in paper/ are reproduced by the harnesses
@@ -10218,7 +10278,7 @@ PASS: all 43 numeric claims in paper/ are reproduced by the harnesses
 
 </details>
 
-<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 886 ms</summary>
+<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 1175 ms</summary>
 
 ```
 VTOL AUTOPILOT GATE
@@ -10276,7 +10336,7 @@ VTOL AUTOPILOT GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-frames.mjs</code> — exit 0, 70 ms</summary>
+<details><summary><code>drone-frames.mjs</code> — exit 0, 81 ms</summary>
 
 ```
 DRONE FRAME GATE
@@ -10299,7 +10359,7 @@ DRONE FRAME GATE PASSED (12 checks)
 
 </details>
 
-<details><summary><code>drone-components.mjs</code> — exit 0, 78 ms</summary>
+<details><summary><code>drone-components.mjs</code> — exit 0, 84 ms</summary>
 
 ```
 DRONE COMPONENT CATALOGUE GATE
@@ -10341,7 +10401,7 @@ DRONE COMPONENT CATALOGUE GATE PASSED (13 checks)
 
 </details>
 
-<details><summary><code>drone-rotor.mjs</code> — exit 0, 103 ms</summary>
+<details><summary><code>drone-rotor.mjs</code> — exit 0, 114 ms</summary>
 
 ```
 DRONE ROTOR GATE
@@ -10401,7 +10461,7 @@ DRONE ROTOR GATE PASSED (14 checks)
 
 </details>
 
-<details><summary><code>drone-motor.mjs</code> — exit 0, 80 ms</summary>
+<details><summary><code>drone-motor.mjs</code> — exit 0, 88 ms</summary>
 
 ```
 DRONE MOTOR GATE
@@ -10497,7 +10557,7 @@ DRONE MOTOR GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-esc.mjs</code> — exit 0, 85 ms</summary>
+<details><summary><code>drone-esc.mjs</code> — exit 0, 91 ms</summary>
 
 ```
 DRONE ESC GATE
@@ -10563,7 +10623,7 @@ DRONE ESC GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-battery.mjs</code> — exit 0, 77 ms</summary>
+<details><summary><code>drone-battery.mjs</code> — exit 0, 81 ms</summary>
 
 ```
 DRONE BATTERY GATE
@@ -10633,7 +10693,7 @@ DRONE BATTERY GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>drone-sizing.mjs</code> — exit 0, 116 ms</summary>
+<details><summary><code>drone-sizing.mjs</code> — exit 0, 151 ms</summary>
 
 ```
 DRONE SIZING GATE
@@ -10706,7 +10766,7 @@ DRONE SIZING GATE PASSED (51 checks)
 
 </details>
 
-<details><summary><code>drone-trade.mjs</code> — exit 0, 1594 ms</summary>
+<details><summary><code>drone-trade.mjs</code> — exit 0, 1882 ms</summary>
 
 ```
 DRONE TRADE GATE
@@ -10756,7 +10816,7 @@ DRONE TRADE GATE PASSED (21 checks)
 
 </details>
 
-<details><summary><code>drone-airframe.mjs</code> — exit 0, 84 ms</summary>
+<details><summary><code>drone-airframe.mjs</code> — exit 0, 91 ms</summary>
 
 ```
 DRONE AIRFRAME GATE
@@ -10814,7 +10874,7 @@ DRONE AIRFRAME GATE PASSED (33 checks)
 
 </details>
 
-<details><summary><code>drone-dynamics.mjs</code> — exit 0, 5188 ms</summary>
+<details><summary><code>drone-dynamics.mjs</code> — exit 0, 5908 ms</summary>
 
 ```
 DRONE DYNAMICS GATE
@@ -10923,7 +10983,7 @@ DRONE DYNAMICS GATE PASSED (74 checks)
 
 </details>
 
-<details><summary><code>drone-playback.mjs</code> — exit 0, 784 ms</summary>
+<details><summary><code>drone-playback.mjs</code> — exit 0, 829 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -11028,7 +11088,7 @@ DRONE PLAYBACK GATE PASSED
 
 </details>
 
-<details><summary><code>drone-risk.mjs</code> — exit 0, 122 ms</summary>
+<details><summary><code>drone-risk.mjs</code> — exit 0, 141 ms</summary>
 
 ```
 DRONE RISK GATE
@@ -11081,7 +11141,7 @@ DRONE RISK GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-avionics.mjs</code> — exit 0, 88 ms</summary>
+<details><summary><code>drone-avionics.mjs</code> — exit 0, 90 ms</summary>
 
 ```
 DRONE AVIONICS GATE
@@ -11132,7 +11192,7 @@ DRONE AVIONICS GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>drone-autopilot.mjs</code> — exit 0, 152 ms</summary>
+<details><summary><code>drone-autopilot.mjs</code> — exit 0, 173 ms</summary>
 
 ```
 DRONE AUTOPILOT GATE
@@ -11214,7 +11274,7 @@ DRONE AUTOPILOT GATE PASSED (53 checks)
 
 </details>
 
-<details><summary><code>drone-obstacles.mjs</code> — exit 0, 79 ms</summary>
+<details><summary><code>drone-obstacles.mjs</code> — exit 0, 72 ms</summary>
 
 ```
 DRONE OBSTACLE GATE
@@ -11304,7 +11364,7 @@ DRONE OBSTACLE GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 23651 ms</summary>
+<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 22480 ms</summary>
 
 ```
 DRONE FLIGHT ENERGY GATE
@@ -11354,7 +11414,7 @@ DRONE FLIGHT ENERGY GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-power-path.mjs</code> — exit 0, 1756 ms</summary>
+<details><summary><code>drone-power-path.mjs</code> — exit 0, 2450 ms</summary>
 
 ```
 1. The sources: NBS Handbook 100, AN885, the catalogue's own words
@@ -11410,7 +11470,7 @@ DRONE POWER PATH GATE PASSED
 
 </details>
 
-<details><summary><code>drone-motor-internals.mjs</code> — exit 0, 2926 ms</summary>
+<details><summary><code>drone-motor-internals.mjs</code> — exit 0, 2095 ms</summary>
 
 ```
 1. The sources: the catalogue's own words, AN885, NBS Handbook 100
@@ -11461,7 +11521,7 @@ DRONE MOTOR INTERNALS GATE PASSED
 
 </details>
 
-<details><summary><code>drone-gusts.mjs</code> — exit 0, 2314 ms</summary>
+<details><summary><code>drone-gusts.mjs</code> — exit 0, 2504 ms</summary>
 
 ```
 DRONE GUSTS GATE
@@ -11515,7 +11575,7 @@ DRONE GUSTS GATE
 
 </details>
 
-<details><summary><code>drone-failure-explorer.mjs</code> — exit 0, 3562 ms</summary>
+<details><summary><code>drone-failure-explorer.mjs</code> — exit 0, 3866 ms</summary>
 
 ```
 DRONE FAILURE EXPLORER GATE
@@ -11574,7 +11634,7 @@ DRONE FAILURE EXPLORER GATE
 
 </details>
 
-<details><summary><code>materials-ashby.mjs</code> — exit 0, 2374 ms</summary>
+<details><summary><code>materials-ashby.mjs</code> — exit 0, 1823 ms</summary>
 
 ```
 MATERIALS AND MATERIAL INDICES GATE
@@ -11640,7 +11700,7 @@ MATERIALS AND MATERIAL INDICES GATE
 
 </details>
 
-<details><summary><code>drone-flight-electronics.mjs</code> — exit 0, 2366 ms</summary>
+<details><summary><code>drone-flight-electronics.mjs</code> — exit 0, 2485 ms</summary>
 
 ```
 1. The DShot frame, as PX4's driver words it (PX4-Autopilot 58453d9, dshot.c)
@@ -11719,7 +11779,7 @@ DRONE FLIGHT ELECTRONICS GATE PASSED
 
 </details>
 
-<details><summary><code>drone-coaxial-pair.mjs</code> — exit 0, 4392 ms</summary>
+<details><summary><code>drone-coaxial-pair.mjs</code> — exit 0, 4899 ms</summary>
 
 ```
 1. The momentum model solved apart from the module (Yang et al. 2024, Eqs. 29-31, by bisection)
@@ -11788,7 +11848,7 @@ DRONE COAXIAL PAIR GATE PASSED
 
 </details>
 
-<details><summary><code>drone-winding-layout.mjs</code> — exit 0, 2142 ms</summary>
+<details><summary><code>drone-winding-layout.mjs</code> — exit 0, 2389 ms</summary>
 
 ```
 1. Meier's worked example: 24 slots, 28 poles (thesis, eq. 3.1, Figure B.1, p. 36)
@@ -11841,7 +11901,7 @@ DRONE WINDING LAYOUT GATE PASSED
 
 </details>
 
-<details><summary><code>drone-detail.mjs</code> — exit 0, 2257 ms</summary>
+<details><summary><code>drone-detail.mjs</code> — exit 0, 3285 ms</summary>
 
 ```
 1. The masses, on the app's default design and on designs the Build tab makes
@@ -11894,7 +11954,7 @@ DRONE DETAIL GATE PASSED
 
 </details>
 
-<details><summary><code>drone-flight-estimate.mjs</code> — exit 0, 7183 ms</summary>
+<details><summary><code>drone-flight-estimate.mjs</code> — exit 0, 8552 ms</summary>
 
 ```
   PASS  the five designs size (converged), the two-pack one with two packs  — default quad 1 pack(s), 4-in-1 board 1 pack(s), hexa 1 pack(s), two packs 2 pack(s), coaxial octo 1 pack(s)
@@ -11962,7 +12022,7 @@ DRONE FLIGHT ESTIMATE GATE PASSED
 
 </details>
 
-<details><summary><code>drone-build-guide.mjs</code> — exit 0, 2814 ms</summary>
+<details><summary><code>drone-build-guide.mjs</code> — exit 0, 2547 ms</summary>
 
 ```
 1. The order, on the designs the Build tab makes
@@ -12023,7 +12083,7 @@ DRONE BUILD GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>drone-arm-load.mjs</code> — exit 0, 3005 ms</summary>
+<details><summary><code>drone-arm-load.mjs</code> — exit 0, 2897 ms</summary>
 
 ```
 1. ACP's figures, the drop and the tube
@@ -12074,7 +12134,7 @@ DRONE ARM LOAD GATE PASSED
 
 </details>
 
-<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 21178 ms</summary>
+<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 25146 ms</summary>
 
 ```
 DRONE FLIGHT WORKER GATE
@@ -12104,7 +12164,7 @@ DRONE FLIGHT WORKER GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>drone-regulatory.mjs</code> — exit 0, 78 ms</summary>
+<details><summary><code>drone-regulatory.mjs</code> — exit 0, 83 ms</summary>
 
 ```
 DRONE REGULATORY GATE

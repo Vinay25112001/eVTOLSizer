@@ -78,7 +78,9 @@ warning, **1** otherwise, **2** on a usage or file error.
 ```python
 import json, subprocess
 
-cases = [{"configType": "multicopter", "payload": p, "range": 35} for p in (150, 200, 250)]
+# anything not given takes the default hybrid's value: its 67 m/s cruise is too fast for a multicopter,
+# which flies the cruise its own rotors predict, so give it its own (NASA's Quad-E, 98 kt)
+cases = [{"configType": "multicopter", "vCruise": 50.4, "payload": p, "range": 35} for p in (150, 200, 250)]
 run = subprocess.run(["npx", "evtol-size", "-", "--json"],
                      input=json.dumps(cases), capture_output=True, text=True)
 for line in run.stdout.splitlines():

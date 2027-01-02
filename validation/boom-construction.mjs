@@ -30,6 +30,18 @@
    rotor-borne ones nearer buckling than any of those and past it on the
    side-by-side, and the sandwich lighter exactly where buckling governs.
 
+   PREDICTED CRUISE (CHG-144). The multicopter now flies the cruise its own
+   rotors and drag predict, and at this gate's mission it sizes heavier on a
+   longer arm: t_buckle / t_stress 0.96 -> 1.005 (2.060 against 2.050 mm), so
+   buckling governs by half a percent. A core pays only where the monolithic
+   wall carries more buckling excess than the core weighs: with the faces at
+   strength, t_buckle must exceed t_stress + rho_core h_core / rho_CFRP (0.30
+   mm here), a ratio of 1.15 on this wall. At 1.005 the sandwich is heavier,
+   as it must be, so "lighter exactly where buckling governs" was the right
+   statement only while no wall sat between 1 and that break-even. The check
+   now states the physics itself: lighter exactly where the buckling excess
+   pays for the core, never on a wall strength sizes.
+
    THE BOOM HAS NOT FOLLOWED, AND THIS GATE EXISTS TO KEEP THAT VISIBLE
    RATHER THAN LET IT BECOME AN UNREVIEWED DEFAULT EITHER WAY. Switching the
    default moves the benchmark away from the published data (mean 11.4% ->
@@ -104,11 +116,19 @@ check(wb.every(r => r.mono.wallDriver === "bending stress")
   + `configuration difference falls out of the statics, it is not asserted`);
 
 /* ── 2. THE SANDWICH DOES WHAT A SANDWICH IS FOR ────────────────────── */
-check(rows.every(r => (r.mono.wallDriver === "shell buckling") === (r.sand.mass < r.mono.mass))
+/* Areal masses from the two wall models' own thicknesses and this file's constants: the monolithic wall at its
+   governing thickness against two faces plus the core (CHG-144, see the header). */
+const coreRho = WINGBOX_MATERIALS.nomex48.rho;
+const pays = (r) => K.rhoCFRP * r.mono.tMono > 2 * K.rhoCFRP * r.sand.faceM + coreRho * K.coreThkM;
+const breakEven = (r) => (2 * K.rhoCFRP * r.sand.faceM + coreRho * K.coreThkM) / (K.rhoCFRP * r.mono.tStress);
+check(rows.every(r => pays(r) === (r.sand.mass < r.mono.mass))
+      && rows.every(r => !pays(r) || r.mono.wallDriver === "shell buckling")
       && rows.some(r => r.sand.mass < r.mono.mass) && rows.some(r => r.sand.mass > r.mono.mass),
-  "and the sandwich is lighter exactly where buckling governs, heavier where it does not",
+  "and the sandwich is lighter exactly where the buckling excess pays for the core, never where strength sizes the wall",
   rows.map(r => `${r.k} ${r.mono.mass.toFixed(0)}->${r.sand.mass.toFixed(0)}`).join(", ")
-  + " kg — a core buys nothing on a wall already sized by strength, which is why this is a "
+  + " kg; t_buckle/t_stress against the break-even: "
+  + rows.filter(r => r.mono.wallDriver === "shell buckling").map(r => `${r.k} ${(r.mono.tBuckle / r.mono.tStress).toFixed(3)} vs ${breakEven(r).toFixed(3)}`).join(", ")
+  + " — a core buys nothing on a wall already sized by strength, or barely past it, which is why this is a "
   + "per-layout question and not a global switch");
 
 /* ── 3. FACE WRINKLING IS THE MODE THAT NEARLY BINDS, AND IT IS SOURCED ─ */

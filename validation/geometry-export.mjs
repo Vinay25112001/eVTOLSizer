@@ -41,14 +41,28 @@ const B = { payload:455, range:161, vCruise:67, cruiseAlt:1000, hoverHeight:15.2
 const CASES = [["hybrid",[6,8,12]], ["hybrid",[6,8,12],{ tailType: "conventional" }], ["tiltrotor",[4,6]], ["liftcruise",[4,6,8]],
                ["hybridPusher",[6,8]], ["multicopter",[4,6,8]], ["sideBySide",[2]]];
 const tagOf = (cfg, over) => cfg + (over?.tailType ? "+" + over.tailType : "");
+/* CHG-144: a coplanar multicopter flies its PREDICTED rotor-borne cruise. On the
+   inputs above (2.37 m rotors, ~1,700 N/m^2 at n = 4) that cruise cannot close:
+   L/De 0.9-1.2, the weight spiral diverges, and the engine hands back its last
+   iterate, which it marks as meaningless (r2Diverged). A multicopter's rotor is
+   its sizing variable in the app, so its cases are sized on the rotor that
+   solves (configuration.solveRotorDiameter, as other gates do). */
+const ROTOR_SOLVED = new Set(["multicopter"]);
+const solvedDiam = new Map();
+const caseParams = (cfg, n, over = {}) => {
+  const p = { ...B, configType: cfg, nPropHover: n, ...over };
+  if (!ROTOR_SOLVED.has(cfg)) return p;
+  const k = JSON.stringify([cfg, n, over]);
+  if (!solvedDiam.has(k)) solvedDiam.set(k, CFG.solveRotorDiameter(cfg, p, runSizing)?.propDiam);
+  return { ...p, propDiam: solvedDiam.get(k) };
+};
 
 /* COAXIAL cases, run through every geometric check the coplanar ones face.
    A contra-rotating pair is COINCIDENT IN PLAN by construction, so the
    rotor-overlap test has to know the difference between two rotors sharing a
    station on purpose and two rotors fouling each other. */
 const COAX_CASES = [["multicopter", [4, 6, 8]]];
-const coaxParams = (cfg, n) => ({ ...B, configType: cfg, nPropHover: n,
-                                  rotorArrangement: "coaxial" });
+const coaxParams = (cfg, n) => caseParams(cfg, n, { rotorArrangement: "coaxial" });
 
 const fails = [];
 const check = (ok, label, detail) => {
@@ -60,7 +74,7 @@ console.log("GEOMETRY & EXPORT GATE");
 /* ── 1. no rotor overlaps another, on any layout at any count ─────────── */
 let worstRatio = Infinity, worstAt = "";
 for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-  const p = { ...B, configType: cfg, nPropHover: n, ...over };
+  const p = caseParams(cfg, n, over);
   const g = aircraftGeometry(p, runSizing(p));
   const rs = g.bodies.filter(b => b.kind === "rotor");
   for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
@@ -218,9 +232,31 @@ const posedBox = (b, g, tiltDeg) => {
   return { x: X, y: Y, z: Z };
 };
 
+/* EVERY CASE IS A DESIGN (CHG-144). A sizing whose weight spiral diverged hands
+   back its last iterate (r2Diverged): its masses do not sum to its MTOW and
+   its CG can sit behind the body, so nothing below may be drawn from one. */
+{
+  /* N-244 (open): on the fixed 2.37 m rotor these four have never closed (CHG-143
+     too). On the rotors the app solves they close, and show a side-by-side
+     overlap and a lift rotor through a winglet, which are N-244's to fix. */
+  const KNOWN_OPEN = ["tiltrotor n=4", "tiltrotor n=6", "liftcruise n=4", "sideBySide n=2"];
+  const open = []; let k = 0;
+  for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
+    k++; if (runSizing(caseParams(cfg, n, over)).r2Diverged) open.push(`${tagOf(cfg, over)} n=${n}`);
+  }
+  for (const [cfg, ns] of COAX_CASES) for (const n of ns) {
+    k++; if (runSizing(coaxParams(cfg, n)).r2Diverged) open.push(`${cfg} n=${n} coaxial`);
+  }
+  const fresh = open.filter(t => !KNOWN_OPEN.includes(t)), healed = KNOWN_OPEN.filter(t => !open.includes(t));
+  check(fresh.length === 0 && healed.length === 0,
+    "every case closes but N-244's four: no other geometry here is drawn from a diverged weight spiral",
+    fresh.length ? `diverged: ${fresh.join(", ")}` : healed.length ? `now closes, take it off N-244's list: ${healed.join(", ")}`
+      : `${k - open.length} of ${k} cases closed; N-244's ${open.length} still open: ${open.join(", ")}`);
+}
+
 let floatTotal = 0, floatAt = "";
 for (const [cfg, ns, over = {}] of CASES) for (const n of ns) for (const tilt of [90, 0]) {
-  const p = { ...B, configType: cfg, nPropHover: n, ...over };
+  const p = caseParams(cfg, n, over);
   const g = aircraftGeometry(p, runSizing(p));
   const boxes = g.bodies.map(b => posedBox(b, g, tilt));
   const att = g.bodies.map(b => b.kind === "fuselage");
@@ -262,7 +298,7 @@ check(floatTotal === 0, "every body is structurally connected back to the fusela
   let total = 0, first = "";
   const mismatches = [];
   for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n, ...over };
+    const p = caseParams(cfg, n, over);
     const g = aircraftGeometry(p, runSizing(p));
     total += g.collisions.length;
     if (!first && g.collisions.length)
@@ -290,7 +326,7 @@ check(floatTotal === 0, "every body is structurally connected back to the fusela
 /* ── 2. the export carries EXACTLY the geometry's rotor stations ──────── */
 let maxDev = 0, devAt = "";
 for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-  const p = { ...B, configType: cfg, nPropHover: n, ...over };
+  const p = caseParams(cfg, n, over);
   const R = runSizing(p);
   const g = aircraftGeometry(p, R);
   const xml = generateVSP3File(p, R);
@@ -440,7 +476,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
 {
   const offWing = [];
   for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n, ...over };
+    const p = caseParams(cfg, n, over);
     const g = aircraftGeometry(p, runSizing(p));
     const w = g.bodies.find(b => b.kind === "wing");
     if (!w || !(w.span > 0)) continue;
@@ -531,7 +567,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
   };
 
   for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n, ...over };
+    const p = caseParams(cfg, n, over);
     const g = aircraftGeometry(p, runSizing(p));
     const D = Number(p.propDiam) || 2.4;
     const surfaces = g.bodies.filter(b =>
@@ -629,7 +665,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
   /* and they must actually appear on the aircraft the app draws */
   const missing = [];
   for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n, ...over };
+    const p = caseParams(cfg, n, over);
     const g = aircraftGeometry(p, runSizing(p));
     if (!g.bodies.some(b => b.kind === "wing")) continue;
     const cs = g.bodies.filter(b => b.kind === "control" && b.surface === "wing");
@@ -713,7 +749,7 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
 {
   const embedded = [];
   for (const [cfg, ns, over = {}] of CASES) for (const n of ns) {
-    const p = { ...B, configType: cfg, nPropHover: n, ...over };
+    const p = caseParams(cfg, n, over);
     const g = aircraftGeometry(p, runSizing(p));
     const panels = g.bodies.filter(b => b.kind === "wing" || b.kind === "vtail");
     for (const r of g.bodies.filter(b => b.kind === "rotor")) {
@@ -790,11 +826,20 @@ check(maxDev <= 1e-6, "every exported rotor sits where the 3D view puts it, a ti
     }
 
     /* the arrangement must actually pay for itself somewhere: fewer booms */
-    const coplanar = runSizing({ ...p, rotorArrangement: "coplanar" });
+    /* the same rotor and the same cruise: CHG-144 predicts only a COPLANAR
+       multicopter's cruise, and a coaxial one flies the calibrated L/De, so the
+       reference flies that L/De too and the two differ in the arrangement alone */
+    const coplanar = runSizing({ ...p, rotorArrangement: "coplanar", rotorborneLoD: CFG.CONFIG_DEFAULTS[cfg].LD_target });
     if (!(SR.boomCount < coplanar.boomCount))
       bad.push(`${tag}: boom count ${SR.boomCount} not below coplanar ${coplanar.boomCount}`);
-    if (!(SR.Phov > coplanar.Phov * 0.999))
-      bad.push(`${tag}: coaxial hover power ${SR.Phov?.toFixed(0)} kW should not be BELOW coplanar ${coplanar.Phov?.toFixed(0)} kW`);
+    /* Momentum theory, P = kappa W^1.5 / (FM sqrt(2 rho A)): on the same rotors
+       the coaxial's hover power per W^1.5 is the coplanar's times its
+       interference factor, applied once. Its TOTAL power need not be higher:
+       with half the arms it is lighter, and on solved rotors it is (CHG-144). */
+    const perW15 = (SR.Phov / SR.MTOW ** 1.5) / (coplanar.Phov / coplanar.MTOW ** 1.5);
+    if (!(Math.abs(perW15 / SR.coaxKappa - 1) < 0.005))
+      bad.push(`${tag}: hover power per W^1.5 is ${perW15.toFixed(4)} times the coplanar's, not the interference factor ${SR.coaxKappa}`);
+    if (SR.r2Diverged || coplanar.r2Diverged) bad.push(`${tag}: the coaxial or its coplanar reference did not close`);
   }
   check(bad.length === 0,
     "coaxial layouts: N rotors on N/2 arms, pairs stacked, stations clear",

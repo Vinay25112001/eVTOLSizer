@@ -174,9 +174,16 @@ for (const sys of ["SI", "IMP"]) {
 check("every row says where it comes from: sized, datasheet, derived or drawn, with its how",
   NAMES.every((k) => CASES[k].si.rows.every((r) => ["sized", "datasheet", "derived", "drawn"].includes(r.basis) && r.how && r.label))
   && CASES.default.si.rows.filter((r) => r.basis === "sized").every((r) => P.PACK_FIELDS.includes(r.key) || ["Ns", "Np", "Ncells"].includes(r.key)));
-check("the turboelectric pack has no hover or cruise rows and no current markers; the battery-electric ones have both",
+/* Each marker current is its own phase's, recomputed from the sizing: not "hover above cruise", which no law
+   makes true. The multicopter flying its predicted cruise (CHG-144) draws 4 % more in cruise than in hover on
+   the F-13 hover power (the hover efficiency read as battery-to-thrust); what a swap of the two would break is
+   the identity, on every case where they differ. */
+const sameI = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+check("the turboelectric pack has no hover or cruise rows and no current markers; the battery-electric ones have both, each at its own phase's current",
   !CASES.turboelectric.si.rows.some((r) => /^(Hover|Cruise)$/.test(r.group)) && CASES.turboelectric.si.flow === null
-  && KEYS.every((k) => CASES[k].si.flow && CASES[k].si.flow.hover > CASES[k].si.flow.cruise && CASES[k].si.rows.some((r) => r.key === "Ihov")));
+  && KEYS.every((k) => { const F = CASES[k].si.flow, SR = CASES[k].SR;
+    return F && sameI(F.hover, Ihov(SR)) && sameI(F.cruise, Icr(SR)) && !sameI(Ihov(SR), Icr(SR)) && CASES[k].si.rows.some((r) => r.key === "Ihov"); }),
+  KEYS.map((k) => `${k} ${CASES[k].si.flow?.hoverText}/${CASES[k].si.flow?.cruiseText}`).join(", "));
 
 /* ── 3. The drawing ── */
 console.log("\n3. The drawing");

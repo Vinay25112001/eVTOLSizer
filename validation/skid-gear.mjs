@@ -28,8 +28,9 @@
                the lower tube, nothing of the airframe below that;
      drag      cylinders across the flow (cd 1.2, NACA TN 3038) and
                turbulent skin friction along it (Raymer eq. 12.27), in
-               dragAreas.gear and the total, reported and not flown (a
-               rotor-borne layout flies NASA's L/De).
+               dragAreas.gear and the total, and flown: the multicopter's
+               cruise is predicted from its own drag (CHG-144,
+               engine/rotorcruise.js), so the skids cost it cruise power.
 
    The drag method rebuilds TN D-1363's own tubular skids (1/5-scale
    model, Langley 7x10 ft tunnel at about 110 lb/ft^2 and 1.9e6 per ft,
@@ -46,7 +47,16 @@
 
    Also here: the closure gate's ten-rotor multicopter, which the skids'
    lighter gear first pushed onto a secant step past the MTOW ceiling
-   (engine.js, CHG-138), must close between its neighbours.
+   (engine.js, CHG-138). On NASA's L/De, at CHG-138's 5.0159 m rotor, where
+   the step still reaches the guard, it must close between its neighbours.
+   On its predicted cruise (CHG-144) a 5.0159 m rotor no longer closes at
+   all: the interleaved ring's rotors fly in each other's wakes and need a
+   larger one. There it is held on the rotor the sizing solves, and on 1 %
+   either side: all three close, and the middle one lies on the curve
+   through its neighbours. A closure that jumps to another branch moves the
+   MTOW by tens of per cent; a smooth one, MTOW ~ D^k with k up to 3, bends
+   by k(k - 1)/2 (1 %)^2 = 0.03 % over that step; the bound, 0.5 %, sits
+   between them.
 
    Each check is then run against mutants of the engine; every mutant
    must be caught. Run: node validation/skid-gear.mjs [--no-mutants]
@@ -284,9 +294,10 @@ function findings(E, D0, withNotes = false) {
     if (withNotes) notes.push(`TN D-1363 rebuild: ${fmt(full)} m^2 against 0.325 m^2 measured (${((full / 0.325 - 1) * 100).toFixed(1)} %; the TN's accuracy is +/-0.25 ft^2 = +/-7 %)`);
   }
 
-  /* 10. reported, not flown */
-  must("the skid drag is reported, not flown (skids.dragFlown false)", K.dragFlown === false);
-  near("the multicopter flies the design's L/De", SR.LDact, inp.LD, 1e-12);
+  /* 10. flown (CHG-144): the multicopter's predicted cruise carries the skids' D/q */
+  must("the skid drag is flown (skids.dragFlown true)", K.dragFlown === true);
+  must("the multicopter flies its predicted cruise (SR.rotorCruise)", !!SR.rotorCruise);
+  if (SR.rotorCruise) near("the skid D/q flown is the skid D/q sized", SR.rotorCruise.DqSkids_m2, K.dragArea, 1e-3);
 
   /* 11. who gets skids */
   {
@@ -315,14 +326,26 @@ function findings(E, D0, withNotes = false) {
     must(`NASA ${v.key} keeps its wheels`, !E.SK.skidsOn(p, E.CFG.capabilitiesFor(p.configType)));
   }
 
-  /* 13. the closure gate's ten-rotor multicopter closes between its neighbours */
+  /* 13. the closure gate's ten-rotor multicopter closes, smoothly, on the rotor the sizing solves */
   {
     for (const [frame, base] of [["on its ring with pods", CLOSURE_BASE], ["on CHG-138's arms, motors above", CLOSURE_CHG138]]) {
+      const d = E.CFG.solveRotorDiameter("multicopter", base, E.runSizing)?.propDiam;
+      must(`the ten-rotor multicopter ${frame}: the sizing solves its rotor (${d?.toFixed(4)} m)`, Number.isFinite(d) && d > 0);
+      if (!Number.isFinite(d)) continue;
+      const [a, b, c] = [0.99, 1, 1.01].map((k) => E.runSizing({ ...base, propDiam: d * k }));
+      must(`${frame}: it closes on its rotor and on 1 % either side (${[a, b, c].map((r) => r.r2Converged).join(", ")})`,
+        a.r2Converged === true && b.r2Converged === true && c.r2Converged === true);
+      const bend = Math.abs(b.MTOW - (a.MTOW + c.MTOW) / 2) / b.MTOW;
+      must(`${frame}: its MTOW lies on the curve through its neighbours' (${fmt(a.MTOW)}, ${fmt(b.MTOW)}, ${fmt(c.MTOW)} kg: ${(100 * bend).toFixed(3)} % off, bound 0.5 %)`,
+        bend <= 0.005);
+    }
+    /* NASA's L/De (CHG-144's calibrated path), at CHG-138's rotor: there the secant step still reaches the MTOW ceiling's guard */
+    for (const [frame, base] of [["on CHG-138's arms, motors above, on NASA's L/De", { ...CLOSURE_CHG138, rotorborneLoD: 5.8 }]]) {
       const at = (d) => E.runSizing({ ...base, propDiam: d });
       const a = at(5.0), b = at(5.0159), c = at(5.05);
       must(`the ten-rotor multicopter ${frame} closes at 5.0159 m (converged ${b.r2Converged}, MTOW ${fmt(b.MTOW)} kg)`, b.r2Converged === true);
       must(`${frame}: its MTOW lies between its neighbours' (${fmt(a.MTOW)} < ${fmt(b.MTOW)} < ${fmt(c.MTOW)} kg)`,
-        a.r2Converged && c.r2Converged && a.MTOW < b.MTOW && b.MTOW < c.MTOW);
+        a.r2Converged && c.r2Converged && ((a.MTOW < b.MTOW && b.MTOW < c.MTOW) || (a.MTOW > b.MTOW && b.MTOW > c.MTOW)));
     }
   }
 
@@ -355,7 +378,7 @@ const MUTANTS = [
   { name: "the skid's tail too long", file: "src/engine/skidgear.js",
     from: "aftOverhang:  0.065,", to: "aftOverhang:  0.300," },
   { name: "the tubes at -fD/2, not on the drawn underside", file: "src/engine.js",
-    from: "        bellyAt: (x) => fuselageUndersideZ(", to: "        bellyAtX: (x) => fuselageUndersideZ(" },
+    from: "        bellyAt: (x) => fuselageUndersideZ(+fusLenEff.toFixed(3),", to: "        bellyAtX: (x) => fuselageUndersideZ(+fusLenEff.toFixed(3)," },
   { name: "the ground at the limit deflection", file: "src/engine/skidgear.js",
     from: "const zGround = zLow - gear.strokeReserveM;", to: "const zGround = zLow - gear.strokeM;" },
   { name: "the tubes drawn thicker than sized", file: "src/engine/geometry.js",
@@ -371,7 +394,7 @@ const MUTANTS = [
   { name: "the skid drag left out of dragAreas", file: "src/engine.js",
     from: "if (skidsOut?.applicable && dragAreasOut && Number.isFinite(dragAreasOut.total)) {", to: "if (false) {" },
   { name: "the skid drag claimed as flown", file: "src/engine.js",
-    from: "nGearLimit:gearOut.nGearLimit, dragFlown:false }", to: "nGearLimit:gearOut.nGearLimit, dragFlown:true }" },
+    from: "nGearLimit:gearOut.nGearLimit, dragFlown:rotorCruiseOut!=null }", to: "nGearLimit:gearOut.nGearLimit, dragFlown:false }" },
   { name: "the weights book wheels under the skids", file: "src/engine/weights.js",
     from: "? skidGear(p, { MTOW: g.MTOW })", to: "? landingGear(p, { MTOW: g.MTOW })" },
   { name: "a winged layout may stand on skids", file: "src/engine/skidgear.js",

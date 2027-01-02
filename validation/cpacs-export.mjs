@@ -18,6 +18,9 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { size, LAYOUTS, engineVersion } from "../src/api.js";
 import { inputHashOf } from "../src/lib/designfile.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
+import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
+import { runSizing } from "../src/engine.js";
 import { generateCPACS, MASS_GROUPS } from "../src/export/cpacs.js";
 import { traceabilityCSV, traceabilityRows, citationsIn } from "../src/export/traceability.js";
 
@@ -39,8 +42,12 @@ check("the vendored schema is the CPACS v3.5.1 release file", sha === SCHEMA_SHA
 const dir = mkdtempSync(join(tmpdir(), "evtol-cpacs-"));
 const docs = [];
 const stamp = engineVersion();
+/* Each layout as the app makes it (its own layout switch), sized through the public API. Until CHG-144 this
+   named the layout alone, so the rest came from the default hybrid: twelve 2.37 m rotors at 67 m/s, which as a
+   multicopter flying the cruise its own rotors predict does not close, and a design that does not close is
+   refused an export (cpacs.js). That refusal is itself checked below, on a design made not to close. */
 for (const layout of LAYOUTS) {
-  const r = size({ configType: layout });
+  const r = size(switchLayout(DEFAULT_PARAMS, layout, runSizing).next);
   const xml = generateCPACS({ inputs: r.inputs, R: r.result, stamp, inputHash: inputHashOf(r.inputs),
     warningCounts: r.warningCounts, name: `Test <${layout}> & "quotes"`, timestamp: "2026-09-16T12:00:00" });
   const f = join(dir, `${layout}.xml`);

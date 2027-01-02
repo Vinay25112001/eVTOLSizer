@@ -136,7 +136,7 @@ Battery mass is sized as the heavier of two requirements — energy for the
 mission, and power to hover: `W_battery = max(W_E, W_P)`. Reporting that a tool
 applies "dual energy and power constraints" says nothing about which of them
 ever governs. Measured across all six configurations at the reference mission,
-**energy binds on every one**, with W_P/W_E between 0.236 and 0.787. The `max`
+**energy binds on every one**, with W_P/W_E between 0.218 and 0.787. The `max`
 never selects W_P, so no weight difference at that mission is attributable to
 the power constraint, however prominently the dual formulation is described.
 
@@ -150,7 +150,7 @@ mission variables, not one:
 | hybrid pusher | 0.666 | 101.2 km | 1.213 |
 | tiltrotor | 0.733 | 110.2 km | 1.075 |
 | side-by-side | 0.328 | none in 2–161 km | 0.754 |
-| multicopter | 0.236 | none in 2–161 km | 0.548 |
+| multicopter | 0.218 | none in 2–161 km | 0.464 |
 
 Crossovers are located by bisection to 0.5 km. A coarse sweep over a fixed list
 of ranges returned 90–120 km for these — the lower bracket of each containing
@@ -161,9 +161,11 @@ The second variable is the reserve, and it changes the answer qualitatively. A
 fixed 20-minute reserve is a large constant floor under mission energy: as range
 falls, E_total does not fall towards zero but towards the reserve. At a 10 km
 mission the two rotor-borne layouts are energy-governed at a 20-minute reserve
-(0.547 and 0.754) and **power-governed at five minutes** (1.058 and 1.431). So
-"this configuration is never power-limited" is a statement about the assumed
-reserve, not about the configuration — and it is true or false depending on a
+(0.464 and 0.754); at five minutes the side-by-side is **power-governed**
+(1.431), while the multicopter, whose cruise the tool now predicts from its own
+rotors (a lower L/De than NASA's calibrated 5.8, so more energy per kilometre),
+stays energy-governed (0.874). So "this configuration is never power-limited"
+is a statement about the assumed reserve, not about the configuration — and it is true or false depending on a
 parameter that is often not reported at all.
 
 This is the paper's general claim in a second setting. An aggregate can conceal a
@@ -204,7 +206,7 @@ bad convergence. It is what allowed the −46.7% to be attributed to the
 equation rather than to the tool — and, once the reference's own input decks
 were read, to the inputs rather than to the equation, which is where it belonged.
 
-**Machine-readable provenance on every output.** All 481 registered engine
+**Machine-readable provenance on every output.** All 482 registered engine
 outputs carry a status — validated, sourced, calibrated, derived, or assumed —
 with its citation, and continuous integration fails if any output is emitted
 without one. `validated` has a single meaning: the value has been numerically
@@ -356,7 +358,7 @@ The Call for Papers weighs completion status, so it is stated precisely.
 the seventeen-harness verification suite, all gated in continuous integration; the
 39 published comparisons reported in §2; component-level testing of every
 weight model against all eight NASA concept variants; provenance registration of
-all 481 outputs; the generated validation report with its staleness gate; and the
+all 482 outputs; the generated validation report with its staleness gate; and the
 NASA-STD-7009B assessment; and the analysis layers of §6, including an
 inertia tensor built from the drawn geometry, hover attitude dynamics after
 Malpica et al., and the robustness testing that decides which comparisons may

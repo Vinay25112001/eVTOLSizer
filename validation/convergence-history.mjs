@@ -37,6 +37,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import { engineInputs } from "../src/lib/designfile.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
+import { runSizing as sizeForSwitch } from "../src/engine.js";   // picks the inputs only; every run below is V's
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const fails = [];
@@ -94,10 +96,18 @@ async function load(mutate = []) {
 }
 
 globalThis.window = { location: { search: "", pathname: "/" }, history: { replaceState() {} }, matchMedia: () => ({ matches: true }), addEventListener() {}, removeEventListener() {} };
-const INPUTS = (q) => engineInputs({ ...DEFAULT_PARAMS, ...q });
+/* A whole input set (marked, so a spread of it stays whole) is sized as it stands: the default's spread under it
+   would put back what the layout switch removes. */
+const WHOLE = Symbol("a whole input set");
+const INPUTS = (q) => engineInputs(q[WHOLE] ? q : { ...DEFAULT_PARAMS, ...q });
+/* THE MULTICOPTER AS THE APP MAKES IT (CHG-144). This row was the default hybrid's inputs with only the layout key
+   changed: twelve fixed 2.37 m rotors at 67 m/s. Once the multicopter flies the cruise its own rotors predict, that
+   aircraft does not close (five passes to the mass ceiling), so the row stopped being what it was here for, a
+   multicopter that closes slowly. The app's own switch gives the multicopter it hands over. */
+const MULTI = { ...switchLayout(DEFAULT_PARAMS, "multicopter", sizeForSwitch).next, [WHOLE]: true };
 const CASES = [
   ["default", {}], ["default, fixed-point solver", { solver: "fixed-point" }],
-  ["fraction weights (the secant at work)", { weightModel: "fraction" }], ["multicopter", { configType: "multicopter" }],
+  ["fraction weights (the secant at work)", { weightModel: "fraction" }], ["multicopter", MULTI],
   ["tiltrotor, loose tolerance", { configType: "tiltrotor", convTolExp: -3 }],
   ["does not close, 4 passes", { sedCell: 150, range: 150 }], ["does not close, 31 passes", { payload: 1000 }],   // CHG-063: 900 kg now closes (6,272.78 kg)
 ];

@@ -33,6 +33,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runSizing, applySizingDay } from "../src/engine.js";
 import * as CFG from "../src/engine/configuration.js";
+import * as CO from "../src/engine/coaxial.js";
+import * as RC from "../src/engine/rotorcruise.js";
 import { makeISA } from "../src/engine/atmosphere.js";
 import { R_GAS } from "../src/engine/constants.js";
 import { makeUnits } from "../src/lib/display-units.js";
@@ -153,10 +155,33 @@ check(expBad.length === 0 && expN > 0,
 
 /* ── 2. CRUISE POWER, recomputed independently as drag x speed ────────── */
 const crBad = [];
-let wingedN = 0, winglessN = 0;
+let wingedN = 0, winglessN = 0, rotorN = 0;
 for (const { tag, params, SR } of designs) {
   const air = { ...sizingAir(params), T_C: sizingAir(params).T_C + 15 };   // a hot day
   const fx = weatherEffects(SR, params, air, 0);
+  if (!(SR.Swing > 0) && SR.rotorCruise) {
+    /* the multicopter's predicted cruise (CHG-144), rebuilt here from the ring
+       as the engine lays it and engine/geometry.js draws it: hub positions
+       and heights (an interleaved ring +/- half the coaxial gap round the
+       ring, a plain one the aft rotors raised half NASA's rise and the
+       forward ones lowered as much), not the reported hubs (N-251) */
+    rotorN++;
+    const n = params.nPropHover, R = SR.propDiam / 2, inter = CO.interleavedFor(params.configType, n, params);
+    const a = CO.ringRadiusFor(n, R, { interleaved: inter, margin: CO.hubSpacingFor(params.configType, n) });
+    const hubs = Array.from({ length: n }, (_, k) => {
+      const th = 2 * Math.PI * k / n - Math.PI / 2 + CO.ringTurnFor(n), x = a * Math.cos(th);
+      const z = inter ? CO.COAX_DISK_GAP_OVER_D * 2 * R * (k % 2 ? 0.5 : -0.5)
+        : Math.abs(x) <= 1e-6 * Math.max(1, a) ? 0 : CO.MC_AFT_RISE_OVER_D * 2 * R * (x > 0 ? 0.5 : -0.5);
+      return { x, y: a * Math.sin(th), z };
+    });
+    const pe = applySizingDay(params), Tday = makeISA(pe.deltaISA || 0)((pe.cruiseAlt || 0)).T + 15;
+    const P = (rho, sp) => RC.rotorborneCruise({ W: SR.MTOW * 9.80665, V: pe.vCruise, rho, a: sp, R, sigma: SR.solidityUsed,
+      Vtip: pe.tipSpeed ?? 167.64, Dq: SR.rotorCruise.Dq_m2, hubs }).P;
+    const want = SR.Pcr * P(fx.rhoCrToday, Math.sqrt(1.4 * R_GAS * fx.TcrToday)) / P(SR.rhoCr, pe.vCruise / SR.Mach);
+    if (rel(fx.PcrToday, want) > 1e-3) crBad.push(`${tag} rotor cruise ${fx.PcrToday.toFixed(2)} vs the model in today's air ${want.toFixed(2)}`);
+    if (!(rel(fx.PcrToday, SR.Pcr) > 5e-3)) crBad.push(`${tag} rotor cruise did not move on a day 15 C hotter (${fx.PcrToday} vs ${SR.Pcr}; Tday ${Tday.toFixed(1)} K)`);
+    continue;
+  }
   if (!(SR.Swing > 0)) {
     winglessN++;
     if (fx.PcrToday !== SR.Pcr) crBad.push(`${tag} wingless cruise moved`);
@@ -169,9 +194,9 @@ for (const { tag, params, SR } of designs) {
   const want = SR.Pcr * D(fx.rhoCrToday) / D(SR.rhoCr);
   if (rel(fx.PcrToday, want) > 2e-3) crBad.push(`${tag} ${fx.PcrToday.toFixed(2)} vs drag x speed ${want.toFixed(2)}`);
 }
-check(crBad.length === 0 && wingedN > 0 && winglessN > 0,
-  "cruise power on a hot day equals drag x speed recomputed from wing area, CD0, aspect ratio and Oswald factor; wingless cruise does not move",
-  crBad.length ? crBad.slice(0, 5).join("; ") : `${wingedN} winged within 0.2 %, ${winglessN} wingless unchanged (NASA L/De has no density term)`);
+check(crBad.length === 0 && wingedN > 0 && winglessN > 0 && rotorN > 0,
+  "cruise power on a hot day equals drag x speed recomputed from wing area, CD0, aspect ratio and Oswald factor; the multicopter's predicted cruise equals its rotor model flown in today's air; wingless cruise on NASA's L/De does not move",
+  crBad.length ? crBad.slice(0, 5).join("; ") : `${wingedN} winged within 0.2 %, ${rotorN} multicopter on its rotor model within 0.1 % (and moved), ${winglessN} wingless on NASA's L/De unchanged (no density term)`);
 
 /* Direction: hotter or more humid air is thinner and costs hover power. */
 const d0 = designs[0];

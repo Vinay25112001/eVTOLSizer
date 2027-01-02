@@ -31,7 +31,7 @@ import { solveWingPosition, WING_FRAC_MIN, WING_FRAC_MAX } from "./engine/wingPo
 import { wingArea, WING_LOADING_DEFAULT_NM2, CL_CRUISE_MAX_DEFAULT,
          oswaldEfficiency } from "./engine/wing.js";
 import { wingBox, WINGBOX_MATERIALS, WINGBOX_CONSTANTS } from "./engine/wingbox.js";
-import { skidLayout } from "./engine/skidgear.js";
+import { skidLayout } from "./engine/skidgear.js"; import { rotorborneCruise } from "./engine/rotorcruise.js";
 import { fuselageUndersideZ } from "./engine/geometry.js";
 import { wingletRatios, wingletOswald, bendingIncrement, wingletDragArea, wingletOwnMass, wingletsOn, WINGLET_TC, WINGLET_LEFT_OUT, WHITCOMB_WINGLET } from "./engine/winglet.js";
 import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustBorneLimitFactor,
@@ -39,7 +39,7 @@ import { loadCases, SC_VTOL_GUSTS, airframeLoadFactors, manoeuvreLimits, thrustB
 import { batteryThermal, PACK_LOAD_FACTORS, THERMAL_CONSTANTS, PACK_CELL } from "./engine/battery-thermal.js";
 import { sizeTurboelectric, referredLapse, TURBOELECTRIC_DEFAULTS } from "./engine/turboelectric.js";
 import { resolveConfiguration, CONFIGURATIONS, downloadFractionFor, downloadBasisFor, downloadInAircraftFM, CONFIG_REFERENCE, CONFIG_DEFAULTS, capabilitiesFor, resolveTailType } from "./engine/configuration.js";
-import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor } from "./engine/coaxial.js";
+import { coaxialInterference, COAX_THRUST_RATIO_DEFAULT, rotorStations, coaxialCountValid, twinRotorInterference, hubSpacingFor, ringRadiusFor, interleavedFor, ringTurnFor, MC_AFT_RISE_OVER_D, COAX_DISK_GAP_OVER_D } from "./engine/coaxial.js";
 import { acai, ringRotors, failRotor, torqueToThrustRatio } from "./engine/controlauthority.js";
 import { designSolidity, designSolidityRaw, SOLIDITY_MAX, bladeLoading, DESIGN_CT_SIGMA, designCTsigmaFor, bladeCountFor } from "./engine/rotorgroup.js"; import { sbsBodyApplies, sbsBody, sbsBoomMode } from "./engine/sbsbody.js"; import { sbsSupportDragArea, sbsSupportApplies } from "./engine/rotorsupport.js";
 /* The certification basis is a DESIGN CONSTRAINT, not an afterthought check.
@@ -277,7 +277,7 @@ function runSizingCore(p0) {
      profile term needs NDARC's advance-ratio function F_P (Theory 12-5.1.2,
      CP_o = (sigma/8) cd_mean F_P).
 
-     F_P IS NOT IMPLEMENTED AND IS NOT GUESSED. Its closed form is rendered as
+     UNTIL CHG-144 F_P WAS NOT IMPLEMENTED AND NOT GUESSED. Its closed form is rendered as
      unrecoverable glyphs in both `pdftotext -layout` and plain extraction of
      TP-20220000355 — the same failure that has kept the AFDD84 fuselage
      equation out of this engine. Guessing it would be inventing physics.
@@ -298,7 +298,20 @@ function runSizingCore(p0) {
      different rotor arrangements. Same defect class as the flap frequency and
      the cruise speed: a per-configuration published value collapsed to a
      constant. Now taken from CONFIG_DEFAULTS.LD_target, which carries Table
-     12's own figure for each layout. */
+     12's own figure for each layout.
+
+     ── CHG-144: THE MULTICOPTER'S IS NOW PREDICTED, NOT CALIBRATED.
+     F_P is computed from its DEFINITION (NDARC Theory 12-5.1.2, the double
+     integral, which is readable) by quadrature in engine/rotorcruise.js, with
+     every other coefficient from NASA's own quadrotor input deck. Checked by
+     validation/rotor-cruise.mjs on NASA's 6- and 1-passenger quadrotors (L/De
+     5.67 against 5.8, 5.37 against 5.24). A coplanar multicopter now cruises
+     on its own rotors and drag, so its rotor size, tip speed, solidity and
+     parasite drag (skids included) move its cruise power. The value below
+     stays for every other wingless layout (the side-by-side: NASA's deck for
+     it is not in hand), for a coaxial multicopter (twin-rotor induced power
+     is not modelled there), and wherever a caller fixes p.rotorborneLoD, as
+     the NASA benchmark does to test the weight model on NASA's own L/De. */
   const rotorborneLoD = p.rotorborneLoD
     ?? CONFIG_DEFAULTS[cfgOut.key]?.LD_target ?? 5.80;   // [SRC] NASA Table 12 per vehicle
 
@@ -732,6 +745,27 @@ function runSizingCore(p0) {
     && cfgCaps0?.supportsCoaxial === true
     && coaxialCountValid(p?.nPropHover);
   const nRotorStations = rotorStations(p?.nPropHover, isCoaxial ? "coaxial" : "coplanar");
+  /* CHG-144: which wingless layouts fly the predicted cruise (see rotorborneLoD). */
+  const rotorCruisePredicted = p?.rotorborneLoD == null && cfgOut?.key === "multicopter" && !isCoaxial;
+  let rotorCruiseOut = null, xCGcruise = null;   // the previous pass's CG, for the skids it flies
+  /* The hubs as engine/geometry.js draws them (x aft, z up), at the ring's
+     own radius rule (engine/booms.js) and at the drawn heights (geometry.js,
+     the rotor loop): an interleaved ring alternates +/- half the coaxial
+     disc gap round the ring; a plain one raises the rotors aft of the hub
+     station and lowers those forward by half NASA's rise, 0.175 D, none on
+     the station. The interference between them is measured from these. */
+  const mcCruiseHubs = (R) => {
+    const n = nRotorStations, t = ringTurnFor(n), D = 2 * R;
+    const inter = interleavedFor(p?.configType, n, p);
+    const a = ringRadiusFor(n, R, { interleaved: inter, margin: hubSpacingFor(p?.configType, n) });
+    return Array.from({ length: n }, (_, k) => {
+      const th = (2 * Math.PI * k) / n - Math.PI / 2 + t;
+      const x = a * Math.cos(th), onStation = Math.abs(x) <= 1e-6 * Math.max(1, a);
+      const z = inter ? COAX_DISK_GAP_OVER_D * D * (k % 2 ? 0.5 : -0.5)
+        : onStation ? 0 : MC_AFT_RISE_OVER_D * D * (x > 0 ? 0.5 : -0.5);
+      return { x, y: a * Math.sin(th), z };
+    });
+  };
   let kCoax = 1;
   let kTwin = 1;   // NDARC 12-5.1.3 twin-rotor overlap, side-by-side only
   /* ── POWERTRAIN ─────────────────────────────────────────────────────
@@ -951,18 +985,10 @@ function runSizingCore(p0) {
        clDesign, so CDi was constant for every design. */
     /* Wing-borne: CL derived from the wing the aircraft has, induced drag from
        it, and L/D from the polar. Wingless: none of these three quantities
-       exist, and the cruise efficiency is the calibrated rotor-borne value. */
+       exist, and the cruise efficiency is the rotor-borne value: predicted
+       for a coplanar multicopter (CHG-144), calibrated otherwise. */
     const CLcr_i=hasWing?W/(qCr_i*Swing_i):null;  // @formula FORMULA-SIZING-210
     const CDi_i =hasWing?CLcr_i**2/(Math.PI*p.AR*eOswUsed):null;  // @formula FORMULA-SIZING-211
-    const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):rotorborneLoD;  // @formula FORMULA-SIZING-212
-    /* CLOSE THE LOOP.
-       LDact_i used to be computed here and then thrown away: cruise and reserve
-       power were sized on the p.LD SLIDER instead. That made MTOW a restatement
-       of an input the model's own aerodynamics contradicted — MTOW swung 80%
-       (2133->3842 kg) across the slider range while LDact moved the other way.
-       p.LD is now a TARGET shown for comparison; the physics drives the sizing.
-       Set p.useTargetLD = true to restore the legacy behaviour. */
-    const LDcruise_i = (p.useTargetLD===true) ? p.LD : LDact_i; LDcrOut=LDcruise_i;
     // ── HOVER POWER at T/W=1.0 (steady hover equilibrium) ─────────────────
     // T/W ratio is a structural margin for climb/OEI — NOT applied to steady hover.
     // In hover: each rotor supports W/N (not W*TW/N). Motors sized for TW but fly at W.
@@ -1048,6 +1074,36 @@ function runSizingCore(p0) {
     solidityReqOut = p.solidity != null ? p.solidity
       : designSolidityRaw(DL, p.tipSpeed ?? 167.64,
                           p.designCTsigma ?? ctSigmaDesign.value, rhoHov);
+    /* CHG-144: the multicopter's L/De from its own rotors and drag, the
+       skids included: their drag at this iteration's gear and CG (both the
+       previous pass's, as every weight-fed term here; the first pass has no
+       gear yet), so at convergence the gear flown is the gear drawn.
+       Evaluated HERE, after the solidity, so its CT/sigma is this iterate's:
+       on the previous iterate's solidity a heavy guess put the blades into
+       stall drag, the L/De collapsed and the loop ran to the MTOW ceiling
+       (the ten-rotor closure case, caught by skid-gear.mjs). Nothing between
+       the wing-borne CL above and here reads the L/D. */
+    if (!hasWing && rotorCruisePredicted) {
+      const fL_i = +fusLenEff.toFixed(3), fD_i = Number(p.fusDiam) || 1.65;
+      const sk_i = gearOut?.kind === "skids"
+        ? skidLayout({ gear: gearOut, MTOW, fL: fL_i, fD: fD_i, xCG: +(xCGcruise ?? fL_i * 0.5).toFixed(3),
+            bellyAt: (x) => fuselageUndersideZ(fL_i, fD_i, Number(p.fusHeight) || 0, x, p.cabinShape),
+            rho: rhoCr, V: p.vCruise, mu: muCr })
+        : null;
+      const skidDq_i = sk_i?.applicable ? sk_i.dragArea : 0;
+      const R_i = propDiamEff / 2;
+      rotorCruiseOut = { ...rotorborneCruise({ W, V: p.vCruise, rho: rhoCr, a: aCr, R: R_i, sigma: solidityEff,
+        Vtip: p.tipSpeed ?? 167.64, Dq: fDq_i + skidDq_i, hubs: mcCruiseHubs(R_i) }), DqNoGear: fDq_i, DqSkids: skidDq_i };
+    }
+    const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):(rotorCruiseOut ? rotorCruiseOut.LDe : rotorborneLoD);  // @formula FORMULA-SIZING-212
+    /* CLOSE THE LOOP.
+       LDact_i used to be computed here and then thrown away: cruise and reserve
+       power were sized on the p.LD SLIDER instead. That made MTOW a restatement
+       of an input the model's own aerodynamics contradicted — MTOW swung 80%
+       (2133->3842 kg) across the slider range while LDact moved the other way.
+       p.LD is now a TARGET shown for comparison; the physics drives the sizing.
+       Set p.useTargetLD = true to restore the legacy behaviour. */
+    const LDcruise_i = (p.useTargetLD===true) ? p.LD : LDact_i; LDcrOut=LDcruise_i;
     /* COAXIAL INTERFERENCE. This expression is momentum-theory induced power
        over etaHov, so a contra-rotating pair's interference multiplies it
        directly. [SRC] Yang Eq. 39 via engine/coaxial.js, which records why the
@@ -1534,6 +1590,12 @@ function runSizingCore(p0) {
       WbatPrev=isFinite(Wbat)&&Wbat>0?Wbat:0;
     }
     const mn=p.payload+Wempty+Wbat+(isTE?WfuelOut:0);  // @formula FORMULA-SIZING-270
+    /* CHG-144: this pass's CG, the call the drawing's CG makes below, for the
+       next pass's skids (the predicted multicopter cruise only). */
+    if (rotorCruisePredicted && gearOut?.kind === "skids") {
+      xCGcruise = componentCG({...p,__caps:cfgOut?.capabilities,hasBoomsResolved:cfgOut?.hasBooms,__sbs:null},
+        {fL:fusLenEff,MAC:0,wingLEfrac:p.wingLEfrac??0.2589,MTOW,Wempty,Wbat:Wbat+WfuelOut},weightGroups).xCGtotal;
+    }
     const residual=Math.abs(mn-MTOW);  // @formula FORMULA-SIZING-271
     energyH.push(+Etot.toFixed(3)); mtowH.push(+mn.toFixed(2));
     residualH.push(residual);
@@ -1832,11 +1894,12 @@ function runSizingCore(p0) {
   // Non-planar lift effects (winglets, distributed lift) also neglected
   const CDi=hasWing?CLcruise**2/(Math.PI*p.AR*eOswUsed):null;  // @formula FORMULA-SIZING-300
   const CDtot=hasWing?CD0tot+CDi:null;  // @formula FORMULA-SIZING-301
-  /* Wing-borne aircraft: L/D from the polar. Rotor-borne: the CALIBRATED
-     effective L/De — see the note at rotorborneLoD. It is deliberately the same
-     value the loop sized with, so the reported figure and the sizing figure
-     cannot drift apart. */
-  const LDact=hasWing?CLcruise/CDtot:rotorborneLoD;  // @formula FORMULA-SIZING-302
+  /* Wing-borne aircraft: L/D from the polar. Rotor-borne: the effective L/De
+     — the multicopter's PREDICTED one from the loop's last pass (CHG-144),
+     any other the CALIBRATED one; see the note at rotorborneLoD. It is
+     deliberately the same value the loop sized with, so the reported figure
+     and the sizing figure cannot drift apart. */
+  const LDact=hasWing?CLcruise/CDtot:(rotorCruiseOut ? rotorCruiseOut.LDe : rotorborneLoD);  // @formula FORMULA-SIZING-302
 
   /* Stability — corrected per Raymer §12 & §16 */
   // CG positions: wing structural CG at 40% MAC (Raymer §15), not at AC (25% MAC)
@@ -1859,8 +1922,11 @@ function runSizingCore(p0) {
   /* THE SKIDS (CHG-138): where the tubes go, how thick they are, and their
      drag, from the final MTOW, body and CG, with the rounded values the
      drawing reads (SR.fusLen, SR.xCGtotal), so the drawn gear is this one.
-     Their D/q joins dragAreas the way the side-by-side's support does; the
-     rotor-borne layouts fly NASA's L/De, so it is reported, not flown. */
+     Their D/q joins dragAreas the way the side-by-side's support does. The
+     coplanar multicopter flies it (CHG-144: its cruise model places the
+     skids at the previous iteration's CG, so at convergence they are these);
+     any other rotor-borne layout flies NASA's L/De, so there it is reported,
+     not flown. */
   const skidsOut = gearOut?.kind === "skids"
     ? skidLayout({ gear: gearOut, MTOW, fL: +fusLenEff.toFixed(3), fD: Number(p.fusDiam) || 1.65,
         xCG: +xCGtotal.toFixed(3),
@@ -3951,10 +4017,19 @@ function runSizingCore(p0) {
     tyreMainAdequate:gearOut?.tyreMain?gearOut.tyreMain.adequate:null,
     tyreNose:gearOut?.tyreNose?`${gearOut.tyreNose.size} ${gearOut.tyreNose.ply}-ply`:null,
     /* The multicopter's sized skids (CHG-138): mass parts, tubes, stations,
-       drag. dragFlown is false: a rotor-borne layout flies NASA's L/De. */
+       drag. dragFlown: true where the multicopter's predicted cruise flies
+       it (CHG-144), false where a layout flies NASA's L/De. */
+    rotorCruise:rotorCruiseOut?{ model:"NDARC energy method, NASA quadrotor deck (engine/rotorcruise.js)",
+      LDe:+rotorCruiseOut.LDe.toFixed(4), rotorLDe:+rotorCruiseOut.rotorLDe.toFixed(4),
+      P_kW:+(rotorCruiseOut.P/1000).toFixed(2), Pi_kW:+(rotorCruiseOut.Pi/1000).toFixed(2),
+      Po_kW:+(rotorCruiseOut.Po/1000).toFixed(2), Pp_kW:+(rotorCruiseOut.Pp/1000).toFixed(2),
+      kappa:+rotorCruiseOut.kappa.toFixed(4), CTsigma:+rotorCruiseOut.CTs.toFixed(4), mu:+rotorCruiseOut.mu.toFixed(4),
+      advTipMach:+rotorCruiseOut.Mat.toFixed(4), cdMean:+rotorCruiseOut.cd.mean.toFixed(5), FP:+rotorCruiseOut.FP.toFixed(5),
+      tiltDeg:+(rotorCruiseOut.alpha*180/Math.PI).toFixed(3), xf:rotorCruiseOut.xf.map((x)=>+x.toFixed(4)), hubs:rotorCruiseOut.hubs,
+      Dq_m2:+rotorCruiseOut.Dq.toFixed(4), DqSkids_m2:+rotorCruiseOut.DqSkids.toFixed(4) }:null,
     gearKind:gearOut?.kind==="skids"?"skids":gearOut?"wheels":null,
     skids:skidsOut?.applicable?{ ...skidsOut, massKg:gearOut.mass, basicMassKg:gearOut.basicMass, crashMassKg:gearOut.crashMass,
-      deflectionLimitM:gearOut.strokeM, deflectionReserveM:gearOut.strokeReserveM, nGearLimit:gearOut.nGearLimit, dragFlown:false }:null,
+      deflectionLimitM:gearOut.strokeM, deflectionReserveM:gearOut.strokeReserveM, nGearLimit:gearOut.nGearLimit, dragFlown:rotorCruiseOut!=null }:null,
     // Structural load cases (engine/loadcases.js) — SC-VTOL VTOL.2215(f)
     nLimit:+alf.nLimit.toFixed(3), nUltimate:+alf.nUltimate.toFixed(3),
     nLimitNeg:+alf.nLimitNeg.toFixed(3),

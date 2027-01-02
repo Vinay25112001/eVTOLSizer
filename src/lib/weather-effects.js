@@ -27,9 +27,13 @@
                  [derived]. CD0 is held at its sizing value: its Reynolds-number
                  dependence is second order here, the same simplification the
                  engine itself makes for its climb and descent polar.
-                 Wingless: the engine takes cruise from NASA's published
-                 effective L/De, which has no density term, so the engine's
-                 model predicts NO weather change and this says so.
+                 Coplanar multicopter (CHG-144): the engine predicts its
+                 cruise from its rotors and drag (engine/rotorcruise.js), so
+                 the same aircraft is flown by that model in today's air and
+                 Pcr_today = SR.Pcr*P_model(today)/P_model(sizing day).
+                 Other wingless layouts: the engine takes cruise from NASA's
+                 published effective L/De, which has no density term, so the
+                 engine's model predicts NO weather change and this says so.
    STALL SPEED   engine.js: Vstall = sqrt(2*W/S/(rhoCr*CLmax)), true airspeed
                  at cruise height:  Vstall_today = SR.Vstall*sqrt(SR.rhoCr/rho_cr_today)
    CRUISE MACH   the SAME true airspeed, over today's speed of sound at cruise
@@ -65,7 +69,8 @@
    ground speed is reported as null, never as a number. */
 
 import { makeISA, applySizingDay } from "../engine/atmosphere.js";
-import { R_GAS, GAMMA } from "../engine/constants.js";
+import { R_GAS, GAMMA, G0 } from "../engine/constants.js";
+import { rotorborneCruise } from "../engine/rotorcruise.js";
 
 export const RV_WATER = 8.314462618 / 0.01801528;   // J/(kg K), derived above
 
@@ -133,6 +138,17 @@ export function weatherEffects(SR, params, meas, courseDeg = 0) {
     const LDt = (SR.CLcruise * r) / (SR.CD0tot + SR.CDi * r * r);
     PcrToday = SR.Pcr * LD0 / LDt;
     cruiseBasis = "polar";
+  }
+  /* The coplanar multicopter's cruise is predicted from its own rotors and
+     drag (CHG-144): the same aircraft at the same true airspeed, flown by the
+     same model in today's air, scales the sized cruise power. The other
+     wingless layouts fly NASA's effective L/De, which has no density term. */
+  const rc = SR.rotorCruise;
+  if (!winged && rc && Array.isArray(rc.hubs) && SR.Mach > 0) {
+    const fly = (rho, a) => rotorborneCruise({ W: SR.MTOW * G0, V: pe.vCruise, rho, a, R: SR.propDiam / 2,
+      sigma: SR.solidityUsed, Vtip: pe.tipSpeed ?? 167.64, Dq: rc.Dq_m2, hubs: rc.hubs }).P;
+    PcrToday = SR.Pcr * fly(rhoCrToday, Math.sqrt(GAMMA * R_GAS * TcrToday)) / fly(SR.rhoCr, pe.vCruise / SR.Mach);
+    cruiseBasis = "rotor";
   }
   const VstallToday = winged && SR.Vstall > 0
     ? SR.Vstall * Math.sqrt(SR.rhoCr / rhoCrToday) : null;

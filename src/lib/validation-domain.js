@@ -110,7 +110,7 @@ export default {
     "vCruise": 27.8,
     "MTOW": 900,
     "errorPct": {
-     "MTOW": 2.7
+     "MTOW": 37.8
     },
     "errorModel": "validate.mjs, build-up weight model"
    },

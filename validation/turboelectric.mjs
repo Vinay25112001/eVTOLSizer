@@ -27,6 +27,7 @@ import {
 import { makeISA } from "../src/engine/atmosphere.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import { engineInputs } from "../src/lib/designfile.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { provenanceOf } from "../src/lib/provenance.js";
 import { mtowErrorSummary } from "../src/lib/warnings.js";
 import { readFileSync } from "node:fs";
@@ -78,9 +79,16 @@ console.log("\n2. Identities on every layout (app defaults, turboelectric)\n");
 const LAYOUTS = ["liftcruise", "hybrid", "hybridPusher", "tiltrotor", "multicopter", "sideBySide"];
 const k = TURBOELECTRIC_DEFAULTS;
 const bad = [];
+/* Each layout as the app makes it: its own layout switch (src/lib/layout-switch.js) on the default flown
+   turboelectric, then the mission changes a designer makes after it. Until CHG-144 this took the default
+   hybrid's inputs with only the layout key changed. On the multicopter that is twelve fixed 2.37 m rotors
+   at 67 m/s, which on the cruise its own rotors predict flies at an L/De of 2.8 to 3.2 (the battery one
+   does not close at all): the physics answering, not an identity failing, and not the multicopter the app
+   would ever hand over. */
 for (const c of LAYOUTS) {
+  const onScreen = switchLayout({ ...DEFAULT_PARAMS, powertrain: "turboelectric" }, c, runSizing).next;
   for (const extra of [{}, { payload: 300, range: 60 }, { fieldElev: 1829, deltaISA: 20 }]) {
-    const p = engineInputs({ ...DEFAULT_PARAMS, configType: c, powertrain: "turboelectric", ...extra });
+    const p = engineInputs({ ...onScreen, ...extra });
     const r = runSizing(p);
     if (r.r2Diverged) { bad.push(`${c}: diverged`); continue; }
     const id = (name, ok) => { if (!ok) bad.push(`${c} ${JSON.stringify(extra)}: ${name}`); };

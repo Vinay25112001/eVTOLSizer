@@ -49,15 +49,22 @@ console.log("═".repeat(72));
 /* ── 1. Round trip on every layout, both reserve bases ─────────────── */
 console.log("\n1. A saved design reopens to the same result");
 const CONFIGS = ["liftcruise", "hybrid", "hybridPusher", "tiltrotor", "multicopter", "sideBySide"];
+/* Each layout as the app makes it (src/lib/layout-switch.js, the one switch App.jsx calls). Until CHG-144
+   this was the default hybrid's inputs with only the layout key changed; once the multicopter flies the cruise
+   its own rotors predict, that aircraft (twelve fixed 2.37 m rotors at 67 m/s) does not close, so its record
+   held one output and this section compared nothing on it. The diverged record's own round trip is not lost:
+   it is the same code path as every other, and 1b below replays the layouts exactly as the app holds them. */
+/* a whole input set, saved as it stands: the default's spread under it would put back what the switch removes */
+const asApp = (c) => ({ whole: switchLayout(DEFAULT_PARAMS, c, runSizing).next });
 const cases = [
   ["default", {}],
-  ...CONFIGS.map(c => [`config ${c}`, { configType: c }]),
+  ...CONFIGS.map(c => [`config ${c}`, asApp(c)]),
   ["reserve by distance", { reserveBasis: "distance", reserveDistanceKm: 45 }],
   ["manoeuvre load factor set", { nLimitManoeuvre: 3.0 }],
 ];
 let minCompared = Infinity;
 for (const [label, over] of cases) {
-  const rec = makeDesignRecord({ params: { ...DEFAULT_PARAMS, ...over }, name: label });
+  const rec = makeDesignRecord({ params: over.whole ?? { ...DEFAULT_PARAMS, ...over }, name: label });
   const back = roundTrip(rec);
   const c = checkContinuity(back);
   minCompared = Math.min(minCompared, c.compared);

@@ -212,10 +212,17 @@ check("the support's drag area is reported in the breakdown and the total",
 const eng = read("src/engine.js").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")).split("\n");
 const uses = (id) => eng.map((l, i) => [i + 1, l]).filter(([, l]) => new RegExp(`\\b${id}\\b`).test(l.replace(/\/\/.*$/, ""))).map(([i]) => i);
 const uS = uses("fDqSupport_i"), uT = uses("fDq_i");
-check("and flown nowhere: the support's area enters only the total, and the total only the wing CD0 (null without a wing) and the report",
-  uS.length === 2 && uT.length === 3
+/* CHG-144: the total is flown once more, by the multicopter's predicted cruise (engine/rotorcruise.js), and only
+   there: that branch needs the layout to be the multicopter, and the support applies only to the two-rotor
+   side-by-side, so on the one aircraft that carries the support its area still reaches only the total and the
+   report. Held by the branch's own condition and by the side-by-side result, not by a line count alone. */
+const flownMc = uT.filter((i) => /rotorborneCruise\(/.test(eng[i - 2] ?? "") && /Dq: fDq_i \+ skidDq_i/.test(eng[i - 1]));
+const mcOnly = eng.some((l) => /const rotorCruisePredicted = .*cfgOut\?\.key === "multicopter"/.test(l));
+check("and flown nowhere: the support's area enters only the total, and the total only the wing CD0 (null without a wing), the report and the multicopter's predicted cruise, which the side-by-side never flies",
+  uS.length === 2 && uT.length === 4 && flownMc.length === 1 && mcOnly && !RE.rotorCruise
   && eng.some((l) => /const CD0_i = hasWing \? fDq_i\/Swing_i : null;/.test(l)),
-  `fDqSupport_i on lines ${uS.join(", ")}; fDq_i on lines ${uT.join(", ")}`);
+  `fDqSupport_i on lines ${uS.join(", ")}; fDq_i on lines ${uT.join(", ")} (line ${flownMc.join(", ")} the multicopter's cruise; `
+  + `that branch multicopter-only: ${mcOnly}; the side-by-side flies rotorCruise: ${!!RE.rotorCruise})`);
 const others = NASA_VEHICLES.filter((v) => v.key !== "SbS-E" && /^(Quad-E|L\+C-E)$/.test(v.key)).map((v) => [v.key, runSizing(paramsFor(v))]);
 check("no other layout changes: no support, no chord, no support drag",
   others.length === 2 && others.every(([, R]) => !R.boomDetail?.chordM && !R.boomDetail?.tube && !("support" in R.dragAreas))

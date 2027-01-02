@@ -19,6 +19,7 @@ import { rasterise } from "./render-drone.mjs";
 import { runSizing } from "../src/engine.js";
 import { DEFAULT_PARAMS } from "../src/lib/defaults.js";
 import { engineInputs } from "../src/lib/designfile.js";
+import { switchLayout } from "../src/lib/layout-switch.js";
 import { aircraftGeometry } from "../src/engine/geometry.js";
 import { buildMissionScene } from "../src/panels/mission-scene.js";
 
@@ -51,13 +52,18 @@ export const MISSION_FRAMES = Object.freeze([
   { key: "liftcruise-climb",  configType: "liftcruise",  at: "phase", v: 1, phaseFilter: "Climb" },
   { key: "liftcruise-cruise", configType: "liftcruise",  at: "phase", v: 2, phaseFilter: "Cruise" },
   { key: "liftcruise-descent", configType: "liftcruise", at: "phase", v: 3, phaseFilter: "Desc" },
-  { key: "multicopter-whole", configType: "multicopter", at: "phase", v: 2, phaseFilter: null },
+  /* the multicopter as the app's layout switch makes it (CHG-144): with only its key changed it keeps the default
+     hybrid's twelve 2.37 m rotors and 67 m/s, which, flying the cruise its own rotors predict, does not close, and
+     a mission drawn for a design that does not close is not a mission. The other frames close as they are. */
+  { key: "multicopter-whole", configType: "multicopter", at: "phase", v: 2, phaseFilter: null, asApp: true },
   { key: "tiltrotor-whole",   configType: "tiltrotor",   at: "phase", v: 2, phaseFilter: null },
 ]);
 
 export function renderMission(frame, W = 900, H = 340, file) {
-  const p = { ...DEFAULT_PARAMS, configType: frame.configType };
+  const p = frame.asApp ? switchLayout(DEFAULT_PARAMS, frame.configType, runSizing).next
+                        : { ...DEFAULT_PARAMS, configType: frame.configType };
   const r = runSizing(engineInputs(p));   // as the app sizes it: the range entered, and the reserve
+  if (r.r2Diverged) throw new Error(`${frame.key}: the sizing does not close, so there is no mission to draw`);
   const geo = aircraftGeometry(p, r);
 
   /* A time the caller states, never a clock. Mid-phase rather than on a

@@ -150,7 +150,7 @@ export function WeatherTab(ctx) {
                             {label:"Hover Power",sized:`${U.power(SR.Phov)} ${U.powerU}`,today:`${U.power(fx.PhovToday)} ${U.powerU}`,delta:fx.PhovPct,worse:1,
                               note:"Engine hover power, scaled by √(sizing ρ / today's ρ): every other term is fixed by the design."},
                             {label:"Cruise Power",sized:`${U.power(SR.Pcr)} ${U.powerU}`,today:`${U.power(fx.PcrToday)} ${U.powerU}`,delta:fx.PcrPct,worse:1,
-                              note:fx.winged?"Same true airspeed on the engine's drag polar: lift coefficient and induced drag change with density.":"No change in this model: wingless cruise uses NASA's effective L/De, which has no density term."},
+                              note:fx.winged?"Same true airspeed on the engine's drag polar: lift coefficient and induced drag change with density.":fx.cruiseBasis==="rotor"?"Same true airspeed on the rotor cruise model (NDARC energy method): induced, profile and parasite power each change with density.":"No change in this model: this layout cruises on NASA's effective L/De, which has no density term."},
                             {label:"Stall Speed (true, cruise height)",sized:fx.VstallToday==null?"—":`${U.speed(SR.Vstall)} ${U.speedU}`,today:fx.VstallToday==null?"—":`${U.speed(fx.VstallToday)} ${U.speedU}`,delta:fx.VstallPct,worse:1,
                               note:fx.VstallToday==null?"No wing, so no stall speed.":"Same weight, wing and CLmax; true stall speed scales with √(sizing ρ / today's ρ)."},
                             {label:"Cruise Mach",sized:`M ${SR.Mach}`,today:`M ${Number.isFinite(fx.MachToday)?fx.MachToday.toFixed(4):"—"}`,delta:fx.MachPct,worse:0,

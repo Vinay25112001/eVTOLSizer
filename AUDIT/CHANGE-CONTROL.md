@@ -26287,3 +26287,428 @@ Changed gates:
   `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
 - Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
   `evtol-build-lab`, `mission-flight-3d`.
+## CHG-144 — The multicopter's cruise is predicted from its own rotors and drag (NDARC's energy method on NASA's own quadrotor deck), not NASA's calibrated L/De of 5.8; each rotor flies the other rotors' wakes by their drawn gaps (N-251); its skids' drag is now flown
+
+**Findings:** F-134 (LOW: on the wingless layouts cruise is a calibrated L/De the drag build-up cannot move) is
+answered for the coplanar multicopter and left open for the side-by-side and the coaxial multicopter, which still fly
+NASA's L/De.
+N-244 (OPEN, LOW), found by this change: `validation/geometry-export.mjs` sized every case on a fixed 2.37 m rotor.
+On it the coplanar multicopter, once its cruise is predicted, cannot close (L/De 0.9 to 1.2). Its weight spiral
+diverges, and the engine hands back the last iterate, in which the battery outweighs the aircraft and the CG lies
+behind the body. The gate then failed twice: skid tubes were drawn behind the body, and a coaxial hover power came out
+below a coplanar one flown on another cruise model. This change sizes the multicopter cases on the rotor the sizing
+solves, as the app does. The same fixed rotor has left four other cases unclosed since before CHG-143 (tilt-rotor
+n = 4 and 6, lift-cruise n = 4, side-by-side), so the gate's geometry checks have seen those layouts only at designs
+that do not exist. A new check names those four and fails on any other. N-244 stays open until they, too, are sized
+on solved rotors, where two checks need work first: the side-by-side's 15 % rotor overlap is NASA's design (hubs
+0.85 D apart; Johnson, Silva & Solis, AHS 2018, p. 8) and needs its own rule, and on the gate's mission a lift-cruise
+n = 6 lift rotor passes through a winglet. LOW because the app is not affected: built as the app builds them (its
+defaults, its layout switch, the rotor solved again at each count), lift-cruise n = 4, 6, 8, tilt-rotor n = 4, 6
+and the side-by-side all close, with no collision (rotors 3.64, 3.00, 2.63, 3.49, 2.89, 8.26 m), and a design
+that does not close is bannered on every tab.
+
+- N-251 (FIXED in this change), found by this change: its first form flew NASA's one rotor-on-rotor factor as a
+  count. A rotor took xf_multi 0.65 for EVERY rotor ahead of it within one radius laterally ([ASSUMED] in
+  `wakeUpstream`). NDARC leaves these factors to its user ("the thrust factors xn … are input", Theory 2025 sec.
+  12-5.1.3, where CTe = Σ xn CTn over all rotors), and NASA's deck sets 0.65 only for its rear rotor, directly behind a
+  front one 2.7 R ahead and raised 0.35 R. On the VoloCity's interleaved 18-rotor ring (the engine's ring 4.497 m, the
+  published 4.50 m), the count put 12 of 18 rotors in wakes, up to four ahead each, and ignored the ring's two rotor
+  heights, the wake's descent and the partial overlap. The build-up MTOW error went from +2.7 % to +44.2 %, and
+  `volocity.mjs` failed at +20.2 % against its 20 % bound (not widened). A literature search found no published factor
+  for any other layout, and no data for two or more rotors ahead. It did find measurements that agree on the physics:
+  the rear rotor's loss falls as it is raised out of the front wake, and a rotor beside a wake is not hurt (the sources
+  under FORMULA / SOURCE). The factors are now Prandtl's and Munk's lifting-line interference, set per pair from the
+  drawn rotors at NASA's level and split by NDARC's wake development (Decision). NASA's own quadrotor gets the deck's
+  factors back (rear 0.650; front 0.021, which the deck rounds to 0). The app's 8-rotor multicopter gets 0.66 and 0.49
+  on its four aft rotors and 0.03 and 0.005 on its four forward ones, by their gaps (the count gave each aft rotor 0.65
+  and each forward one 0). On the VoloCity `volocity.mjs` passes again (strict +18.7 %, interleaved −4.7 %, the
+  published aircraft between them), and the build-up error in `validate.mjs` falls from +44.2 % to +37.8 %: not back
+  to CHG-143's +2.7 % on NASA's calibrated 5.8, which no rotor of the VoloCity's moved. What remains is N-255.
+- N-255 (OPEN, MEDIUM), exposed by this change: the VoloCity, the one multicopter with published data, sizes 37.8 %
+  heavy on the build-up (1,240.06 kg against 900; its empty-weight fraction 0.557 against the 0.546 the published
+  MTOW needs, so the structure is not the cause: the energy is). At 27.8 m/s (μ 0.17) its induced power dominates,
+  and its 18 rotors on a 4.5 m ring fly in each other's wakes (factors summing to about 14.5; L/De about 3.5,
+  the rotors alone about 4.0). Measured on a scratch copy of this change (never in the repository): with no rotor on rotor at all it sizes at
+  989.63 kg (+10.0 %), and crediting the upwash beside a wake gives 1,053.94 kg (+17.1 %). NASA's data rule that
+  credit out: it takes NASA's 1-passenger quadrotor to +7.6 % (past the 4 % bound) and the deck's own rear factor from
+  0.65 to 0.46, with the front rotors at −0.06 where the deck has 0. So the two [ASSUMED] items that carry the
+  VoloCity are NASA's level, one factor from a 4-rotor deck at μ 0.30 applied to an 18-rotor ring at μ 0.17, and
+  equal thrusts, where a trimmed ring would shift thrust to the rotors in clean air. No measurement of a ring of
+  rotors in cruise was found to hold either. MEDIUM because the one published multicopter is missed by more than a
+  third (the gate's bound is 40 %); the app's 8-rotor multicopter is NASA's class and layout. Fix: research first
+  (ring multirotor interference measured or computed in edgewise flight; a thrust trim of the ring).
+- N-252 (OPEN, MEDIUM), exposed by this change: with no descent angle set, descent flies the unpowered-glide angle
+  atan(1/L/De) (FORMULA-SIZING-166, -221). For a wingless rotorcraft the effective L/De (W V / P) is not a glide ratio.
+  On NASA's fixed 5.8 every multicopter descended at 9.78°. On its predicted L/De the app's multicopter descends at
+  10.76° with a 9.41 m/s (1,850 ft/min) sink, and the lower its L/De the steeper: the interleaved ring (L/De 4.78)
+  11.8°, a design at L/De 3 18.4°. Rotorcraft passenger procedures fly far shallower sinks. Fix in its own change,
+  research first (a procedural approach angle and sink-rate limit for rotorcraft).
+- N-254 (OPEN, LOW), exposed by this change: the public API names a layout but not the app's layout. `size()` fills
+  everything not given from DEFAULT_PARAMS, the default hybrid, so `size({ configType: "multicopter" })` is twelve
+  fixed 2.37 m rotors at 67 m/s, not the app's multicopter (its layout switch, `src/lib/layout-switch.js`: 8 rotors,
+  50.4 m/s, NASA's L/De target, the rotor solved with the mass). Flying the cruise its own rotors predict, that
+  aircraft does not close (the last iterate 8,455.9 kg, L/De 1.32; it closed at 3,065.3 kg on CHG-143's fixed 5.8).
+  The docs/API.md Python example (a payload sweep of that multicopter at 35 km) closes at none of its three payloads
+  (150, 200, 250 kg: L/De 1.1 to 1.2); this change gives it the multicopter's own cruise speed, 50.4 m/s, where all
+  three close (1,046.3, 1,232.8, 1,550.8 kg). LOW because the result says so: `converged` is false and the warnings come with it, and the app is not
+  affected. Six gates and one render took the same path (below, VALIDATION). Fix in its own change: an additive API
+  option that applies the app's layout switch (a minor version under CHANGELOG.md's rule), not a changed default.
+- N-253 (OPEN, LOW), exposed by this change: the golden master's multicopter coverage. Its sweep draws the rotor
+  independently of the disc loading, so most multicopter draws are designs that NDARC's method says cannot fly their
+  mission. 2 of its 46 multicopter cases close (23 before), and no build-up case does. The other 44 are pinned only as
+  diverged at the ceiling, so a change to multicopter sizing shows in two cases. LOW because the app's multicopter is
+  held by `rotor-cruise.mjs`, `skid-gear.mjs`, `shoulder-roots.mjs` and the other multicopter gates. Fix: draw the
+  multicopter cases on solved rotors, as N-244 does for `geometry-export.mjs`.
+
+**Decision:** the user's, 2026-12-31 ~15:00, asked whether the multicopter should take the 2.1 m rotors drawn on their
+sheet MC-VTOL-3V-05 or the size the sizing solves: "go with the size the sizing picks, dont wait for me". The rotors
+keep the solved size (NASA's disc loading, 3 lb/ft²); this change makes the cruise depend on them, and changes no
+default. On 2027-01-01 the user decided "use my 2.15 m rotors, dont wait for me", which supersedes 2026-12-31's answer. The
+2.15 m rotor as a fixed input, with the sizing solving the rest, is CHG-153's. This change makes the cruise depend on
+whichever rotor the sizing flies.
+Recorded by me under the standing instructions ("real engineer design should be a sized one"; "every part
+should accurately measured and calculated"; research before engineering):
+
+- The model is NDARC's rotor forward-flight energy method (NDARC Theory 2025, sec. 12-5): P = Pi + Po + Pp. Induced:
+  κ from CT/σ about 0.05 (κ_hover + kh1 δ + kh2 |δ|^Xh2) growing to κ_edge at μ_edge as (μ/μ_edge)^Xe, clamped
+  [1.05, 10], times T v with v the ideal inflow of a disk tilted α. Profile: n ρ A Vtip³ (σ/8) cd_mean F_P, cd_mean =
+  χ(cd_basic + cd_stall + cd_comp): basic d0 + d2 (CT/σ − 0.08)² + separation dsep (CT/σ − 0.10)^3 + df2 μ³; stall by
+  the deck's CT/σ boundary in μ; compressibility above Mdd0 at the advancing tip. Parasite D V with D = q D/q. Trim
+  by T = √(W² + D²)/n with the disk tilted atan(D/W). Each rotor's C_Te is raised by the other rotors' wakes (below).
+- EVERY coefficient is NASA's: from the input deck of NASA's 6-passenger electric quadrotor (quadrotorE6.list in
+  ndarc-uam-6pax-quadrotor.zip, nasa.gov), or NDARC's input-manual default where the deck is silent (Xh2 2, no
+  Reynolds correction, χ 1). Listed in `ROTOR_CRUISE_K` with the deck line of each.
+- F_P, the profile power's advance-ratio factor, is computed from its DEFINITION (Theory 12-5.1.2, the double integral
+  over radius and azimuth, Gauss-Legendre × midpoint): its closed form is unreadable in the theory PDF (the reason the
+  engine had no predictive route), and a guessed polynomial would be invented physics. The integral reproduces the
+  classical series 1 + 4.5 μ² at small μ, 4 μ³ at large μ, and the axial-flow closed form at μ = 0.
+- Rotor on rotor (N-251). In edgewise flight a rotor lifts like an elliptically loaded wing of span 2R: its induced
+  power T²/(2ρAV) is that wing's induced drag times V. So two rotors interfere as two lifting lines do, by their mutual
+  induced drag, Prandtl's factor σ (NACA TN 182, 1924). It is computed here from the far wake's exact downwash (a flat
+  sheet: Re(1 − ζ/√(ζ² − 1))) by Gauss–Chebyshev quadrature. Munk's stagger theorem keeps the pair's total, 2σ C_T on
+  their two C_Te together, whatever the stagger, with the gap measured "in the wake" (Johnson, NASA TP-2009-215404).
+  NDARC's own development of a rotor wake's velocity along its axis (Theory 12-8, vortex theory: f_w = 1 + u/√(1 + u²),
+  u the distance along the stream over R, t = 1; 0 far upstream, 1 at the disk, 2 far downstream) splits it: f_w σ to
+  the rear rotor, (2 − f_w) σ to the front. So an abeam pair shares it, σ each, and a rear rotor far behind takes nearly
+  all of it (σ = 1, coincident wakes, gives NDARC's x_F = 2, the front rotor's x_R = 0), continuously between: no
+  threshold decides which rotor is "behind". The gap is measured from the front rotor's wake axis as NDARC lays it (Theory 12-8:
+  along the total velocity at the disk, so the wake drops by the inflow over the speed), at the rear rotor's station.
+  It includes the drawn rotor heights (the rear rise, an interleaved ring's alternate heights) and the nose-down trim
+  pitch. The inflows and factors are iterated to their fixed point. THE LEVEL IS NASA'S. The theory gives the deck's
+  own rear rotor, at the deck's own cruise, f_w σ = 0.745 (a gap in the wake of 0.571 R: the 0.35 R rise, the pitch
+  over the 2.7 R stagger and the wake's drop; 2.677 R along the stream), where NASA's deck has 0.65. So every factor is
+  the theory's times 0.65/0.745. The gap and the stagger are derived from NASA's inputs, not chosen
+  (`ROTOR_CRUISE_K.deckGapR`, `deckStaggerR`, recomputed by the gate). The deck's front rotors then get 0.021 each,
+  their upstream share, which the deck rounds to 0. [ASSUMED]: the wake's development beside its axis the same as on
+  it (f_w applied to σ). [ASSUMED]:
+  no credit for the upwash beside a wake (σ < 0 taken as 0). NASA's deck gives its front rotors 0 though each runs
+  2.7 R beside another, and the measurements differ (Kostek, JAHS 2024: diagonal rotors gain; Misiorowski, AIAA J.
+  2019: no net change behind a plus layout). Also [ASSUMED]: the rotor lines level (the pitch moves their heights, not
+  their slope).
+- The skids (CHG-138) are flown at the drawn gear: the cruise model takes dragAreas' D/q with the skids, placed at the
+  previous iteration's CG, so at convergence the gear flown is the gear drawn and `skids.dragFlown` is true.
+- Where the model does not apply, nothing moves: the coaxial multicopter (twin-rotor induced power is not in NASA's
+  quadrotor deck), the side-by-side (NASA's deck for it is not in hand), an explicit `p.rotorborneLoD`, and NASA's
+  quadrotor benchmark, which sets its published 5.8 on purpose.
+- The Weather tab flies the same model in today's air for the multicopter (it said wingless cruise has no density
+  term, true only of NASA's L/De).
+
+### BEFORE
+
+- Every wingless layout cruised on NASA's published effective L/De (TM-20210017971 Table 12; the multicopter 5.80):
+  Pcr = W V / (η L/De). Nothing in it responded to the rotor, its tip speed or solidity, or the drag build-up; the
+  skids' drag was reported in dragAreas and not flown (`skids.dragFlown` false).
+
+### AFTER
+
+- `src/engine/rotorcruise.js` (new): `ROTOR_CRUISE_K`, `profileFactorFP`, `meanDragCoefficient`, `inducedFactor`,
+  `wakeDownwash`, `mutualInduction`, `wakeDevelopment`, `interferenceFactors`, `idealInflow`, `rotorborneCruise` (by hub positions and
+  heights; the inflows and factors iterated to their fixed point).
+- `src/engine.js`: `rotorCruisePredicted` (coplanar multicopter, no `p.rotorborneLoD`); in the Round-2 loop, after the
+  solidity is derived, the skid layout at the lagged CG and `rotorborneCruise` on this iterate's MTOW, rotor,
+  solidity, tip speed, cruise air, D/q and hubs (`mcCruiseHubs`: the ring as engine/geometry.js draws it, heights
+  included); LDact_i and the final LDact take its L/De (FORMULA-SIZING-212, -302); the output `SR.rotorCruise` (L/De,
+  rotor L/De, the three powers, κ, CT/σ, μ, advancing-tip Mach, cd_mean, F_P, tilt, each rotor's factor `xf`, the hubs
+  flown, D/q with and of the skids); `skids.dragFlown` true where it flies.
+- `src/lib/weather-effects.js`, `src/tabs/WeatherTab.jsx`: the multicopter's cruise in today's air from the model,
+  flown on the reported hubs (the factors move with the air: a wake's drop is its inflow over the speed).
+- `src/lib/provenance.js`: `rotorCruise` (validated, with the two NASA comparisons), `rotorborneLoD` and `skids`
+  texts.
+
+### MOVED NUMBERS
+
+- The app's multicopter (its defaults through the layout switch: 8 rotors on the ring, 50.4 m/s): L/De 5.80 → 5.26,
+  now predicted (the rotors alone 8.27; induced 94.6, profile 103.5, parasite 113.1 kW; κ 1.75, CT/σ 0.084, μ 0.300,
+  advancing-tip Mach 0.648, disk tilt 3.9°; factors 0.66, 0.49, 0.49, 0.66 on the four aft rotors, 0.03, 0.005,
+  0.005, 0.03 on the four forward; D/q 1.589 m², 0.531 m² of it the skids, now flown). MTOW 2,861.6 → 3,314.2 kg
+  (+15.8 %): empty 1,408.3 → 1,594.5 kg, battery 998.2 → 1,264.8 kg, mission energy 239.0 → 304.3 kWh; the rotor,
+  solved at the same disc loading (143.6 N/m²), 5.577 → 6.002 m; hover 307.1 → 355.7 kW, cruise 288.6 → 368.2 kW;
+  arms 268.0 → 335.1 kg, cantilever 6.759 → 7.337 m; descent, atan(1/L/De), 9.78 → 10.76° (8.56 → 9.41 m/s; N-252);
+  Round-2 passes 33 → 22. (Under the first form's count rule, N-251, it was 3,347.7 kg at L/De 5.23.)
+- Golden master: 46 of 277 cases change, all multicopter; no other layout moves. Of the 23 multicopter cases that
+  closed (14 fraction-model, 9 build-up), 2 still close, both fraction-model: sweep-173 1,071.18 → 1,176.99 kg (L/De
+  5.80 → 5.22) and sweep-231 1,046.01 → 1,013.07 kg (5.80 → 5.95). The other 21 now diverge to the MTOW ceiling, so no
+  build-up multicopter case closes (N-253). The 23 that diverged before still do; only their Round-2 pass count moves,
+  as they reach the ceiling sooner. The 21 were checked, not assumed. Each was flown on the model at its OLD converged
+  design (reproduced exactly, on NASA's L/De, in a scratch copy of this change's tree): its own inputs (cruise speed, tip speed, rotor count), the old MTOW, rotor, solidity and cruise air, and its
+  D/q without the skids, so each value is an upper bound. The 21 give L/De 1.25 to 5.49, every one below 5.8. Their
+  disc loadings are 3.86 to 40.9 lb/ft² (NASA designs at 3) and their cruise speeds 37.8 to 116 m/s. Sorted by disc
+  loading, the two that close have the two lowest (1.71 and 2.25 lb/ft²), and the same probe comes near their closed
+  L/De (5.93 and 5.29 against 5.95 and 5.22, at their old MTOWs). A lower L/De needs more battery than the last pass carried: the weight
+  spiral.
+- `validation/validate.mjs`, the Volocopter VoloCity (the one multicopter with published data): build-up MTOW 924.05 →
+  1,240.06 kg against the published 900, error +2.7 % → +37.8 % (N-255; `src/lib/validation-domain.js` re-recorded;
+  under N-251's count it was 1,298.13 kg, +44.2 %). The fraction-model run it prints goes from L/De 5.8 to 4.34 and
+  from 21.3 to 33.1 kWh; the fraction model's MTOW 584.96 → 684.06 kg (−35 % → −24 %). The gate passes (within
+  its 40 %).
+- The mission render's multicopter frame (`tools/render-mission.mjs`) was DEFAULT_PARAMS with the configType switched
+  (N-254): twelve fixed 2.37 m rotors at 67 m/s. On CHG-143 it closed at 2,893 kg on L/De 5.80; on this change it does
+  not close (the ceiling, L/De about 1.3), and a mission drawn for it is the last iterate's. The frame is now the
+  multicopter as the app's layout switch makes it (3,314.2 kg, L/De 5.26, descent 10.76°), and the render throws on
+  a design that does not close. The six other frames close as before and render byte-identical.
+
+RE-PINNED (looked at, old against new): `multicopter-iso`, `multicopter-top`: the heavier aircraft (2,759.9 → 3,200.8 kg) on
+the larger solved rotor (5.475 → 5.896 m) and longer arms, same layout. `multicopter-coaxial-iso`, `multicopter-coaxial-top`: the coaxial's
+sizing is bit-identical (it keeps NASA's L/De); its views move only through render3d's coplanar-solved rotor, as in
+CHG-143. `mission-multicopter-whole`: now the app's multicopter (the frame above): 8 rotors drawn where the hybrid's
+inputs gave 12, the descent 9.78 → 10.76°; climb, cruise and descent legs keep their shape.
+
+### FORMULA / SOURCE
+
+Two `@formula` lines changed, and their register expression cells with them ($S/p144/edit144h.py):
+
+- FORMULA-SIZING-212 (src/engine.js, the in-loop cruise L/D):
+  - OLD `const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):rotorborneLoD;`
+  - NEW `const LDact_i=hasWing?CLcr_i/(CD0_i+CDi_i):(rotorCruiseOut ? rotorCruiseOut.LDe : rotorborneLoD);`
+- FORMULA-SIZING-302 (src/engine.js, the reported cruise L/D):
+  - OLD `const LDact=hasWing?CLcruise/CDtot:rotorborneLoD;`
+  - NEW `const LDact=hasWing?CLcruise/CDtot:(rotorCruiseOut ? rotorCruiseOut.LDe : rotorborneLoD);`
+
+Line cells rewritten by `tools/formula-lines.mjs --write`. `src/engine/rotorcruise.js` carries no `@formula` markers,
+as `skidgear.js` and `ringframe.js` before it: a new module is held by its own gate, and register rows would need the
+holder's verdict cells. PHASE-2-LEDGER's row for FORMULA-SIZING-212 still describes the wingless L/D as "the
+calibrated effective L/De": a holder cell, left for the holder.
+
+Sources: NDARC Theory 2025 (TP-20250010468) sec. 12-5, 12-5.1.3 (the factors xn) and 12-8 (the wake axis), and the
+NDARC input manual's defaults; NASA's quadrotorE6.list deck; Silva, Johnson, Solis, Patterson, Antcliff 2018 (AIAA
+Aviation), Table 3, Quad E; Johnson, Silva, Solis 2018 (AHS), Table 9, the 1-passenger electric quadrotor; Ventura Diaz
+& Yoon, AIAA 2020-0302, Table 2 (the quadrotor's hub spacing). Rotor on rotor (N-251): Prandtl, "Induced drag of
+multiplanes", NACA TN 182 (1924), the biplane factor and his formula for it; Munk's stagger theorem as Johnson states it
+for tandem and coaxial rotors ("Influence of Lift Offset on Rotorcraft Performance", NASA TP-2009-215404), with
+the classical statement in Jones's Classical Aerodynamic Theory (NASA RP-1050); and, read for the physics, not
+fitted: Healy, Misiorowski & Gandhi, JAHS 67, 012006 (2022), the rear rotor's loss with its height and spacing, read
+from the abstract; Kostek et al., JAHS 69, 022009 (2024), multirotor interference in a wind tunnel and five codes,
+diagonal rotors gaining; Misiorowski, Gandhi & Oberai, AIAA J. 57(12) 5309 (2019), a quadcopter in cruise in cross and
+plus, from the abstract; Conley & Shirazi (NASA Ames, CHARM and RotCFD against test-bed data); Yoon et al., AHS Forum
+73 (2017), a quadrotor's aft rotors in OVERFLOW; Ventura Diaz & Yoon, AIAA 2020-0302, the quadrotor's power with the
+rear rotors' height. NASA's NTRS 20200000444 could not be
+reached from here.
+
+### LIMITS
+
+- Equal rotor thrusts: no trim of the CG against the ring centre.
+- Rotor on rotor: the level is NASA's one factor (0.65 on its own pair); how it changes with the layout is
+  lifting-line theory (Prandtl, Munk) split by NDARC's wake development, with no measurement to hold it for two or more
+  rotors ahead (none was found), the development applied beside the wake's axis as on it, and no credit for an
+  upwash. Equal thrusts hide the rear rotors' lower share, which NASA trims for (5 % on the 1-pax).
+- The skids' cross-flow cd 1.2 (NACA TN 3038, subcritical) is used at ReD about 2.7e5, the edge of its range.
+- The app's own drag build-up is 23 % below NASA's on NASA's quadrotor (D/q 0.924 against 1.198 m²: hub CD 0.0040
+  against the deck's 0.0045 with its support arms, no pylons): flown on the prediction it would close at L/De 6.16,
+  against NASA's 5.8. Reported by the gate, not checked; the benchmark keeps NASA's 5.8.
+- The side-by-side and the coaxial multicopter still fly NASA's calibrated L/De (F-134 stays open for them).
+- Skin-friction drag of the skids is held at the sizing day's Reynolds number in the Weather tab.
+
+### VALIDATION
+
+`validation/rotor-cruise.mjs` (new; in the chain after skid-gear; manifest entry):
+- F_P against its small-μ series 4.5 μ² (to 0.1 %, where the classical 4.65 is 3 % off), its large-μ limit 4 μ³
+  approached from above, and the axial-flow closed form at μ = 0 (to 1e-8).
+- κ, cd_basic with separation, cd_stall, cd_comp, the ideal inflow (momentum residual; hover √(T/2ρA)), and the
+  trim, μ, μz, advancing-tip Mach, CT/σ, the three powers and L/De, each by hand with the deck's numbers.
+- Rotor on rotor (N-251). The far wake's downwash against its closed form above the sheet's centre (1 − z/√(1 + z²)),
+  1 on the sheet, an upwash beside it. σ is 1 for coincident wakes (NDARC's x_F = 2), within 1.5 % of Prandtl's biplane
+  formula at gaps of 0.05 to 0.5 span (his fit, within 0.7 % of the exact values), and within 0.005 of the project's
+  Trefftz-plane solver (CHG-127, 200 panels a line: its own error is an offset of about 0.002) at three gaps and two
+  side-by-side spacings. It is symmetric in both offsets and negative side by side. The wake's development by hand: 1
+  at the disk, 1 + 1/√2 one radius downstream, 2 far downstream, 0 far upstream, and the two sides summing to 2. By
+  hand, with no drop: a pair 3 R apart splits its term f_w(3) σ to the rear rotor and (2 − f_w(3)) σ to the front at
+  NASA's level. Munk: four times the stagger at the same gap keeps the pair's total, with more of it on the rear rotor.
+  An abeam pair shares it equally, and a pair a millionth of a radius out of abeam moves by less than 1e-5 of it (no
+  threshold). A rotor 2.7 R aside gets nothing, nor does the rotor ahead of it, and one half in the wake less than one
+  wholly in it. The gap in the wake equals rise, pitch and drop by hand, and the stagger is the one along the stream.
+  Three in line are at their fixed point. NASA's own pair: its gap in the wake and its stagger along the stream,
+  recomputed from NASA's inputs, equal `deckGapR` (0.571 R) and `deckStaggerR` (2.677 R) to 2e-4; the rear rotors get
+  the deck's 0.65 (to 2e-3) and the front ones their upstream share, 0.021 (to 1e-9, under 0.05); level rotors fly a
+  lower L/De (5.340 against 5.654; rear factor 1.069).
+- NASA's 6-passenger quadrotor (Silva 2018 Table 3: W 6,480 lb, R 13.1 ft, σ 0.055, Vtip 550 ft/s, D/q 12.9 ft²,
+  6,000 ft ISA, 98 kt): L/De 5.654 against 5.8 (−2.5 %). NASA's 1-passenger (Johnson 2018 Table 9: 1,252 lb, 6.31 ft,
+  0.0646, 450 ft/s, 3.43 ft², 5,000 ft ISA+20, 70 kt): 5.350 against 5.24 (+2.1 %; rear factor 0.645 at its own gap),
+  μ 0.262 (NASA 0.26), CT/σ 0.100.
+  Bound 4 %, from the failure mode: the two misses have opposite signs, so no bias is being hidden, and the bound sits
+  above both by half again.
+- The app's default multicopter flies it: its L/D is the model's, recomputed from the sizing's own outputs and the
+  drawn rotors; the rotors it flies are the rotors engine/geometry.js draws (all three axes, worst 0 m), not all level;
+  its factors are the drawn rotors', at their fixed point, every rotor aft of the ring's centre above every one ahead
+  of it, mirrored left to right; its
+  cruise power is the model's over the powertrain; the skids flown are the skids drawn and the D/q flown the D/q
+  reported; tip speed 150 m/s moves its L/De. The coaxial multicopter, the side-by-side, a fixed p.rotorborneLoD and NASA's
+  benchmark keep NASA's L/De.
+- Thirty-nine mutants, each caught: F_P classical or dropped; no rotor on rotor; the front rotor's upstream share
+  dropped; the rear rotor taking it all at any stagger; no wake development (every pair shared as abeam); the wake
+  developing upstream; the stagger along the body, not the stream; the drawn heights ignored; the gap without the trim
+  pitch or without the wake's drop; the wake blind laterally; the upwash credited; Prandtl's level, not NASA's; a uniform loading for the elliptic one; the wake's
+  downwash with the wrong sign; the factors short of their fixed point; the cruise hubs level; κ without its edgewise
+  growth, its thrust variation or its clamp; no stall, compressibility, separation or edgewise profile drag; parasite
+  drag halved; the disk untilted; the thrust without the drag; μz dropped; the advancing tip without μz; the inflow
+  against the tilt; the loop or the result on NASA's L/De; the skids not flown, flown at the ring centre or said not
+  flown; the coaxial multicopter predicted; a fixed L/De overridden; the cruise hubs unturned.
+
+Changed gates:
+- `validation/rotor-cruise.mjs` takes the gas constant from `src/engine/constants.js` (`R_GAS`, 287.05287) instead of
+  writing 287.053: `validation/constants.mjs` failed on the literal (found 2027-01-01 in the 151 preview tree; the
+  value moves by 4.5e-7 of itself).
+- `validation/skid-gear.mjs`: check 10 now holds the skids flown (dragFlown true, the D/q flown = the D/q sized) and its
+  mutant says them not flown. Its check 13 (the ten-rotor closure case between its neighbours) caught a defect of this
+  change on its way in: with the cruise model fed the previous iterate's solidity, a heavy guess put the blades into
+  stall drag and the loop ran to the MTOW ceiling at 5.0159 m; the model now runs after the solidity is derived, and
+  every diameter closes in about half the iterations, at the same fixed point. On the final model (rotor on rotor
+  by the drawn gaps, N-251) the case itself changed: the ten rotors default to the interleaved ring (n > 8, even),
+  whose rotors fly in each other's wakes (factors summing to 7.0 against 3.9 under the count), and at CHG-138's fixed
+  5.0159 m rotor the aircraft no longer closes on either frame (the last iterate about 10,000 kg, L/De 2.9; so too
+  at 8 and 12 rotors). That fixed rotor is a design the predicted cruise says cannot fly the mission (N-253's
+  pattern). The check is reframed, not loosened: on its predicted cruise each frame is held on the rotor the sizing
+  solves (5.8665 m on the ring with pods, 5.9582 m on CHG-138's arms) and at 1 % either side; all three close, and
+  the middle one lies on the curve through its neighbours (3,963.7 / 3,959.3 / 3,957.7 kg and 4,086.6 / 4,083.9 /
+  4,084.1 kg: 0.036 % and 0.035 % off, bound 0.5 %). The bound is from the failure mode: a closure jumping to another
+  branch moves the MTOW by tens of per cent, and a smooth one, MTOW ~ D^k with k up to 3, bends by k(k − 1)/2 (1 %)² =
+  0.03 % over the step. Monotone no longer holds there: the solved rotor sits near the MTOW's minimum. The guard's
+  mutant (a secant step may leave past the ceiling) is held, as before, by the case flown on NASA's L/De
+  (p.rotorborneLoD 5.8) at 5.0, 5.0159 and 5.05 m, where the step still reaches it (2,956.27 < 2,960.01 < 2,968.09
+  kg), and is caught. Its belly mutant names the reported layout's call, which the in-loop skid call now repeats.
+- `validation/geometry-export.mjs` (N-244): the multicopter cases are sized on the rotor `solveRotorDiameter`
+  returns (coaxial n = 4, 6, 8: 7.07, 5.91, 5.25 m on the gate's mission; the 2.37 m rotor gave about 1,700 N/m² at
+  n = 4 and no closed design). New check: every case closes except N-244's four, and it fails when one of the four
+  starts to close, so the list cannot go stale. The coaxial check compared total hover power with a coplanar
+  multicopter flown on another cruise model. It now holds momentum theory, P = κ W^1.5 / (FM √(2ρA)): on the same
+  rotors the coaxial's hover power per W^1.5 is the coplanar's times its interference factor κ, to 0.5 %, and both
+  close. The coaxial's total hover power is lower (266 against 280 kW at n = 4), and that is right: with half the
+  arms it is 293 kg lighter. Four mutants, each caught: the multicopter back on the fixed 2.37 m rotor (three cases
+  diverge); every layout solved, so N-244's list is stale (four cases close); the coplanar reference flown coaxial
+  (ratio 1.0000); the interference factor read as 1 (ratio 1.1358 against 1.1359).
+- `validation/weather-effects.mjs`: the multicopter's hot-day cruise equals its rotor model rebuilt from the ring's hub
+  positions and heights (as engine/geometry.js draws them) and flown in today's air (to 0.1 %), and moves; the other
+  wingless layouts stay unchanged.
+- The layouts as the app makes them (N-254). Five gates and one render sized the multicopter from the default hybrid's
+  inputs with the layout key changed; on this change that aircraft does not close, so each now takes the layout from
+  the app's own switch (`src/lib/layout-switch.js`, the one App.jsx calls):
+  - `validation/turboelectric.mjs` §2, "app defaults" in its own heading: each layout switched on the default flown
+    turboelectric, then the three mission changes. On the old inputs (twelve fixed 2.37 m rotors at 67 m/s) the
+    turboelectric multicopter still closes, at L/De 3.06 / 3.16 / 2.84 (1,686.8 / 1,249.8 / 1,828.9 kg), and the
+    battery one does not (8,815.7 kg, L/De 1.29); neither is the multicopter the app hands over. All 18 design points
+    close (the app's multicopter 1,494 / 1,108 / 1,596 kg, L/De 4.71 / 4.46 / 4.49).
+  - `validation/design-file.mjs` §1: each layout's whole input set is saved as it stands. The multicopter's record had
+    held one output, so the "whole fingerprint" check (more than 200) failed; the smallest record now compares 351.
+  - `validation/convergence-history.mjs`: the multicopter row (five passes to the ceiling) is the app's multicopter,
+    22 passes; "five close, two stop at the mass ceiling" holds again, as do its row-by-row checks.
+  - `validation/cpacs-export.mjs`: each layout switched, then sized through the public API; a design that does not
+    close is refused an export, which the gate's own not-closing case still checks.
+  - `tools/render-mission.mjs` (render-freeze): the multicopter frame (MOVED above); the render throws on a design
+    that does not close.
+  - Looked at and left: flow-lbm, wind-tunnel-forces, wing-lattice, wing-winglet, winglet-sizing, slender-body,
+    chart-axes and mission-path take that multicopter only as a layout with no wing, or for its phase sequence, which
+    hold on any iterate; noise-view, rotor-out-view and reg-applicability compare each view with its own sizing
+    result. provenance-report unions the output names of its runs: the diverged and the closed multicopter emit the
+    same 471, so its registration check is not blinded.
+- `validation/sbs-rotor-support.mjs`: the check that the support's drag area is flown nowhere counted three uses of
+  the total D/q; the multicopter's predicted cruise is a fourth (engine.js, `rotorborneCruise(... Dq: fDq_i +
+  skidDq_i ...)`). It now names that use and holds it by the branch's own condition (the multicopter only, where the
+  side-by-side's support never is) and by the side-by-side result not flying the rotor model.
+- `validation/boom-construction.mjs` §2 said the sandwich boom is lighter exactly where shell buckling sizes the wall.
+  On this change the multicopter's arm is buckling-sized with a thin margin (t_buckle / t_stress 0.96 → 1.002), and the sandwich's core (0.30 mm CFRP-equivalent) does not pay for itself until about 1.15. The
+  check now holds the physics behind the old words: the sandwich is lighter exactly where the buckling excess pays
+  for the core (multicopter 1.002 against a break-even of 1.146, side-by-side 1.721 against 1.427), and never where
+  strength sizes the wall. Mutant: the core's mass dropped from `booms.js` fails it.
+- `validation/evtol-pack-view.mjs` required the hover current above the cruise current on every layout. No law makes
+  it so: the multicopter flying its predicted cruise draws 461 A in cruise against 445 A in hover (368.2 against
+  355.7 kW; the hover power is F-13's, the hover efficiency read as battery-to-thrust). The check now holds each
+  marker current at its own phase's power over the string voltage, recomputed from the sizing, with the two distinct
+  so a swap is caught.
+- `docs/API.md`: the Python example's multicopter takes its own cruise speed (N-254).
+- `paper/VFS-Forum-83-abstract.md` (held to the harnesses by `paper-claims.mjs`, which failed on four claims): the
+  multicopter's W_P/W_E at 161 km 0.236 → 0.218 and at 10 km 0.548 → 0.464 (the table and the range "between 0.218
+  and 0.787"), and 481 → 482 registered outputs (`rotorCruise`). One claim changes in substance: at a 10 km mission
+  the two rotor-borne layouts were "power-governed at five minutes" (1.058 and 1.431); the multicopter, now on its
+  predicted cruise (more energy per kilometre than on NASA's 5.8), stays energy-governed at 0.874, and only the
+  side-by-side turns power-governed. The paragraph now says so; its point, that the answer depends on the reserve,
+  holds on the side-by-side.
+
+- Gates run on this tree, all exit 0 (214): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `boom-stations`, `cabin-geometry`, `certification-climb`, `certification-view`,
+  `cgrid`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`,
+  `control-authority`, `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`,
+  `convergence-history`, `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`,
+  `database-report`, `deploy-env`, `design-file`, `detail-design`, `dev-docs`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-markers`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `layer-boundaries`, `layout-switch`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`,
+  `loading-diagram`, `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`,
+  `nasa-configs`, `noise-map`, `noise-view`, `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`,
+  `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `report-norm`, `result-warnings`, `review-record`, `ring-frame`, `rls-policies`, `rotor-bem`,
+  `rotor-cruise`, `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`,
+  `rotorcraft-tail`, `round1-seed`, `sampled-uncertainty`, `sbs-body`, `sbs-rotor-support`, `scope-check`,
+  `section-flow`, `section-rans`, `shoulder-roots`, `skid-gear`, `slender-body`, `spalart-allmaras`,
+  `spin-arrangement`, `stowage`, `strut`, `studio-render`, `studio-units`, `tab-registry`, `tab-render`,
+  `tab-visibility`, `tail-geometry`, `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`,
+  `trainer-domain`, `transport`, `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`,
+  `turboprop`, `uiuc-set`, `unit-system`, `units`, `unverified-leverage`, `unverified-triage`, `ussa76`,
+  `validate`, `validation-domain`, `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`,
+  `vsp-run`, `vsp-tab`, `vspaero`, `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`,
+  `whirl-flutter`, `wind-tunnel-forces`, `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`,
+  `wing-modes`, `wing-modes-cr2144`, `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.
+- `formula-markers` failed in its lane on its first check: 298 register line cells and 205 ledger sites were behind
+  the code, left by the last edit of `src/engine.js` after the line cells had been written, and its `--write` check
+  failed with them. `tools/formula-lines.mjs --write` moved them (the two documents differ from before in digits
+  only), and `formula-markers`, `formula-register`, `harness-manifest`, `phase2-ledger` and `report-manifest` were
+  rerun on the refreshed tree, all exit 0. `turboelectric` was rerun after a comment-only correction (its §2 note on
+  the old inputs, which no longer diverge on the final model), exit 0. The list above carries those six reruns'
+  lines in place of their lane lines (the lane summaries are kept as run).
+
+### ADDENDUM TO CHG-143'S RECORD
+
+CHG-143's MOVED section lists the golden master and the app's multicopter. Its regenerated report (6ba9f2f) shows
+more, found by diffing it against CHG-142's (d8c311e) by harness, with durations and commit ids masked. Each is a
+multicopter output moving with CHG-143's lighter aircraft, or a count from its new gate, and every gate passed:
+- analysis-layers: the multicopter 3,107 → 2,935 kg. autorotation: 6.27 / 26.63 → 5.97 / 26.21. control-authority:
+  2,135.7 / −2,185.7 → 1,851.0 / −1,943.5.
+- hover-dynamics: inertias 30,479.6 / 31,039.7 / 58,030.9 → 24,957.6 / 25,728.6 / 47,688.1; Lp −5.2297 → −5.4348,
+  Mq −5.1784 → −5.3211; the roll-agility spread 216.7 → 204.7 %.
+- skid-gear: tube D 92.78 → 90.44 mm, mass 52.52 → 50.53 kg; the app's MTOW on skids 3,084.49 → 2,860.53 kg, on
+  wheels 3,186.33 → 2,925.63 kg (skids' saving −3.2 → −2.2 %).
+- wb-plan: worst 1.55 → 3.01 mm (bound 16.43 mm). three-view: 66 → 69 bodies. vsp-open: arm 1's end 7,930 → 8,122 mm.
+  layout-switch: D 5.79 → 5.57 m, the last rotor tried 9.3011 → 10.6331 m.
+- noise-map: the 65 dBA ring 20.7 → 19.4 m, the 55 dBA ring 87.0 → 84.9 m. noise-view: 93.54 → 93.35 dBA.
+- chart-markers: 2,751 → 2,675 kg, pack 284.519 → 276.671 kWh. chart-axes: Monte Carlo 1,534.52–1,933.38 →
+  1,493.70–1,886.35 kg. cpacs-export: MTOM 3,309.75 → 3,065.34. wing-borne-display: 230.46 → 224.10 kWh.
+  design-file: 122 → 120 outputs. convergence-history: the multicopter 52 → 50 passes. identities: its worst
+  rounding case is now a 10,610 kg design (10,520 before), at the same 0.0500 kg. geometry-export: 0.364 → 0.361 fL. flow-elements: 0.99994 → 0.99986. reg-applicability, cost-model,
+  evtol-pack-view and evtol-cabin-view move with the same aircraft.
+- Counts from the new gate: 164 → 165 harnesses; report-manifest 209 / 164 → 210 / 165; layer-boundaries 1,389 →
+  1,390 imports; ai-proxy 678 → 679 files; constants 677 → 678.
+- flow-speed: real 1.815 / 1.594, its put-back mutant killed at 1.024 (timing only).

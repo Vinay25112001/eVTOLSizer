@@ -1,6 +1,6 @@
 # Validation Report — eVTOL Conceptual Sizing Tool
 
-**Generated 2027-01-01 14:33 UTC from commit `63b5312`.**
+**Generated 2027-01-02 00:20 UTC from commit `fcdcc1a`.**
 
 This document is produced by `validation/report.mjs`, which runs every
 harness and captures what each one printed. It is not written by hand. If
@@ -203,7 +203,7 @@ any further work on the code.**
 | `formula-markers.mjs` | A formula that moves passes and its line cell is brought up by a tool (CHG-132). On a copy of the repo it moves lines above 415 registered formulas: the register and ledger gates still pass and report exactly those as behind; tools/formula-lines.mjs names them, --write moves each line cell and ledger site by the lines inserted above it and changes no other byte of either document, after which nothing is behind; with a marker removed the tool refuses and writes nothing; with a formula changed on its marked line the register gate fails; and no @formula in src/ lacks an ID. | pass |
 | `phase2-ledger.mjs` | The per-formula Phase-2 verdict record still agrees with the register it was derived from. AUDIT/PHASE-2-LEDGER.md carries one row per retained engineering relation and one verdict per relation for each of the twenty questions P02-087 to P02-106, and this gate re-derives from AUDIT/FORMULA-REGISTER.md rather than regenerating the artefact it checks. It pins the register's two-table shape and its controlled vocabularies as COUNTS rather than allowlists, the exact population coverage (no orphans, no omissions, every site matching the register's file and line), the four-token verdict vocabulary, and the three questions that are register-bound -- units, duplication and coefficient sourcing -- so a verdict cannot be talked into disagreeing with the record it rests on. Two asymmetries are deliberate and both are enforced: the zero/negative/NaN question carries NO PASS, because absence of a guard is evidence while presence of one proves nothing a mechanical scan can read, and every verdict that is not UNVERIFIED must state its basis, which makes P02-112's ban on 'probably correct' mechanical. It then holds the document to its own arithmetic: the summary table, the determination total, the untouched-question count stated in prose, the complement of that count in the section 2 heading, and the per-row untouched tags are ALL recomputed from the body, and the row width is checked on the RAW row. That last check exists because the obvious one cannot fail -- the parser takes verdicts by index and folds surplus cells back into the notes, so eleven rows carrying a mathematical bar in a note stayed widened through every run while the gate reported twenty verdicts on each. A high UNVERIFIED count is deliberately NOT a failure condition, because making it one would create pressure to convert UNVERIFIED into a guess. The current counts are in Appendix A, from this run. | pass |
 | `report-manifest.mjs` | The harness list in this file still matches the one `npm test` runs. These are two hand-maintained manifests with nothing holding them to each other, and they have drifted three times: once when this list was FOUND STALE and a third of the evidence was missing, again when the drone engine landed, and again with phase2-ledger.mjs, which ran in CI for nine commits while the report described neither the gate nor one of its verdicts. The opposite direction had drifted too, and nothing could see it: general-arrangement.mjs was written with its entry in this list and never added to the test script, so for every run since, the sentence this report prints above its own table -- that every harness here is gated in `npm test` and run in CI on every push -- was false for one row, and a reader could not tell which. Both are now mechanical. The gate reads the two manifests as TEXT rather than importing this file, because importing it would execute the whole suite. It requires that the gates holding an AUDIT/ record to the code -- the formula register, the Phase-2 ledger, and itself -- are described here and run there; that no row in this table names a harness the test script does not run; and that the remaining runner-only population has not GROWN, pinned as a count rather than an allowlist, for the reason constants.mjs already records in this tree: an allowlist keyed on a filename excuses the very line it describes, and one that grows stops being read. The pin is also checked from BELOW, so closing part of the gap without lowering the number fails rather than banking slack. Those remaining harnesses are listed by name in Appendix A, so the gap is a number a reader can see rather than one they have to discover. | pass |
-| `report-norm.mjs` | What `npm run report:check` may ignore when it compares the committed report with the CI runner's, held to its size (CHG-149). The lines CI run 53090957836 printed differently from the committed report compare equal: round-off residuals of 7.77e-16 against 1.67e-16 and 3.99e-12 against 1.47e-12, a sign flipped at round-off, a duration, a commit hash and flow-speed's measured speed ratios. A lift in its seventh digit, an iteration count, a number at 1e-9, a viscosity, a round-off value grown into a result, a verdict, a thrust, a mutant killed in one run and not the next, a median that is a result and a flight time still differ. Seven mutants of the normaliser, each caught. Since CHG-150 it holds the Node pin too: verify.yml names one version exactly, a bare major, a range or a commented-out line is no pin, and the refusal report.mjs makes before any harness runs turns away run 53125347630's Node 24.24.0 and lets in the 24.18.0 the report was written on; three mutants of the reader and the refusal, each caught. | pass |
+| `report-norm.mjs` | What `npm run report:check` may ignore when it compares the committed report with the CI runner's, held to its size (CHG-149). The lines CI run 53090957836 printed differently from the committed report compare equal: round-off residuals of 7.77e-16 against 1.67e-16 and 3.99e-12 against 1.47e-12, a sign flipped at round-off, a duration, a commit hash and flow-speed's measured speed ratios. A lift in its seventh digit, an iteration count, a number at 1e-9, a viscosity, a round-off value grown into a result, a verdict, a thrust, a mutant killed in one run and not the next, a median that is a result and a flight time still differ. Seven mutants of the normaliser, each caught. Since CHG-150 it holds the Node pin too: verify.yml names one version exactly, a bare major, a range or a commented-out line is no pin, and the refusal report.mjs makes before any harness runs turns away run 53125347630's Node 24.24.0 and lets in the 24.18.0 the report was written on; three mutants of the reader and the refusal, each caught. Since CHG-160 it holds sameLine, what the check allows beyond NORM because Node computes Math.pow with the operating system's C library: run 53155054619's three lines compare equal (section-flow's coefficients in their last digits, cgrid's 615 against 614 and 597 against 595 iterations), and a coefficient moved by 3e-9 of itself, a sign, the words beside a number, a 14-digit number, a count moved by more than 1 %, a lift beside an allowed count, a count of cells, a mean and an added number still differ. compareReports is held on a three-line report, and report.mjs is read to see that the check fails on what compareReports finds different. Fifteen mutants of the rule, each caught. | pass |
 | `paper-claims.mjs` | Every numeric claim in paper/ is re-derived from the harnesses. The paper argues that published figures drift from code; this is what stops its own doing so. | pass |
 | `vtol-autopilot.mjs` | A hybrid VTOL exported as an ArduPilot QuadPlane and a PX4 VTOL, and the parameters its SIZE puts out of reach. This is driven from the aircraft engine rather than the drone engine for a reason the gate checks first: every VTOL parameter of consequence is an airspeed - the transition speed, the fixed-wing floor, the stall speed, the cruise trim - and the drone engine sizes multirotors from thrust-stand data with no wing, no stall and no cruise, so a wingless configuration is refused outright rather than exported with invented numbers. The headline finding is that the autopilots' VTOL parameters are scoped to small UAVs while this engine sizes aircraft: PX4 publishes VT_ARSP_TRANS, the airspeed at which it switches to fixed wing, with a range of 0 to 30 m/s, and every aircraft here stalls above that, so the parameter is refused with the number that did not fit rather than clamped - a clamped value would load cleanly and describe a different aircraft. ArduPilot's battery compensation is published 6 to 53 V against packs near 800 V and is refused the same way. ArduPilot's own guidance can also contradict itself at this size: AIRSPEED_MAX is documented as BOTH slightly less than level flight speed at THR_MAX AND at least 50 percent above AIRSPEED_MIN, which a design whose dive speed is under 1.8x its stall speed cannot satisfy, so the exporter emits the value the aircraft gives and names the gap in m/s and what the documentation says it costs. Transition DURATION is refused on both sides because PX4's VT_F_TRANS_DUR is the whole front transition while ArduPilot's Q_TRANSITION_MS is only the tail after minimum airspeed, and the back transition is refused because a deceleration in m/s^2 and a duration in seconds are different physical quantities. Configurations map by MECHANISM: lift+cruise is a Standard VTOL and a tiltrotor is a Tiltrotor, while the two hybrid layouts that tilt some rotors and stop the others have no generic PX4 airframe at all and are refused rather than approximated with a neighbour. | pass |
 | `drone-frames.mjs` | Multirotor frame geometry generated from ArduPilot's own AP_MotorsMatrix.cpp: motor numbers are output channels and not the motor-test order, every motor states a rotation, CW and CCW counts balance, ordinary coaxial pairs counter-rotate and corotating frames genuinely corotate. | pass |
@@ -554,7 +554,7 @@ Required by [M&S 49].
 
 Everything below is captured from the run that produced this document.
 
-<details><summary><code>layer-boundaries.mjs</code> — exit 0, 9646 ms</summary>
+<details><summary><code>layer-boundaries.mjs</code> — exit 0, 16648 ms</summary>
 
 ```
 LAYER BOUNDARIES GATE
@@ -574,15 +574,15 @@ LAYER BOUNDARIES GATE PASSED (9 checks)
 
 </details>
 
-<details><summary><code>dev-docs.mjs</code> — exit 0, 81 ms</summary>
+<details><summary><code>dev-docs.mjs</code> — exit 0, 143 ms</summary>
 
 ```
 DEVELOPER PAGES GATE
 ==============================================================================
   PASS  the three pages exist
   PASS  the code map's src/ table names every entry at the top of src/, and nothing else (16 entries)
-  PASS  every repository path the pages give exists (96 paths)
-  PASS  every npm run command the pages give is a script in package.json (5 commands)
+  PASS  every repository path the pages give exists (97 paths)
+  PASS  every npm run command the pages give is a script in package.json (6 commands)
   PASS  every gate the pages name is run by npm test (10 named)
   PASS  verify.yml runs every gate on pull requests and on pushes to main and staging
           push branches: main, master, staging
@@ -599,7 +599,7 @@ DEVELOPER PAGES GATE PASSED (11 checks)
 
 </details>
 
-<details><summary><code>scope-check.mjs</code> — exit 0, 3649 ms</summary>
+<details><summary><code>scope-check.mjs</code> — exit 0, 5135 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
@@ -611,7 +611,7 @@ PASS — every referenced identifier is imported, declared or a runtime global,
 
 </details>
 
-<details><summary><code>env-config.mjs</code> — exit 0, 1864 ms</summary>
+<details><summary><code>env-config.mjs</code> — exit 0, 2408 ms</summary>
 
 ```
 SETTINGS AND STAGES GATE
@@ -645,7 +645,7 @@ SETTINGS AND STAGES GATE PASSED: 12 of 12
 
 </details>
 
-<details><summary><code>ai-proxy.mjs</code> — exit 0, 2221 ms</summary>
+<details><summary><code>ai-proxy.mjs</code> — exit 0, 2876 ms</summary>
 
 ```
 AI PROXY GATE
@@ -704,7 +704,7 @@ AI PROXY GATE
 
 </details>
 
-<details><summary><code>auth-function.mjs</code> — exit 0, 7030 ms</summary>
+<details><summary><code>auth-function.mjs</code> — exit 0, 10500 ms</summary>
 
 ```
 SIGN-IN SERVER GATE (CHG-134)
@@ -852,7 +852,7 @@ SIGN-IN SERVER GATE PASSED
 
 </details>
 
-<details><summary><code>rls-policies.mjs</code> — exit 0, 1124 ms</summary>
+<details><summary><code>rls-policies.mjs</code> — exit 0, 1449 ms</summary>
 
 ```
 DATABASE RULES GATE (CHG-134)
@@ -986,7 +986,7 @@ DATABASE RULES GATE PASSED
 
 </details>
 
-<details><summary><code>tab-registry.mjs</code> — exit 0, 194 ms</summary>
+<details><summary><code>tab-registry.mjs</code> — exit 0, 221 ms</summary>
 
 ```
 TAB REGISTRY GATE
@@ -1004,7 +1004,7 @@ TAB REGISTRY GATE PASSED
 
 </details>
 
-<details><summary><code>weather-effects.mjs</code> — exit 0, 21840 ms</summary>
+<details><summary><code>weather-effects.mjs</code> — exit 0, 22817 ms</summary>
 
 ```
 PASS  enough converged designs to test
@@ -1038,7 +1038,7 @@ WEATHER EFFECTS GATE PASSED
 
 </details>
 
-<details><summary><code>convergence-history.mjs</code> — exit 0, 130763 ms</summary>
+<details><summary><code>convergence-history.mjs</code> — exit 0, 96572 ms</summary>
 
 ```
 CONVERGENCE HISTORY GATE
@@ -1111,7 +1111,7 @@ CONVERGENCE HISTORY GATE PASSED
 
 </details>
 
-<details><summary><code>convergence-sweeps.mjs</code> — exit 0, 3965 ms</summary>
+<details><summary><code>convergence-sweeps.mjs</code> — exit 0, 3593 ms</summary>
 
 ```
 PASS  the engine no longer exports its retired simplified sweeps
@@ -1161,7 +1161,7 @@ UNIT SYSTEM GATE PASSED (6 checks, 31 conversion constants verified)
 
 </details>
 
-<details><summary><code>units.mjs</code> — exit 0, 214 ms</summary>
+<details><summary><code>units.mjs</code> — exit 0, 197 ms</summary>
 
 ```
 UNITS GATE
@@ -1245,7 +1245,7 @@ UNITS GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>studio-units.mjs</code> — exit 0, 17810 ms</summary>
+<details><summary><code>studio-units.mjs</code> — exit 0, 15404 ms</summary>
 
 ```
 STUDIO UNITS GATE
@@ -1297,7 +1297,7 @@ STUDIO UNITS GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>constants.mjs</code> — exit 0, 546 ms</summary>
+<details><summary><code>constants.mjs</code> — exit 0, 420 ms</summary>
 
 ```
 PHYSICAL CONSTANTS GATE
@@ -1365,7 +1365,7 @@ CONSTANTS GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>identities.mjs</code> — exit 0, 5471 ms</summary>
+<details><summary><code>identities.mjs</code> — exit 0, 4580 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -1424,7 +1424,7 @@ PASS — all 44 relations hold to 0.2%.
 
 </details>
 
-<details><summary><code>golden-master.mjs</code> — exit 0, 78981 ms</summary>
+<details><summary><code>golden-master.mjs</code> — exit 0, 66509 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -1436,7 +1436,7 @@ PASS — no output moved by more than 1e-6 relative.
 
 </details>
 
-<details><summary><code>components.mjs</code> — exit 0, 117 ms</summary>
+<details><summary><code>components.mjs</code> — exit 0, 132 ms</summary>
 
 ```
 ==============================================================================
@@ -1651,7 +1651,7 @@ COMPONENT GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>database-report.mjs</code> — exit 0, 99 ms</summary>
+<details><summary><code>database-report.mjs</code> — exit 0, 104 ms</summary>
 
 ```
 ======================================================================================
@@ -1757,7 +1757,7 @@ NASA CONCEPT VEHICLES — the only full weight statements in the field
 
 </details>
 
-<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 54267 ms</summary>
+<details><summary><code>sampled-uncertainty.mjs</code> — exit 0, 48594 ms</summary>
 
 ```
 SAMPLED UNCERTAINTY
@@ -1806,7 +1806,7 @@ SAMPLED UNCERTAINTY PASSED
 
 </details>
 
-<details><summary><code>analysis-layers.mjs</code> — exit 0, 8139 ms</summary>
+<details><summary><code>analysis-layers.mjs</code> — exit 0, 8011 ms</summary>
 
 ```
 ANALYSIS-LAYER GATE
@@ -1844,7 +1844,7 @@ ANALYSIS-LAYER GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-models.mjs</code> — exit 0, 2784 ms</summary>
+<details><summary><code>vsp-models.mjs</code> — exit 0, 2860 ms</summary>
 
 ```
 NASA OpenVSP MODEL REPLICATION GATE
@@ -1886,7 +1886,7 @@ VSP GATE PASSED
 
 </details>
 
-<details><summary><code>geometry-export.mjs</code> — exit 0, 48405 ms</summary>
+<details><summary><code>geometry-export.mjs</code> — exit 0, 42169 ms</summary>
 
 ```
 GEOMETRY & EXPORT GATE
@@ -1943,7 +1943,7 @@ GEOMETRY & EXPORT GATE PASSED
 
 </details>
 
-<details><summary><code>fuselage-outline.mjs</code> — exit 0, 311 ms</summary>
+<details><summary><code>fuselage-outline.mjs</code> — exit 0, 318 ms</summary>
 
 ```
 FUSELAGE OUTLINE GATE
@@ -2144,7 +2144,7 @@ FUSELAGE OUTLINE GATE PASSED (104 checks)
 
 </details>
 
-<details><summary><code>control-surface-stations.mjs</code> — exit 0, 206 ms</summary>
+<details><summary><code>control-surface-stations.mjs</code> — exit 0, 232 ms</summary>
 
 ```
 ==============================================================================
@@ -2283,7 +2283,7 @@ CONTROL-SURFACE STATIONS GATE PASSED (60 checks)
 
 </details>
 
-<details><summary><code>vtail-sizing.mjs</code> — exit 0, 71821 ms</summary>
+<details><summary><code>vtail-sizing.mjs</code> — exit 0, 58143 ms</summary>
 
 ```
 V-tail sizing (NACA TR-823, CHG-135): the engine as it is
@@ -2315,7 +2315,7 @@ V-tail sizing: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>drawing-datums.mjs</code> — exit 0, 10187 ms</summary>
+<details><summary><code>drawing-datums.mjs</code> — exit 0, 9869 ms</summary>
 
 ```
 DRAWING DATUMS GATE
@@ -2406,7 +2406,7 @@ DRAWING DATUMS GATE PASSED
 
 </details>
 
-<details><summary><code>general-arrangement.mjs</code> — exit 0, 1919 ms</summary>
+<details><summary><code>general-arrangement.mjs</code> — exit 0, 2086 ms</summary>
 
 ```
 GENERAL ARRANGEMENT GATE — centre of gravity and gear stations
@@ -2532,7 +2532,7 @@ GENERAL ARRANGEMENT GATE PASSED (78 checks)
 
 </details>
 
-<details><summary><code>nasa-configs.mjs</code> — exit 0, 308 ms</summary>
+<details><summary><code>nasa-configs.mjs</code> — exit 0, 229 ms</summary>
 
 ```
 ======================================================================================
@@ -2626,7 +2626,7 @@ PASS: 39 published comparisons, mean 10.5%, worst -28.5%
 
 </details>
 
-<details><summary><code>validate.mjs</code> — exit 0, 1077 ms</summary>
+<details><summary><code>validate.mjs</code> — exit 0, 815 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════════
@@ -2738,7 +2738,7 @@ PASS: within the 40% gate
 
 </details>
 
-<details><summary><code>tab-visibility.mjs</code> — exit 0, 1545 ms</summary>
+<details><summary><code>tab-visibility.mjs</code> — exit 0, 1542 ms</summary>
 
 ```
 TAB VISIBILITY GATE
@@ -2764,7 +2764,7 @@ TAB VISIBILITY GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-run.mjs</code> — exit 0, 66661 ms</summary>
+<details><summary><code>vsp-run.mjs</code> — exit 0, 62813 ms</summary>
 
 ```
 OPENVSP SCRIPT-RUN GATE
@@ -2784,7 +2784,7 @@ OPENVSP SCRIPT-RUN GATE PASSED — every configuration builds in OpenVSP
 
 </details>
 
-<details><summary><code>vspaero.mjs</code> — exit 0, 15196 ms</summary>
+<details><summary><code>vspaero.mjs</code> — exit 0, 14827 ms</summary>
 
 ```
 VSPAERO GATE — vortex-lattice polar on the exported model
@@ -2823,7 +2823,7 @@ VSPAERO GATE PASSED
 
 </details>
 
-<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 74 ms</summary>
+<details><summary><code>rotorcraft-tail.mjs</code> — exit 0, 90 ms</summary>
 
 ```
 ROTORCRAFT TAIL GATE
@@ -2845,7 +2845,7 @@ ROTORCRAFT TAIL GATE PASSED
 
 </details>
 
-<details><summary><code>sbs-body.mjs</code> — exit 0, 7906 ms</summary>
+<details><summary><code>sbs-body.mjs</code> — exit 0, 8001 ms</summary>
 
 ```
 SIDE-BY-SIDE BODY AND TAIL GATE
@@ -2911,7 +2911,7 @@ SIDE-BY-SIDE BODY AND TAIL GATE PASSED
 
 </details>
 
-<details><summary><code>drive-failure.mjs</code> — exit 0, 94 ms</summary>
+<details><summary><code>drive-failure.mjs</code> — exit 0, 105 ms</summary>
 
 ```
 DRIVE-SYSTEM FAILURE GATE
@@ -2939,7 +2939,7 @@ DRIVE-SYSTEM FAILURE GATE PASSED
 
 </details>
 
-<details><summary><code>autorotation.mjs</code> — exit 0, 3027 ms</summary>
+<details><summary><code>autorotation.mjs</code> — exit 0, 3344 ms</summary>
 
 ```
 AUTOROTATION GATE
@@ -2982,7 +2982,7 @@ AUTOROTATION GATE PASSED
 
 </details>
 
-<details><summary><code>whirl-flutter.mjs</code> — exit 0, 3231 ms</summary>
+<details><summary><code>whirl-flutter.mjs</code> — exit 0, 3582 ms</summary>
 
 ```
 WHIRL-FLUTTER GATE
@@ -3028,7 +3028,7 @@ WHIRL-FLUTTER GATE PASSED
 
 </details>
 
-<details><summary><code>load-cases.mjs</code> — exit 0, 2631 ms</summary>
+<details><summary><code>load-cases.mjs</code> — exit 0, 2796 ms</summary>
 
 ```
 STRUCTURAL LOAD CASE GATE
@@ -3065,7 +3065,7 @@ STRUCTURAL LOAD CASE GATE PASSED
 
 </details>
 
-<details><summary><code>certification-view.mjs</code> — exit 0, 10469 ms</summary>
+<details><summary><code>certification-view.mjs</code> — exit 0, 10641 ms</summary>
 
 ```
 CERTIFICATION VIEW GATE
@@ -3213,7 +3213,7 @@ CERTIFICATION VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>reg-applicability.mjs</code> — exit 0, 3963 ms</summary>
+<details><summary><code>reg-applicability.mjs</code> — exit 0, 4734 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -3378,7 +3378,7 @@ REGULATORY APPLICABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>certification-climb.mjs</code> — exit 0, 88 ms</summary>
+<details><summary><code>certification-climb.mjs</code> — exit 0, 81 ms</summary>
 
 ```
 
@@ -3437,7 +3437,7 @@ PASS: 42 checks passed, 0 failed
 
 </details>
 
-<details><summary><code>round1-seed.mjs</code> — exit 0, 25603 ms</summary>
+<details><summary><code>round1-seed.mjs</code> — exit 0, 23133 ms</summary>
 
 ```
 
@@ -3509,7 +3509,7 @@ PASS: 49 checks passed, 0 failed
 
 </details>
 
-<details><summary><code>blade-twist.mjs</code> — exit 0, 2821 ms</summary>
+<details><summary><code>blade-twist.mjs</code> — exit 0, 3875 ms</summary>
 
 ```
 BLADE TWIST GATE
@@ -3551,7 +3551,7 @@ BLADE TWIST GATE PASSED
 
 </details>
 
-<details><summary><code>control-authority.mjs</code> — exit 0, 3585 ms</summary>
+<details><summary><code>control-authority.mjs</code> — exit 0, 3847 ms</summary>
 
 ```
 FAILURE-MODE CONTROLLABILITY GATE
@@ -3591,7 +3591,7 @@ FAILURE-MODE CONTROLLABILITY GATE PASSED
 
 </details>
 
-<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 2608 ms</summary>
+<details><summary><code>wing-modes-cr2144.mjs</code> — exit 0, 3034 ms</summary>
 
 ```
 WING-BORNE MODES vs NASA CR-2144 GATE
@@ -3659,7 +3659,7 @@ WING-BORNE MODES vs CR-2144 GATE PASSED
 
 </details>
 
-<details><summary><code>hover-dynamics.mjs</code> — exit 0, 2333 ms</summary>
+<details><summary><code>hover-dynamics.mjs</code> — exit 0, 2379 ms</summary>
 
 ```
 HOVER DYNAMICS GATE
@@ -3707,7 +3707,7 @@ HOVER DYNAMICS GATE PASSED
 
 </details>
 
-<details><summary><code>render-freeze.mjs</code> — exit 0, 22856 ms</summary>
+<details><summary><code>render-freeze.mjs</code> — exit 0, 15157 ms</summary>
 
 ```
 RENDER FREEZE GATE
@@ -3745,7 +3745,7 @@ PASS: all 27 views render exactly as committed
 
 </details>
 
-<details><summary><code>design-file.mjs</code> — exit 0, 201405 ms</summary>
+<details><summary><code>design-file.mjs</code> — exit 0, 95879 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -3845,7 +3845,7 @@ DESIGN FILE: 70 passed, 0 failed
 
 </details>
 
-<details><summary><code>validation-domain.mjs</code> — exit 0, 1835 ms</summary>
+<details><summary><code>validation-domain.mjs</code> — exit 0, 1719 ms</summary>
 
 ```
 VALIDATION DOMAIN GATE
@@ -3869,7 +3869,7 @@ PASS  the app's domain file matches the harnesses
 
 </details>
 
-<details><summary><code>result-warnings.mjs</code> — exit 0, 56327 ms</summary>
+<details><summary><code>result-warnings.mjs</code> — exit 0, 21626 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════
@@ -3937,7 +3937,7 @@ RESULT WARNINGS: 41 passed, 0 failed
 
 </details>
 
-<details><summary><code>report-closure.mjs</code> — exit 0, 7102 ms</summary>
+<details><summary><code>report-closure.mjs</code> — exit 0, 7360 ms</summary>
 
 ```
 ==============================================================================
@@ -3991,7 +3991,7 @@ REPORT CLOSURE GATE PASSED (24 checks, 3206 equation steps over 22 designs)
 
 </details>
 
-<details><summary><code>wing-station.mjs</code> — exit 0, 3427 ms</summary>
+<details><summary><code>wing-station.mjs</code> — exit 0, 2763 ms</summary>
 
 ```
 WING STATION GATE — one wing, one station, in every view
@@ -4080,7 +4080,7 @@ WING STATION GATE PASSED (41 checks, 4 classes)
 
 </details>
 
-<details><summary><code>geometry-preview.mjs</code> — exit 0, 4856 ms</summary>
+<details><summary><code>geometry-preview.mjs</code> — exit 0, 3841 ms</summary>
 
 ```
 GEOMETRY PREVIEW GATE — the preview draws the sized aircraft, to scale
@@ -4175,7 +4175,7 @@ GEOMETRY PREVIEW GATE PASSED
 
 </details>
 
-<details><summary><code>wb-plan.mjs</code> — exit 0, 7139 ms</summary>
+<details><summary><code>wb-plan.mjs</code> — exit 0, 6047 ms</summary>
 
 ```
 W&B PLAN GATE — the CG envelope is drawn on the sized aircraft
@@ -4314,7 +4314,7 @@ W&B PLAN GATE PASSED
 
 </details>
 
-<details><summary><code>aircraft-polar.mjs</code> — exit 0, 32433 ms</summary>
+<details><summary><code>aircraft-polar.mjs</code> — exit 0, 25400 ms</summary>
 
 ```
 AIRCRAFT POLAR GATE — the Wing & Aero polar and the report's Figure 4 against the engine
@@ -4403,7 +4403,7 @@ AIRCRAFT POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>custom-polar.mjs</code> — exit 0, 5144 ms</summary>
+<details><summary><code>custom-polar.mjs</code> — exit 0, 3849 ms</summary>
 
 ```
 
@@ -4463,7 +4463,7 @@ PASTED SECTION POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>section-flow.mjs</code> — exit 0, 201304 ms</summary>
+<details><summary><code>section-flow.mjs</code> — exit 0, 151807 ms</summary>
 
 ```
 
@@ -4749,7 +4749,7 @@ SECTION POLAR GATE PASSED
 
 </details>
 
-<details><summary><code>uiuc-set.mjs</code> — exit 0, 5979 ms</summary>
+<details><summary><code>uiuc-set.mjs</code> — exit 0, 5572 ms</summary>
 
 ```
 1. THE FILES — the zip's, unchanged
@@ -4810,7 +4810,7 @@ UIUC SET GATE PASSED
 
 </details>
 
-<details><summary><code>flow-lbm.mjs</code> — exit 0, 175173 ms</summary>
+<details><summary><code>flow-lbm.mjs</code> — exit 0, 113709 ms</summary>
 
 ```
 
@@ -5050,7 +5050,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>flow-calm.mjs</code> — exit 0, 97225 ms</summary>
+<details><summary><code>flow-calm.mjs</code> — exit 0, 97004 ms</summary>
 
 ```
 
@@ -5113,7 +5113,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>flow-speed.mjs</code> — exit 0, 135515 ms</summary>
+<details><summary><code>flow-speed.mjs</code> — exit 0, 169683 ms</summary>
 
 ```
 1. THE COPY
@@ -5138,12 +5138,12 @@ FLOW PICTURE GATE PASSED
 
 3. FASTER
   PASS  on the fast lattice the solver takes at least 1.1 times CHG-120's steps a second (the median of 9 rounds in turn)
-          median 1.346; rounds 1.36 1.39 1.29 1.25 1.46 1.28 1.17 1.45 1.35
+          median 1.503; rounds 1.48 1.52 1.58 1.55 1.47 1.51 1.44 1.50 1.17
   PASS  on the fine lattice the solver takes at least 1.1 times CHG-120's steps a second (the median of 5 rounds in turn)
-          median 1.387; rounds 1.37 1.49 1.39 1.37 1.46
+          median 1.531; rounds 1.02 1.53 2.01 1.42 1.57
 
 -- mutants: each defect put back must fail --
-  killed  the solver put back as CHG-120 left it: median ratio 1.014
+  killed  the solver put back as CHG-120 left it: median ratio 0.969
   killed  a pull from the wrong neighbour: the page's start on the fast lattice, 1,000 steps: 8.09e-2
   killed  1/9 cut to ten places: the page's start on the fast lattice, 1,000 steps: 2.00e-8
   killed  a departure from the wrong population: the page's start on the fast lattice, 1,000 steps: Infinity
@@ -5161,7 +5161,7 @@ FLOW PICTURE GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-bem.mjs</code> — exit 0, 3060 ms</summary>
+<details><summary><code>rotor-bem.mjs</code> — exit 0, 2858 ms</summary>
 
 ```
 
@@ -5272,7 +5272,7 @@ ROTOR BEM GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-polars.mjs</code> — exit 0, 80771 ms</summary>
+<details><summary><code>rotor-polars.mjs</code> — exit 0, 96950 ms</summary>
 
 ```
 
@@ -5314,7 +5314,7 @@ ROTOR BEM GATE PASSED
           the section gave fewer than 5 usable angles in a row at r/R 0.000
 
 4. THE DEFAULT DESIGN — computed NACA 0012 polars at the six stations
-  PASS  the six polars computed (46479 ms); the set is usable
+  PASS  the six polars computed (56052 ms); the set is usable
   PASS  usable angles narrow toward the tip as the Mach number rises: -2..12 at the inner three stations, then -2..7, -2..6, -2..4
           -2..12 -2..12 -2..12 -2..7 -2..6 -2..4
   PASS  the run is trimmed to the required thrust, inside the computed angles at every annulus, and passes its own checks
@@ -5331,7 +5331,7 @@ ROTOR BEM GATE PASSED
   PASS  a set that is not usable is refused with its reason
 
 5. AGAINST THE TUNNEL — NACA TN-626 with computed NACA 0015 polars
-  PASS  six NACA 0015 polars at the report's Reynolds numbers, 1.7 thousand to 266 thousand (30991 ms): usable
+  PASS  six NACA 0015 polars at the report's Reynolds numbers, 1.7 thousand to 266 thousand (37763 ms): usable
   PASS  all 20 tunnel points solve, with every annulus inside the computed angles
           unsolved 0, annuli outside 0
   PASS  torque at the measured thrust: -16.6 to +6.0 % of measured; the tab prints -17 to +6 %
@@ -5368,7 +5368,7 @@ ROTOR POLARS GATE PASSED
 
 </details>
 
-<details><summary><code>wing-lattice.mjs</code> — exit 0, 19656 ms</summary>
+<details><summary><code>wing-lattice.mjs</code> — exit 0, 19506 ms</summary>
 
 ```
 
@@ -5445,7 +5445,7 @@ WING LATTICE GATE PASSED
 
 </details>
 
-<details><summary><code>slender-body.mjs</code> — exit 0, 11295 ms</summary>
+<details><summary><code>slender-body.mjs</code> — exit 0, 11260 ms</summary>
 
 ```
 1. MUNK'S TABLE I (NACA R-184, p. 20): length in diameters, k1, k2, k2 - k1, k'
@@ -5497,7 +5497,7 @@ SLENDER BODY GATE PASSED
 
 </details>
 
-<details><summary><code>flow-elements.mjs</code> — exit 0, 5426 ms</summary>
+<details><summary><code>flow-elements.mjs</code> — exit 0, 5268 ms</summary>
 
 ```
 1. THE VORTEX CYLINDER (CR-3082 s. 4.1): the axial speed on its axis
@@ -5585,7 +5585,7 @@ FLOW ELEMENTS GATE PASSED
 
 </details>
 
-<details><summary><code>wind-tunnel-guide.mjs</code> — exit 0, 7914 ms</summary>
+<details><summary><code>wind-tunnel-guide.mjs</code> — exit 0, 7596 ms</summary>
 
 ```
   PASS  the steps: eight, each one part by one data attribute, a title and a short text, the last the ? button
@@ -5641,7 +5641,7 @@ WIND TUNNEL GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>wind-tunnel-forces.mjs</code> — exit 0, 74733 ms</summary>
+<details><summary><code>wind-tunnel-forces.mjs</code> — exit 0, 85357 ms</summary>
 
 ```
   PASS  the solver's pressure: the polar otherwise the same, summed round the surface it gives the row's cl and cm to 1e-9, stagnation Cp 1, one value per node, none where there is no solution
@@ -5680,7 +5680,7 @@ WIND TUNNEL GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>ussa76.mjs</code> — exit 0, 2520 ms</summary>
+<details><summary><code>ussa76.mjs</code> — exit 0, 2682 ms</summary>
 
 ```
   PASS  the constants are the document's (Table 2B, pp. 3-4)   g0 9.80665, R* 8.31432e3, M0 28.9644, P0 101325, T0 288.15, r0 6356.766 km, beta 1.458e-6, gamma 1.40
@@ -5737,7 +5737,7 @@ USSA76 GATE PASSED
 
 </details>
 
-<details><summary><code>spalart-allmaras.mjs</code> — exit 0, 8840 ms</summary>
+<details><summary><code>spalart-allmaras.mjs</code> — exit 0, 10485 ms</summary>
 
 ```
 THE SPALART–ALLMARAS MODEL (ICCFD7-1902)
@@ -5775,7 +5775,7 @@ THE SPALART–ALLMARAS MODEL (ICCFD7-1902)
 
 4. The flat plate: NASA TMR case 2DZP, boundary-layer equations marched along the plate
   PASS  laminar (nut~ = 0): the march's cf is Blasius's 0.664/√Re_x to 0.2 %, Re_x 5×10⁴ to 5×10⁶   Re_x 5e+4: 0.002973 vs 0.002970; Re_x 5e+5: 0.000940 vs 0.000939; Re_x 5e+6: 0.000297 vs 0.000297
-  PASS  turbulent: the march converges at every station   0 stations short of 1e-12 (last update 0.0e+0 in u, 0.0e+0 nu in nut~), 6479 ms
+  PASS  turbulent: the march converges at every station   0 stations short of 1e-12 (last update 0.0e+0 in u, 0.0e+0 nu in nut~), 7983 ms
   PASS  cf at x = 0.97008 is the TMR's incompressible SA result to 1 %   0.0027172 vs 0.0027292 (-0.44 %)
   PASS  the peak eddy viscosity there is the TMR's 208.3 nu to 0.75 %   208.99 nu
   PASS  outside the layer nu_t is the TMR's free-stream 0.2105 nu to 0.5 %   0.21044 nu
@@ -5789,7 +5789,7 @@ SPALART-ALLMARAS GATE PASSED
 
 </details>
 
-<details><summary><code>rans2d.mjs</code> — exit 0, 50672 ms</summary>
+<details><summary><code>rans2d.mjs</code> — exit 0, 48857 ms</summary>
 
 ```
 THE 2-D RANS SOLVER (NASA TM-102199 with Spalart-Allmaras, against TMR)
@@ -5853,7 +5853,7 @@ RANS 2-D GATE PASSED
 
 </details>
 
-<details><summary><code>cgrid.mjs</code> — exit 0, 58474 ms</summary>
+<details><summary><code>cgrid.mjs</code> — exit 0, 85012 ms</summary>
 
 ```
 
@@ -5907,7 +5907,7 @@ C-GRID GATE PASSED
 
 </details>
 
-<details><summary><code>section-rans.mjs</code> — exit 0, 32957 ms</summary>
+<details><summary><code>section-rans.mjs</code> — exit 0, 48375 ms</summary>
 
 ```
 1. The request
@@ -5915,7 +5915,7 @@ C-GRID GATE PASSED
   PASS  the limits themselves are inside
 
 2. The computation is the verified one
-  PASS  the TMR's NACA 0012 at 10 degrees, Re 6e6, converges   594 steps, 14180 ms
+  PASS  the TMR's NACA 0012 at 10 degrees, Re 6e6, converges   594 steps, 21691 ms
   PASS  CL and CD are CHG-125's pins for the same case (to 1e-8)   CL 1.065497122, CD 0.01409314974
   PASS  the grid is the default one: 225 x 65, 14,336 cells, no repair
 
@@ -5965,7 +5965,7 @@ SECTION RANS GATE PASSED
 
 </details>
 
-<details><summary><code>trefftz.mjs</code> — exit 0, 2365 ms</summary>
+<details><summary><code>trefftz.mjs</code> — exit 0, 2046 ms</summary>
 
 ```
 
@@ -6012,7 +6012,7 @@ TREFFTZ GATE: 24 passed, 0 failed
 
 </details>
 
-<details><summary><code>nonplanar.mjs</code> — exit 0, 1316 ms</summary>
+<details><summary><code>nonplanar.mjs</code> — exit 0, 1308 ms</summary>
 
 ```
 
@@ -6053,7 +6053,7 @@ NONPLANAR LATTICE GATE: 20 passed, 0 failed
 
 </details>
 
-<details><summary><code>winglet-sizing.mjs</code> — exit 0, 296591 ms</summary>
+<details><summary><code>winglet-sizing.mjs</code> — exit 0, 371132 ms</summary>
 
 ```
 Winglets in the sizing (NASA TM-81892, TN D-8260, TP-1020; CHG-137): the engine as it is
@@ -6095,7 +6095,7 @@ Winglets in the sizing: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>skid-gear.mjs</code> — exit 0, 17402 ms</summary>
+<details><summary><code>skid-gear.mjs</code> — exit 0, 17332 ms</summary>
 
 ```
 The multicopter's skids, sized (NDARC 29-5, CS 27.725/.727, TN D-1363; CHG-138): the engine as it is
@@ -6137,7 +6137,7 @@ The multicopter's skids: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>ring-frame.mjs</code> — exit 0, 27472 ms</summary>
+<details><summary><code>ring-frame.mjs</code> — exit 0, 34425 ms</summary>
 
 ```
 The multicopter's ring frame, motor pods and egg cabin (Logan ch. 5; EMRAX; AFDD82; CHG-139): the engine as it is
@@ -6195,7 +6195,7 @@ The multicopter's ring frame: all checks pass, all mutants caught
 
 </details>
 
-<details><summary><code>layout-switch.mjs</code> — exit 0, 228156 ms</summary>
+<details><summary><code>layout-switch.mjs</code> — exit 0, 349695 ms</summary>
 
 ```
 LAYOUT SWITCH GATE
@@ -6247,7 +6247,7 @@ LAYOUT SWITCH GATE PASSED
 
 </details>
 
-<details><summary><code>wing-winglet.mjs</code> — exit 0, 46441 ms</summary>
+<details><summary><code>wing-winglet.mjs</code> — exit 0, 64789 ms</summary>
 
 ```
 
@@ -6297,7 +6297,7 @@ WINGLET GATE: 27 passed, 0 failed
 
 </details>
 
-<details><summary><code>wing-planform.mjs</code> — exit 0, 7431 ms</summary>
+<details><summary><code>wing-planform.mjs</code> — exit 0, 5853 ms</summary>
 
 ```
 WING PLANFORM LABELS GATE — the Wing & Aero planform's sweep labels against the lines they annotate
@@ -6336,7 +6336,7 @@ WING PLANFORM LABELS GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-export.mjs</code> — exit 0, 25243 ms</summary>
+<details><summary><code>vsp-export.mjs</code> — exit 0, 26549 ms</summary>
 
 ```
   PASS  the ventral case really carries a ventral fin
@@ -6436,7 +6436,7 @@ OPENVSP EXPORT GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-open.mjs</code> — exit 0, 36868 ms</summary>
+<details><summary><code>vsp-open.mjs</code> — exit 0, 27181 ms</summary>
 
 ```
 OPENVSP OPEN GATE
@@ -6488,7 +6488,7 @@ OPENVSP OPEN GATE PASSED
 
 </details>
 
-<details><summary><code>vsp-tab.mjs</code> — exit 0, 30582 ms</summary>
+<details><summary><code>vsp-tab.mjs</code> — exit 0, 40918 ms</summary>
 
 ```
 
@@ -6567,7 +6567,7 @@ OPENVSP TAB GATE PASSED
 
 </details>
 
-<details><summary><code>tail-views.mjs</code> — exit 0, 5857 ms</summary>
+<details><summary><code>tail-views.mjs</code> — exit 0, 4859 ms</summary>
 
 ```
   PASS  the cases carry a V-tail, a fin and a stabilator
@@ -6617,7 +6617,7 @@ TAIL VIEWS GATE PASSED
 
 </details>
 
-<details><summary><code>three-view.mjs</code> — exit 0, 16654 ms</summary>
+<details><summary><code>three-view.mjs</code> — exit 0, 10709 ms</summary>
 
 ```
   PASS  the designs carry every kind of body
@@ -6738,7 +6738,7 @@ THREE-VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>noise-map.mjs</code> — exit 0, 23763 ms</summary>
+<details><summary><code>noise-map.mjs</code> — exit 0, 27242 ms</summary>
 
 ```
 NOISE MAP GATE — the Noise tab's contour map against the geometry and the noise model
@@ -6779,7 +6779,7 @@ NOISE MAP GATE PASSED
 
 </details>
 
-<details><summary><code>noise-view.mjs</code> — exit 0, 94098 ms</summary>
+<details><summary><code>noise-view.mjs</code> — exit 0, 135952 ms</summary>
 
 ```
 NOISE VIEW GATE
@@ -6896,7 +6896,7 @@ NOISE VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>rotor-out-view.mjs</code> — exit 0, 149562 ms</summary>
+<details><summary><code>rotor-out-view.mjs</code> — exit 0, 242028 ms</summary>
 
 ```
 ROTOR OUT VIEW GATE
@@ -7015,7 +7015,7 @@ ROTOR OUT VIEW GATE PASSED
 
 </details>
 
-<details><summary><code>report-claims.mjs</code> — exit 0, 44508 ms</summary>
+<details><summary><code>report-claims.mjs</code> — exit 0, 56247 ms</summary>
 
 ```
 ====================================================================================
@@ -7136,7 +7136,7 @@ REPORT CLAIMS GATE PASSED
 
 </details>
 
-<details><summary><code>cost-model.mjs</code> — exit 0, 21606 ms</summary>
+<details><summary><code>cost-model.mjs</code> — exit 0, 21895 ms</summary>
 
 ```
 COST MODEL GATE — one direct operating cost, on the tab and in the report (CHG-037)
@@ -7208,7 +7208,7 @@ COST MODEL GATE PASSED
 
 </details>
 
-<details><summary><code>competitor-claims.mjs</code> — exit 0, 5235 ms</summary>
+<details><summary><code>competitor-claims.mjs</code> — exit 0, 4270 ms</summary>
 
 ```
 ========================================================================
@@ -7252,7 +7252,7 @@ COMPETITOR CLAIMS GATE PASSED
 
 </details>
 
-<details><summary><code>monte-carlo-text.mjs</code> — exit 0, 14384 ms</summary>
+<details><summary><code>monte-carlo-text.mjs</code> — exit 0, 9268 ms</summary>
 
 ```
 ========================================================================
@@ -7300,7 +7300,7 @@ MONTE CARLO TEXT GATE PASSED
 
 </details>
 
-<details><summary><code>chart-axes.mjs</code> — exit 0, 44175 ms</summary>
+<details><summary><code>chart-axes.mjs</code> — exit 0, 60886 ms</summary>
 
 ```
 CHART AXES GATE — the V-n envelope and the Monte Carlo charts, read back from the render
@@ -7428,7 +7428,7 @@ CHART AXES GATE PASSED
 
 </details>
 
-<details><summary><code>chart-markers.mjs</code> — exit 0, 250515 ms</summary>
+<details><summary><code>chart-markers.mjs</code> — exit 0, 399538 ms</summary>
 
 ```
 CHART MARKERS GATE
@@ -7825,7 +7825,7 @@ CHART MARKERS: 191 passed, 0 failed
 
 </details>
 
-<details><summary><code>gallery.mjs</code> — exit 0, 42262 ms</summary>
+<details><summary><code>gallery.mjs</code> — exit 0, 55113 ms</summary>
 
 ```
   6 of 6 layouts converge as the app switches to them: liftcruise, hybrid, hybridPusher, tiltrotor, multicopter, sideBySide
@@ -7905,7 +7905,7 @@ DESIGN GALLERY GATE PASSED
 
 </details>
 
-<details><summary><code>wing-borne-display.mjs</code> — exit 0, 561282 ms</summary>
+<details><summary><code>wing-borne-display.mjs</code> — exit 0, 1063258 ms</summary>
 
 ```
   multicopter: no wing
@@ -8054,7 +8054,7 @@ WING-BORNE DISPLAY GATE PASSED
 
 </details>
 
-<details><summary><code>provenance-report.mjs</code> — exit 0, 15700 ms</summary>
+<details><summary><code>provenance-report.mjs</code> — exit 0, 15936 ms</summary>
 
 ```
 ══════════════════════════════════════════════════════════════════════════
@@ -8088,7 +8088,7 @@ PROVENANCE GATE PASSED - every output any layout emits is classified.
 
 </details>
 
-<details><summary><code>api.mjs</code> — exit 0, 5157 ms</summary>
+<details><summary><code>api.mjs</code> — exit 0, 3460 ms</summary>
 
 ```
 ENGINE API GATE
@@ -8100,11 +8100,11 @@ ENGINE API GATE
   PASS  size() returns warnings and the domain with the numbers
   PASS  sizeMany() sizes each case
   PASS  a design that does not close reports converged: false
-  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"63b5312c4138","dirty":false,"builtAt":null,"mode":"node-api"}
+  PASS  records made through the API carry the package version  — {"version":"0.2.0-dev","commit":"fcdcc1ad7622","dirty":false,"builtAt":null,"mode":"node-api"}
   PASS  reopen() reproduces a record
   PASS  engineVersion() reports the package and format versions
   PASS  docs/API.md documents every export  — 19 exports
-  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit 63b5312c4138; API 1; design format 1)
+  PASS  evtol-size --version names the package version  — evtol-size v0.2.0-dev (commit fcdcc1ad7622; API 1; design format 1)
   PASS  a clean design exits 0
   PASS  a design that does not close exits 1
   PASS  unreadable input exits 2
@@ -8118,7 +8118,7 @@ ENGINE API GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>turboelectric.mjs</code> — exit 0, 2411 ms</summary>
+<details><summary><code>turboelectric.mjs</code> — exit 0, 1664 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -8177,7 +8177,7 @@ TURBOELECTRIC GATE PASSED (24 checks)
 
 </details>
 
-<details><summary><code>cpacs-export.mjs</code> — exit 0, 2326 ms</summary>
+<details><summary><code>cpacs-export.mjs</code> — exit 0, 1339 ms</summary>
 
 ```
 CPACS AND TRACEABILITY EXPORT GATE
@@ -8213,7 +8213,7 @@ EXPORT GATE PASSED (25 checks)
 
 </details>
 
-<details><summary><code>release.mjs</code> — exit 0, 268 ms</summary>
+<details><summary><code>release.mjs</code> — exit 0, 144 ms</summary>
 
 ```
 RELEASE GATE
@@ -8239,7 +8239,7 @@ RELEASE GATE PASSED (0.2.0-dev, in preparation)
 
 </details>
 
-<details><summary><code>aircraft-classes.mjs</code> — exit 0, 913 ms</summary>
+<details><summary><code>aircraft-classes.mjs</code> — exit 0, 549 ms</summary>
 
 ```
 AIRCRAFT-CLASS GATE
@@ -8278,7 +8278,7 @@ AIRCRAFT-CLASS GATE PASSED (27 checks)
 
 </details>
 
-<details><summary><code>trainer.mjs</code> — exit 0, 227 ms</summary>
+<details><summary><code>trainer.mjs</code> — exit 0, 133 ms</summary>
 
 ```
 TRAINER GATE
@@ -8348,7 +8348,7 @@ TRAINER GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>trainer-domain.mjs</code> — exit 0, 775 ms</summary>
+<details><summary><code>trainer-domain.mjs</code> — exit 0, 470 ms</summary>
 
 ```
 
@@ -8386,7 +8386,7 @@ TRAINER DOMAIN GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>gear-drag.mjs</code> — exit 0, 835 ms</summary>
+<details><summary><code>gear-drag.mjs</code> — exit 0, 590 ms</summary>
 
 ```
 
@@ -8434,7 +8434,7 @@ GEAR DRAG GATE PASSED (29 checks)
 
 </details>
 
-<details><summary><code>aircraft-domain.mjs</code> — exit 0, 388 ms</summary>
+<details><summary><code>aircraft-domain.mjs</code> — exit 0, 213 ms</summary>
 
 ```
 
@@ -8490,7 +8490,7 @@ AIRCRAFT DOMAIN GATE PASSED (35 checks)
 
 </details>
 
-<details><summary><code>transport.mjs</code> — exit 0, 1651 ms</summary>
+<details><summary><code>transport.mjs</code> — exit 0, 1022 ms</summary>
 
 ```
 TRANSPORT GATE
@@ -8574,7 +8574,7 @@ TRANSPORT GATE PASSED (60 checks)
 
 </details>
 
-<details><summary><code>transport-mission.mjs</code> — exit 0, 556 ms</summary>
+<details><summary><code>transport-mission.mjs</code> — exit 0, 373 ms</summary>
 
 ```
 TRANSPORT MISSION AND LAYOUT GATE
@@ -8669,7 +8669,7 @@ TRANSPORT MISSION GATE PASSED (70 checks)
 
 </details>
 
-<details><summary><code>transport-aero.mjs</code> — exit 0, 3981 ms</summary>
+<details><summary><code>transport-aero.mjs</code> — exit 0, 1845 ms</summary>
 
 ```
 TRANSPORT DRAG BUILD-UP GATE
@@ -8726,7 +8726,7 @@ TRANSPORT DRAG GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>bizjet.mjs</code> — exit 0, 766 ms</summary>
+<details><summary><code>bizjet.mjs</code> — exit 0, 378 ms</summary>
 
 ```
 BUSINESS-JET GATE
@@ -8760,7 +8760,7 @@ BUSINESS-JET GATE PASSED (15 checks)
 
 </details>
 
-<details><summary><code>aircraft-engine.mjs</code> — exit 0, 3038 ms</summary>
+<details><summary><code>aircraft-engine.mjs</code> — exit 0, 1283 ms</summary>
 
 ```
 AIRCRAFT ENGINE GATE
@@ -8990,7 +8990,7 @@ AIRCRAFT ENGINE GATE PASSED (185 checks)
 
 </details>
 
-<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2587 ms</summary>
+<details><summary><code>aircraft-build-fly.mjs</code> — exit 0, 2743 ms</summary>
 
 ```
 AIRCRAFT BUILD & FLY GATE
@@ -9060,7 +9060,7 @@ AIRCRAFT BUILD & FLY GATE PASSED (49 checks)
 
 </details>
 
-<details><summary><code>evtol-pack-view.mjs</code> — exit 0, 6470 ms</summary>
+<details><summary><code>evtol-pack-view.mjs</code> — exit 0, 3836 ms</summary>
 
 ```
 eVTOL pack view — the sized battery pack, module by module
@@ -9113,7 +9113,7 @@ eVTOL pack view — the sized battery pack, module by module
 
 </details>
 
-<details><summary><code>evtol-cooling-view.mjs</code> — exit 0, 9174 ms</summary>
+<details><summary><code>evtol-cooling-view.mjs</code> — exit 0, 5760 ms</summary>
 
 ```
 eVTOL pack cooling — six ways to cool the sized pack, through the whole mission
@@ -9170,7 +9170,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>evtol-power-view.mjs</code> — exit 0, 6275 ms</summary>
+<details><summary><code>evtol-power-view.mjs</code> — exit 0, 4384 ms</summary>
 
 ```
 1. The rule and its table
@@ -9218,7 +9218,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>evtol-cabin-view.mjs</code> — exit 0, 10332 ms</summary>
+<details><summary><code>evtol-cabin-view.mjs</code> — exit 0, 7614 ms</summary>
 
 ```
   PASS  every case draws a cabin (the default, the app's layouts, the coaxial multicopter, four occupants and one)
@@ -9265,7 +9265,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>detail-design.mjs</code> — exit 0, 9485 ms</summary>
+<details><summary><code>detail-design.mjs</code> — exit 0, 6209 ms</summary>
 
 ```
   PASS  every case draws (the default and the app's 6 layouts)
@@ -9310,7 +9310,7 @@ eVTOL pack cooling — six ways to cool the sized pack, through the whole missio
 
 </details>
 
-<details><summary><code>aircraft-turbofan.mjs</code> — exit 0, 4434 ms</summary>
+<details><summary><code>aircraft-turbofan.mjs</code> — exit 0, 2810 ms</summary>
 
 ```
 AIRCRAFT TURBOFAN GATE
@@ -9375,7 +9375,7 @@ AIRCRAFT TURBOFAN GATE
 
 </details>
 
-<details><summary><code>aircraft-turboprop.mjs</code> — exit 0, 3118 ms</summary>
+<details><summary><code>aircraft-turboprop.mjs</code> — exit 0, 2648 ms</summary>
 
 ```
 AIRCRAFT TURBOPROP GATE
@@ -9428,7 +9428,7 @@ AIRCRAFT TURBOPROP GATE
 
 </details>
 
-<details><summary><code>aircraft-piston.mjs</code> — exit 0, 3095 ms</summary>
+<details><summary><code>aircraft-piston.mjs</code> — exit 0, 2155 ms</summary>
 
 ```
 AIRCRAFT PISTON GATE
@@ -9481,7 +9481,7 @@ AIRCRAFT PISTON GATE
 
 </details>
 
-<details><summary><code>sbs-rotor-support.mjs</code> — exit 0, 1476 ms</summary>
+<details><summary><code>sbs-rotor-support.mjs</code> — exit 0, 952 ms</summary>
 
 ```
 ==============================================================================
@@ -9539,7 +9539,7 @@ SIDE-BY-SIDE ROTOR SUPPORT GATE PASSED
 
 </details>
 
-<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 5926 ms</summary>
+<details><summary><code>aircraft-free-flight.mjs</code> — exit 0, 4253 ms</summary>
 
 ```
 AIRCRAFT FREE-FLIGHT GATE
@@ -9677,7 +9677,7 @@ AIRCRAFT FREE-FLIGHT GATE PASSED (101 checks)
 
 </details>
 
-<details><summary><code>pilot-training.mjs</code> — exit 0, 3269 ms</summary>
+<details><summary><code>pilot-training.mjs</code> — exit 0, 2780 ms</summary>
 
 ```
 PILOT TRAINING GATE
@@ -9810,7 +9810,7 @@ PILOT TRAINING GATE PASSED (108 checks)
 
 </details>
 
-<details><summary><code>turboprop.mjs</code> — exit 0, 218 ms</summary>
+<details><summary><code>turboprop.mjs</code> — exit 0, 136 ms</summary>
 
 ```
 TURBOPROP GATE
@@ -9895,7 +9895,7 @@ TURBOPROP GATE PASSED (59 checks)
 
 </details>
 
-<details><summary><code>formula-register.mjs</code> — exit 0, 324 ms</summary>
+<details><summary><code>formula-register.mjs</code> — exit 0, 206 ms</summary>
 
 ```
 ==============================================================================
@@ -9924,7 +9924,7 @@ FORMULA REGISTER GATE PASSED (15 checks, 2429 formulas verified against source)
 
 </details>
 
-<details><summary><code>formula-markers.mjs</code> — exit 0, 5208 ms</summary>
+<details><summary><code>formula-markers.mjs</code> — exit 0, 2902 ms</summary>
 
 ```
 FORMULA MARKERS GATE
@@ -9953,7 +9953,7 @@ FORMULA MARKERS GATE
 
 </details>
 
-<details><summary><code>phase2-ledger.mjs</code> — exit 0, 156 ms</summary>
+<details><summary><code>phase2-ledger.mjs</code> — exit 0, 107 ms</summary>
 
 ```
 ==============================================================================
@@ -10005,7 +10005,7 @@ PHASE 2 LEDGER GATE PASSED (25 checks, 1288 relations, 7685 of 25760 determinati
 
 </details>
 
-<details><summary><code>report-manifest.mjs</code> — exit 0, 103 ms</summary>
+<details><summary><code>report-manifest.mjs</code> — exit 0, 71 ms</summary>
 
 ```
 ==============================================================================
@@ -10058,32 +10058,49 @@ REPORT MANIFEST GATE PASSED (16 checks, runner 208, report 163, runner-only 45)
 
 </details>
 
-<details><summary><code>report-norm.mjs</code> — exit 0, 126 ms</summary>
+<details><summary><code>report-norm.mjs</code> — exit 0, 99 ms</summary>
 
 ```
 REPORT NORM GATE
 ==============================================================================
-  PASS  the 9 pairs that differ between honest runs compare equal  — run 53090957836's four, a sign, a duration, a commit, two speeds
-  PASS  the 10 pairs that differ in a result still differ  — a lift, a count, 1e-9, a viscosity, growth, a verdict, a thrust, a mutant's fate, a median, a flight time
+  PASS  the 15 pairs that differ between honest runs compare equal  — run 53090957836's four, a sign, a duration, a commit, two speeds; run 53155054619's three, and three doubles at their last digits
+  PASS  the 19 pairs that differ in a result still differ  — a lift, a count, 1e-9, a viscosity, growth, a verdict, a thrust, a mutant's fate, a median, a flight time; a coefficient at 3e-9, a sign, words, 14 digits, 1.1 % of a count, a lift, cells, a mean, a number added
+  PASS  compareReports: a duration is no difference, an allowed count is named, a new line fails  — differ [3], within [1]
+  PASS  report.mjs's check goes through compareReports, and fails on its `differ`  — compared, failed on, printed from
   PASS  the Node pin: 6 workflow lines read as they must, 3 Nodes turned away, the pinned one let in  — a bare major, a range and a commented-out line are no pin; 24.24.0, 22.18.0 and a floating pin are refused
   PASS  verify.yml names one Node version, exactly  — 1 line(s): node-version: 24.18.0
   PASS  mutant caught: the round-off rule dropped  — run 53090957836: section-flow's closure errors; run 53090957836: section-flow's Newton residual; run 53090957836: section-flow's edge-velocity residuals; run 53090957836: the residual beside an unchanged lift and drag; a round-off value whose sign flips
   PASS  mutant caught: the round-off rule widened to every negative exponent  — a number at 1e-9, the first compared; a viscosity in its seventh digit; a round-off value that grows into a result
   PASS  mutant caught: the round-off rule blind to the sign  — a round-off value whose sign flips
-  PASS  mutant caught: the durations no longer normalised  — a measured duration
+  PASS  mutant caught: the durations no longer normalised  — a measured duration; compareReports gave differ [0,3], within [1]
   PASS  mutant caught: the speed rule dropped  — two runs: flow-speed's measured speed-up
   PASS  mutant caught: the speed rule widened to every median  — a median that is a result (rotor-data)
   PASS  mutant caught: the old solver's ratio not masked  — flow-speed's old solver killed at another ratio (the second value constructed)
   PASS  mutant caught: the pin read as a bare major  — read: the workflow as it was, the newest 24
   PASS  mutant caught: a commented-out pin read  — read: a pin commented out
   PASS  mutant caught: the refusal comparing majors only  — let in: run 53125347630's runner against the pin
+  PASS  mutant caught: a double's last digits compared verbatim  — run 53155054619: section-flow's coefficients at a double's last digits; a double exact on one machine, a bit off on the other (constructed); the same, the other way round (constructed); a double printed in 15 digits on both, nine bits apart (constructed)
+  PASS  mutant caught: FULL_REL loosened to 1e-8  — a full-precision coefficient moved by 3e-9 of itself
+  PASS  mutant caught: FULL_REL tightened to 1e-14  — run 53155054619: section-flow's coefficients at a double's last digits
+  PASS  mutant caught: FULL_DIGITS lowered to 14  — a number printed to 14 digits, moved in its last
+  PASS  mutant caught: FULL_DIGITS raised to 16  — a double printed in 15 digits on both, nine bits apart (constructed)
+  PASS  mutant caught: only the committed side's digits counted  — a double exact on one machine, a bit off on the other (constructed)
+  PASS  mutant caught: iteration counts compared verbatim  — run 53155054619: cgrid's S1223, 615 iterations and 614; run 53155054619: cgrid's NACA 4412, 597 iterations and 595; compareReports gave differ [1,3], within []
+  PASS  mutant caught: ITER_REL loosened to 8 %  — an iteration count; cgrid's count moved by more than 1 % (615 to 622)
+  PASS  mutant caught: ITER_REL tightened to 0.3 %  — run 53155054619: cgrid's NACA 4412, 597 iterations and 595
+  PASS  mutant caught: any whole number taken for a count  — a count of something else
+  PASS  mutant caught: a decimal taken for a count  — a mean iteration count, which is a result
+  PASS  mutant caught: the words between numbers not compared  — a verdict; two runs: flow-speed's old solver killed, then not; the words beside full-precision numbers
+  PASS  mutant caught: the count of numbers not compared  — a number added
+  PASS  mutant caught: compareReports letting every changed line through  — compareReports gave differ [], within [1,3]
+  PASS  mutant caught: compareReports without NORM  — compareReports gave differ [0,3], within [1]
 
-REPORT NORM GATE PASSED (14 checks)
+REPORT NORM GATE PASSED (31 checks)
 ```
 
 </details>
 
-<details><summary><code>paper-claims.mjs</code> — exit 0, 82982 ms</summary>
+<details><summary><code>paper-claims.mjs</code> — exit 0, 153308 ms</summary>
 
 ```
 PAPER CLAIM GATE
@@ -10139,7 +10156,7 @@ PASS: all 43 numeric claims in paper/ are reproduced by the harnesses
 
 </details>
 
-<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 1542 ms</summary>
+<details><summary><code>vtol-autopilot.mjs</code> — exit 0, 904 ms</summary>
 
 ```
 VTOL AUTOPILOT GATE
@@ -10197,7 +10214,7 @@ VTOL AUTOPILOT GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-frames.mjs</code> — exit 0, 103 ms</summary>
+<details><summary><code>drone-frames.mjs</code> — exit 0, 80 ms</summary>
 
 ```
 DRONE FRAME GATE
@@ -10220,7 +10237,7 @@ DRONE FRAME GATE PASSED (12 checks)
 
 </details>
 
-<details><summary><code>drone-components.mjs</code> — exit 0, 123 ms</summary>
+<details><summary><code>drone-components.mjs</code> — exit 0, 76 ms</summary>
 
 ```
 DRONE COMPONENT CATALOGUE GATE
@@ -10262,7 +10279,7 @@ DRONE COMPONENT CATALOGUE GATE PASSED (13 checks)
 
 </details>
 
-<details><summary><code>drone-rotor.mjs</code> — exit 0, 159 ms</summary>
+<details><summary><code>drone-rotor.mjs</code> — exit 0, 102 ms</summary>
 
 ```
 DRONE ROTOR GATE
@@ -10322,7 +10339,7 @@ DRONE ROTOR GATE PASSED (14 checks)
 
 </details>
 
-<details><summary><code>drone-motor.mjs</code> — exit 0, 116 ms</summary>
+<details><summary><code>drone-motor.mjs</code> — exit 0, 94 ms</summary>
 
 ```
 DRONE MOTOR GATE
@@ -10418,7 +10435,7 @@ DRONE MOTOR GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-esc.mjs</code> — exit 0, 125 ms</summary>
+<details><summary><code>drone-esc.mjs</code> — exit 0, 84 ms</summary>
 
 ```
 DRONE ESC GATE
@@ -10484,7 +10501,7 @@ DRONE ESC GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-battery.mjs</code> — exit 0, 120 ms</summary>
+<details><summary><code>drone-battery.mjs</code> — exit 0, 82 ms</summary>
 
 ```
 DRONE BATTERY GATE
@@ -10554,7 +10571,7 @@ DRONE BATTERY GATE PASSED (34 checks)
 
 </details>
 
-<details><summary><code>drone-sizing.mjs</code> — exit 0, 181 ms</summary>
+<details><summary><code>drone-sizing.mjs</code> — exit 0, 115 ms</summary>
 
 ```
 DRONE SIZING GATE
@@ -10627,7 +10644,7 @@ DRONE SIZING GATE PASSED (51 checks)
 
 </details>
 
-<details><summary><code>drone-trade.mjs</code> — exit 0, 2495 ms</summary>
+<details><summary><code>drone-trade.mjs</code> — exit 0, 1557 ms</summary>
 
 ```
 DRONE TRADE GATE
@@ -10677,7 +10694,7 @@ DRONE TRADE GATE PASSED (21 checks)
 
 </details>
 
-<details><summary><code>drone-airframe.mjs</code> — exit 0, 121 ms</summary>
+<details><summary><code>drone-airframe.mjs</code> — exit 0, 78 ms</summary>
 
 ```
 DRONE AIRFRAME GATE
@@ -10735,7 +10752,7 @@ DRONE AIRFRAME GATE PASSED (33 checks)
 
 </details>
 
-<details><summary><code>drone-dynamics.mjs</code> — exit 0, 10577 ms</summary>
+<details><summary><code>drone-dynamics.mjs</code> — exit 0, 5097 ms</summary>
 
 ```
 DRONE DYNAMICS GATE
@@ -10844,7 +10861,7 @@ DRONE DYNAMICS GATE PASSED (74 checks)
 
 </details>
 
-<details><summary><code>drone-playback.mjs</code> — exit 0, 841 ms</summary>
+<details><summary><code>drone-playback.mjs</code> — exit 0, 740 ms</summary>
 
 ```
 ════════════════════════════════════════════════════════════════════════════
@@ -10949,7 +10966,7 @@ DRONE PLAYBACK GATE PASSED
 
 </details>
 
-<details><summary><code>drone-risk.mjs</code> — exit 0, 159 ms</summary>
+<details><summary><code>drone-risk.mjs</code> — exit 0, 138 ms</summary>
 
 ```
 DRONE RISK GATE
@@ -11002,7 +11019,7 @@ DRONE RISK GATE PASSED (23 checks)
 
 </details>
 
-<details><summary><code>drone-avionics.mjs</code> — exit 0, 107 ms</summary>
+<details><summary><code>drone-avionics.mjs</code> — exit 0, 87 ms</summary>
 
 ```
 DRONE AVIONICS GATE
@@ -11053,7 +11070,7 @@ DRONE AVIONICS GATE PASSED (26 checks)
 
 </details>
 
-<details><summary><code>drone-autopilot.mjs</code> — exit 0, 192 ms</summary>
+<details><summary><code>drone-autopilot.mjs</code> — exit 0, 146 ms</summary>
 
 ```
 DRONE AUTOPILOT GATE
@@ -11135,7 +11152,7 @@ DRONE AUTOPILOT GATE PASSED (53 checks)
 
 </details>
 
-<details><summary><code>drone-obstacles.mjs</code> — exit 0, 100 ms</summary>
+<details><summary><code>drone-obstacles.mjs</code> — exit 0, 70 ms</summary>
 
 ```
 DRONE OBSTACLE GATE
@@ -11225,7 +11242,7 @@ DRONE OBSTACLE GATE PASSED (32 checks)
 
 </details>
 
-<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 30041 ms</summary>
+<details><summary><code>drone-flight-energy.mjs</code> — exit 0, 22225 ms</summary>
 
 ```
 DRONE FLIGHT ENERGY GATE
@@ -11275,7 +11292,7 @@ DRONE FLIGHT ENERGY GATE PASSED (31 checks)
 
 </details>
 
-<details><summary><code>drone-power-path.mjs</code> — exit 0, 1801 ms</summary>
+<details><summary><code>drone-power-path.mjs</code> — exit 0, 2636 ms</summary>
 
 ```
 1. The sources: NBS Handbook 100, AN885, the catalogue's own words
@@ -11331,7 +11348,7 @@ DRONE POWER PATH GATE PASSED
 
 </details>
 
-<details><summary><code>drone-motor-internals.mjs</code> — exit 0, 2015 ms</summary>
+<details><summary><code>drone-motor-internals.mjs</code> — exit 0, 2177 ms</summary>
 
 ```
 1. The sources: the catalogue's own words, AN885, NBS Handbook 100
@@ -11382,7 +11399,7 @@ DRONE MOTOR INTERNALS GATE PASSED
 
 </details>
 
-<details><summary><code>drone-gusts.mjs</code> — exit 0, 2492 ms</summary>
+<details><summary><code>drone-gusts.mjs</code> — exit 0, 2368 ms</summary>
 
 ```
 DRONE GUSTS GATE
@@ -11436,7 +11453,7 @@ DRONE GUSTS GATE
 
 </details>
 
-<details><summary><code>drone-failure-explorer.mjs</code> — exit 0, 5068 ms</summary>
+<details><summary><code>drone-failure-explorer.mjs</code> — exit 0, 3666 ms</summary>
 
 ```
 DRONE FAILURE EXPLORER GATE
@@ -11495,7 +11512,7 @@ DRONE FAILURE EXPLORER GATE
 
 </details>
 
-<details><summary><code>materials-ashby.mjs</code> — exit 0, 1941 ms</summary>
+<details><summary><code>materials-ashby.mjs</code> — exit 0, 2060 ms</summary>
 
 ```
 MATERIALS AND MATERIAL INDICES GATE
@@ -11561,7 +11578,7 @@ MATERIALS AND MATERIAL INDICES GATE
 
 </details>
 
-<details><summary><code>drone-flight-electronics.mjs</code> — exit 0, 3520 ms</summary>
+<details><summary><code>drone-flight-electronics.mjs</code> — exit 0, 2407 ms</summary>
 
 ```
 1. The DShot frame, as PX4's driver words it (PX4-Autopilot 58453d9, dshot.c)
@@ -11640,7 +11657,7 @@ DRONE FLIGHT ELECTRONICS GATE PASSED
 
 </details>
 
-<details><summary><code>drone-coaxial-pair.mjs</code> — exit 0, 5097 ms</summary>
+<details><summary><code>drone-coaxial-pair.mjs</code> — exit 0, 4369 ms</summary>
 
 ```
 1. The momentum model solved apart from the module (Yang et al. 2024, Eqs. 29-31, by bisection)
@@ -11709,7 +11726,7 @@ DRONE COAXIAL PAIR GATE PASSED
 
 </details>
 
-<details><summary><code>drone-winding-layout.mjs</code> — exit 0, 2068 ms</summary>
+<details><summary><code>drone-winding-layout.mjs</code> — exit 0, 2142 ms</summary>
 
 ```
 1. Meier's worked example: 24 slots, 28 poles (thesis, eq. 3.1, Figure B.1, p. 36)
@@ -11762,7 +11779,7 @@ DRONE WINDING LAYOUT GATE PASSED
 
 </details>
 
-<details><summary><code>drone-detail.mjs</code> — exit 0, 3219 ms</summary>
+<details><summary><code>drone-detail.mjs</code> — exit 0, 2256 ms</summary>
 
 ```
 1. The masses, on the app's default design and on designs the Build tab makes
@@ -11815,7 +11832,7 @@ DRONE DETAIL GATE PASSED
 
 </details>
 
-<details><summary><code>drone-flight-estimate.mjs</code> — exit 0, 11393 ms</summary>
+<details><summary><code>drone-flight-estimate.mjs</code> — exit 0, 7213 ms</summary>
 
 ```
   PASS  the five designs size (converged), the two-pack one with two packs  — default quad 1 pack(s), 4-in-1 board 1 pack(s), hexa 1 pack(s), two packs 2 pack(s), coaxial octo 1 pack(s)
@@ -11883,7 +11900,7 @@ DRONE FLIGHT ESTIMATE GATE PASSED
 
 </details>
 
-<details><summary><code>drone-build-guide.mjs</code> — exit 0, 2703 ms</summary>
+<details><summary><code>drone-build-guide.mjs</code> — exit 0, 2768 ms</summary>
 
 ```
 1. The order, on the designs the Build tab makes
@@ -11944,7 +11961,7 @@ DRONE BUILD GUIDE GATE PASSED
 
 </details>
 
-<details><summary><code>drone-arm-load.mjs</code> — exit 0, 3111 ms</summary>
+<details><summary><code>drone-arm-load.mjs</code> — exit 0, 2931 ms</summary>
 
 ```
 1. ACP's figures, the drop and the tube
@@ -11995,7 +12012,7 @@ DRONE ARM LOAD GATE PASSED
 
 </details>
 
-<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 48500 ms</summary>
+<details><summary><code>drone-flight-worker.mjs</code> — exit 0, 22067 ms</summary>
 
 ```
 DRONE FLIGHT WORKER GATE
@@ -12025,7 +12042,7 @@ DRONE FLIGHT WORKER GATE PASSED (19 checks)
 
 </details>
 
-<details><summary><code>drone-regulatory.mjs</code> — exit 0, 96 ms</summary>
+<details><summary><code>drone-regulatory.mjs</code> — exit 0, 72 ms</summary>
 
 ```
 DRONE REGULATORY GATE

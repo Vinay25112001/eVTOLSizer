@@ -1,5 +1,6 @@
 import { resolveConfiguration } from "./configuration.js";
-import { ringRadiusFor, hubSpacingFor, interleavedFor } from "./coaxial.js";
+import { ringRadiusFor, hubSpacingFor, interleavedFor, ringTurnFor } from "./coaxial.js";
+import { multicopterRoots } from "./geometry.js";
 import { thrustBorneLimitFactor } from "./loadcases.js";
 import { WINGBOX_MATERIALS } from "./wingbox.js";
 import { ringFrame } from "./ringframe.js";
@@ -295,6 +296,23 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
     armM = Math.max(armM, ringMin);
   }
 
+  /* ── ROOTED ON THE CABIN'S SHOULDERS (CHG-143) ───────────────────────
+     A ring-framed multicopter's arms run from four nodes over the cabin's
+     corners, not from its centre (engine/geometry.js multicopterRoots, the
+     user's sheet MC-VTOL-3V-05). armM stays the hub ring's radius, which
+     the ring is sized on and drawn at. Each arm is a cantilever from its
+     node, so the root moment is set by the longest of them; every arm is
+     that one tube, weighed over the arms' own lengths plus the struts that
+     drop the nodes onto the shoulders. A strut is vertical, so a hub's
+     thrust has the same lever arm about its foot as about the node: it
+     carries the arm's root moment, in the arm's tube. */
+  const ringWanted = p.rotorFrame === "ring" || (p.rotorFrame !== "arms" && cfg.capabilities?.ringFrame === true);
+  const roots = ringWanted && nBooms >= 3 && nBooms === cfg.nRotors
+    ? multicopterRoots({ fL, fD: Number(p.fusWidthM ?? p.fusDiam) || 1.65, fH: Number(p.fusHeight) || 0,
+        shape: p.cabinShape, n: nBooms, a: armM, turn: ringTurnFor(nBooms) })
+    : null;
+  const armCant = roots ? roots.armCantM : armM;
+
   const radiusM  = Math.max(K.minRadiusM, K.radiusFracRotor * Rrot);  // @formula FORMULA-GEOM-123
 
   /* ── WALL THICKNESS IS THE WORST OF THREE CRITERIA, NOT JUST STRESS ──
@@ -309,7 +327,7 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
        (c) minimum gauge:    a manufacturable laminate
      Mass then follows from the thickness actually required, rather than the
      thickness stress alone would allow. */
-  const M_bend   = nz * Tboom * armM;                       // N-m at the root  // @formula FORMULA-GEOM-124
+  const M_bend   = nz * Tboom * armCant;                    // N-m at the root  // @formula FORMULA-GEOM-124
   const classical= 1 / Math.sqrt(3 * (1 - K.poisson * K.poisson));   // 0.6053  // @formula FORMULA-GEOM-125
   const tStress  = M_bend / (Math.PI * radiusM * radiusM * K.sigmaAllowPa);  // @formula FORMULA-GEOM-126
   const tBuckle  = Math.sqrt(Math.max(0, M_bend /  // @formula FORMULA-GEOM-127
@@ -390,13 +408,13 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
                : sAllow === sDimple       ? "sandwich, intracell dimpling"
                                           : "sandwich, overall shell buckling";
     if (tF <= K.minFaceM) wallDriver = "sandwich, minimum face gauge";
-    perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armM;  // @formula FORMULA-GEOM-136
+    perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armCant;  // @formula FORMULA-GEOM-136
   }
-  const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armM;  // @formula FORMULA-GEOM-137
+  const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armCant;  // @formula FORMULA-GEOM-137
   const construction = sandwich ? "sandwich" : "monolithic";
   if (!sandwich) { perBoom = perBoomMono; }
 
-  const tubeMass   = perBoom * nBooms;  // @formula FORMULA-GEOM-138
+  const tubeMass   = roots ? perBoom * roots.lengthSumM / armCant : perBoom * nBooms;  // @formula FORMULA-GEOM-138
   /* ── THE RING (CHG-139) ──────────────────────────────────────────────
      A multicopter built to the user's reference picture joins its hubs with a
      ring of tubes. The arms above keep their cantilever walls; the ring is
@@ -406,16 +424,16 @@ export function boomStructure(p, g, K = BOOM_CONSTANTS) {
      relieve the arms comes out heavier. A designer's p.rotorFrame "arms"
      leaves it off; NASA's quadrotor referents do, because NASA's quadrotor
      has four arms and no ring. Two stations cannot close a ring. */
-  const ringWanted = p.rotorFrame === "ring" || (p.rotorFrame !== "arms" && cfg.capabilities?.ringFrame === true);
   const ringOut = ringWanted && nBooms >= 3 && nBooms === cfg.nRotors   // radial arms, one per rotor
     ? ringFrame({ n: nBooms, a: armM, Tsym: nz * Tboom, W1g: Ttotal, rArm: radiusM,
-        tArm: sandwich ? 2 * faceM : tReq, Marm: M_bend, K, tauA: WINGBOX_MATERIALS.cfrp_ud.tauAllow })
+        tArm: sandwich ? 2 * faceM : tReq, Marm: M_bend, K, tauA: WINGBOX_MATERIALS.cfrp_ud.tauAllow,
+        ...(roots ? { turn: ringTurnFor(nBooms), roots: roots.arms.map((r) => ({ x: roots.nodes[r.node].dx, y: roots.nodes[r.node].y })) } : {}) })
     : null;
   const ringMass = ringOut ? ringOut.mass : 0;
   const attachMass = tubeMass * K.attachmentFrac;  // @formula FORMULA-GEOM-139
 
   return {
-    mass: tubeMass + attachMass + ringMass, ring: ringOut, ringMass,
+    mass: tubeMass + attachMass + ringMass, ring: ringOut, ringMass, roots, armCantM: armCant,
     perBoom, nBooms, armM, radiusM, tubeMass, attachMass, armFwd, armAft,
     wallM, wallDriver, faceM, construction, tStress, tBuckle, tMono: tReq,
     perBoomMono, perBoomSandwich: perBoom,

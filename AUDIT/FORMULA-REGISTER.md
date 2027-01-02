@@ -1954,34 +1954,34 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-GEOM-109 | `src/classes/drone/scene3d.js` | `ang` | 182 | `const ang = (r.rotation === "" ? spinDeg - lag : -(spinDeg - lag)) + b;` | C5 | — |
 | FORMULA-GEOM-110 | `src/classes/drone/scene3d.js` | `ang` | 184 | `x: r.x + r.radiusM * 0.94 * Math.cos(ang * DEG),` | C5 | — |
 | FORMULA-GEOM-111 | `src/classes/drone/scene3d.js` | `ang` | 185 | `y: r.y + r.radiusM * 0.94 * Math.sin(ang * DEG),` | C5 | — |
-| FORMULA-GEOM-112 | `src/engine/booms.js` | `boomStructure` | 214 | `const nz       = p.nzUltimate ?? (1.5 * thrustBorneLimitFactor(p));` | C5 | — |
-| FORMULA-GEOM-113 | `src/engine/booms.js` | `boomStructure` | 215 | `const Rrot     = Math.max(0.1, (p.propDiam ?? 3) / 2);` | C5 | — |
-| FORMULA-GEOM-114 | `src/engine/booms.js` | `boomStructure` | 218 | `const Ttotal   = g.Thov ?? ((g.MTOW ?? 0) * 9.80665);` | C5 | — |
-| FORMULA-GEOM-115 | `src/engine/booms.js` | `boomStructure` | 219 | `const Tstopped = Ttotal * (nStopped / Math.max(1, g.nRotors \|\| nStopped));` | C5 | — |
-| FORMULA-GEOM-116 | `src/engine/booms.js` | `boomStructure` | 220 | `const Tboom    = Tstopped / nBooms;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
-| FORMULA-GEOM-117 | `src/engine/booms.js` | `xWing` | 229 | `const xWing    = (p.wingLEfrac ?? 0.2589) * fL;` | C5 | — |
-| FORMULA-GEOM-118 | `src/engine/booms.js` | `xFwd` | 230 | `const xFwd     = (p.rotorFwdFrac ?? 0.10) * fL;` | C5 | src/engine.js |
-| FORMULA-GEOM-119 | `src/engine/booms.js` | `xAft` | 231 | `const xAft     = (p.rotorAftFrac ?? 0.80) * fL;` | C5 | — |
-| FORMULA-GEOM-120 | `src/engine/booms.js` | `xAft` | 232 | `const armFwd   = Math.max(0.2, Math.abs(xWing - xFwd));` | C5 | — |
-| FORMULA-GEOM-121 | `src/engine/booms.js` | `xAft` | 233 | `const armAft   = Math.max(0.2, Math.abs(xAft - xWing));` | C5 | — |
-| FORMULA-GEOM-122 | `src/engine/booms.js` | `xAft` | 236 | `let   armM     = Math.sqrt((armFwd * armFwd + armAft * armAft) / 2);` | C5 | — |
-| FORMULA-GEOM-123 | `src/engine/booms.js` | `xAft` | 298 | `const radiusM  = Math.max(K.minRadiusM, K.radiusFracRotor * Rrot);` | C5 | — |
-| FORMULA-GEOM-124 | `src/engine/booms.js` | `xAft` | 312 | `const M_bend   = nz * Tboom * armM;` | C5 | src/classes/drone/motor.js, src/classes/trainer/performance.js |
-| FORMULA-GEOM-125 | `src/engine/booms.js` | `xAft` | 313 | `const classical= 1 / Math.sqrt(3 * (1 - K.poisson * K.poisson));` | C5 | — |
-| FORMULA-GEOM-126 | `src/engine/booms.js` | `xAft` | 314 | `const tStress  = M_bend / (Math.PI * radiusM * radiusM * K.sigmaAllowPa);` | C5 | — |
-| FORMULA-GEOM-127 | `src/engine/booms.js` | `xAft` | 315 | `const tBuckle  = Math.sqrt(Math.max(0, M_bend /` | C5 | — |
-| FORMULA-GEOM-128 | `src/engine/booms.js` | `xAft` | 316 | `(Math.PI * radiusM * K.bucklingKnockdown * classical * K.E_laminate)));` | C5 | — |
-| FORMULA-GEOM-129 | `src/engine/booms.js` | `sandwich` | 375 | `const tFbend   = M_bend / (2 * Math.PI * radiusM * radiusM * K.sigmaAllowPa);` | C5 | — |
-| FORMULA-GEOM-130 | `src/engine/booms.js` | `sandwich` | 379 | `const sWrinkle = 0.5 * Math.cbrt(core.Ec * core.Gc * K.E_laminate);` | C5 | src/engine/wingbox.js |
-| FORMULA-GEOM-131 | `src/engine/booms.js` | `sandwich` | 380 | `const sDimple  = 2 * K.E_laminate * Math.pow(tF / core.cellSize, 2);` | C5 | src/engine/wingbox.js |
-| FORMULA-GEOM-132 | `src/engine/booms.js` | `sandwich` | 381 | `const sOverall = K.E_laminate * (hC + tF)` | C5 | — |
-| FORMULA-GEOM-133 | `src/engine/booms.js` | `sandwich` | 382 | `/ (radiusM * Math.sqrt(1 - K.poisson * K.poisson));` | C5 | — |
-| FORMULA-GEOM-134 | `src/engine/booms.js` | `sandwich` | 385 | `M_bend / (2 * Math.PI * radiusM * radiusM * sAllow));` | C5 | — |
-| FORMULA-GEOM-135 | `src/engine/booms.js` | `sandwich` | 387 | `wallM      = 2 * tF + hC;` | C5 | — |
-| FORMULA-GEOM-136 | `src/engine/booms.js` | `sandwich` | 393 | `perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armM;` | C5 | — |
-| FORMULA-GEOM-137 | `src/engine/booms.js` | `sandwich` | 395 | `const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armM;` | C5 | — |
-| FORMULA-GEOM-138 | `src/engine/booms.js` | `sandwich` | 399 | `const tubeMass   = perBoom * nBooms;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
-| FORMULA-GEOM-139 | `src/engine/booms.js` | `sandwich` | 415 | `const attachMass = tubeMass * K.attachmentFrac;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
+| FORMULA-GEOM-112 | `src/engine/booms.js` | `boomStructure` | 215 | `const nz       = p.nzUltimate ?? (1.5 * thrustBorneLimitFactor(p));` | C5 | — |
+| FORMULA-GEOM-113 | `src/engine/booms.js` | `boomStructure` | 216 | `const Rrot     = Math.max(0.1, (p.propDiam ?? 3) / 2);` | C5 | — |
+| FORMULA-GEOM-114 | `src/engine/booms.js` | `boomStructure` | 219 | `const Ttotal   = g.Thov ?? ((g.MTOW ?? 0) * 9.80665);` | C5 | — |
+| FORMULA-GEOM-115 | `src/engine/booms.js` | `boomStructure` | 220 | `const Tstopped = Ttotal * (nStopped / Math.max(1, g.nRotors \|\| nStopped));` | C5 | — |
+| FORMULA-GEOM-116 | `src/engine/booms.js` | `boomStructure` | 221 | `const Tboom    = Tstopped / nBooms;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
+| FORMULA-GEOM-117 | `src/engine/booms.js` | `xWing` | 230 | `const xWing    = (p.wingLEfrac ?? 0.2589) * fL;` | C5 | — |
+| FORMULA-GEOM-118 | `src/engine/booms.js` | `xFwd` | 231 | `const xFwd     = (p.rotorFwdFrac ?? 0.10) * fL;` | C5 | src/engine.js |
+| FORMULA-GEOM-119 | `src/engine/booms.js` | `xAft` | 232 | `const xAft     = (p.rotorAftFrac ?? 0.80) * fL;` | C5 | — |
+| FORMULA-GEOM-120 | `src/engine/booms.js` | `xAft` | 233 | `const armFwd   = Math.max(0.2, Math.abs(xWing - xFwd));` | C5 | — |
+| FORMULA-GEOM-121 | `src/engine/booms.js` | `xAft` | 234 | `const armAft   = Math.max(0.2, Math.abs(xAft - xWing));` | C5 | — |
+| FORMULA-GEOM-122 | `src/engine/booms.js` | `xAft` | 237 | `let   armM     = Math.sqrt((armFwd * armFwd + armAft * armAft) / 2);` | C5 | — |
+| FORMULA-GEOM-123 | `src/engine/booms.js` | `xAft` | 316 | `const radiusM  = Math.max(K.minRadiusM, K.radiusFracRotor * Rrot);` | C5 | — |
+| FORMULA-GEOM-124 | `src/engine/booms.js` | `xAft` | 330 | `const M_bend   = nz * Tboom * armCant;` | C5 | src/classes/drone/motor.js, src/classes/trainer/performance.js |
+| FORMULA-GEOM-125 | `src/engine/booms.js` | `xAft` | 331 | `const classical= 1 / Math.sqrt(3 * (1 - K.poisson * K.poisson));` | C5 | — |
+| FORMULA-GEOM-126 | `src/engine/booms.js` | `xAft` | 332 | `const tStress  = M_bend / (Math.PI * radiusM * radiusM * K.sigmaAllowPa);` | C5 | — |
+| FORMULA-GEOM-127 | `src/engine/booms.js` | `xAft` | 333 | `const tBuckle  = Math.sqrt(Math.max(0, M_bend /` | C5 | — |
+| FORMULA-GEOM-128 | `src/engine/booms.js` | `xAft` | 334 | `(Math.PI * radiusM * K.bucklingKnockdown * classical * K.E_laminate)));` | C5 | — |
+| FORMULA-GEOM-129 | `src/engine/booms.js` | `sandwich` | 393 | `const tFbend   = M_bend / (2 * Math.PI * radiusM * radiusM * K.sigmaAllowPa);` | C5 | — |
+| FORMULA-GEOM-130 | `src/engine/booms.js` | `sandwich` | 397 | `const sWrinkle = 0.5 * Math.cbrt(core.Ec * core.Gc * K.E_laminate);` | C5 | src/engine/wingbox.js |
+| FORMULA-GEOM-131 | `src/engine/booms.js` | `sandwich` | 398 | `const sDimple  = 2 * K.E_laminate * Math.pow(tF / core.cellSize, 2);` | C5 | src/engine/wingbox.js |
+| FORMULA-GEOM-132 | `src/engine/booms.js` | `sandwich` | 399 | `const sOverall = K.E_laminate * (hC + tF)` | C5 | — |
+| FORMULA-GEOM-133 | `src/engine/booms.js` | `sandwich` | 400 | `/ (radiusM * Math.sqrt(1 - K.poisson * K.poisson));` | C5 | — |
+| FORMULA-GEOM-134 | `src/engine/booms.js` | `sandwich` | 403 | `M_bend / (2 * Math.PI * radiusM * radiusM * sAllow));` | C5 | — |
+| FORMULA-GEOM-135 | `src/engine/booms.js` | `sandwich` | 405 | `wallM      = 2 * tF + hC;` | C5 | — |
+| FORMULA-GEOM-136 | `src/engine/booms.js` | `sandwich` | 411 | `perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armCant;` | C5 | — |
+| FORMULA-GEOM-137 | `src/engine/booms.js` | `sandwich` | 413 | `const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armCant;` | C5 | — |
+| FORMULA-GEOM-138 | `src/engine/booms.js` | `sandwich` | 417 | `const tubeMass   = roots ? perBoom * roots.lengthSumM / armCant : perBoom * nBooms;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
+| FORMULA-GEOM-139 | `src/engine/booms.js` | `sandwich` | 433 | `const attachMass = tubeMass * K.attachmentFrac;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
 | FORMULA-GEOM-158 | `src/engine/geometry.js` | `podFuselageStations` | 552 | `const t = i / N;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
 | FORMULA-GEOM-159 | `src/engine/geometry.js` | `podFuselageStations` | 553 | `const u = 2 * t - 1;` | C5 | — |
 | FORMULA-GEOM-160 | `src/engine/geometry.js` | `podFuselageStations` | 554 | `const f = Math.sqrt(Math.max(0, 1 - u * u));` | C5 | — |
@@ -1991,175 +1991,175 @@ AMBIGUOUS. A naming heuristic never overrides source evidence.
 | FORMULA-GEOM-164 | `src/engine/geometry.js` | `legacyFuselageStations` | 674 | `const r = fD / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
 | FORMULA-GEOM-165 | `src/engine/geometry.js` | `sponsonStations` | 700 | `const d = 2 * radius;` | C5 | src/engine/cg.js |
 | FORMULA-GEOM-166 | `src/engine/geometry.js` | `nacelleStations` | 719 | `const w = 0.155 * D;` | C5 | — |
-| FORMULA-GEOM-167 | `src/engine/geometry.js` | `fusStations` | 794 | `const Rrot    = D / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
-| FORMULA-GEOM-168 | `src/engine/geometry.js` | `addRotor` | 872 | `const minPod = 0.34 * D;` | C5 | — |
-| FORMULA-GEOM-169 | `src/engine/geometry.js` | `addRotor` | 885 | `const reachesSideways = Math.abs(ay - y) > 1e-6 \|\| Math.abs(ax - x) > 1e-6;` | C5 | — |
-| FORMULA-GEOM-170 | `src/engine/geometry.js` | `addRotor` | 976 | `const standoff = Math.hypot(x - hinge.x, z - hinge.z);` | C5 | — |
-| FORMULA-GEOM-171 | `src/engine/geometry.js` | `addRotor` | 977 | `const noseAhead = PN.noseFwdOverD - PN.propFwdOverD;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-172 | `src/engine/geometry.js` | `addRotor` | 1003 | `const zSpacer = zHub - (off.hub - off.spacer) * D;` | C5 | — |
-| FORMULA-GEOM-173 | `src/engine/geometry.js` | `addRotor` | 1004 | `const zMotor = zSpacer - (off.spacer - off.motor) * D;` | C5 | — |
-| FORMULA-GEOM-174 | `src/engine/geometry.js` | `seg` | 1126 | `const halfB = bW / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
-| FORMULA-GEOM-175 | `src/engine/geometry.js` | `xWingLE` | 1129 | `const xWingLE = (Number(SR.wingLEfrac) \|\| 0.2589) * fL;` | C5 | — |
-| FORMULA-GEOM-176 | `src/engine/geometry.js` | `xWingLE` | 1142 | `const zHinge  = zWing + L.hingeZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-177 | `src/engine/geometry.js` | `xWingLE` | 1167 | `const xACw = Number(SR.xACwing) \|\| (xWingLE + 0.25 * Cr);` | C5 | — |
-| FORMULA-GEOM-178 | `src/engine/geometry.js` | `xWingLE` | 1168 | `const lv   = Number(SR.lv) \|\| fL * 0.45;` | C5 | — |
-| FORMULA-GEOM-179 | `src/engine/geometry.js` | `xWingLE` | 1184 | `const xVTwanted = xACw + lv - 0.25 * CrVT;` | C5 | — |
-| FORMULA-GEOM-180 | `src/engine/geometry.js` | `xWingLE` | 1185 | `const xVT = Math.min(xVTwanted, fL - 0.30 * CrVT);` | C5 | — |
-| FORMULA-GEOM-181 | `src/engine/geometry.js` | `xWingLE` | 1187 | `tailArmShort = { wanted: xVTwanted, placed: xVT, shortfall: xVTwanted - xVT };` | C5 | — |
-| FORMULA-GEOM-182 | `src/engine/geometry.js` | `xWingLE` | 1206 | `const tVT = Math.max(0, Math.min(1, xVT / fL));` | C5 | src/engine/aeropropulsive.js |
-| FORMULA-GEOM-183 | `src/engine/geometry.js` | `xWingLE` | 1207 | `let hHalf = fD / 2, dzB = 0;` | C5 | — |
-| FORMULA-GEOM-184 | `src/engine/geometry.js` | `xWingLE` | 1209 | `const s0 = bodyAt[i], s1 = bodyAt[i + 1];` | C5 | src/classes/aircraft/wing-structure.js, src/engine/mesh.js |
-| FORMULA-GEOM-185 | `src/engine/geometry.js` | `f` | 1211 | `const f = (tVT - s0.t) / Math.max(1e-9, s1.t - s0.t);` | C5 | — |
-| FORMULA-GEOM-186 | `src/engine/geometry.js` | `f` | 1212 | `hHalf = (s0.h + (s1.h - s0.h) * f) / 2;` | C5 | — |
-| FORMULA-GEOM-187 | `src/engine/geometry.js` | `f` | 1213 | `dzB = (s0.dz \|\| 0) + ((s1.dz \|\| 0) - (s0.dz \|\| 0)) * f;` | C5 | — |
-| FORMULA-GEOM-188 | `src/engine/geometry.js` | `f` | 1219 | `const zVT = dzB + L.vTailZoverFusHalfHeight * hHalf;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-189 | `src/engine/geometry.js` | `bodyTopAt` | 1241 | `const t = Math.max(0, Math.min(1, x / fL));` | C5 | src/engine/aeropropulsive.js |
-| FORMULA-GEOM-190 | `src/engine/geometry.js` | `bodyTopAt` | 1245 | `const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;` | C5 | — |
-| FORMULA-GEOM-191 | `src/engine/geometry.js` | `bodyTopAt` | 1246 | `return (a.dz + (b2.dz - a.dz) * f2) + (a.h + (b2.h - a.h) * f2) / 2;` | C5 | — |
-| FORMULA-GEOM-192 | `src/engine/geometry.js` | `rootTopFor` | 1248 | `const rootTopFor = (xLE, chord) => bodyTopAt(Math.min(xLE + chord, fL));` | C5 | — |
-| FORMULA-GEOM-193 | `src/engine/geometry.js` | `rootTopFor` | 1249 | `const zBoomTop = bodyTopAt(RT.finXoverFL * fL);` | C5 | src/classes/transport/landing.js, src/classes/transport/takeoff.js |
-| FORMULA-GEOM-194 | `src/engine/geometry.js` | `rootTopFor` | 1252 | `const finX = Math.max(xVT, RT.finXoverFL * fL - 0.25 * (Number(SR.finRootChord) \|\| 1));` | C5 | — |
-| FORMULA-GEOM-195 | `src/engine/geometry.js` | `rootTopFor` | 1262 | `const stabX = RT.stabXoverFL * fL - 0.25 * (Number(SR.stabRootChord) \|\| 1);` | C5 | — |
-| FORMULA-GEOM-196 | `src/engine/geometry.js` | `zBoomBot` | 1278 | `const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;` | C5 | — |
-| FORMULA-GEOM-197 | `src/engine/geometry.js` | `zBoomBot` | 1279 | `return (a.dz + (b2.dz - a.dz) * f2) - (a.h + (b2.h - a.h) * f2) / 2;` | C5 | — |
-| FORMULA-GEOM-198 | `src/engine/geometry.js` | `zBoomBot` | 1306 | `const cr = 2 * S / (span * (1 + taper));` | C5 | src/classes/trainer/size.js, src/classes/transport/layout.js |
-| FORMULA-GEOM-199 | `src/engine/geometry.js` | `wingChordAt` | 1344 | `const f = Math.min(1, Math.abs(y) / (bw / 2));` | C5 | — |
-| FORMULA-GEOM-200 | `src/engine/geometry.js` | `wingChordAt` | 1346 | `return cr + (ct - cr) * f;` | C5 | — |
-| FORMULA-GEOM-201 | `src/engine/geometry.js` | `wingLEat` | 1350 | `+ Math.abs(y) * Math.tan(((Number(SR.sweep) \|\| 0) * Math.PI) / 180);` | C5 | — |
-| FORMULA-GEOM-202 | `src/engine/geometry.js` | `wingLEat` | 1362 | `const halfW = bW / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
-| FORMULA-GEOM-203 | `src/engine/geometry.js` | `wingLEat` | 1383 | `const BOOM_GAP_ETA = 0.4730 - 0.3860;` | C5 | — |
-| FORMULA-GEOM-204 | `src/engine/geometry.js` | `splitSpan` | 1394 | `const lo = be - BOOM_GAP_ETA / 2, hi = be + BOOM_GAP_ETA / 2;` | C5 | — |
-| FORMULA-GEOM-205 | `src/engine/geometry.js` | `splitSpan` | 1420 | `const yA = sg * cs.eta0 * halfW, yB = sg * cs.eta1 * halfW;` | C5 | — |
-| FORMULA-GEOM-206 | `src/engine/geometry.js` | `splitSpan` | 1423 | `const hA = leA + (1 - cs.chord) * cA, tA = leA + cA;` | C5 | — |
-| FORMULA-GEOM-207 | `src/engine/geometry.js` | `splitSpan` | 1424 | `const hB = leB + (1 - cs.chord) * cB, tB = leB + cB;` | C5 | — |
-| FORMULA-GEOM-208 | `src/engine/geometry.js` | `pt` | 1469 | `const c = finBody.rootChord + (finBody.tipChord - finBody.rootChord) * eta;` | C5 | src/classes/aircraft/vertical-cg.js |
-| FORMULA-GEOM-209 | `src/engine/geometry.js` | `pt` | 1470 | `const le = finBody.x + eta * Math.abs(finBody.span) *` | C5 | — |
-| FORMULA-GEOM-210 | `src/engine/geometry.js` | `pt` | 1471 | `Math.tan(((finBody.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
-| FORMULA-GEOM-211 | `src/engine/geometry.js` | `pt` | 1472 | `return { c, le, z: finBody.z + eta * finBody.span };` | C5 | — |
-| FORMULA-GEOM-212 | `src/engine/geometry.js` | `gam` | 1488 | `const gam = ((vtRef.dihedralDeg \|\| 45) * Math.PI) / 180;` | C5 | — |
-| FORMULA-GEOM-213 | `src/engine/geometry.js` | `pt` | 1492 | `const c = vtRef.rootChord + (vtRef.tipChord - vtRef.rootChord) * eta;` | C5 | src/classes/aircraft/vertical-cg.js |
-| FORMULA-GEOM-214 | `src/engine/geometry.js` | `pt` | 1493 | `const le = vtRef.x + eta * vtRef.span *` | C5 | — |
-| FORMULA-GEOM-215 | `src/engine/geometry.js` | `pt` | 1494 | `Math.tan(((vtRef.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
-| FORMULA-GEOM-216 | `src/engine/geometry.js` | `pt` | 1496 | `y: sg * eta * vtRef.span * Math.cos(gam),` | C5 | — |
-| FORMULA-GEOM-217 | `src/engine/geometry.js` | `pt` | 1497 | `z: vtRef.z + eta * vtRef.span * Math.sin(gam) };` | C5 | — |
-| FORMULA-GEOM-218 | `src/engine/geometry.js` | `pt` | 1530 | `const nSt   = coax ? Math.max(1, Math.round(N / 2)) : N;` | C5 | — |
-| FORMULA-GEOM-219 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1572 | `const zBodyTop = Math.max(fH > 0 ? fH : fD, fD) / 2;` | C5 | — |
-| FORMULA-GEOM-220 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1578 | `const xHub  = sbsSt ? Number(sbsSt.rotorStationM) : fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop, sbsHubTop);` | C5 | — |
-| FORMULA-GEOM-221 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1579 | `const gapZ  = COAX_DISK_GAP_OVER_D * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
-| FORMULA-GEOM-222 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1585 | `const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) \|\| 0.10), 0.18 * fD);` | C5 | — |
-| FORMULA-GEOM-223 | `src/engine/geometry.js` | `th` | 1593 | `const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js` | C5 | — |
-| FORMULA-GEOM-224 | `src/engine/geometry.js` | `th` | 1594 | `const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);` | C5 | — |
-| FORMULA-GEOM-225 | `src/engine/geometry.js` | `th` | 1619 | `const aFus = fL * 0.30;` | C5 | — |
-| FORMULA-GEOM-226 | `src/engine/geometry.js` | `th` | 1632 | `const raised = zArm > bodyHalfHeightAt(0) * 0.999;` | C5 | — |
-| FORMULA-GEOM-227 | `src/engine/geometry.js` | `th` | 1633 | `const rDeck = Math.max(2.5 * boomR, 0.18 * fD);` | C5 | — |
-| FORMULA-GEOM-228 | `src/engine/geometry.js` | `th` | 1636 | `: 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);` | C5 | — |
-| FORMULA-GEOM-229 | `src/engine/geometry.js` | `th` | 1637 | `const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);` | C5 | — |
-| FORMULA-GEOM-230 | `src/engine/geometry.js` | `th` | 1643 | `const zMid = zArm + hubAbove(boomR) + gapZ * 0.5;` | C5 | — |
-| FORMULA-GEOM-231 | `src/engine/geometry.js` | `th` | 1701 | `const dxHub = x - xHub;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-232 | `src/engine/geometry.js` | `th` | 1702 | `const onStation = Math.abs(dxHub) <= 1e-6 * Math.max(1, fL);` | C5 | — |
-| FORMULA-GEOM-233 | `src/engine/geometry.js` | `nTip` | 1791 | `const nTip  = (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 \|\| nTilting === 2)) ? 2 : 0;` | C5 | — |
-| FORMULA-GEOM-234 | `src/engine/geometry.js` | `nTip` | 1792 | `const tiltOnBooms = Math.max(0, nTilting - nTip);` | C5 | src/classes/aircraft/fuselage-structure-loads.js, src/classes/aircraft/fuselage-structure.js |
-| FORMULA-GEOM-235 | `src/engine/geometry.js` | `nTip` | 1793 | `const onBooms = nStopped + tiltOnBooms;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-236 | `src/engine/geometry.js` | `nTip` | 1813 | `const boomsNeeded = wingMounted ? 0 : Math.max(2, 2 * Math.ceil(onBooms / 4));` | C5 | — |
-| FORMULA-GEOM-237 | `src/engine/geometry.js` | `nBooms` | 1818 | `const xRF   = Number.isFinite(SR.xRotFwd) ? SR.xRotFwd : fL * 0.10;` | C5 | — |
-| FORMULA-GEOM-238 | `src/engine/geometry.js` | `nBooms` | 1819 | `const xRA   = Number.isFinite(SR.xRotAft) ? SR.xRotAft : fL * 0.80;` | C5 | — |
-| FORMULA-GEOM-239 | `src/engine/geometry.js` | `nBooms` | 1821 | `const zBoom = zWing + L.boomZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-240 | `src/engine/geometry.js` | `nBooms` | 1822 | `const zRotBfixed = zBoom + hubAbove(boomR, false);` | C5 | src/classes/transport/size.js |
-| FORMULA-GEOM-241 | `src/engine/geometry.js` | `nBooms` | 1823 | `const zRotBtilt  = zBoom + hubAbove(boomR, true);` | C5 | src/classes/transport/size.js |
-| FORMULA-GEOM-242 | `src/engine/geometry.js` | `nBooms` | 1842 | `const room   = nBooms > 1 ? (2 * halfB) / (nBooms - 1) : Infinity;` | C5 | — |
-| FORMULA-GEOM-243 | `src/engine/geometry.js` | `nBooms` | 1843 | `const pitchY = Math.min(CLEAR * D, Math.max(D, room));` | C5 | — |
-| FORMULA-GEOM-244 | `src/engine/geometry.js` | `mid` | 1874 | `xF = mid - CLEAR * D / 2; xA = mid + CLEAR * D / 2; boomStretched = true; }` | C5 | — |
-| FORMULA-GEOM-245 | `src/engine/geometry.js` | `mid` | 1891 | `const pairsNeeded = Math.ceil(onBooms / 2);` | C5 | — |
-| FORMULA-GEOM-246 | `src/engine/geometry.js` | `mid` | 1912 | `const bLen = xA - xF;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-247 | `src/engine/geometry.js` | `mid` | 1936 | `const yIn = Math.max(0, Math.abs(yb) - Rrot);` | C5 | — |
-| FORMULA-GEOM-248 | `src/engine/geometry.js` | `mid` | 1938 | `const yRef = Math.min(Math.abs(yb), bW / 2) * Math.sign(yb \|\| 1);` | C5 | — |
-| FORMULA-GEOM-249 | `src/engine/geometry.js` | `mid` | 1940 | `const lapsWing = st.x + Rrot > le && st.x - Rrot < le + ch;` | C5 | — |
-| FORMULA-GEOM-250 | `src/engine/geometry.js` | `mid` | 1942 | `const wingTop = zWing + 0.5 * (Number(p.tc) \|\| 0.15) * ch;` | C5 | — |
-| FORMULA-GEOM-251 | `src/engine/geometry.js` | `mid` | 1943 | `zThis = Math.max(zThis, wingTop + 0.0775 * D);` | C5 | — |
-| FORMULA-GEOM-252 | `src/engine/geometry.js` | `gm` | 1975 | `const gm = ((vtRef.dihedralDeg ?? 45) * Math.PI) / 180;` | C5 | — |
-| FORMULA-GEOM-253 | `src/engine/geometry.js` | `gm` | 1976 | `const yTip = vtRef.span * Math.cos(gm);` | C5 | — |
-| FORMULA-GEOM-254 | `src/engine/geometry.js` | `gm` | 1977 | `const Rc = Rrot + 0.0775 * D;` | C5 | — |
-| FORMULA-GEOM-255 | `src/engine/geometry.js` | `gm` | 1983 | `const hw = Math.sqrt(Rc * Rc - dy * dy);` | C5 | — |
-| FORMULA-GEOM-256 | `src/engine/geometry.js` | `gm` | 1984 | `const sp = cosG > 1e-9 ? y / cosG : 0, xLE = vtRef.x + sp * tanSw;` | C5 | — |
-| FORMULA-GEOM-257 | `src/engine/geometry.js` | `gm` | 1994 | `const zTail = vtRef.z + a * Math.tan(gm);` | C5 | — |
-| FORMULA-GEOM-258 | `src/engine/geometry.js` | `gm` | 1995 | `zThis = Math.max(zThis, zTail + 0.0775 * D);` | C5 | — |
-| FORMULA-GEOM-259 | `src/engine/geometry.js` | `standoff` | 2069 | `const yF = Math.max(-bW / 2, Math.min(bW / 2, b2.y));` | C5 | — |
-| FORMULA-GEOM-260 | `src/engine/geometry.js` | `standoff` | 2071 | `const xFoot = Math.min(Math.max((b2.x0 + b2.x1) / 2, leF + 0.25 * chF),` | C5 | — |
-| FORMULA-GEOM-261 | `src/engine/geometry.js` | `nTailRot` | 2096 | `const nWingRot = onBooms - nTailRot;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-262 | `src/engine/geometry.js` | `nTailRot` | 2097 | `const zLE = zWing + L.boomRotorZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-263 | `src/engine/geometry.js` | `nTailRot` | 2098 | `const pitch = CLEAR * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
-| FORMULA-GEOM-264 | `src/engine/geometry.js` | `half` | 2125 | `const half = (nWingRot - 1) / 2;` | C5 | — |
-| FORMULA-GEOM-265 | `src/engine/geometry.js` | `half` | 2126 | `const rank = k - half;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-266 | `src/engine/geometry.js` | `half` | 2127 | `const fromTip = half - Math.abs(rank);` | C5 | — |
-| FORMULA-GEOM-267 | `src/engine/geometry.js` | `half` | 2128 | `const y = Math.sign(rank \|\| 1) * (halfB - pitch * fromTip);` | C5 | — |
-| FORMULA-GEOM-268 | `src/engine/geometry.js` | `half` | 2135 | `const yA = Math.abs(y) > halfB * 0.97 ? Math.sign(y) * halfB * 0.97 : y;` | C5 | — |
-| FORMULA-GEOM-269 | `src/engine/geometry.js` | `half` | 2143 | `const xR = xWingLE - Rrot * 0.62;` | C5 | — |
-| FORMULA-GEOM-270 | `src/engine/geometry.js` | `half` | 2145 | `zW = Math.max(zW, zWing + 0.5 * (Number(p.tc) \|\| 0.15) * ch + 0.0775 * D);` | C5 | — |
-| FORMULA-GEOM-271 | `src/engine/geometry.js` | `half` | 2168 | `const isOutermost = Math.abs(Math.abs(y) - yMaxWing) < 1e-6;` | C5 | — |
-| FORMULA-GEOM-272 | `src/engine/geometry.js` | `half` | 2204 | `const xPivot = isOutermost ? leHere + 0.5 * chHere` | C5 | — |
-| FORMULA-GEOM-273 | `src/engine/geometry.js` | `half` | 2206 | `const zPivot = zWing + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-274 | `src/engine/geometry.js` | `clearReq` | 2228 | `const clearReq = (xPivot - leHere) + 0.06 * Rrot + 0.05 * D;` | C5 | — |
-| FORMULA-GEOM-275 | `src/engine/geometry.js` | `clearReq` | 2229 | `const standoffT = Math.max(RAVEN_HINGE.hubAboveOverD.outboard * D, clearReq);` | C5 | src/classes/trainer/weights.js |
-| FORMULA-GEOM-276 | `src/engine/geometry.js` | `clearReq` | 2230 | `const xDisc  = xPivot - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
-| FORMULA-GEOM-277 | `src/engine/geometry.js` | `clearReq` | 2231 | `const zDisc  = zPivot + standoffT;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-278 | `src/engine/geometry.js` | `clearReq` | 2257 | `const gam = stab ? 0 : ((vtRef.dihedralDeg \|\| 45) * Math.PI / 180);` | C5 | — |
-| FORMULA-GEOM-279 | `src/engine/geometry.js` | `clearReq` | 2279 | `: vtRef.span * Math.cos(gam) * fOut;` | C5 | — |
-| FORMULA-GEOM-280 | `src/engine/geometry.js` | `clearReq` | 2288 | `: vtRef.z + vtRef.span * Math.sin(gam) * fOut;` | C5 | — |
-| FORMULA-GEOM-281 | `src/engine/geometry.js` | `clearReq` | 2289 | `const zT = zSurf + hubAbove(0);` | C5 | — |
-| FORMULA-GEOM-282 | `src/engine/geometry.js` | `clearReq` | 2327 | `const runT = stab ? (host.span / 2) * fOut : host.span * fOut;` | C5 | — |
-| FORMULA-GEOM-283 | `src/engine/geometry.js` | `clearReq` | 2329 | `+ runT * Math.tan(((host.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
-| FORMULA-GEOM-284 | `src/engine/geometry.js` | `clearReq` | 2332 | `const xPivT = leT + 0.5 * chT;` | C5 | — |
-| FORMULA-GEOM-285 | `src/engine/geometry.js` | `clearReq` | 2333 | `const zPivT = zSurf + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-286 | `src/engine/geometry.js` | `clearReq` | 2334 | `const xDiscT = xPivT - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
-| FORMULA-GEOM-287 | `src/engine/geometry.js` | `clearReq` | 2335 | `const zDiscT = zPivT + RAVEN_HINGE.hubAboveOverD.outboard * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-288 | `src/engine/geometry.js` | `clearReq` | 2387 | `const xHingeT = leTip + RAVEN_HINGE.tipHingeChordFrac * cTip;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-289 | `src/engine/geometry.js` | `clearReq` | 2388 | `const zHingeT = zWing + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-290 | `src/engine/geometry.js` | `clearReq` | 2393 | `const zTip  = zHingeT + RAVEN_HINGE.hubAboveOverD.outboard * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
-| FORMULA-GEOM-291 | `src/engine/geometry.js` | `clearReq` | 2394 | `const xTipR = xHingeT - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
-| FORMULA-GEOM-292 | `src/engine/geometry.js` | `clearReq` | 2421 | `const yTipOff = Math.min((L.tipRotorYoverHalfSpan - 1) * halfB,` | C5 | — |
-| FORMULA-GEOM-293 | `src/engine/geometry.js` | `clearReq` | 2425 | `const yT = sg * (halfB + yTipOff);` | C5 | — |
-| FORMULA-GEOM-294 | `src/engine/geometry.js` | `clearReq` | 2435 | `const dP = Number(p.cruisePropDiam) ? Number(p.cruisePropDiam) : D * 0.72;` | C5 | — |
-| FORMULA-GEOM-295 | `src/engine/geometry.js` | `clearReq` | 2455 | `const xPush = Math.max(fL * 0.995, tailTE > 0 ? tailTE + 0.05 * D : fL * 0.995);` | C5 | — |
-| FORMULA-GEOM-296 | `src/engine/geometry.js` | `clearReq` | 2491 | `const d = Math.hypot(a1.x - b1.x, a1.y - b1.y, a1.z - b1.z);` | C5 | src/engine/inertia.js |
-| FORMULA-GEOM-297 | `src/engine/geometry.js` | `clearReq` | 2492 | `const need = a1.radius + b1.radius;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
-| FORMULA-GEOM-298 | `src/engine/geometry.js` | `clearReq` | 2532 | `const dzPair = Math.abs(a1.z - b1.z);` | C5 | src/classes/drone/geometry3d.js, src/engine.js |
-| FORMULA-GEOM-299 | `src/engine/geometry.js` | `clearReq` | 2533 | `const needDz = COAX_DISK_GAP_OVER_D * 2 * Math.max(a1.radius, b1.radius);` | C5 | — |
-| FORMULA-GEOM-300 | `src/engine/geometry.js` | `clearReq` | 2534 | `const clearsByHeight = interleavedPair && dzPair >= needDz * 0.98;` | C5 | — |
-| FORMULA-GEOM-301 | `src/engine/geometry.js` | `clearReq` | 2555 | `const spansX = push.x >= vt.x && push.x <= vt.x + vt.rootChord;` | C5 | — |
-| FORMULA-GEOM-302 | `src/engine/geometry.js` | `g` | 2557 | `const g = (vt.dihedralDeg \|\| 45) * Math.PI / 180;` | C5 | — |
-| FORMULA-GEOM-303 | `src/engine/geometry.js` | `g` | 2566 | `const dy = 0 - 0, dz = push.z - vt.z;` | C5 | — |
-| FORMULA-GEOM-304 | `src/engine/geometry.js` | `g` | 2567 | `const t = Math.max(0, dy * Math.cos(g) + dz * Math.sin(g));` | C5 | — |
-| FORMULA-GEOM-305 | `src/engine/geometry.js` | `g` | 2568 | `const cy = t * Math.cos(g), cz = t * Math.sin(g);` | C5 | — |
-| FORMULA-GEOM-306 | `src/engine/geometry.js` | `g` | 2569 | `const dist = Math.hypot(dy - cy, dz - cz);` | C5 | — |
-| FORMULA-GEOM-307 | `src/engine/geometry.js` | `g` | 2583 | `const halfT = Math.max(wing.rootChord, wing.tipChord) * (wing.thickRatio \|\| 0.15) / 2;` | C5 | — |
-| FORMULA-GEOM-308 | `src/engine/geometry.js` | `standoffR` | 2608 | `? Math.hypot(r.x - r.hinge.x, r.z - r.hinge.z) : 0;` | C5 | — |
-| FORMULA-GEOM-309 | `src/engine/geometry.js` | `xDiscHere` | 2609 | `const xDiscHere = (r.tilting && r.hinge) ? r.hinge.x - standoffR : r.x;` | C5 | — |
-| FORMULA-GEOM-310 | `src/engine/geometry.js` | `zDiscHere` | 2611 | `const leLocal = Math.abs(r.y) <= wing.span / 2 ? wingLEat(Math.abs(r.y)) : wing.x;` | C5 | — |
-| FORMULA-GEOM-311 | `src/engine/geometry.js` | `zDiscHere` | 2612 | `const chLocal = Math.abs(r.y) <= wing.span / 2` | C5 | — |
-| FORMULA-GEOM-312 | `src/engine/geometry.js` | `zDiscHere` | 2614 | `const zLow = vertical ? zDiscHere - r.radius : r.z - 0.06 * r.radius;` | C5 | — |
-| FORMULA-GEOM-313 | `src/engine/geometry.js` | `zDiscHere` | 2615 | `const halfSpanY = vertical ? 0.06 * r.radius : r.radius;` | C5 | — |
-| FORMULA-GEOM-314 | `src/engine/geometry.js` | `zDiscHere` | 2616 | `const halfX = vertical ? 0.06 * r.radius : r.radius;` | C5 | — |
-| FORMULA-GEOM-315 | `src/engine/geometry.js` | `zDiscHere` | 2617 | `const overX = xDiscHere + halfX > leLocal && xDiscHere - halfX < leLocal + chLocal;` | C5 | — |
-| FORMULA-GEOM-316 | `src/engine/geometry.js` | `zDiscHere` | 2618 | `const overY = Math.abs(r.y) - halfSpanY < wing.span / 2;` | C5 | — |
-| FORMULA-GEOM-317 | `src/engine/geometry.js` | `zDiscHere` | 2660 | `const xs = [0, fL], ys = [0], zs = [-fD / 2, fD * 0.9];` | C5 | — |
-| FORMULA-GEOM-318 | `src/engine/geometry.js` | `zDiscHere` | 2757 | `const legR = Math.max(0.035, 0.045 * gear.rMain / 0.28);` | C5 | — |
-| FORMULA-GEOM-319 | `src/engine/geometry.js` | `sectionAt` | 2767 | `const t = Math.max(0, Math.min(1, x / fL));` | C5 | src/engine/aeropropulsive.js |
-| FORMULA-GEOM-320 | `src/engine/geometry.js` | `sectionAt` | 2771 | `const f2 = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;` | C5 | — |
-| FORMULA-GEOM-321 | `src/engine/geometry.js` | `sectionAt` | 2772 | `return { w: a.w + (b.w - a.w) * f2, h: a.h + (b.h - a.h) * f2,` | C5 | — |
-| FORMULA-GEOM-322 | `src/engine/geometry.js` | `skinPoint` | 2778 | `const hw = Math.max(1e-3, S.w / 2), hh = Math.max(1e-3, S.h / 2);` | C5 | — |
-| FORMULA-GEOM-323 | `src/engine/geometry.js` | `skinPoint` | 2779 | `const phi = Math.atan2((zTo - S.dz) / hh, yTo / hw);` | C5 | — |
-| FORMULA-GEOM-324 | `src/engine/geometry.js` | `skinPoint` | 2780 | `return { y: hw * Math.cos(phi), z: S.dz + hh * Math.sin(phi) };` | C5 | — |
-| FORMULA-GEOM-325 | `src/engine/geometry.js` | `rake` | 2810 | `const rake = (RAVEN_GEAR.noseSparRakeDeg * Math.PI) / 180;` | C5 | — |
-| FORMULA-GEOM-326 | `src/engine/geometry.js` | `firstSolid` | 2837 | `const firstSolid = (stN.find(st2 => st2.w >= 0.5 * wMax)?.t ?? 0.10) * fL;` | C5 | — |
-| FORMULA-GEOM-327 | `src/engine/geometry.js` | `firstSolid` | 2841 | `const drop = Math.max(0.05, an.z - gear.zAxleNose);` | C5 | — |
-| FORMULA-GEOM-328 | `src/engine/geometry.js` | `firstSolid` | 2842 | `xTop = Math.max(xTopMin, gear.xNose - drop * Math.tan(rake));` | C5 | — |
-| FORMULA-GEOM-329 | `src/engine/geometry.js` | `firstSolid` | 2848 | `gear.noseRakeDrawnDeg = +(180 / Math.PI *` | C5 | — |
-| FORMULA-GEOM-330 | `src/engine/geometry.js` | `firstSolid` | 2849 | `Math.atan2(Math.abs(gear.xNose - xTop),` | C5 | — |
-| FORMULA-GEOM-331 | `src/engine/geometry.js` | `firstSolid` | 2851 | `gear.noseLegVertical = Math.abs(xTop - gear.xNose) < 1e-6;` | C5 | — |
-| FORMULA-GEOM-332 | `src/engine/geometry.js` | `firstSolid` | 2866 | `extents.yMin = Math.min(extents.yMin, -gear.yMain - gear.wMain / 2);` | C5 | — |
-| FORMULA-GEOM-333 | `src/engine/geometry.js` | `firstSolid` | 2867 | `extents.yMax = Math.max(extents.yMax, gear.yMain + gear.wMain / 2);` | C5 | — |
-| FORMULA-GEOM-334 | `src/engine/geometry.js` | `firstSolid` | 2868 | `extents.xMin = Math.min(extents.xMin, gear.xNose - gear.rNose);` | C5 | — |
-| FORMULA-GEOM-335 | `src/engine/geometry.js` | `firstSolid` | 2869 | `extents.xMax = Math.max(extents.xMax, gear.xMain + gear.rMain);` | C5 | — |
+| FORMULA-GEOM-167 | `src/engine/geometry.js` | `fusStations` | 848 | `const Rrot    = D / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
+| FORMULA-GEOM-168 | `src/engine/geometry.js` | `addRotor` | 926 | `const minPod = 0.34 * D;` | C5 | — |
+| FORMULA-GEOM-169 | `src/engine/geometry.js` | `addRotor` | 939 | `const reachesSideways = Math.abs(ay - y) > 1e-6 \|\| Math.abs(ax - x) > 1e-6;` | C5 | — |
+| FORMULA-GEOM-170 | `src/engine/geometry.js` | `addRotor` | 1030 | `const standoff = Math.hypot(x - hinge.x, z - hinge.z);` | C5 | — |
+| FORMULA-GEOM-171 | `src/engine/geometry.js` | `addRotor` | 1031 | `const noseAhead = PN.noseFwdOverD - PN.propFwdOverD;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-172 | `src/engine/geometry.js` | `addRotor` | 1057 | `const zSpacer = zHub - (off.hub - off.spacer) * D;` | C5 | — |
+| FORMULA-GEOM-173 | `src/engine/geometry.js` | `addRotor` | 1058 | `const zMotor = zSpacer - (off.spacer - off.motor) * D;` | C5 | — |
+| FORMULA-GEOM-174 | `src/engine/geometry.js` | `seg` | 1180 | `const halfB = bW / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
+| FORMULA-GEOM-175 | `src/engine/geometry.js` | `xWingLE` | 1183 | `const xWingLE = (Number(SR.wingLEfrac) \|\| 0.2589) * fL;` | C5 | — |
+| FORMULA-GEOM-176 | `src/engine/geometry.js` | `xWingLE` | 1196 | `const zHinge  = zWing + L.hingeZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-177 | `src/engine/geometry.js` | `xWingLE` | 1221 | `const xACw = Number(SR.xACwing) \|\| (xWingLE + 0.25 * Cr);` | C5 | — |
+| FORMULA-GEOM-178 | `src/engine/geometry.js` | `xWingLE` | 1222 | `const lv   = Number(SR.lv) \|\| fL * 0.45;` | C5 | — |
+| FORMULA-GEOM-179 | `src/engine/geometry.js` | `xWingLE` | 1238 | `const xVTwanted = xACw + lv - 0.25 * CrVT;` | C5 | — |
+| FORMULA-GEOM-180 | `src/engine/geometry.js` | `xWingLE` | 1239 | `const xVT = Math.min(xVTwanted, fL - 0.30 * CrVT);` | C5 | — |
+| FORMULA-GEOM-181 | `src/engine/geometry.js` | `xWingLE` | 1241 | `tailArmShort = { wanted: xVTwanted, placed: xVT, shortfall: xVTwanted - xVT };` | C5 | — |
+| FORMULA-GEOM-182 | `src/engine/geometry.js` | `xWingLE` | 1260 | `const tVT = Math.max(0, Math.min(1, xVT / fL));` | C5 | src/engine/aeropropulsive.js |
+| FORMULA-GEOM-183 | `src/engine/geometry.js` | `xWingLE` | 1261 | `let hHalf = fD / 2, dzB = 0;` | C5 | — |
+| FORMULA-GEOM-184 | `src/engine/geometry.js` | `xWingLE` | 1263 | `const s0 = bodyAt[i], s1 = bodyAt[i + 1];` | C5 | src/classes/aircraft/wing-structure.js, src/engine/mesh.js |
+| FORMULA-GEOM-185 | `src/engine/geometry.js` | `f` | 1265 | `const f = (tVT - s0.t) / Math.max(1e-9, s1.t - s0.t);` | C5 | — |
+| FORMULA-GEOM-186 | `src/engine/geometry.js` | `f` | 1266 | `hHalf = (s0.h + (s1.h - s0.h) * f) / 2;` | C5 | — |
+| FORMULA-GEOM-187 | `src/engine/geometry.js` | `f` | 1267 | `dzB = (s0.dz \|\| 0) + ((s1.dz \|\| 0) - (s0.dz \|\| 0)) * f;` | C5 | — |
+| FORMULA-GEOM-188 | `src/engine/geometry.js` | `f` | 1273 | `const zVT = dzB + L.vTailZoverFusHalfHeight * hHalf;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-189 | `src/engine/geometry.js` | `bodyTopAt` | 1295 | `const t = Math.max(0, Math.min(1, x / fL));` | C5 | src/engine/aeropropulsive.js |
+| FORMULA-GEOM-190 | `src/engine/geometry.js` | `bodyTopAt` | 1299 | `const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;` | C5 | — |
+| FORMULA-GEOM-191 | `src/engine/geometry.js` | `bodyTopAt` | 1300 | `return (a.dz + (b2.dz - a.dz) * f2) + (a.h + (b2.h - a.h) * f2) / 2;` | C5 | — |
+| FORMULA-GEOM-192 | `src/engine/geometry.js` | `rootTopFor` | 1302 | `const rootTopFor = (xLE, chord) => bodyTopAt(Math.min(xLE + chord, fL));` | C5 | — |
+| FORMULA-GEOM-193 | `src/engine/geometry.js` | `rootTopFor` | 1303 | `const zBoomTop = bodyTopAt(RT.finXoverFL * fL);` | C5 | src/classes/transport/landing.js, src/classes/transport/takeoff.js |
+| FORMULA-GEOM-194 | `src/engine/geometry.js` | `rootTopFor` | 1306 | `const finX = Math.max(xVT, RT.finXoverFL * fL - 0.25 * (Number(SR.finRootChord) \|\| 1));` | C5 | — |
+| FORMULA-GEOM-195 | `src/engine/geometry.js` | `rootTopFor` | 1316 | `const stabX = RT.stabXoverFL * fL - 0.25 * (Number(SR.stabRootChord) \|\| 1);` | C5 | — |
+| FORMULA-GEOM-196 | `src/engine/geometry.js` | `zBoomBot` | 1332 | `const f2 = b2.t > a.t ? (t - a.t) / (b2.t - a.t) : 0;` | C5 | — |
+| FORMULA-GEOM-197 | `src/engine/geometry.js` | `zBoomBot` | 1333 | `return (a.dz + (b2.dz - a.dz) * f2) - (a.h + (b2.h - a.h) * f2) / 2;` | C5 | — |
+| FORMULA-GEOM-198 | `src/engine/geometry.js` | `zBoomBot` | 1360 | `const cr = 2 * S / (span * (1 + taper));` | C5 | src/classes/trainer/size.js, src/classes/transport/layout.js |
+| FORMULA-GEOM-199 | `src/engine/geometry.js` | `wingChordAt` | 1398 | `const f = Math.min(1, Math.abs(y) / (bw / 2));` | C5 | — |
+| FORMULA-GEOM-200 | `src/engine/geometry.js` | `wingChordAt` | 1400 | `return cr + (ct - cr) * f;` | C5 | — |
+| FORMULA-GEOM-201 | `src/engine/geometry.js` | `wingLEat` | 1404 | `+ Math.abs(y) * Math.tan(((Number(SR.sweep) \|\| 0) * Math.PI) / 180);` | C5 | — |
+| FORMULA-GEOM-202 | `src/engine/geometry.js` | `wingLEat` | 1416 | `const halfW = bW / 2;` | C5 | src/classes/aircraft/fuselage-pressure-shell.js, src/classes/aircraft/loading-diagram.js |
+| FORMULA-GEOM-203 | `src/engine/geometry.js` | `wingLEat` | 1437 | `const BOOM_GAP_ETA = 0.4730 - 0.3860;` | C5 | — |
+| FORMULA-GEOM-204 | `src/engine/geometry.js` | `splitSpan` | 1448 | `const lo = be - BOOM_GAP_ETA / 2, hi = be + BOOM_GAP_ETA / 2;` | C5 | — |
+| FORMULA-GEOM-205 | `src/engine/geometry.js` | `splitSpan` | 1474 | `const yA = sg * cs.eta0 * halfW, yB = sg * cs.eta1 * halfW;` | C5 | — |
+| FORMULA-GEOM-206 | `src/engine/geometry.js` | `splitSpan` | 1477 | `const hA = leA + (1 - cs.chord) * cA, tA = leA + cA;` | C5 | — |
+| FORMULA-GEOM-207 | `src/engine/geometry.js` | `splitSpan` | 1478 | `const hB = leB + (1 - cs.chord) * cB, tB = leB + cB;` | C5 | — |
+| FORMULA-GEOM-208 | `src/engine/geometry.js` | `pt` | 1523 | `const c = finBody.rootChord + (finBody.tipChord - finBody.rootChord) * eta;` | C5 | src/classes/aircraft/vertical-cg.js |
+| FORMULA-GEOM-209 | `src/engine/geometry.js` | `pt` | 1524 | `const le = finBody.x + eta * Math.abs(finBody.span) *` | C5 | — |
+| FORMULA-GEOM-210 | `src/engine/geometry.js` | `pt` | 1525 | `Math.tan(((finBody.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
+| FORMULA-GEOM-211 | `src/engine/geometry.js` | `pt` | 1526 | `return { c, le, z: finBody.z + eta * finBody.span };` | C5 | — |
+| FORMULA-GEOM-212 | `src/engine/geometry.js` | `gam` | 1542 | `const gam = ((vtRef.dihedralDeg \|\| 45) * Math.PI) / 180;` | C5 | — |
+| FORMULA-GEOM-213 | `src/engine/geometry.js` | `pt` | 1546 | `const c = vtRef.rootChord + (vtRef.tipChord - vtRef.rootChord) * eta;` | C5 | src/classes/aircraft/vertical-cg.js |
+| FORMULA-GEOM-214 | `src/engine/geometry.js` | `pt` | 1547 | `const le = vtRef.x + eta * vtRef.span *` | C5 | — |
+| FORMULA-GEOM-215 | `src/engine/geometry.js` | `pt` | 1548 | `Math.tan(((vtRef.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
+| FORMULA-GEOM-216 | `src/engine/geometry.js` | `pt` | 1550 | `y: sg * eta * vtRef.span * Math.cos(gam),` | C5 | — |
+| FORMULA-GEOM-217 | `src/engine/geometry.js` | `pt` | 1551 | `z: vtRef.z + eta * vtRef.span * Math.sin(gam) };` | C5 | — |
+| FORMULA-GEOM-218 | `src/engine/geometry.js` | `pt` | 1584 | `const nSt   = coax ? Math.max(1, Math.round(N / 2)) : N;` | C5 | — |
+| FORMULA-GEOM-219 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1626 | `const zBodyTop = Math.max(fH > 0 ? fH : fD, fD) / 2;` | C5 | — |
+| FORMULA-GEOM-220 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1632 | `const xHub  = sbsSt ? Number(sbsSt.rotorStationM) : fL * 0.5, zArm = Math.max(fD * 0.34, zBodyTop, sbsHubTop);` | C5 | — |
+| FORMULA-GEOM-221 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1633 | `const gapZ  = COAX_DISK_GAP_OVER_D * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
+| FORMULA-GEOM-222 | `src/engine/geometry.js` | `bodyHalfHeightAt` | 1643 | `const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) \|\| 0.10), 0.18 * fD);` | C5 | — |
+| FORMULA-GEOM-223 | `src/engine/geometry.js` | `th` | 1651 | `const th = (2 * Math.PI * k) / nSt - Math.PI / 2 + ringTurnFor(nSt);   // X, not +: coaxial.js` | C5 | — |
+| FORMULA-GEOM-224 | `src/engine/geometry.js` | `th` | 1652 | `const x = xHub + ring * Math.cos(th), y = ring * Math.sin(th);` | C5 | — |
+| FORMULA-GEOM-225 | `src/engine/geometry.js` | `th` | 1677 | `const aFus = fL * 0.30;` | C5 | — |
+| FORMULA-GEOM-226 | `src/engine/geometry.js` | `th` | 1690 | `const raised = zArm > bodyHalfHeightAt(0) * 0.999;` | C5 | — |
+| FORMULA-GEOM-227 | `src/engine/geometry.js` | `th` | 1691 | `const rDeck = Math.max(2.5 * boomR, 0.18 * fD);` | C5 | — |
+| FORMULA-GEOM-228 | `src/engine/geometry.js` | `th` | 1694 | `: 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);` | C5 | — |
+| FORMULA-GEOM-229 | `src/engine/geometry.js` | `th` | 1695 | `const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);` | C5 | — |
+| FORMULA-GEOM-230 | `src/engine/geometry.js` | `th` | 1702 | `const zMid = zArm + hubAbove(boomR) + gapZ * 0.5;` | C5 | — |
+| FORMULA-GEOM-231 | `src/engine/geometry.js` | `th` | 1760 | `const dxHub = x - xHub;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-232 | `src/engine/geometry.js` | `th` | 1761 | `const onStation = Math.abs(dxHub) <= 1e-6 * Math.max(1, fL);` | C5 | — |
+| FORMULA-GEOM-233 | `src/engine/geometry.js` | `nTip` | 1855 | `const nTip  = (!noBooms && nTilting >= 2 && ((nStopped + nTilting - 2) <= 4 \|\| nTilting === 2)) ? 2 : 0;` | C5 | — |
+| FORMULA-GEOM-234 | `src/engine/geometry.js` | `nTip` | 1856 | `const tiltOnBooms = Math.max(0, nTilting - nTip);` | C5 | src/classes/aircraft/fuselage-structure-loads.js, src/classes/aircraft/fuselage-structure.js |
+| FORMULA-GEOM-235 | `src/engine/geometry.js` | `nTip` | 1857 | `const onBooms = nStopped + tiltOnBooms;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-236 | `src/engine/geometry.js` | `nTip` | 1877 | `const boomsNeeded = wingMounted ? 0 : Math.max(2, 2 * Math.ceil(onBooms / 4));` | C5 | — |
+| FORMULA-GEOM-237 | `src/engine/geometry.js` | `nBooms` | 1882 | `const xRF   = Number.isFinite(SR.xRotFwd) ? SR.xRotFwd : fL * 0.10;` | C5 | — |
+| FORMULA-GEOM-238 | `src/engine/geometry.js` | `nBooms` | 1883 | `const xRA   = Number.isFinite(SR.xRotAft) ? SR.xRotAft : fL * 0.80;` | C5 | — |
+| FORMULA-GEOM-239 | `src/engine/geometry.js` | `nBooms` | 1885 | `const zBoom = zWing + L.boomZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-240 | `src/engine/geometry.js` | `nBooms` | 1886 | `const zRotBfixed = zBoom + hubAbove(boomR, false);` | C5 | src/classes/transport/size.js |
+| FORMULA-GEOM-241 | `src/engine/geometry.js` | `nBooms` | 1887 | `const zRotBtilt  = zBoom + hubAbove(boomR, true);` | C5 | src/classes/transport/size.js |
+| FORMULA-GEOM-242 | `src/engine/geometry.js` | `nBooms` | 1906 | `const room   = nBooms > 1 ? (2 * halfB) / (nBooms - 1) : Infinity;` | C5 | — |
+| FORMULA-GEOM-243 | `src/engine/geometry.js` | `nBooms` | 1907 | `const pitchY = Math.min(CLEAR * D, Math.max(D, room));` | C5 | — |
+| FORMULA-GEOM-244 | `src/engine/geometry.js` | `mid` | 1938 | `xF = mid - CLEAR * D / 2; xA = mid + CLEAR * D / 2; boomStretched = true; }` | C5 | — |
+| FORMULA-GEOM-245 | `src/engine/geometry.js` | `mid` | 1955 | `const pairsNeeded = Math.ceil(onBooms / 2);` | C5 | — |
+| FORMULA-GEOM-246 | `src/engine/geometry.js` | `mid` | 1976 | `const bLen = xA - xF;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-247 | `src/engine/geometry.js` | `mid` | 2000 | `const yIn = Math.max(0, Math.abs(yb) - Rrot);` | C5 | — |
+| FORMULA-GEOM-248 | `src/engine/geometry.js` | `mid` | 2002 | `const yRef = Math.min(Math.abs(yb), bW / 2) * Math.sign(yb \|\| 1);` | C5 | — |
+| FORMULA-GEOM-249 | `src/engine/geometry.js` | `mid` | 2004 | `const lapsWing = st.x + Rrot > le && st.x - Rrot < le + ch;` | C5 | — |
+| FORMULA-GEOM-250 | `src/engine/geometry.js` | `mid` | 2006 | `const wingTop = zWing + 0.5 * (Number(p.tc) \|\| 0.15) * ch;` | C5 | — |
+| FORMULA-GEOM-251 | `src/engine/geometry.js` | `mid` | 2007 | `zThis = Math.max(zThis, wingTop + 0.0775 * D);` | C5 | — |
+| FORMULA-GEOM-252 | `src/engine/geometry.js` | `gm` | 2039 | `const gm = ((vtRef.dihedralDeg ?? 45) * Math.PI) / 180;` | C5 | — |
+| FORMULA-GEOM-253 | `src/engine/geometry.js` | `gm` | 2040 | `const yTip = vtRef.span * Math.cos(gm);` | C5 | — |
+| FORMULA-GEOM-254 | `src/engine/geometry.js` | `gm` | 2041 | `const Rc = Rrot + 0.0775 * D;` | C5 | — |
+| FORMULA-GEOM-255 | `src/engine/geometry.js` | `gm` | 2047 | `const hw = Math.sqrt(Rc * Rc - dy * dy);` | C5 | — |
+| FORMULA-GEOM-256 | `src/engine/geometry.js` | `gm` | 2048 | `const sp = cosG > 1e-9 ? y / cosG : 0, xLE = vtRef.x + sp * tanSw;` | C5 | — |
+| FORMULA-GEOM-257 | `src/engine/geometry.js` | `gm` | 2058 | `const zTail = vtRef.z + a * Math.tan(gm);` | C5 | — |
+| FORMULA-GEOM-258 | `src/engine/geometry.js` | `gm` | 2059 | `zThis = Math.max(zThis, zTail + 0.0775 * D);` | C5 | — |
+| FORMULA-GEOM-259 | `src/engine/geometry.js` | `standoff` | 2133 | `const yF = Math.max(-bW / 2, Math.min(bW / 2, b2.y));` | C5 | — |
+| FORMULA-GEOM-260 | `src/engine/geometry.js` | `standoff` | 2135 | `const xFoot = Math.min(Math.max((b2.x0 + b2.x1) / 2, leF + 0.25 * chF),` | C5 | — |
+| FORMULA-GEOM-261 | `src/engine/geometry.js` | `nTailRot` | 2160 | `const nWingRot = onBooms - nTailRot;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-262 | `src/engine/geometry.js` | `nTailRot` | 2161 | `const zLE = zWing + L.boomRotorZoverD * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-263 | `src/engine/geometry.js` | `nTailRot` | 2162 | `const pitch = CLEAR * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/control-surfaces.js |
+| FORMULA-GEOM-264 | `src/engine/geometry.js` | `half` | 2189 | `const half = (nWingRot - 1) / 2;` | C5 | — |
+| FORMULA-GEOM-265 | `src/engine/geometry.js` | `half` | 2190 | `const rank = k - half;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-266 | `src/engine/geometry.js` | `half` | 2191 | `const fromTip = half - Math.abs(rank);` | C5 | — |
+| FORMULA-GEOM-267 | `src/engine/geometry.js` | `half` | 2192 | `const y = Math.sign(rank \|\| 1) * (halfB - pitch * fromTip);` | C5 | — |
+| FORMULA-GEOM-268 | `src/engine/geometry.js` | `half` | 2199 | `const yA = Math.abs(y) > halfB * 0.97 ? Math.sign(y) * halfB * 0.97 : y;` | C5 | — |
+| FORMULA-GEOM-269 | `src/engine/geometry.js` | `half` | 2207 | `const xR = xWingLE - Rrot * 0.62;` | C5 | — |
+| FORMULA-GEOM-270 | `src/engine/geometry.js` | `half` | 2209 | `zW = Math.max(zW, zWing + 0.5 * (Number(p.tc) \|\| 0.15) * ch + 0.0775 * D);` | C5 | — |
+| FORMULA-GEOM-271 | `src/engine/geometry.js` | `half` | 2232 | `const isOutermost = Math.abs(Math.abs(y) - yMaxWing) < 1e-6;` | C5 | — |
+| FORMULA-GEOM-272 | `src/engine/geometry.js` | `half` | 2268 | `const xPivot = isOutermost ? leHere + 0.5 * chHere` | C5 | — |
+| FORMULA-GEOM-273 | `src/engine/geometry.js` | `half` | 2270 | `const zPivot = zWing + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-274 | `src/engine/geometry.js` | `clearReq` | 2292 | `const clearReq = (xPivot - leHere) + 0.06 * Rrot + 0.05 * D;` | C5 | — |
+| FORMULA-GEOM-275 | `src/engine/geometry.js` | `clearReq` | 2293 | `const standoffT = Math.max(RAVEN_HINGE.hubAboveOverD.outboard * D, clearReq);` | C5 | src/classes/trainer/weights.js |
+| FORMULA-GEOM-276 | `src/engine/geometry.js` | `clearReq` | 2294 | `const xDisc  = xPivot - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
+| FORMULA-GEOM-277 | `src/engine/geometry.js` | `clearReq` | 2295 | `const zDisc  = zPivot + standoffT;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-278 | `src/engine/geometry.js` | `clearReq` | 2321 | `const gam = stab ? 0 : ((vtRef.dihedralDeg \|\| 45) * Math.PI / 180);` | C5 | — |
+| FORMULA-GEOM-279 | `src/engine/geometry.js` | `clearReq` | 2343 | `: vtRef.span * Math.cos(gam) * fOut;` | C5 | — |
+| FORMULA-GEOM-280 | `src/engine/geometry.js` | `clearReq` | 2352 | `: vtRef.z + vtRef.span * Math.sin(gam) * fOut;` | C5 | — |
+| FORMULA-GEOM-281 | `src/engine/geometry.js` | `clearReq` | 2353 | `const zT = zSurf + hubAbove(0);` | C5 | — |
+| FORMULA-GEOM-282 | `src/engine/geometry.js` | `clearReq` | 2391 | `const runT = stab ? (host.span / 2) * fOut : host.span * fOut;` | C5 | — |
+| FORMULA-GEOM-283 | `src/engine/geometry.js` | `clearReq` | 2393 | `+ runT * Math.tan(((host.sweepDeg \|\| 0) * Math.PI) / 180);` | C5 | — |
+| FORMULA-GEOM-284 | `src/engine/geometry.js` | `clearReq` | 2396 | `const xPivT = leT + 0.5 * chT;` | C5 | — |
+| FORMULA-GEOM-285 | `src/engine/geometry.js` | `clearReq` | 2397 | `const zPivT = zSurf + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-286 | `src/engine/geometry.js` | `clearReq` | 2398 | `const xDiscT = xPivT - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
+| FORMULA-GEOM-287 | `src/engine/geometry.js` | `clearReq` | 2399 | `const zDiscT = zPivT + RAVEN_HINGE.hubAboveOverD.outboard * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-288 | `src/engine/geometry.js` | `clearReq` | 2451 | `const xHingeT = leTip + RAVEN_HINGE.tipHingeChordFrac * cTip;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-289 | `src/engine/geometry.js` | `clearReq` | 2452 | `const zHingeT = zWing + RAVEN_HINGE.tipHingeAboveWing * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-290 | `src/engine/geometry.js` | `clearReq` | 2457 | `const zTip  = zHingeT + RAVEN_HINGE.hubAboveOverD.outboard * D;` | C5 | src/classes/aircraft/balance.js, src/classes/aircraft/fuselage-structure-loads.js |
+| FORMULA-GEOM-291 | `src/engine/geometry.js` | `clearReq` | 2458 | `const xTipR = xHingeT - RAVEN_HINGE.hubFwdOverD.outboard * D;` | C5 | src/classes/drone/sizing.js, src/classes/transport/landing.js |
+| FORMULA-GEOM-292 | `src/engine/geometry.js` | `clearReq` | 2485 | `const yTipOff = Math.min((L.tipRotorYoverHalfSpan - 1) * halfB,` | C5 | — |
+| FORMULA-GEOM-293 | `src/engine/geometry.js` | `clearReq` | 2489 | `const yT = sg * (halfB + yTipOff);` | C5 | — |
+| FORMULA-GEOM-294 | `src/engine/geometry.js` | `clearReq` | 2499 | `const dP = Number(p.cruisePropDiam) ? Number(p.cruisePropDiam) : D * 0.72;` | C5 | — |
+| FORMULA-GEOM-295 | `src/engine/geometry.js` | `clearReq` | 2519 | `const xPush = Math.max(fL * 0.995, tailTE > 0 ? tailTE + 0.05 * D : fL * 0.995);` | C5 | — |
+| FORMULA-GEOM-296 | `src/engine/geometry.js` | `clearReq` | 2555 | `const d = Math.hypot(a1.x - b1.x, a1.y - b1.y, a1.z - b1.z);` | C5 | src/engine/inertia.js |
+| FORMULA-GEOM-297 | `src/engine/geometry.js` | `clearReq` | 2556 | `const need = a1.radius + b1.radius;` | C5 | src/classes/aircraft/airfoils.js, src/classes/aircraft/balance.js |
+| FORMULA-GEOM-298 | `src/engine/geometry.js` | `clearReq` | 2596 | `const dzPair = Math.abs(a1.z - b1.z);` | C5 | src/classes/drone/geometry3d.js, src/engine.js |
+| FORMULA-GEOM-299 | `src/engine/geometry.js` | `clearReq` | 2597 | `const needDz = COAX_DISK_GAP_OVER_D * 2 * Math.max(a1.radius, b1.radius);` | C5 | — |
+| FORMULA-GEOM-300 | `src/engine/geometry.js` | `clearReq` | 2598 | `const clearsByHeight = interleavedPair && dzPair >= needDz * 0.98;` | C5 | — |
+| FORMULA-GEOM-301 | `src/engine/geometry.js` | `clearReq` | 2619 | `const spansX = push.x >= vt.x && push.x <= vt.x + vt.rootChord;` | C5 | — |
+| FORMULA-GEOM-302 | `src/engine/geometry.js` | `g` | 2621 | `const g = (vt.dihedralDeg \|\| 45) * Math.PI / 180;` | C5 | — |
+| FORMULA-GEOM-303 | `src/engine/geometry.js` | `g` | 2630 | `const dy = 0 - 0, dz = push.z - vt.z;` | C5 | — |
+| FORMULA-GEOM-304 | `src/engine/geometry.js` | `g` | 2631 | `const t = Math.max(0, dy * Math.cos(g) + dz * Math.sin(g));` | C5 | — |
+| FORMULA-GEOM-305 | `src/engine/geometry.js` | `g` | 2632 | `const cy = t * Math.cos(g), cz = t * Math.sin(g);` | C5 | — |
+| FORMULA-GEOM-306 | `src/engine/geometry.js` | `g` | 2633 | `const dist = Math.hypot(dy - cy, dz - cz);` | C5 | — |
+| FORMULA-GEOM-307 | `src/engine/geometry.js` | `g` | 2647 | `const halfT = Math.max(wing.rootChord, wing.tipChord) * (wing.thickRatio \|\| 0.15) / 2;` | C5 | — |
+| FORMULA-GEOM-308 | `src/engine/geometry.js` | `standoffR` | 2672 | `? Math.hypot(r.x - r.hinge.x, r.z - r.hinge.z) : 0;` | C5 | — |
+| FORMULA-GEOM-309 | `src/engine/geometry.js` | `xDiscHere` | 2673 | `const xDiscHere = (r.tilting && r.hinge) ? r.hinge.x - standoffR : r.x;` | C5 | — |
+| FORMULA-GEOM-310 | `src/engine/geometry.js` | `zDiscHere` | 2675 | `const leLocal = Math.abs(r.y) <= wing.span / 2 ? wingLEat(Math.abs(r.y)) : wing.x;` | C5 | — |
+| FORMULA-GEOM-311 | `src/engine/geometry.js` | `zDiscHere` | 2676 | `const chLocal = Math.abs(r.y) <= wing.span / 2` | C5 | — |
+| FORMULA-GEOM-312 | `src/engine/geometry.js` | `zDiscHere` | 2678 | `const zLow = vertical ? zDiscHere - r.radius : r.z - 0.06 * r.radius;` | C5 | — |
+| FORMULA-GEOM-313 | `src/engine/geometry.js` | `zDiscHere` | 2679 | `const halfSpanY = vertical ? 0.06 * r.radius : r.radius;` | C5 | — |
+| FORMULA-GEOM-314 | `src/engine/geometry.js` | `zDiscHere` | 2680 | `const halfX = vertical ? 0.06 * r.radius : r.radius;` | C5 | — |
+| FORMULA-GEOM-315 | `src/engine/geometry.js` | `zDiscHere` | 2681 | `const overX = xDiscHere + halfX > leLocal && xDiscHere - halfX < leLocal + chLocal;` | C5 | — |
+| FORMULA-GEOM-316 | `src/engine/geometry.js` | `zDiscHere` | 2682 | `const overY = Math.abs(r.y) - halfSpanY < wing.span / 2;` | C5 | — |
+| FORMULA-GEOM-317 | `src/engine/geometry.js` | `zDiscHere` | 2724 | `const xs = [0, fL], ys = [0], zs = [-fD / 2, fD * 0.9];` | C5 | — |
+| FORMULA-GEOM-318 | `src/engine/geometry.js` | `zDiscHere` | 2821 | `const legR = Math.max(0.035, 0.045 * gear.rMain / 0.28);` | C5 | — |
+| FORMULA-GEOM-319 | `src/engine/geometry.js` | `sectionAt` | 2831 | `const t = Math.max(0, Math.min(1, x / fL));` | C5 | src/engine/aeropropulsive.js |
+| FORMULA-GEOM-320 | `src/engine/geometry.js` | `sectionAt` | 2835 | `const f2 = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;` | C5 | — |
+| FORMULA-GEOM-321 | `src/engine/geometry.js` | `sectionAt` | 2836 | `return { w: a.w + (b.w - a.w) * f2, h: a.h + (b.h - a.h) * f2,` | C5 | — |
+| FORMULA-GEOM-322 | `src/engine/geometry.js` | `skinPoint` | 2842 | `const hw = Math.max(1e-3, S.w / 2), hh = Math.max(1e-3, S.h / 2);` | C5 | — |
+| FORMULA-GEOM-323 | `src/engine/geometry.js` | `skinPoint` | 2843 | `const phi = Math.atan2((zTo - S.dz) / hh, yTo / hw);` | C5 | — |
+| FORMULA-GEOM-324 | `src/engine/geometry.js` | `skinPoint` | 2844 | `return { y: hw * Math.cos(phi), z: S.dz + hh * Math.sin(phi) };` | C5 | — |
+| FORMULA-GEOM-325 | `src/engine/geometry.js` | `rake` | 2874 | `const rake = (RAVEN_GEAR.noseSparRakeDeg * Math.PI) / 180;` | C5 | — |
+| FORMULA-GEOM-326 | `src/engine/geometry.js` | `firstSolid` | 2901 | `const firstSolid = (stN.find(st2 => st2.w >= 0.5 * wMax)?.t ?? 0.10) * fL;` | C5 | — |
+| FORMULA-GEOM-327 | `src/engine/geometry.js` | `firstSolid` | 2905 | `const drop = Math.max(0.05, an.z - gear.zAxleNose);` | C5 | — |
+| FORMULA-GEOM-328 | `src/engine/geometry.js` | `firstSolid` | 2906 | `xTop = Math.max(xTopMin, gear.xNose - drop * Math.tan(rake));` | C5 | — |
+| FORMULA-GEOM-329 | `src/engine/geometry.js` | `firstSolid` | 2912 | `gear.noseRakeDrawnDeg = +(180 / Math.PI *` | C5 | — |
+| FORMULA-GEOM-330 | `src/engine/geometry.js` | `firstSolid` | 2913 | `Math.atan2(Math.abs(gear.xNose - xTop),` | C5 | — |
+| FORMULA-GEOM-331 | `src/engine/geometry.js` | `firstSolid` | 2915 | `gear.noseLegVertical = Math.abs(xTop - gear.xNose) < 1e-6;` | C5 | — |
+| FORMULA-GEOM-332 | `src/engine/geometry.js` | `firstSolid` | 2930 | `extents.yMin = Math.min(extents.yMin, -gear.yMain - gear.wMain / 2);` | C5 | — |
+| FORMULA-GEOM-333 | `src/engine/geometry.js` | `firstSolid` | 2931 | `extents.yMax = Math.max(extents.yMax, gear.yMain + gear.wMain / 2);` | C5 | — |
+| FORMULA-GEOM-334 | `src/engine/geometry.js` | `firstSolid` | 2932 | `extents.xMin = Math.min(extents.xMin, gear.xNose - gear.rNose);` | C5 | — |
+| FORMULA-GEOM-335 | `src/engine/geometry.js` | `firstSolid` | 2933 | `extents.xMax = Math.max(extents.xMax, gear.xMain + gear.rMain);` | C5 | — |
 | FORMULA-GEOM-336 | `src/engine/mesh.js` | `a` | 29 | `const a = (2 * Math.PI * i) / n;` | C5 | — |
 | FORMULA-GEOM-337 | `src/engine/mesh.js` | `a` | 40 | `const nExp = 2 + 6 * (1 - rr / 0.5);` | C5 | — |
 | FORMULA-GEOM-338 | `src/engine/mesh.js` | `a` | 42 | `const a = (2 * Math.PI * i) / n;` | C5 | — |

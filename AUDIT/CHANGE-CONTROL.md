@@ -26067,3 +26067,223 @@ from 5 to 6 npm run commands, because CHG-160 added a path and a command to docs
 diffing CHG-160's regenerated report (7a1664d) against CHG-150's (e4c6c90), ignoring durations. The only other
 differences are flow-speed's timing medians, api.mjs's commit id and the date line. No sizing result moved, as
 that record says.
+## CHG-143 — The multicopter's arms root on the cabin's four shoulders, as the user's sheet draws them: V pairs to four nodes, a short strut down to each shoulder, no deck and no pylon over the roof; each arm is sized and weighed at its own length from its node
+
+**Findings:** one found and left open.
+
+- N-250 found here, OPEN (LOW): `validation/flow-speed.mjs`'s mutant "solver put back as CHG-120 left it" can live
+  under heavy load on this laptop. In CHG-142's first report run, made beside npm test, it lived: the median of nine
+  round ratios came out at or above 1.1 for two identical solvers. Rerun alone on the same commit object, it was killed
+  at 1.004 (CHG-142's record). Measured since ($S/n250/exp.mjs, ana.py; the fast lattice, 9 rounds of 600 steps, timed
+  as the harness times them):
+  - the median of adjacent round ratios for two identical solvers, over 24 runs (12 quiet, 12 beside six such jobs),
+    was 0.95-1.06;
+  - the best-time ratio (Chen & Revels 2016, IEEE HPEC; the Python timeit documentation) was worse here, 0.86-1.16.
+    The laptop moves a process between fast and slow cores, and one probe dropped both solvers from 1,100 to 190
+    steps/s mid-run;
+  - the GitHub runner (run 53223992865) gave every round alike: real 1.291 (fast) and 1.425 (fine), the mutant 1.001.
+  LOW: the check is sound on CI, and the real solver's margin there over the 1.1 threshold is 0.19 (only 0.09 over
+  1.2), so the threshold cannot rise. No estimator tried narrows both tails, and a retry rule would make the mutant
+  test a different decision rule from the real check. So the harness is unchanged. The procedure: if a release report
+  run fails ONLY on flow-speed's timing checks while npm test passed, rerun the report alone on the same commit
+  object, keep the failed try, and say so in the record.
+
+N-31, N-214, N-215, N-216, N-219, N-220, N-221, N-224, N-229, N-231, N-234, N-236, N-237, N-238 and N-243 are unchanged
+and OPEN.
+
+**Decision:** recorded by me under the standing instructions ("i shred the images very accurately use those and
+build exact 3d designs"; "real engineer design should be a sized one"; "decide with the recommended option"), after
+the user's "it is looking worest with that big booms on top of it":
+
+- The arrangement is the user's sheet MC-VTOL-3V-05 (8 fixed-pitch lift rotors, wingless) [LAY]. Measured off its
+  plan view at 113 px/m: the arms run in V pairs to four nodes over the cabin's corners, the forward pair 0.73 m ahead
+  of the rotor ring's centre and the aft pair 0.66 m behind it on a 3.5 m cabin (0.209 and 0.189 of its length), each
+  0.55-0.70 m out where the cabin is 0.75-0.80 m in half-width (0.73-0.88 of it). Taken as 0.20 of the cabin length
+  fore and aft and 0.75 of the section's half-width out, at the drawn section of that station. Its front and side
+  views put the arm plane at the roof and drop each node onto the shoulder with a short strut; the strut's foot is
+  set 5 % of the section's half-height inside the skin, so it meets the frame, not the surface.
+- Each arm runs from the nearest of the four nodes to its hub. With the hubs turned π/N at a multiple of four (the
+  rule the drawing already used), eight rotors give the sheet's four V pairs; four give one arm per node and twelve
+  three, by the same rule.
+- The arm tube is sized as before (walls by stress, buckling and gauge; GEOM-124/136/137), on the LONGEST arm's
+  cantilever, node to hub, in place of the hub ring's radius; every arm carries that tube. It is weighed over the
+  arms' own lengths plus the struts', at the sized tube's mass per metre (GEOM-138). The ring frame is solved with
+  each arm clamped at its node instead of the ring's centre (`ringframe.js`, `st[h].rx/ry`).
+- The arms-only frame (`rotorFrame: "arms"`, NASA's quadrotor referents) is unchanged, bit for bit: its arms meet on
+  the centre deck over the pylon, as NASA's model draws them.
+- The rotor size is not in this change: the eight rotors keep the size the sizing solves at NASA's disc loading
+  (3 lb/ft²), 5.6 m across with the ring 7.7 m out, against the sheet's 2.15 m rotors on a ring about 2.85 m out. The
+  user decided on 2027-01-01 ("use my 2.15 m rotors, dont wait for me"), superseding 2026-12-31's "go with the size
+  the sizing picks"; the 2.15 m rotor as a fixed input, with the sizing solving the rest, is CHG-153's. CHG-144 makes the cruise depend on
+  the rotor (a predicted L/De in place of the calibrated 5.8) without changing its size.
+
+### BEFORE
+
+- Multicopter with the ring frame: the arms ran from the centre of the ring to the hubs, meeting on a deck over the
+  roof (radius max(2.5 r_boom, 0.18 fD)) carried on a "Rotor pylon" body that was drawn and never weighed. Every arm
+  was sized and weighed as a cantilever of the hub ring's radius from the ring's centre.
+
+### AFTER
+
+- `src/engine/geometry.js`: `MC_ROOT` (0.20, 0.75, 0.05) and `multicopterRoots({ fL, fD, fH, shape, n, a, turn,
+  xHub })`: the four nodes at the drawn fuselage sections, each arm's node (the nearest) and plan length, the arm
+  plane (the sizing's zArm, GEOM-219/220's rule), each strut's foot and length, the longest arm and the summed
+  length. The multicopter block draws each "Arm k" from its node, one vertical "Arm root strut k" per used node, and
+  no pylon when the arms are on the shoulders.
+- `src/engine/booms.js`: the roots formed when the ring frame is wanted and every rotor has a boom
+  (`boomDetail.roots`, `boomDetail.armCantM`); `armM` keeps its meaning (the hub ring's radius), which the ring and
+  the drawing read.
+- `src/engine/ringframe.js`: an arm member runs from its own root (`rx`, `ry`; 0 when absent) to its hub; `ringFrame`
+  takes `turn` and `roots`.
+- `src/panels/evtol-build/build-plan.js`: the build lab fits each "Arm root strut k" with the arms. It had left the
+  four in an "other" group, which `evtol-build-lab` fails (the multicopter's 69 bodies in 51 parts, the four struts
+  left over). The arms step now stands the struts on the shoulder frames, at their drawn height and tube, then
+  bolts the arms to their tops, two to a node; it had bolted them "into the cabin structure, one to each side".
+
+### MOVED NUMBERS
+
+Measured on the ported tree against CHG-142 (d8c311e) ($S/req0101/tools/app143.mjs, app143b.mjs; $S/p143r/gmcases.mjs;
+the golden master's own diff):
+
+- `validation/golden-master.mjs`: 71 of 277 cases change. Nine move their numbers. In the other 62, only the
+  fingerprint of `boomDetail` changes: it now carries `roots` and `armCantM`, and every other field, MTOW with it,
+  is bit-identical.
+  - The nine are every build-up multicopter case that closes. The golden master has 46 multicopter cases: 20 on
+    the build-up and 26 on the fractions, which do not weigh the arms. The other eleven build-up cases did not close
+    before and do not now.
+  - `config-multicopter-buildup` (6 rotors): MTOW 4,115.27 → 3,838.28 kg (−6.7 %), empty 1,685.64 → 1,547.51 kg,
+    disc loading 951.6 → 887.5 N/m².
+  - `native-multicopter-buildup` (8 rotors): MTOW 4,493.28 → 3,931.82 kg (−12.5 %), empty 1,901.91 → 1,618.4 kg,
+    disc loading 779.2 → 681.9 N/m².
+  - The sweeps: 143 (10 rotors) −6.6 %, 228 (4) −6.3 %, 164 (4) −3.9 %, 22 (8) −2.6 %, 4 (12) −1.9 %, 49 (12)
+    −1.8 %, 232 (4) −1.0 %.
+- The app's multicopter as the layout switch sizes it (8 rotors, diameter solved at its disc loading):
+  - MTOW 3,086 → 2,862 kg (−7.3 %); empty 1,555 → 1,408 kg; battery 1,077 → 998.2 kg; hover power 331.2 →
+    307.1 kW; the rotors 5.793 → 5.577 m.
+  - The arms: 356.7 → 268.0 kg in all. The tubes are 249.7 → 184.6 kg, at 31.21 → 23.13 kg per longest arm. The
+    tube's wall, still set by shell buckling, is 1.799 → 1.628 mm on a radius of 217.2 → 209.1 mm. The attachments
+    are 87.4 → 64.6 kg, 0.35 of the tubes as before, and the ring is 19.57 → 18.84 kg.
+  - The cantilever, node to hub, is 6.759 m on a hub ring 7.651 m out; before, it was the ring's radius of 7.947 m.
+    The arms and struts weighed total 53.93 m, where eight arms of the ring's radius were 63.58 m.
+- `src/lib/validation-domain.js`: recorded, no change.
+
+### RE-PINNED
+
+- `validation/golden-master.snapshot.json`: re-recorded with `golden-master.mjs --record`, the 71 cases above.
+- `validation/renders/`: 5 of 27 views, re-recorded with `render-freeze.mjs --record` after looking at them, before
+  against after. In `multicopter-iso`/`-top` and `mission-multicopter-whole` the arms run in V pairs to the four
+  shoulder nodes, with a short strut down to each shoulder and no deck or pylon over the roof. `multicopter-coaxial-iso`
+  and `-top` keep their four arms, the deck and the pylon. They move only because `tools/render3d.mjs` gives the coaxial
+  variant the rotor diameter it solves for the coplanar multicopter, and that diameter is now 5.677 → 5.475 m. The
+  coaxial sizing there moves only through that diameter: MTOW 2,248.0 → 2,245.2 kg, no roots. The other 22 views are
+  unchanged.
+
+### FORMULA / SOURCE
+
+Four `@formula` lines changed, and their register expression cells with them ($S/p143/edit143d.py):
+
+- FORMULA-GEOM-124 (src/engine/booms.js, the arm's root moment):
+  - OLD `const M_bend   = nz * Tboom * armM;`
+  - NEW `const M_bend   = nz * Tboom * armCant;`
+- FORMULA-GEOM-136 (the sandwich arm's mass):
+  - OLD `perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armM;`
+  - NEW `perBoom = (2 * K.rhoCFRP * tF + core.rho * hC) * 2 * Math.PI * radiusM * armCant;`
+- FORMULA-GEOM-137 (the monocoque arm's mass):
+  - OLD `const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armM;`
+  - NEW `const perBoomMono = K.rhoCFRP * 2 * Math.PI * radiusM * tReq * armCant;`
+- FORMULA-GEOM-138 (the arm tubes' mass):
+  - OLD `const tubeMass   = perBoom * nBooms;`
+  - NEW `const tubeMass   = roots ? perBoom * roots.lengthSumM / armCant : perBoom * nBooms;`
+
+Line cells rewritten by `tools/formula-lines.mjs --write`. Source of the arrangement: the user's sheet
+MC-VTOL-3V-05 [LAY]; of the tube: unchanged (Logan ch. 5 and the CHG-12x boom construction).
+
+### LIMITS
+
+- The struts are weighed at the arm tube's section. Each carries the resultant of its two arms' root moments, up to
+  about 1.85 times one arm's for the sheet's V; were the wall stress-governed at that moment, the four struts
+  (1.620 m in all, 5.5 kg) would be some 4-5 kg heavier. The cabin frame that takes the struts is
+  not formed.
+- Every arm carries the longest arm's tube; the shorter pair is about 6 % heavier than its own length needs.
+- The coaxial multicopter is not rooted on the shoulders. Its arms each carry two rotors, so the roots' rule (every
+  rotor on its own boom) does not form them. Its four arms still meet on the centre deck over the pylon, and the pylon
+  is still drawn and not weighed. Its sizing is bit-identical (at the app's defaults, MTOW 3,190.3 kg before and
+  after).
+- The rotors keep the sized diameter (the user's decision, above): the hub ring and the rotors are far wider than
+  the sheet's drawing.
+- The sheet's skids with twin wheels and its glazing pattern are not in this change (CHG-147/148).
+
+### VALIDATION
+
+`validation/shoulder-roots.mjs` (new; in the chain after ring-frame; manifest entry):
+- On the app's default multicopter (8 rotors), and at 4, 6 and 12: four nodes at 0.20 of the drawn cabin length fore
+  and aft of the ring centre and 0.75 of the drawn section's half-width out, by hand from the drawn fuselage's
+  stations; the sheet's V pairs (2 arms a node at 8, 1 at 4, 3 at 12).
+- Every arm drawn from its node, the nearest to its hub, at the plan length the sizing weighed; the sizing's arm
+  plane is the drawing's; one vertical strut per node from the arm plane to a foot inside the drawn section, at the
+  weighed length.
+- The tube sized on the longest arm drawn; its mass the sized tube over the drawn arms and struts; the ring's
+  cantilever moment Tsym x the longest arm; the ring stations at the drawn hubs and each arm clamped at its drawn
+  node; a lone 1,000 N at hub 1 gives its arm P L at the root, L node to hub (E.RF.solveFrame).
+- No pylon with the shoulder roots; the arms-only frame keeps its deck and pylon, no roots, the hub radius.
+- At the default: eight rotors of 5.577 m at an MTOW of 2,861.6 kg on a hub ring 7.651 m out; the longest arm
+  6.759 m, node to hub (the ring's radius before); the tubes 184.6 kg over 53.930 m of arms and struts; the struts
+  0.438 m at the forward nodes and 0.372 m at the aft. At 4, 6 and 12 rotors the longest arm is 4.135, 5.386 and
+  6.565 m on rings of 5.324, 5.856 and 7.316 m.
+- Fifteen mutants, each caught: the nodes at 0.25 of the length, at 0.6 of the half-width; every arm to the first
+  node; the struts not weighed; the sizing's arm plane not the drawing's; the strut's foot above the skin; the root
+  moment on the hub radius; the tubes weighed as N arms of the longest; the sizing's hubs not turned as drawn; the
+  ring solved unturned; the ring frame ignoring the roots; the arms drawn from the deck; the struts not drawn; the
+  pylon kept; shoulder roots on the arms-only frame.
+- The gate lanes on the ported tree found one of the fifteen stale. "The ring frame ignores the roots" named the
+  ring frame's root line as `const rx = st[h].rx ?? 0, ry = st[h].ry ?? 0;`, but the line had been rewritten to read
+  the station it maps (`p.rx`, `p.ry`) after the gate was first run, so the mutant found nothing to mutate and the gate
+  failed. The pattern now names the line as it stands. Rerun on the fixed tree, the gate catches it: a lone 1,000 N at
+  hub 1 gives 7,651.31 N m at the root with the roots ignored, against P L node to hub = 6,759.03 N m. The six gates
+  that read `validation/` (certification-view, citations, layout-switch, report-manifest, total-range,
+  unverified-triage) were rerun with it and pass. The failed try is kept in $S/p143r/fixsr/.
+
+Changed gates:
+- `validation/ring-frame.mjs`: rebuilds the frame by hand on the drawn turn (π/N at a multiple of four) with each arm
+  clamped at its node, and holds the arm's cantilever moment to Tsym x the longest arm, node to hub.
+
+- Gates run on this tree, all exit 0 (213): `acoustics`, `ai-proxy`, `aircraft-build-fly`,
+  `aircraft-classes`, `aircraft-database`, `aircraft-domain`, `aircraft-engine`, `aircraft-free-flight`,
+  `aircraft-piston`, `aircraft-polar`, `aircraft-turbofan`, `aircraft-turboprop`, `analysis-layers`, `api`,
+  `auth-function`, `autorotation`, `battery-binding`, `battery-thermal`, `bizjet`, `blade-twist`,
+  `boom-construction`, `boom-stations`, `cabin-geometry`, `certification-climb`, `certification-view`,
+  `cgrid`, `chart-axes`, `chart-markers`, `citations`, `competitor-claims`, `components`, `constants`,
+  `control-authority`, `control-surface-stations`, `control-surfaces`, `controllable-oei-sizing`,
+  `convergence-history`, `convergence-sweeps`, `cost-model`, `cpacs-export`, `custom-polar`,
+  `database-report`, `deploy-env`, `design-file`, `detail-design`, `dev-docs`, `drawing-datums`,
+  `drive-failure`, `drone-airframe`, `drone-arm-load`, `drone-autopilot`, `drone-avionics`, `drone-battery`,
+  `drone-build-guide`, `drone-coaxial-pair`, `drone-components`, `drone-detail`, `drone-dynamics`,
+  `drone-esc`, `drone-failure-explorer`, `drone-flight-electronics`, `drone-flight-energy`,
+  `drone-flight-estimate`, `drone-flight-worker`, `drone-frames`, `drone-gusts`, `drone-live-flight`,
+  `drone-motor`, `drone-motor-internals`, `drone-obstacles`, `drone-playback`, `drone-power-path`,
+  `drone-regulatory`, `drone-risk`, `drone-rotor`, `drone-sizing`, `drone-trade`, `drone-winding-layout`,
+  `economics`, `env-config`, `evtol-cabin-view`, `evtol-cooling-view`, `evtol-pack-view`,
+  `evtol-power-view`, `flow-calm`, `flow-elements`, `flow-lbm`, `flow-speed`, `flying-qualities`,
+  `formula-markers`, `formula-register`, `fuselage-bending`, `fuselage-loads`, `fuselage-outline`,
+  `fuselage-pressure`, `fuselage-shear`, `gallery`, `gear`, `gear-drag`, `gear-geometry`,
+  `general-arrangement`, `geometry-export`, `geometry-preview`, `golden-master`, `ground-line`,
+  `harness-manifest`, `hover-dynamics`, `identities`, `import-resolution`, `landing-gear`,
+  `layer-boundaries`, `layout-switch`, `lifting-surface-consistency`, `load-cases`, `load-factor-source`,
+  `loading-diagram`, `materials-ashby`, `mission-path`, `monte-carlo-text`, `multicopter-closure`,
+  `nasa-configs`, `noise-map`, `noise-view`, `nonplanar`, `oswald-efficiency`, `paper-claims`, `pavement`,
+  `peukert-derate`, `phase2-ledger`, `pilot-training`, `provenance-drift`, `provenance-report`, `rans2d`,
+  `reg-applicability`, `release`, `render-freeze`, `report-claims`, `report-closure`, `report-manifest`,
+  `report-norm`, `result-warnings`, `review-record`, `ring-frame`, `rls-policies`, `rotor-bem`,
+  `rotor-diameter-solve`, `rotor-group`, `rotor-out-view`, `rotor-polars`, `rotorcraft-tail`, `round1-seed`,
+  `sampled-uncertainty`, `sbs-body`, `sbs-rotor-support`, `scope-check`, `section-flow`, `section-rans`,
+  `shoulder-roots`, `skid-gear`, `slender-body`, `spalart-allmaras`, `spin-arrangement`, `stowage`, `strut`,
+  `studio-render`, `studio-units`, `tab-registry`, `tab-render`, `tab-visibility`, `tail-geometry`,
+  `tail-views`, `test-flight`, `three-view`, `total-range`, `trainer`, `trainer-domain`, `transport`,
+  `transport-aero`, `transport-mission`, `trefftz`, `turboelectric`, `turboprop`, `uiuc-set`, `unit-system`,
+  `units`, `unverified-leverage`, `unverified-triage`, `ussa76`, `validate`, `validation-domain`,
+  `vertical-cg`, `volocity`, `vsp-export`, `vsp-models`, `vsp-open`, `vsp-run`, `vsp-tab`, `vspaero`,
+  `vtail-sizing`, `vtol-autopilot`, `wb-plan`, `weather-effects`, `whirl-flutter`, `wind-tunnel-forces`,
+  `wind-tunnel-guide`, `wing-borne-display`, `wing-lattice`, `wing-modes`, `wing-modes-cr2144`,
+  `wing-planform`, `wing-station`, `wing-winglet`, `winglet-sizing`.
+- Run and failing as at HEAD, on N-31's three.js allowlist only (one check each): `drone-build-fly`,
+  `evtol-build-lab`, `mission-flight-3d`.

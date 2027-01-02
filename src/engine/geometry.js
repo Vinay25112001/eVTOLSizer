@@ -758,6 +758,60 @@ function sectionAt(st, t) {
   return { w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f, dz: a.dz + (b.dz - a.dz) * f };
 }
 
+/* ── THE MULTICOPTER'S ARMS ROOT ON THE CABIN'S FOUR SHOULDERS (CHG-143) ──
+   Every arm used to root on a deck over the middle of the roof, carried by a
+   pylon: eight arms meeting at one hub above the cabin. The user's sheet
+   (MC-VTOL-3V-05) is built differently, and says so in all four views. In
+   plan the arms run in V pairs to four nodes over the cabin's corners, the
+   forward pairs meeting 0.73 m ahead of the rotor ring's centre and the aft
+   pairs 0.66 m behind it on a 3.5 m cabin, 0.55-0.70 m out from the
+   centreline; the front and side views put the arm plane at the roof and
+   drop each node onto the cabin's shoulder with a short strut. So: four
+   nodes, 0.20 of the cabin length fore and aft of the ring centre and 0.75
+   of the local half-width out [LAY, measured off the sheet's plan view],
+   each arm to the node nearest its hub, and a strut from each node down
+   into the shoulder. The strut's foot is 5 % of the section's half-height
+   inside the skin: a root is bolted into the frame, not balanced on the
+   skin (the arm-root rule's 0.85 of the radius, applied as a depth). The
+   skin height is the ellipse inscribed in the drawn section, which is at
+   or below the drawn surface, so the strut always reaches the structure.
+
+   ONE FUNCTION FOR THE SIZING AND THE DRAWING. booms.js weighs each arm
+   from its node and each strut at its length from this function, and the
+   drawing places them from the sizing's own output, so what is on screen
+   is what was weighed. The arm plane is the drawing's rule, the roof
+   (FORMULA-GEOM-219/220), restated here because the sizing has no drawing;
+   validation/shoulder-roots.mjs holds the two equal. */
+export const MC_ROOT = Object.freeze({
+  xOverFusLen: 0.20,         // [LAY] sheet MC-VTOL-3V-05 plan: 0.73 m and 0.66 m on a 3.5 m cabin
+  yOverHalfWidth: 0.75,      // [LAY] same view: 0.55-0.70 m out where the cabin is 0.75-0.80 m in half-width
+  footInsideOverHalfH: 0.05, // strut foot inside the skin, fraction of the section's half-height
+});
+export function multicopterRoots({ fL, fD, fH = 0, shape, n, a, turn = 0, xHub = fL * 0.5 }) {
+  if (!(n >= 3) || !(a > 0) || !(fL > 0) || !(fD > 0)) return null;
+  const st = fuselageStations(fL, fD, fH, shape);
+  const zArm = Math.max(fD * 0.34, Math.max(fH > 0 ? fH : fD, fD) / 2);
+  const eta = MC_ROOT.yOverHalfWidth;
+  const nodes = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const x = xHub + sx * MC_ROOT.xOverFusLen * fL;
+    const s = sectionAt(st, x / fL);
+    const zFoot = s.dz + (s.h / 2) * (Math.sqrt(1 - eta * eta) - MC_ROOT.footInsideOverHalfH);
+    nodes.push({ x, dx: x - xHub, y: sy * eta * s.w / 2, zFoot, strutM: Math.max(0, zArm - zFoot) });
+  }
+  const arms = Array.from({ length: n }, (_, k) => {
+    const th = (2 * Math.PI * k) / n - Math.PI / 2 + turn;
+    const hx = a * Math.cos(th), hy = a * Math.sin(th);
+    let node = 0, best = Infinity;
+    nodes.forEach((q, i) => { const d = Math.hypot(hx - q.dx, hy - q.y); if (d < best - 1e-9) { best = d; node = i; } });
+    return { node, lengthM: best };
+  });
+  nodes.forEach((q, i) => { q.used = arms.some((r) => r.node === i); });
+  return { nodes, arms, zArm,
+    armCantM: Math.max(...arms.map((r) => r.lengthM)),
+    lengthSumM: arms.reduce((s, r) => s + r.lengthM, 0) + nodes.reduce((s, q) => s + (q.used ? q.strutM : 0), 0) };
+}
+
 /**
  * Build the aircraft from the USER'S parameters on NASA's layout.
  * @param p  engine inputs (fusLen, fusDiam, propDiam, nPropHover, tc, vtGamma…)
@@ -1581,7 +1635,11 @@ export function aircraftGeometry(p = {}, SR = null) {
        skin on their own, which worked only while they sat inside the body.
        It runs from within the cabin structure up to the deck the arms root
        on, and it is the member every rotor load passes through. */
-    if (zArm > bodyHalfHeightAt() * 0.999) {
+    /* Shoulder-rooted arms (CHG-143) need no deck and no pylon: placed from
+       the sizing's own nodes, so the arms drawn are the arms weighed. */
+    const mcRoots = (!sbsSt && !(supportChord > 0) && SR.boomDetail?.roots?.arms?.length === nSt)
+      ? SR.boomDetail.roots : null;
+    if (!mcRoots && zArm > bodyHalfHeightAt() * 0.999) {
       const rDeck0 = Math.max(2.5 * (Number(SR.boomDetail?.radiusM) || 0.10), 0.18 * fD);  // @formula FORMULA-GEOM-222
       bodies.push({ kind: "boom", label: "Rotor pylon",
         x0: xHub, x1: xHub, y0: 0, y: 0,
@@ -1635,8 +1693,9 @@ export function aircraftGeometry(p = {}, SR = null) {
         ? rDeck
         : 0.85 / Math.hypot(Math.cos(th) / aFus, Math.sin(th) / bFus);  // @formula FORMULA-GEOM-228
       const x0Arm = xHub + rSkin * Math.cos(th), y0Arm = rSkin * Math.sin(th);  // @formula FORMULA-GEOM-229
-      bodies.push({ kind: "boom", label: `Arm ${k + 1}`, x0: x0Arm, x1: x,
-        y0: y0Arm, y, z: zArm, radius: boomR, ...(supportChord > 0 ? { chord: supportChord } : {}) });
+      const root = mcRoots ? mcRoots.nodes[mcRoots.arms[k].node] : null;
+      bodies.push({ kind: "boom", label: `Arm ${k + 1}`, x0: root ? xHub + root.dx : x0Arm, x1: x,
+        y0: root ? root.y : y0Arm, y, z: zArm, radius: boomR, ...(supportChord > 0 ? { chord: supportChord } : {}) });
       if (coax) {
         /* Upper and lower disc of the pair, straddling the arm-top hub height
            so the stack sits where a single coplanar rotor would. */
@@ -1714,6 +1773,11 @@ export function aircraftGeometry(p = {}, SR = null) {
        radius; it is drawn here at that radius, hub to hub in the arm plane,
        so the ring on screen is the ring that was weighed. Not drawn unless it
        was weighed. */
+    if (mcRoots) mcRoots.nodes.forEach((q, i) => {
+      if (q.used && zArm - q.zFoot > 1e-6)
+        bodies.push({ kind: "boom", label: `Arm root strut ${i + 1}`, rootStrut: true,
+          x0: xHub + q.dx, x1: xHub + q.dx, y0: q.y, y: q.y, z0: q.zFoot, z: zArm, radius: boomR });
+    });
     const ringSz = SR.boomDetail?.ring;
     if (ringSz && hubXY.length === ringSz.nStations && hubXY.length >= 3) {
       for (let k = 0; k < hubXY.length; k++) {

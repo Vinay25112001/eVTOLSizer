@@ -126,6 +126,9 @@ export function itemOf(b) {
       /* The multicopter's ring (CHG-139): each tube hub to hub its own part,
          fitted with the arms it joins. */
       if (b.ringMember) return { key: `arm:${label}`, group: "arms", label };
+      /* The multicopter's arm roots (CHG-143): each node over a cabin shoulder
+         stands on a short strut, the arms' own tube, fitted with the arms. */
+      if (b.rootStrut) return { key: `arm:${label}`, group: "arms", label };
       if (/ pylon$/.test(label)) return { key: `pylon:${label}`, group: "pylons", label };
       if (b.stations) return { key: `boom:${label}`, group: "booms", label };
       return { key: `other:${label}`, group: "other", label };
@@ -272,6 +275,7 @@ export function buildPlan(p, SR) {
   const arms = bodies.filter((b) => b.kind === "boom" && /^Arm \d+$/.test(String(b.label)));
   const armPylon = bodies.find((b) => b.kind === "boom" && b.label === "Rotor pylon");
   const ringT = bodies.filter((b) => b.kind === "boom" && b.ringMember);
+  const rootStruts = bodies.filter((b) => b.kind === "boom" && b.rootStrut);
   const pods = bodies.filter((b) => b.kind === "boom" && b.podFairing);
   const linkages = bodies.filter((b) => b.kind === "boom" && / linkage$/.test(String(b.label)));
   const zGround = geo.gear?.zGround ?? Math.min(...bodies.filter((b) => b.kind === "wheel").map((b) => b.z - b.radius));
@@ -338,6 +342,7 @@ export function buildPlan(p, SR) {
   const chordSized = sr(SR, "ChordBl"), solSized = sr(SR, "solidityUsed");
   const chordAgrees = chordDrawn != null && chordSized > 0 && Math.abs(chordDrawn / chordSized - 1) <= 0.05;
   const armLen = (a) => Math.hypot(a.x1 - a.x0, a.y - a.y0);
+  const strutLen = (a) => Math.abs(a.z - a.z0);
   /* Two rotors whose discs overlap in plan and turn in one plane. */
   const overlap = (() => {
     for (let i = 0; i < rotors.length; i++) for (let j = i + 1; j < rotors.length; j++) {
@@ -451,7 +456,9 @@ export function buildPlan(p, SR) {
           : `Set the support across the top of the cabin structure, ${m(arms[0].z - fus.z)} above the fuselage centreline: its two halves meet on the centreline as one cross-bar.`)
       : armPylon
         ? `Stand the rotor pylon on the cabin roof, then bolt the ${plural(arms.length, "arm")} to the deck on top of it, ${m(arms[0].z - fus.z)} above the fuselage centreline.`
-        : `Bolt the ${plural(arms.length, "arm")} into the cabin structure, one to each side.`,
+        : rootStruts.length
+          ? `Stand ${plural(rootStruts.length, "strut")} on the cabin's shoulder frames, ${list([...new Set(rootStruts.map((a) => m(strutLen(a))))])} tall and ${m(2 * rootStruts[0].radius)} across, the arms' own tube. Their tops are the nodes the arms meet in: bolt the ${plural(arms.length, "arm")} to them${arms.length % rootStruts.length === 0 ? `, ${arms.length / rootStruts.length} to each` : ""}.`
+          : `Bolt the ${plural(arms.length, "arm")} into the cabin structure, one to each side.`,
       arms[0].chord > 0
         ? `Each half of the support runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(arms[0].chord)} chord, ${m(2 * arms[0].radius)} deep.`
         : `Each arm runs out to its rotor hub: ${list([...new Set(arms.map((a) => m(armLen(a))))])} long, ${m(2 * arms[0].radius)} across.`,

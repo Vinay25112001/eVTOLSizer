@@ -158,7 +158,8 @@ function memberK(EI, GJ, L, c, s) {
 /* The arms, root (clamped, node -1) to hub, and the ring, hub h to hub h+1. */
 function armMembers(st, arm) {
   return st.map((p, h) => {
-    const L = Math.hypot(p.x, p.y), c = p.x / L, s = p.y / L;
+    const rx = p.rx ?? 0, ry = p.ry ?? 0;   // the arm's root: the centre, or its shoulder node (CHG-143)
+    const L = Math.hypot(p.x - rx, p.y - ry), c = (p.x - rx) / L, s = (p.y - ry) / L;
     return { kind: "arm", i: -1, j: h, L, ...memberK(arm.EI, arm.GJ, L, c, s) };
   });
 }
@@ -293,6 +294,8 @@ export function ringFrame(o) {
   const { n, a, Tsym, W1g, rArm, tArm, Marm, K, tauA } = o;
   if (!(n >= 3) || !(a > 0) || !(rArm > 0) || !(tArm > 0)) return null;
   const st = ringStations(n, a, o.turn ?? 0);
+  /* Arms rooted off the centre (CHG-143): o.roots[h] is arm h's root node, clamped. */
+  if (Array.isArray(o.roots) && o.roots.length === n) st.forEach((q, h) => { q.rx = o.roots[h].x; q.ry = o.roots[h].y; });
   const E = K.E_laminate, Ghi = E / (2 * (1 + K.poisson));
   const cases = [{ key: "A", label: "hover at the ultimate thrust-borne factor", T: st.map(() => Tsym) }];
   for (let k = 0; k < n; k++) {

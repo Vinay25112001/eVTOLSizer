@@ -137,8 +137,8 @@ function appSwitch(E, key, SR0) {
 
 /* hub positions and the one-rotor-out trim, by hand: the smallest thrust
    change (least squares) restoring sum T = W and both moments, T_k = 0 */
-const stationsByHand = (n, a) => Array.from({ length: n }, (_, k) => {
-  const th = (2 * Math.PI * k) / n - Math.PI / 2;
+const stationsByHand = (n, a, turn = 0) => Array.from({ length: n }, (_, k) => {
+  const th = (2 * Math.PI * k) / n - Math.PI / 2 + turn;
   return { x: a * Math.cos(th), y: a * Math.sin(th) };
 });
 function trimByHand(st, k, W) {
@@ -262,12 +262,20 @@ function findings(E, D0, withNotes = false) {
   near("ringMass reported = the ring's (kg)", B.ringMass, R.mass, 1e-12);
   near("booked boom group = that x the structural technology factor", SR.weightGroupsRaw?.booms,
     B.mass * E.WEIGHT_CONSTANTS.structTechFactor, 1e-9);
-  near("the arm's cantilever moment = Tsym a", R.loads.Marm, R.loads.Tsym * B.armM, 1e-12);
+  /* CHG-143: the arms root on the cabin's shoulders, so each is a cantilever from
+     its node, and the tube is sized on the longest; the frame is the drawn one,
+     turned as drawn (pi/N at a multiple of four), each arm clamped at its node. */
+  const turnByHand = n % 4 === 0 ? Math.PI / n : n % 2 === 0 ? 0 : Math.PI / 2 - (2 * Math.PI * Math.round(n / 4)) / n;
+  const rooted = (st) => { if (B.roots) st.forEach((q, h) => { const nd = B.roots.nodes[B.roots.arms[h].node]; q.rx = nd.dx; q.ry = nd.y; }); return st; };
+  const stDrawn = rooted(stationsByHand(n, B.armM, B.roots ? turnByHand : 0));
+  const armLong = B.roots ? Math.max(...stDrawn.map((q) => Math.hypot(q.x - q.rx, q.y - q.ry))) : B.armM;
+  must("the default multicopter's arms root on the cabin's shoulders (CHG-143)", !!B.roots);
+  near("the arm's cantilever moment = Tsym x the longest arm, node to hub", R.loads.Marm, R.loads.Tsym * armLong, 1e-12);
   must(`the ring never asks an arm for more than its cantilever moment (armRatio ${fmt(R.armRatio)})`,
     R.armRatio > 0 && R.armRatio <= 1 + 1e-9);
   {
     /* the ring's worst moment and torque, rebuilt: hover at Tsym, every rotor out in turn at 1.5 x 1-g */
-    const st = stationsByHand(n, B.armM), L = R.loads;
+    const st = stDrawn, L = R.loads;
     const cases = [st.map(() => L.Tsym)];
     for (let k = 0; k < n; k++) cases.push(trimByHand(st, k, L.W1g).map((v) => OEI_ULT * v));
     let Mx = 0, Qx = 0, tNeed = 0, Ax = 0;
